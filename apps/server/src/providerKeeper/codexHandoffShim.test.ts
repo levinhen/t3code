@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { type CodexHandoffSnapshot, makeCodexHandoffShim } from "./codexHandoffShim.ts";
+
+const line = (message: Record<string, unknown>) => JSON.stringify(message);
+const parsed = (lines: ReadonlyArray<string>) => lines.map((text) => JSON.parse(text) as unknown);
+
+const T3_THREAD = "thread:t3";
+const CONTINUED = new Set([T3_THREAD]);
+const turn = { id: "turn-1", items: [], status: "inProgress", startedAt: 1_790_000_000 };
+const delta = (text: string, threadId = "native-1") =>
+  line({ method: "item/agentMessage/delta", params: { threadId, turnId: "turn-1", delta: text } });
+const completed = (threadId = "native-1") =>
+  line({ method: "turn/completed", params: { threadId, turn: { ...turn, status: "completed" } } });
+
+/** An app-server whose server initialized, started a thread for a T3 thread and runs a turn. */
+const runningTurn = () => {
+  const shim = makeCodexHandoffShim();
+  shim.fromClient(line({ id: 1, method: "initialize", params: { clientInfo: {} } }));
+  shim.fromAgent(line({ id: 1, result: { userAgent: "codex/0.156.1" } }));
+  shim.fromClient(line({ method: "initialized" }));
+  shim.fromClient(
+    line({
+      id: 2,
+      method: "thread/start",
+      params: { config: { "shell_environment_policy.set.T3CODE_THREAD_ID": T3_THREAD } },
+    }),
+  );
+  shim.fromAgent(
+    line({ id: 2, result: { thread: { id: "native-1", status: { type: "idle" } }, model: "m" } }),
+  );
+  shim.fromClient(line({ id: 3, method: "turn/start", params: { threadId: "native-1" } }));
+  shim.fromAgent(line({ id: 3, result: { turn: { ...turn, startedAt: null } } }));
+  shim.fromAgent(line({ method: "turn/started", params: { threadId: "native-1", turn } }));
+  shim.fromAgent(
+    line({
+      method: "thread/status/changed",
+      params: { threadId: "native-1", status: { type: "active" } },
+    }),
+  );
+  expect(shim.fromAgent(delta("before")).toClient).toEqual([delta("before")]);
+  return shim;
+};
+
+const adopt = (shim: ReturnType<typeof makeCodexHandoffShim>) => {
+  expect(shim.holdable(CONTINUED)).toBe(true);
+  const next = makeCodexHandoffShim(
+    JSON.parse(JSON.stringify(shim.snapshot())) as CodexHandoffSnapshot,
+  );
+  // Output the agent wrote before the successor initialized waits for it.
+  expect(next.fromAgent(line({ method: "account/updated", params: {} })).toClient).toEqual([]);
+  const initialized = next.fromClient(line({ id: 1, method: "initialize", params: {} }));
+  expect(initialized.toAgent).toEqual([]);
+  expect(parsed(initialized.toClient)).toEqual([
+    { id: 1, result: { userAgent: "codex/0.156.1" } },
+    { method: "account/updated", params: {} },
+  ]);
+  expect(next.fromClient(line({ method: "initialized" }))).toEqual({ toClient: [], toAgent: [] });
+  const resumed = next.fromClient(
+    line({ id: 2, method: "thread/resume", params: { threadId: "native-1" } }),
+  );
+  expect(resumed.toAgent).toEqual([]);
+  expect(parsed(resumed.toClient)).toEqual([
+    { id: 2, result: { thread: { id: "native-1", status: { type: "active" } }, model: "m" } },
+  ]);
+  return next;
+};
+
+describe("makeCodexHandoffShim", () => {
+  it("lets a successor resume the thread and join the turn Codex is still running", () => {
+    const next = adopt(runningTurn());
+    expect(next.fromAgent(delta("after")).toClient).toEqual([]);
+    expect(next.continueInFlightPrompt("native-1")).toBe(true);
+    const joined = next.fromClient(
+      line({ id: 3, method: "turn/start", params: { threadId: "native-1", input: [] } }),
+    );
+    expect(joined.toAgent).toEqual([]);
+    expect(parsed(joined.toClient)).toEqual([
+      { id: 3, result: { turn } },
+      JSON.parse(delta("after")),
+    ]);
+    expect(next.fromAgent(completed()).toClient).toEqual([completed()]);
+    // Later requests get ids the agent has not seen and answers keep the client's ids.
+    const request = next.fromClient(line({ id: 4, method: "config/read", params: {} }));
+    expect(parsed(request.toAgent)).toEqual([{ id: 4, method: "config/read", params: {} }]);
+    expect(parsed(next.fromAgent(line({ id: 4, result: { config: {} } })).toClient)).toEqual([
+      { id: 4, result: { config: {} } },
+    ]);
+  });
+
+  it("answers the continuation at once when the turn ended during the swap", () => {
+    const next = adopt(runningTurn());
+    expect(next.fromAgent(delta("last")).toClient).toEqual([]);
+    expect(next.fromAgent(completed()).toClient).toEqual([]);
+    expect(next.continueInFlightPrompt("native-1")).toBe(true);
+    const joined = next.fromClient(
+      line({ id: 7, method: "turn/start", params: { threadId: "native-1" } }),
+    );
+    expect(joined.toAgent).toEqual([]);
+    expect(parsed(joined.toClient)).toEqual([
+      { id: 7, result: { turn: { ...turn, status: "completed" } } },
+      JSON.parse(delta("last")),
+      JSON.parse(completed()),
+    ]);
+    expect(next.continueInFlightPrompt("native-1")).toBe(false);
+  });
+
+  it("interrupts the orphaned turn before another turn reaches Codex", () => {
+    const next = adopt(runningTurn());
+    const start = line({ id: 3, method: "turn/start", params: { threadId: "native-1" } });
+    const interrupt = next.fromClient(start);
+    expect(interrupt.toClient).toEqual([]);
+    expect(parsed(interrupt.toAgent)).toEqual([
+      { id: 4, method: "turn/interrupt", params: { threadId: "native-1", turnId: "turn-1" } },
+    ]);
+    // What the interrupted turn still asks is declined for the client that will never see it.
+    const approval = line({
+      id: 90,
+      method: "item/commandExecution/requestApproval",
+      params: { threadId: "native-1", turnId: "turn-1" },
+    });
+    expect(parsed(next.fromAgent(approval).toAgent)).toEqual([
+      { id: 90, error: { code: -32000, message: "The turn ended when its server was replaced." } },
+    ]);
+    expect(next.fromAgent(line({ id: 4, result: {} }))).toEqual({ toClient: [], toAgent: [] });
+    const ended = next.fromAgent(completed());
+    expect(ended.toClient).toEqual([]);
+    expect(parsed(ended.toAgent)).toEqual([
+      { id: 5, method: "turn/start", params: { threadId: "native-1" } },
+    ]);
+    expect(
+      parsed(next.fromAgent(line({ id: 5, result: { turn: { id: "turn-2" } } })).toClient),
+    ).toEqual([{ id: 3, result: { turn: { id: "turn-2" } } }]);
+  });
+
+  it("drops answers to requests the old server sent", () => {
+    const shim = runningTurn();
+    shim.fromClient(line({ id: 9, method: "config/read", params: {} }));
+    const next = adopt(shim);
+    expect(next.fromAgent(line({ id: 4, result: { config: {} } }))).toEqual({
+      toClient: [],
+      toAgent: [],
+    });
+  });
+
+  it("holds an app-server only while every running turn is a continued root turn", () => {
+    const shim = runningTurn();
+    expect(shim.holdable(new Set(["thread:other"]))).toBe(false);
+    shim.fromAgent(
+      line({
+        id: 9,
+        method: "item/commandExecution/requestApproval",
+        params: { threadId: "native-1", turnId: "turn-1" },
+      }),
+    );
+    expect(shim.holdable(CONTINUED)).toBe(false);
+    shim.fromClient(line({ id: 9, result: { decision: "accept" } }));
+    expect(shim.holdable(CONTINUED)).toBe(true);
+    // A subagent the next server never resumed would run unwatched.
+    shim.fromAgent(
+      line({
+        method: "thread/started",
+        params: {
+          thread: {
+            id: "native-child",
+            source: { subAgent: { thread_spawn: { parent_thread_id: "native-1" } } },
+          },
+        },
+      }),
+    );
+    shim.fromAgent(
+      line({ method: "turn/started", params: { threadId: "native-child", turn: { id: "c1" } } }),
+    );
+    expect(shim.holdable(CONTINUED)).toBe(false);
+    shim.fromAgent(completed("native-child"));
+    expect(shim.holdable(CONTINUED)).toBe(true);
+    shim.fromAgent(completed());
+    expect(shim.holdable(CONTINUED)).toBe(false);
+  });
+});

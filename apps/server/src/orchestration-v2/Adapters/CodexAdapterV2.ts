@@ -132,6 +132,7 @@ import {
   shouldPersistProviderEvent,
 } from "../../provider/EventNdjsonLogger.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import { codexAppServerArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
@@ -1987,7 +1988,20 @@ export const layerAppServerClientFactory: Layer.Layer<
           env: environment,
           threadId: input.threadId,
         }).pipe(Effect.provideService(AgentScope, agentScope));
-        const handle = yield* spawner.spawn(command).pipe(
+        // The instance's one app-server is keyed by its session, which a later server derives alike.
+        const keeper = Option.getOrUndefined(
+          yield* Effect.serviceOption(ProcessKeeper.ProcessKeeper),
+        );
+        const rootSpawner =
+          keeper === undefined
+            ? spawner
+            : keeper.spawner({
+                protocol: "codex",
+                fallback: spawner,
+                sessionKey: input.providerSessionId,
+                threadId: input.threadId,
+              });
+        const handle = yield* rootSpawner.spawn(command).pipe(
           Effect.provideService(Scope.Scope, scope),
           Effect.mapError(
             (cause) =>
@@ -7883,6 +7897,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               else next.delete(threadId);
               return next;
             });
+            // A restart continuation joins the turn an earlier server left running, if any.
+            if (turnInput.restartContinuationOfRunId !== undefined) {
+              const keeper = yield* Effect.serviceOption(ProcessKeeper.ProcessKeeper);
+              if (Option.isSome(keeper)) yield* keeper.value.continueInFlightPrompt(threadId);
+            }
             // Completion can remove the old context while turn/start is in flight.
             const previousTurns = new Map([
               ...(yield* Ref.get(settledTurns)),

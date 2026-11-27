@@ -4,6 +4,8 @@ import {
 } from "@t3tools/provider-acp/server/handoffShim";
 import type { ProcessKeeperProtocol } from "@t3tools/provider-core/server/ProcessKeeper";
 
+import { type CodexHandoffSnapshot, makeCodexHandoffShim } from "./codexHandoffShim.ts";
+
 export interface HandoffShimOutput {
   readonly toClient: ReadonlyArray<string>;
   readonly toAgent: ReadonlyArray<string>;
@@ -67,8 +69,16 @@ const acp: HandoffProtocol = {
   },
 };
 
+const codex: HandoffProtocol = {
+  make: ({ snapshot }) => ({
+    ...makeCodexHandoffShim(snapshot as CodexHandoffSnapshot | undefined),
+    refuse: refuseJsonRpc,
+  }),
+};
+
+// Claude is not handed over: see docs/internals/07_server-updates.md.
 export const handoffProtocols: Record<ProcessKeeperProtocol, HandoffProtocol | undefined> = {
   acp,
-  codex: undefined,
+  codex,
   claude: undefined,
 };
