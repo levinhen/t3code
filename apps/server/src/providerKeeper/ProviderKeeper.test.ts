@@ -1,0 +1,179 @@
+// @effect-diagnostics nodeBuiltinImport:off - the keeper, its socket and the mock agent are real processes and files.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { describe, expect, it } from "@effect/vitest";
+import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+
+import * as ServerConfig from "../config.ts";
+import { type KeeperHandle, startKeeper } from "./keeperWorker.ts";
+import * as ProviderKeeper from "./ProviderKeeper.ts";
+
+const mockAgentPath = NodePath.join(
+  NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
+  "../../scripts/acp-mock-agent.ts",
+);
+
+const received = (requestLogPath: string) =>
+  NodeFS.readFileSync(requestLogPath, "utf8")
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => (JSON.parse(line) as { readonly method?: string }).method)
+    .filter((method) => method !== undefined);
+
+/** One server: its own keeper connection and an ACP runtime spawned through it. */
+const startServer = (input: {
+  readonly scope: Scope.Closeable;
+  readonly requestLogPath: string;
+  readonly resumeSessionId?: string;
+  readonly texts: Array<string>;
+  readonly onText?: (text: string) => Effect.Effect<void>;
+}) =>
+  Effect.gen(function* () {
+    const keeper = yield* ProviderKeeper.make().pipe(Scope.provide(input.scope));
+    const runtime = yield* AcpSessionRuntime.make({
+      spawn: {
+        command: process.execPath,
+        args: [mockAgentPath],
+        env: {
+          T3_ACP_SESSION_LIFECYCLE: "1",
+          T3_ACP_PROMPT_WAIT_FOR_SIGUSR2: "1",
+          T3_ACP_REQUEST_LOG_PATH: input.requestLogPath,
+        },
+      },
+      cwd: process.cwd(),
+      clientInfo: { name: "t3-test", version: "0.0.0" },
+      authMethodId: "test",
+      ...(input.resumeSessionId === undefined
+        ? {}
+        : { resumeSessionId: input.resumeSessionId, resumeMethod: "resume" as const }),
+    }).pipe(
+      Effect.provideService(ProcessKeeper.ProcessKeeper, keeper.processKeeper),
+      Scope.provide(input.scope),
+    );
+    yield* runtime.getEvents().pipe(
+      Stream.runForEach((event) => {
+        if (event._tag === "EventStreamBarrier") return Deferred.succeed(event.acknowledge, undefined);
+        if (event._tag !== "ContentDelta") return Effect.void;
+        input.texts.push(event.text);
+        return input.onText?.(event.text) ?? Effect.void;
+      }),
+      Effect.forkIn(input.scope),
+    );
+    const started = yield* runtime.start().pipe(Scope.provide(input.scope));
+    return { keeper, runtime, started };
+  });
+
+const layer = (baseDir: string) =>
+  ServerConfig.layerTest(process.cwd(), baseDir).pipe(
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  );
+
+describe("ProviderKeeper", () => {
+  it.live("hands a running ACP turn to the next server without restarting the agent", () => {
+    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
+    return Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
+      );
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const socketPath = ProviderKeeper.keeperSocketPath(stateDir);
+      NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true });
+      const keeper: KeeperHandle = yield* Effect.promise(() => startKeeper(socketPath));
+      yield* Effect.addFinalizer(() => Effect.sync(() => keeper.close()));
+      const requestLogPath = NodePath.join(baseDir, "requests.ndjson");
+
+      const firstScope = yield* Scope.make();
+      const firstTexts: Array<string> = [];
+      const turnRunning = yield* Deferred.make<void>();
+      const first = yield* startServer({
+        scope: firstScope,
+        requestLogPath,
+        texts: firstTexts,
+        onText: (text) =>
+          text.startsWith("before release") ? Deferred.succeed(turnRunning, undefined) : Effect.void,
+      });
+      const firstPrompt = yield* first.runtime
+        .prompt({ prompt: [{ type: "text", text: "work" }] })
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(turnRunning);
+      const [agent] = keeper.processes();
+
+      expect(yield* first.keeper.holdRunningAgents).toBe(1);
+      // The first server shuts down as usual; its stop only ends its own view of the agent.
+      yield* Scope.close(firstScope, Exit.void);
+      yield* Fiber.await(firstPrompt);
+      expect(keeper.processes()).toEqual([{ pid: agent!.pid, held: true }]);
+
+      const nextScope = yield* Scope.make();
+      yield* Effect.addFinalizer(() => Scope.close(nextScope, Exit.void));
+      const nextTexts: Array<string> = [];
+      const next = yield* startServer({
+        scope: nextScope,
+        requestLogPath,
+        resumeSessionId: first.started.sessionId,
+        texts: nextTexts,
+      });
+      expect(next.started.sessionId).toBe(first.started.sessionId);
+      expect(keeper.processes()).toEqual([{ pid: agent!.pid, held: false }]);
+
+      const continued = yield* next.runtime
+        .prompt({ prompt: [{ type: "text", text: "Continue" }] }, { continueInFlight: true })
+        .pipe(Effect.forkChild);
+      process.kill(agent!.pid, "SIGUSR2");
+      const response = yield* Fiber.join(continued);
+
+      expect(response.stopReason).toBe("end_turn");
+      expect(firstTexts).toEqual(["before release. "]);
+      expect(nextTexts.join("")).toContain("after release. ");
+      // One agent process saw one handshake and one prompt: the turn never restarted.
+      expect(received(requestLogPath)).toEqual(["initialize", "session/new", "session/prompt"]);
+    }).pipe(Effect.scoped, Effect.provide(layer(baseDir)), Effect.provideService(HostProcess.Platform, "darwin"));
+  });
+
+  it.live("stops the agents of a server that leaves without handing them over", () => {
+    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
+    return Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
+      );
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const socketPath = ProviderKeeper.keeperSocketPath(stateDir);
+      NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true });
+      const exited = yield* Deferred.make<number>();
+      const keeper = yield* Effect.promise(() =>
+        startKeeper(socketPath, {
+          onProcessExit: (pid) => Deferred.doneUnsafe(exited, Exit.succeed(pid)),
+        }),
+      );
+      yield* Effect.addFinalizer(() => Effect.sync(() => keeper.close()));
+
+      const scope = yield* Scope.make();
+      const turnRunning = yield* Deferred.make<void>();
+      const server = yield* startServer({
+        scope,
+        requestLogPath: NodePath.join(baseDir, "requests.ndjson"),
+        texts: [],
+        onText: () => Deferred.succeed(turnRunning, undefined),
+      });
+      yield* server.runtime.prompt({ prompt: [{ type: "text", text: "work" }] }).pipe(Effect.forkChild);
+      yield* Deferred.await(turnRunning);
+      const [agent] = keeper.processes();
+      yield* Scope.close(scope, Exit.void);
+      expect(yield* Deferred.await(exited)).toBe(agent!.pid);
+    }).pipe(Effect.scoped, Effect.provide(layer(baseDir)), Effect.provideService(HostProcess.Platform, "darwin"));
+  });
+});

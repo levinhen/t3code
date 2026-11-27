@@ -34,6 +34,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 
 import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import { appendAcpStderrTail, sanitizeAcpStderrExcerpt } from "./stderr.ts";
 import {
   collectSessionConfigOptionValues,
@@ -1196,6 +1197,8 @@ export class AcpSessionRuntime extends Context.Service<
       options?: {
         readonly dispatched?: Deferred.Deferred<void>;
         readonly released?: Deferred.Deferred<void>;
+        /** A restart continuation: join the turn a previous server left running, if there is one. */
+        readonly continueInFlight?: boolean;
       },
     ) => Effect.Effect<EffectAcpSchema.PromptResponse, EffectAcpErrors.AcpError>;
     readonly cancel: Effect.Effect<void, EffectAcpErrors.AcpError>;
@@ -1541,7 +1544,15 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           ELECTRON_RUN_AS_NODE: "1",
           T3_ACP_CGROUP_WRAPPER: "1",
         };
-  const child = yield* spawner
+  const keeper =
+    linuxCgroupLease === undefined
+      ? Option.getOrUndefined(yield* Effect.serviceOption(ProcessKeeper.ProcessKeeper))
+      : undefined;
+  const rootSpawner =
+    keeper === undefined
+      ? spawner
+      : keeper.acpSpawner({ fallback: spawner, resumeSessionId: options.resumeSessionId });
+  const child = yield* rootSpawner
     .spawn(
       ChildProcess.make(containedSpawnCommand.command, containedSpawnCommand.args, {
         ...(options.spawn.cwd ? { cwd: options.spawn.cwd } : {}),
@@ -2883,6 +2894,9 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
                   sessionId: started.sessionId,
                   ...payload,
                 } satisfies EffectAcpSchema.PromptRequest;
+                if (promptOptions?.continueInFlight === true && keeper !== undefined) {
+                  yield* keeper.continueInFlightPrompt(Number(child.pid), started.sessionId);
+                }
                 const completed = yield* Deferred.make<void>();
                 const queued = yield* Deferred.make<void>();
                 const fiber = yield* runLoggedRequest(

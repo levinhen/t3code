@@ -19,6 +19,10 @@
       "types": "./src/server/clientTerminals.ts",
       "import": "./src/server/clientTerminals.ts"
     },
+    "./server/handoffShim": {
+      "types": "./src/server/handoffShim.ts",
+      "import": "./src/server/handoffShim.ts"
+    },
     "./server/mcpOverAcpBridge": {
       "types": "./src/server/mcpOverAcpBridge.ts",
       "import": "./src/server/mcpOverAcpBridge.ts"

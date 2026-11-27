@@ -54,6 +54,7 @@ import {
   issueHeadlessServeAccessInfo,
   resolveLocalOrigin,
 } from "./startupAccess.ts";
+import * as HotSwap from "./providerKeeper/hotSwap.ts";
 
 export class ServerRuntimeStartupError extends Schema.TaggedError<ServerRuntimeStartupError>()(
   "ServerRuntimeStartupError",
@@ -483,6 +484,8 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         yield* Fiber.interrupt(workerFiber).pipe(Effect.ignore);
       }
       yield* providerRuntimeRecovery.prepareForShutdown.pipe(
+        // After continuations are recorded, so the next server resumes what the keeper holds.
+        Effect.andThen(HotSwap.handOffRunningAgents),
         Effect.ensuring(providerSessions.shutdown),
       );
       const reconciliation = yield* providerRuntimeRecovery.reconcile("shutdown");
@@ -498,6 +501,8 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
   );
 
   const startup = Effect.gen(function* () {
+    // Held agents may call T3 tools before anything else here is ready.
+    yield* HotSwap.restoreHandedOffCredentials;
     yield* Effect.logDebug("startup phase: starting keybindings runtime");
     yield* runStartupPhase(
       "keybindings.start",

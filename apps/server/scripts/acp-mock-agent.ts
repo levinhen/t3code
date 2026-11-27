@@ -101,6 +101,25 @@ const failSetModeConfigOption = process.env.T3_ACP_FAIL_SET_MODE_CONFIG_OPTION =
 const emitEmptyDefaultAgentOption = process.env.T3_ACP_EMIT_EMPTY_DEFAULT_AGENT_OPTION === "1";
 const promptResponseText = process.env.T3_ACP_PROMPT_RESPONSE_TEXT;
 const promptDelayMs = Number(process.env.T3_ACP_PROMPT_DELAY_MS ?? "0");
+// Holds each prompt mid-turn until SIGUSR2, so a test can act on a turn that is still running.
+const promptWaitsForSignal = process.env.T3_ACP_PROMPT_WAIT_FOR_SIGUSR2 === "1";
+const signalWaiters: Array<() => void> = [];
+let unclaimedSignals = 0;
+if (promptWaitsForSignal) {
+  process.on("SIGUSR2", () => {
+    const waiter = signalWaiters.shift();
+    if (waiter === undefined) unclaimedSignals += 1;
+    else waiter();
+  });
+}
+const awaitReleaseSignal = Effect.callback<void>((resume) => {
+  if (unclaimedSignals > 0) {
+    unclaimedSignals -= 1;
+    resume(Effect.void);
+  } else {
+    signalWaiters.push(() => resume(Effect.void));
+  }
+});
 const terminalOutputBytes = Number(process.env.T3_ACP_EMIT_TERMINAL_OUTPUT_BYTES ?? "0");
 const supportsSessionLifecycle = process.env.T3_ACP_SESSION_LIFECYCLE === "1";
 const supportsAcpMcp = process.env.T3_ACP_MCP_ACP === "1";
@@ -1550,6 +1569,24 @@ const program = Effect.gen(function* () {
 
       if (Number.isFinite(promptDelayMs) && promptDelayMs > 0) {
         yield* Effect.sleep(`${promptDelayMs} millis`);
+      }
+
+      if (promptWaitsForSignal) {
+        yield* agent.client.sessionUpdate({
+          sessionId: requestedSessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "before release. " },
+          },
+        });
+        yield* awaitReleaseSignal;
+        yield* agent.client.sessionUpdate({
+          sessionId: requestedSessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "after release. " },
+          },
+        });
       }
 
       if (openCompactionPromptOrdinals.has(promptCount)) {

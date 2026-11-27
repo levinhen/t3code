@@ -107,6 +107,10 @@
       "types": "./src/server/processGroup.ts",
       "import": "./src/server/processGroup.ts"
     },
+    "./server/ProcessKeeper": {
+      "types": "./src/server/ProcessKeeper.ts",
+      "import": "./src/server/ProcessKeeper.ts"
+    },
     "./server/ProviderAdapter": {
       "types": "./src/server/ProviderAdapter.ts",
       "import": "./src/server/ProviderAdapter.ts"

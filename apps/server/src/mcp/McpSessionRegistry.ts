@@ -26,6 +26,15 @@ export interface McpIssuedCredential {
   readonly config: McpProviderSession.McpProviderSessionConfig;
 }
 
+/** A thread credential as the next server needs it to keep honoring a held agent's token. */
+export interface McpHandoffCredential {
+  readonly tokenHash: string;
+  readonly requestNamespace: string;
+  readonly issuedAt: number;
+  readonly thread: McpInvocationContext.McpThreadCaller;
+  readonly capabilities: ReadonlyArray<McpInvocationContext.McpCapability>;
+}
+
 export interface McpSessionRegistryShape {
   readonly issue: (request: McpCredentialRequest) => Effect.Effect<McpIssuedCredential>;
   readonly resolve: (
@@ -35,6 +44,11 @@ export interface McpSessionRegistryShape {
   readonly revokeProviderSession: (providerSessionId: string) => Effect.Effect<void>;
   readonly revokeThread: (threadId: ThreadId) => Effect.Effect<void>;
   readonly revokeAll: Effect.Effect<void>;
+  /** Live thread credentials, for a hot swap that leaves their agents running. */
+  readonly exportForHandoff: Effect.Effect<ReadonlyArray<McpHandoffCredential>>;
+  readonly importFromHandoff: (
+    credentials: ReadonlyArray<McpHandoffCredential>,
+  ) => Effect.Effect<void>;
 }
 
 export class McpSessionRegistry extends Context.Service<
@@ -217,6 +231,46 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
       yield* revokeWhere((record) => record.scope.thread.threadId === threadId);
     }),
     revokeAll: SynchronizedRef.set(state, { records: new Map() }),
+    exportForHandoff: SynchronizedRef.get(state).pipe(
+      Effect.map(({ records }) =>
+        Array.from(records.values()).flatMap((record) =>
+          record.expired || record.scope.client !== undefined
+            ? []
+            : [
+                {
+                  tokenHash: record.tokenHash,
+                  requestNamespace: record.scope.requestNamespace,
+                  issuedAt: record.scope.issuedAt,
+                  thread: record.scope.thread,
+                  capabilities: Array.from(record.scope.capabilities),
+                },
+              ],
+        ),
+      ),
+    ),
+    importFromHandoff: Effect.fn("McpSessionRegistry.importFromHandoff")(function* (credentials) {
+      const alive = yield* currentAliveMark;
+      yield* SynchronizedRef.update(state, ({ records }) => {
+        const next = new Map(records);
+        for (const credential of credentials) {
+          if (next.has(credential.tokenHash)) continue;
+          next.set(credential.tokenHash, {
+            tokenHash: credential.tokenHash,
+            scope: {
+              environmentId,
+              requestNamespace: credential.requestNamespace,
+              thread: credential.thread,
+              client: undefined,
+              capabilities: new Set(credential.capabilities),
+              issuedAt: credential.issuedAt,
+            },
+            lastAlive: alive,
+            expired: false,
+          });
+        }
+        return { records: next };
+      });
+    }),
   });
 });
 

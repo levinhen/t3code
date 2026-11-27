@@ -1,0 +1,662 @@
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off - sockets and the keeper process implement the spawner boundary, as in ProcessLauncher.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
+import * as NodeEvents from "node:events";
+import * as NodeFS from "node:fs";
+import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeStream from "node:stream";
+import { StringDecoder } from "node:string_decoder";
+import * as NodeUrl from "node:url";
+
+import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner";
+import {
+  type AcpHandoffShim,
+  type AcpHandoffSnapshot,
+  makeAcpHandoffShim,
+} from "@t3tools/provider-acp/server/handoffShim";
+import {
+  holdProcessGroup,
+  releaseProcessGroup,
+} from "@t3tools/provider-core/server/processGroup";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Clock from "effect/Clock";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Path from "effect/Path";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+
+import * as ServerConfig from "../config.ts";
+import {
+  KEEPER_PROTOCOL_VERSION,
+  type KeeperAttach,
+  type KeeperFd,
+  type KeeperReply,
+  type KeeperRequest,
+} from "./keeperWorker.ts";
+
+/** Travels with a spawn through the native spawner; never reaches the agent. */
+const ADOPT_ENV_KEY = "__T3_KEEPER_ADOPT_SESSION";
+const HOT_SWAP_FILE = "hot-swap";
+const MCP_CREDENTIALS_FILE = "mcp-credentials.json";
+const CONNECT_ATTEMPTS = 100;
+const CONNECT_RETRY_MS = 50;
+const REQUEST_TIMEOUT_MS = 10_000;
+// macOS sun_path holds 104 bytes; deep worktree state dirs would not fit.
+const MAX_SOCKET_PATH = 100;
+
+export const keeperDirectory = (stateDir: string) => NodePath.join(stateDir, "provider-keeper");
+
+export const keeperSocketPath = (stateDir: string) => {
+  const name = `keeper-v${KEEPER_PROTOCOL_VERSION}.sock`;
+  const inState = NodePath.join(keeperDirectory(stateDir), name);
+  if (Buffer.byteLength(inState) <= MAX_SOCKET_PATH) return inState;
+  const hash = NodeCrypto.createHash("sha256").update(stateDir).digest("hex").slice(0, 16);
+  return NodePath.join(NodeOS.tmpdir(), `t3-keeper-${hash}-${name}`);
+};
+
+export const hotSwapRequestPath = (stateDir: string) =>
+  NodePath.join(keeperDirectory(stateDir), HOT_SWAP_FILE);
+
+export const mcpCredentialsPath = (stateDir: string) =>
+  NodePath.join(keeperDirectory(stateDir), MCP_CREDENTIALS_FILE);
+
+const connectSocket = (socketPath: string) =>
+  new Promise<NodeNet.Socket>((resolve, reject) => {
+    const socket = NodeNet.connect(socketPath);
+    socket.once("connect", () => {
+      socket.off("error", reject);
+      resolve(socket);
+    });
+    socket.once("error", reject);
+  });
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref());
+
+type KeeperResponse = Exclude<KeeperReply, { readonly t: "exit" }>;
+type WithoutRid<T> = T extends { readonly rid: number } ? Omit<T, "rid"> : never;
+
+class KeeperConnection {
+  private nextRid = 0;
+  private readonly waiting = new Map<number, (reply: KeeperResponse) => void>();
+  private readonly earlyExits = new Map<string, Extract<KeeperReply, { t: "exit" }>>();
+  readonly children = new Map<string, KeptChild>();
+  readonly socket: NodeNet.Socket;
+  readonly socketPath: string;
+  closed = false;
+
+  constructor(socket: NodeNet.Socket, socketPath: string) {
+    this.socket = socket;
+    this.socketPath = socketPath;
+    let pending = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk: string) => {
+      pending += chunk;
+      let newline = pending.indexOf("\n");
+      while (newline !== -1) {
+        const line = pending.slice(0, newline);
+        pending = pending.slice(newline + 1);
+        if (line.length > 0) this.onReply(JSON.parse(line) as KeeperReply);
+        newline = pending.indexOf("\n");
+      }
+    });
+    socket.on("error", () => {});
+    socket.once("close", () => this.onClose());
+    socket.unref();
+  }
+
+  request(request: WithoutRid<Exclude<KeeperRequest, { readonly t: "signal" }>>) {
+    return new Promise<KeeperResponse>((resolve) => {
+      if (this.closed) {
+        resolve({ t: "error", rid: -1, error: { message: "The provider keeper is gone." } });
+        return;
+      }
+      const rid = ++this.nextRid;
+      const timer = setTimeout(() => {
+        this.waiting.delete(rid);
+        resolve({ t: "error", rid, error: { message: "The provider keeper did not answer." } });
+      }, REQUEST_TIMEOUT_MS);
+      timer.unref();
+      this.waiting.set(rid, (reply) => {
+        clearTimeout(timer);
+        resolve(reply);
+      });
+      this.socket.write(`${JSON.stringify({ ...request, rid })}\n`);
+    });
+  }
+
+  send(request: Extract<KeeperRequest, { readonly t: "signal" }>) {
+    if (!this.closed) this.socket.write(`${JSON.stringify(request)}\n`);
+  }
+
+  register(child: KeptChild, id: string) {
+    this.children.set(id, child);
+    const exit = this.earlyExits.get(id);
+    this.earlyExits.delete(id);
+    if (exit !== undefined) child.onExit(exit.code, exit.signal);
+  }
+
+  private onReply(reply: KeeperReply) {
+    if (reply.t === "exit") {
+      const child = this.children.get(reply.id);
+      if (child === undefined) this.earlyExits.set(reply.id, reply);
+      else child.onExit(reply.code, reply.signal);
+      return;
+    }
+    const resolve = this.waiting.get(reply.rid);
+    this.waiting.delete(reply.rid);
+    resolve?.(reply);
+  }
+
+  private onClose() {
+    this.closed = true;
+    for (const resolve of this.waiting.values()) {
+      resolve({ t: "error", rid: -1, error: { message: "The provider keeper is gone." } });
+    }
+    this.waiting.clear();
+    // The keeper's pipes were the only link to its children; they die with it.
+    for (const child of this.children.values()) child.onKeeperLost();
+  }
+}
+
+/** An agent that runs in the keeper, presented to the native spawner as a Node ChildProcess. */
+class KeptChild
+  extends NodeEvents.EventEmitter
+  implements NodeChildProcessSpawner.SpawnedChildProcess
+{
+  pid: number | undefined;
+  exitCode: number | null = null;
+  signalCode: NodeJS.Signals | null = null;
+  readonly stdin: NodeStream.Writable;
+  readonly stdout: NodeStream.Readable;
+  readonly stderr: NodeStream.Readable;
+  readonly stdio: Array<NodeStream.Readable | NodeStream.Writable | null>;
+  id: string | undefined;
+  shim: AcpHandoffShim = makeAcpHandoffShim();
+  adopted = false;
+  /** Stops all traffic while a hold is being negotiated. */
+  frozen = false;
+  /** Handed to the next server: this one only sees it exit. */
+  held = false;
+  exited = false;
+  /** Bytes written to the keeper's stdin connection. */
+  stdinBytes = 0;
+  /** Absolute offset of the first agent byte not yet consumed. */
+  stdoutPosition = 0;
+  private readonly sockets: Array<NodeNet.Socket | undefined> = [];
+  private agentWrites: Array<string> = [];
+  private frozenOutput: Array<Buffer> = [];
+  private stdoutPending: Buffer = Buffer.alloc(0);
+  private readonly clientDecoder = new StringDecoder("utf8");
+  private clientPending = "";
+  private readonly ended = { stdout: false, stderr: false };
+
+  readonly connection: KeeperConnection;
+
+  constructor(connection: KeeperConnection) {
+    super();
+    this.connection = connection;
+    this.stdout = new NodeStream.Readable({ read: () => this.sockets[1]?.resume() });
+    this.stderr = new NodeStream.Readable({ read: () => this.sockets[2]?.resume() });
+    this.stdin = new NodeStream.Writable({
+      write: (chunk: Buffer, _encoding, callback) => {
+        this.clientPending += this.clientDecoder.write(chunk);
+        let newline = this.clientPending.indexOf("\n");
+        while (newline !== -1) {
+          const line = this.clientPending.slice(0, newline);
+          this.clientPending = this.clientPending.slice(newline + 1);
+          this.route(this.shim.fromClient(line));
+          newline = this.clientPending.indexOf("\n");
+        }
+        const socket = this.sockets[0];
+        if (
+          socket === undefined ||
+          socket.destroyed ||
+          this.frozen ||
+          this.exited ||
+          !socket.writableNeedDrain
+        ) {
+          callback();
+          return;
+        }
+        let called = false;
+        const done = () => {
+          if (called) return;
+          called = true;
+          callback();
+        };
+        socket.once("drain", done);
+        socket.once("close", done);
+      },
+      final: (callback) => {
+        if (!this.held) this.sockets[0]?.end();
+        callback();
+      },
+    });
+    this.stdin.on("error", () => {});
+    this.stdio = [this.stdin, this.stdout, this.stderr];
+  }
+
+  start(input: {
+    readonly command: string;
+    readonly args: ReadonlyArray<string>;
+    readonly options: NodeChildProcess.SpawnOptions;
+    readonly adoptSessionId: string | undefined;
+  }) {
+    const cwd = typeof input.options.cwd === "string" ? input.options.cwd : process.cwd();
+    const run = async () => {
+      let reply: KeeperResponse | undefined;
+      if (input.adoptSessionId !== undefined) {
+        reply = await this.connection.request({
+          t: "adopt",
+          key: input.adoptSessionId,
+          command: input.command,
+          args: input.args,
+          cwd,
+        });
+      }
+      if (reply === undefined || reply.t !== "adopted") {
+        const env = { ...(input.options.env ?? process.env) };
+        delete env[ADOPT_ENV_KEY];
+        reply = await this.connection.request({
+          t: "spawn",
+          command: input.command,
+          args: input.args,
+          cwd,
+          env,
+          ...(typeof input.options.shell === "boolean" || typeof input.options.shell === "string"
+            ? { shell: input.options.shell }
+            : {}),
+        });
+      }
+      if (reply.t === "error") {
+        this.emit("error", Object.assign(new Error(reply.error.message), reply.error));
+        return;
+      }
+      if (reply.t !== "spawned" && reply.t !== "adopted") {
+        this.emit("error", new Error("The provider keeper gave an unexpected answer."));
+        return;
+      }
+      if (reply.t === "adopted") {
+        releaseProcessGroup(reply.pid);
+        this.adopted = true;
+        this.shim = makeAcpHandoffShim(reply.snapshot as AcpHandoffSnapshot);
+        this.stdoutPosition = reply.stdoutOffset;
+      }
+      this.id = reply.id;
+      this.pid = reply.pid;
+      this.connection.register(this, reply.id);
+      const [stdin, stdout, stderr] = await Promise.all([
+        this.attach(0),
+        this.attach(1, this.stdoutPosition),
+        this.attach(2, this.adopted ? undefined : 0),
+      ]);
+      this.wire(stdin, stdout, stderr);
+      this.emit("spawn");
+    };
+    run().catch((cause: unknown) => {
+      if (this.id !== undefined) this.connection.send({ t: "signal", id: this.id, signal: "SIGKILL" });
+      this.emit("error", cause instanceof Error ? cause : new Error(String(cause)));
+    });
+  }
+
+  private async attach(fd: KeeperFd, offset?: number) {
+    const socket = await connectSocket(this.connection.socketPath);
+    const header: KeeperAttach = {
+      t: "attach",
+      id: this.id!,
+      fd,
+      ...(offset === undefined ? {} : { offset }),
+    };
+    socket.write(`${JSON.stringify(header)}\n`);
+    return socket;
+  }
+
+  private wire(stdin: NodeNet.Socket, stdout: NodeNet.Socket, stderr: NodeNet.Socket) {
+    this.sockets[0] = stdin;
+    this.sockets[1] = stdout;
+    this.sockets[2] = stderr;
+    for (const socket of [stdin, stdout, stderr]) socket.on("error", () => {});
+    stdout.on("data", (chunk: Buffer) => {
+      if (this.frozen) this.frozenOutput.push(chunk);
+      else this.consume(chunk);
+    });
+    stdout.once("end", () => this.endOutput("stdout"));
+    stderr.on("data", (chunk: Buffer) => {
+      if (!this.frozen && !this.stderr.push(chunk)) stderr.pause();
+    });
+    stderr.once("end", () => this.endOutput("stderr"));
+    const queued = this.agentWrites;
+    this.agentWrites = [];
+    for (const text of queued) this.writeAgent(text);
+  }
+
+  private consume(chunk: Buffer) {
+    this.stdoutPending =
+      this.stdoutPending.length === 0 ? chunk : Buffer.concat([this.stdoutPending, chunk]);
+    let newline = this.stdoutPending.indexOf(10);
+    while (newline !== -1) {
+      const line = this.stdoutPending.subarray(0, newline).toString("utf8");
+      this.stdoutPending = this.stdoutPending.subarray(newline + 1);
+      this.stdoutPosition += Buffer.byteLength(line) + 1;
+      this.route(this.shim.fromAgent(line));
+      newline = this.stdoutPending.indexOf(10);
+    }
+  }
+
+  private route(output: { readonly toClient: ReadonlyArray<string>; readonly toAgent: ReadonlyArray<string> }) {
+    for (const line of output.toAgent) this.writeAgent(`${line}\n`);
+    for (const line of output.toClient) {
+      if (!this.stdout.push(`${line}\n`)) this.sockets[1]?.pause();
+    }
+  }
+
+  private writeAgent(text: string) {
+    const socket = this.sockets[0];
+    if (socket === undefined || this.frozen) {
+      this.agentWrites.push(text);
+      return;
+    }
+    if (this.held || this.exited) return;
+    this.stdinBytes += Buffer.byteLength(text);
+    socket.write(text);
+  }
+
+  private endOutput(stream: "stdout" | "stderr") {
+    if (this.frozen || this.held || this.ended[stream]) return;
+    this.ended[stream] = true;
+    if (stream === "stdout") {
+      if (this.stdoutPending.length > 0) this.stdout.push(this.stdoutPending);
+      this.stdoutPending = Buffer.alloc(0);
+      this.stdout.push(null);
+    } else {
+      this.stderr.push(null);
+    }
+  }
+
+  onExit(code: number | null, signal: NodeJS.Signals | null) {
+    if (this.exited || this.held) return;
+    this.exited = true;
+    this.exitCode = code;
+    this.signalCode = signal;
+    this.stdin.destroy();
+    this.emit("exit", code, signal);
+  }
+
+  onKeeperLost() {
+    if (this.held) return;
+    this.endOutput("stdout");
+    this.endOutput("stderr");
+    this.onExit(null, "SIGKILL");
+  }
+
+  /** What this server sees of a held agent when it stops it: an exit, while the agent runs on. */
+  emulateExit(signal: NodeJS.Signals) {
+    if (this.exited) return;
+    this.exited = true;
+    this.signalCode = signal;
+    this.stdin.destroy();
+    if (!this.ended.stdout) this.stdout.push(null);
+    if (!this.ended.stderr) this.stderr.push(null);
+    this.ended.stdout = true;
+    this.ended.stderr = true;
+    this.emit("exit", null, signal);
+  }
+
+  async hold(): Promise<boolean> {
+    if (this.exited || this.held || this.id === undefined || this.pid === undefined) return false;
+    if (!this.shim.holdable()) return false;
+    this.frozen = true;
+    const reply = await this.connection.request({
+      t: "hold",
+      id: this.id,
+      stdinBytes: this.stdinBytes,
+      stdoutOffset: this.stdoutPosition,
+      keys: this.shim.sessionIds(),
+      snapshot: this.shim.snapshot(),
+    });
+    if (reply.t !== "held") {
+      this.frozen = false;
+      const output = this.frozenOutput;
+      this.frozenOutput = [];
+      for (const chunk of output) this.consume(chunk);
+      const writes = this.agentWrites;
+      this.agentWrites = [];
+      for (const text of writes) this.writeAgent(text);
+      return false;
+    }
+    this.held = true;
+    this.agentWrites = [];
+    this.frozenOutput = [];
+    for (const socket of this.sockets) socket?.destroy();
+    holdProcessGroup(this.pid, (signal) => this.emulateExit(signal));
+    return true;
+  }
+
+  kill(signal: NodeJS.Signals | number = "SIGTERM"): boolean {
+    if (this.exited || this.id === undefined) return false;
+    const name = typeof signal === "number" ? "SIGTERM" : signal;
+    if (this.held) {
+      setImmediate(() => this.emulateExit(name));
+      return true;
+    }
+    this.connection.send({ t: "signal", id: this.id, signal: name });
+    return true;
+  }
+
+  ref(): void {
+    for (const socket of this.sockets) socket?.ref();
+  }
+
+  unref(): void {
+    for (const socket of this.sockets) socket?.unref();
+  }
+}
+
+export interface ProviderKeeperShape {
+  readonly processKeeper: ProcessKeeper.ProcessKeeperShape;
+  /** True once, when someone asked this server to hand its running turns to the next one. */
+  readonly takeHotSwapRequest: Effect.Effect<boolean>;
+  /** Hands every running ACP turn to the keeper. Returns how many agents it now holds. */
+  readonly holdRunningAgents: Effect.Effect<number>;
+}
+
+export class ProviderKeeper extends Context.Service<ProviderKeeper, ProviderKeeperShape>()(
+  "t3/providerKeeper/ProviderKeeper",
+) {}
+
+const keeperArguments = Effect.fn("ProviderKeeper.keeperArguments")(function* () {
+  if (yield* HostProcess.IsExecutable) return ["__provider-keeper"];
+  const fromSource = import.meta.url.endsWith(".ts");
+  const entry = new URL(
+    fromSource ? "../provider-keeper.ts" : "./provider-keeper.mjs",
+    import.meta.url,
+  );
+  return [...(fromSource ? ["--experimental-strip-types"] : []), NodeUrl.fileURLToPath(entry)];
+});
+
+/** Agents stay direct children of the server. */
+const disabled: ProviderKeeperShape = {
+  processKeeper: {
+    acpSpawner: (input) => input.fallback,
+    continueInFlightPrompt: () => Effect.succeed(false),
+  },
+  takeHotSwapRequest: Effect.succeed(false),
+  holdRunningAgents: Effect.succeed(0),
+};
+
+export const make = Effect.fn("ProviderKeeper.make")(function* () {
+  const platform = yield* HostProcess.Platform;
+  const enabled =
+    (yield* Config.String("T3CODE_PROVIDER_KEEPER").pipe(
+      Config.withDefault("1"),
+      Effect.orElseSucceed(() => "1"),
+    )) !== "0";
+  // Linux contains agents in cgroups and Windows has no process groups; both stay direct children.
+  if (platform !== "darwin" || !enabled) return disabled;
+  const { stateDir } = yield* ServerConfig.ServerConfig;
+  const executablePath = yield* HostProcess.ExecutablePath;
+  const args = yield* keeperArguments();
+  const socketPath = keeperSocketPath(stateDir);
+  const directory = keeperDirectory(stateDir);
+
+  const launchKeeper = () => {
+    NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true, mode: 0o700 });
+    const child = NodeChildProcess.spawn(executablePath, [...args, socketPath], {
+      cwd: "/",
+      detached: true,
+      stdio: "ignore",
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        TMPDIR: process.env.TMPDIR,
+        ELECTRON_RUN_AS_NODE: "1",
+      },
+    });
+    child.on("error", () => {});
+    child.unref();
+  };
+
+  const open = async (): Promise<KeeperConnection> => {
+    let socket: NodeNet.Socket | undefined;
+    for (let attempt = 0; attempt < CONNECT_ATTEMPTS && socket === undefined; attempt++) {
+      try {
+        socket = await connectSocket(socketPath);
+      } catch {
+        if (attempt === 0) launchKeeper();
+        await delay(CONNECT_RETRY_MS);
+      }
+    }
+    if (socket === undefined) throw new Error("The provider keeper did not start.");
+    socket.write(`${JSON.stringify({ t: "hello", rid: 0, v: KEEPER_PROTOCOL_VERSION })}\n`);
+    const connection = new KeeperConnection(socket, socketPath);
+    return connection;
+  };
+
+  let current: Promise<KeeperConnection | undefined> | undefined;
+  const connection = () => {
+    if (current === undefined) {
+      current = open().then(
+        (opened) => {
+          opened.socket.once("close", () => {
+            current = undefined;
+          });
+          return opened;
+        },
+        () => {
+          current = undefined;
+          return undefined;
+        },
+      );
+    }
+    return current;
+  };
+  const children = new Map<number, KeptChild>();
+
+  const spawnKept = (
+    opened: KeeperConnection,
+    command: string,
+    commandArgs: ReadonlyArray<string>,
+    options: NodeChildProcess.SpawnOptions,
+  ): NodeChildProcessSpawner.SpawnedChildProcess => {
+    const child = new KeptChild(opened);
+    const adoptSessionId = options.env?.[ADOPT_ENV_KEY] || undefined;
+    child.once("spawn", () => children.set(child.pid!, child));
+    child.once("exit", () => {
+      if (child.pid !== undefined && children.get(child.pid) === child) children.delete(child.pid);
+    });
+    child.start({ command, args: commandArgs, options, adoptSessionId });
+    return child;
+  };
+
+  let opened: KeeperConnection | undefined;
+  const hosted = Context.get(
+    yield* Layer.build(
+      NodeChildProcessSpawner.layerWithSpawn((command, commandArgs, options) =>
+        spawnKept(opened!, command, commandArgs, options),
+      ),
+    ),
+    ChildProcessSpawner.ChildProcessSpawner,
+  );
+
+  const processKeeper: ProcessKeeper.ProcessKeeperShape = {
+    acpSpawner: (input) =>
+      ChildProcessSpawner.make((command) =>
+        Effect.flatMap(
+          Effect.promise(() => connection()),
+          (connected) => {
+            if (connected === undefined || command._tag !== "StandardCommand") {
+              return input.fallback.spawn(command);
+            }
+            opened = connected;
+            return hosted.spawn(
+              ChildProcess.make(command.command, command.args, {
+                ...command.options,
+                env: {
+                  ...command.options.env,
+                  ...(input.resumeSessionId === undefined
+                    ? {}
+                    : { [ADOPT_ENV_KEY]: input.resumeSessionId }),
+                },
+              }),
+            );
+          },
+        ),
+      ),
+    continueInFlightPrompt: (pid, sessionId) =>
+      Effect.sync(() => children.get(pid)?.shim.continueInFlightPrompt(sessionId) ?? false),
+  };
+
+  const takeHotSwapRequest = Effect.gen(function* () {
+    const expiresAt = yield* Effect.sync(() => {
+      const path = hotSwapRequestPath(stateDir);
+      try {
+        const text = NodeFS.readFileSync(path, "utf8");
+        NodeFS.rmSync(path, { force: true });
+        return Number(text.trim());
+      } catch {
+        return Number.NaN;
+      }
+    });
+    return Number.isFinite(expiresAt) && (yield* Clock.currentTimeMillis) < expiresAt;
+  });
+
+  const holdRunningAgents = Effect.promise(async () => {
+    const results = await Promise.all([...children.values()].map((child) => child.hold()));
+    return results.filter(Boolean).length;
+  }).pipe(
+    Effect.tap((held) =>
+      held === 0 ? Effect.void : Effect.logInfo("Provider keeper holds running agents", { held }),
+    ),
+  );
+
+  // Leaving stops every agent this server did not hand over.
+  yield* Effect.addFinalizer(() =>
+    Effect.promise(async () => (await current)?.socket.destroy()).pipe(Effect.ignore),
+  );
+  NodeFS.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  return { processKeeper, takeHotSwapRequest, holdRunningAgents } satisfies ProviderKeeperShape;
+});
+
+const layerKeeper: Layer.Layer<
+  ProviderKeeper,
+  never,
+  ServerConfig.ServerConfig | FileSystem.FileSystem | Path.Path
+> = Layer.effect(ProviderKeeper, make());
+
+export const layer: Layer.Layer<
+  ProviderKeeper | ProcessKeeper.ProcessKeeper,
+  never,
+  ServerConfig.ServerConfig | FileSystem.FileSystem | Path.Path
+> = Layer.effect(
+  ProcessKeeper.ProcessKeeper,
+  Effect.gen(function* () {
+    return (yield* ProviderKeeper).processKeeper;
+  }),
+).pipe(Layer.provideMerge(layerKeeper));
