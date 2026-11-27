@@ -7,8 +7,8 @@ import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
-import { StringDecoder } from "node:string_decoder";
-import * as NodeUrl from "node:url";
+import * as NodeStringDecoder from "node:string_decoder";
+import * as NodeURL from "node:url";
 
 import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner";
 import {
@@ -16,10 +16,7 @@ import {
   type AcpHandoffSnapshot,
   makeAcpHandoffShim,
 } from "@t3tools/provider-acp/server/handoffShim";
-import {
-  holdProcessGroup,
-  releaseProcessGroup,
-} from "@t3tools/provider-core/server/processGroup";
+import { holdProcessGroup, releaseProcessGroup } from "@t3tools/provider-core/server/processGroup";
 import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
@@ -42,7 +39,9 @@ import {
 } from "./keeperWorker.ts";
 
 /** Travels with a spawn through the native spawner; never reaches the agent. */
+// Carry keeper inputs through the native spawner, which only passes command, args and options.
 const ADOPT_ENV_KEY = "__T3_KEEPER_ADOPT_SESSION";
+const THREAD_ENV_KEY = "__T3_KEEPER_THREAD";
 const HOT_SWAP_FILE = "hot-swap";
 const MCP_CREDENTIALS_FILE = "mcp-credentials.json";
 const CONNECT_ATTEMPTS = 100;
@@ -51,7 +50,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 // macOS sun_path holds 104 bytes; deep worktree state dirs would not fit.
 const MAX_SOCKET_PATH = 100;
 
-export const keeperDirectory = (stateDir: string) => NodePath.join(stateDir, "provider-keeper");
+const keeperDirectory = (stateDir: string) => NodePath.join(stateDir, "provider-keeper");
 
 export const keeperSocketPath = (stateDir: string) => {
   const name = `keeper-v${KEEPER_PROTOCOL_VERSION}.sock`;
@@ -61,7 +60,7 @@ export const keeperSocketPath = (stateDir: string) => {
   return NodePath.join(NodeOS.tmpdir(), `t3-keeper-${hash}-${name}`);
 };
 
-export const hotSwapRequestPath = (stateDir: string) =>
+const hotSwapRequestPath = (stateDir: string) =>
   NodePath.join(keeperDirectory(stateDir), HOT_SWAP_FILE);
 
 export const mcpCredentialsPath = (stateDir: string) =>
@@ -178,6 +177,7 @@ class KeptChild
   readonly stderr: NodeStream.Readable;
   readonly stdio: Array<NodeStream.Readable | NodeStream.Writable | null>;
   id: string | undefined;
+  threadId: string | undefined;
   shim: AcpHandoffShim = makeAcpHandoffShim();
   adopted = false;
   /** Stops all traffic while a hold is being negotiated. */
@@ -193,7 +193,7 @@ class KeptChild
   private agentWrites: Array<string> = [];
   private frozenOutput: Array<Buffer> = [];
   private stdoutPending: Buffer = Buffer.alloc(0);
-  private readonly clientDecoder = new StringDecoder("utf8");
+  private readonly clientDecoder = new NodeStringDecoder.StringDecoder("utf8");
   private clientPending = "";
   private readonly ended = { stdout: false, stderr: false };
 
@@ -264,7 +264,6 @@ class KeptChild
       }
       if (reply === undefined || reply.t !== "adopted") {
         const env = { ...(input.options.env ?? process.env) };
-        delete env[ADOPT_ENV_KEY];
         reply = await this.connection.request({
           t: "spawn",
           command: input.command,
@@ -302,7 +301,8 @@ class KeptChild
       this.emit("spawn");
     };
     run().catch((cause: unknown) => {
-      if (this.id !== undefined) this.connection.send({ t: "signal", id: this.id, signal: "SIGKILL" });
+      if (this.id !== undefined)
+        this.connection.send({ t: "signal", id: this.id, signal: "SIGKILL" });
       this.emit("error", cause instanceof Error ? cause : new Error(String(cause)));
     });
   }
@@ -351,7 +351,10 @@ class KeptChild
     }
   }
 
-  private route(output: { readonly toClient: ReadonlyArray<string>; readonly toAgent: ReadonlyArray<string> }) {
+  private route(output: {
+    readonly toClient: ReadonlyArray<string>;
+    readonly toAgent: ReadonlyArray<string>;
+  }) {
     for (const line of output.toAgent) this.writeAgent(`${line}\n`);
     for (const line of output.toClient) {
       if (!this.stdout.push(`${line}\n`)) this.sockets[1]?.pause();
@@ -483,8 +486,8 @@ export interface ProviderKeeperShape {
   readonly processKeeper: ProcessKeeper.ProcessKeeperShape;
   /** True once, when someone asked this server to hand its running turns to the next one. */
   readonly takeHotSwapRequest: Effect.Effect<boolean>;
-  /** Hands every running ACP turn to the keeper. Returns how many agents it now holds. */
-  readonly holdRunningAgents: Effect.Effect<number>;
+  /** Hands the running ACP turns of these threads to the keeper. Returns how many it now holds. */
+  readonly holdRunningAgents: (threadIds: ReadonlySet<string>) => Effect.Effect<number>;
 }
 
 export class ProviderKeeper extends Context.Service<ProviderKeeper, ProviderKeeperShape>()(
@@ -498,7 +501,7 @@ const keeperArguments = Effect.fn("ProviderKeeper.keeperArguments")(function* ()
     fromSource ? "../provider-keeper.ts" : "./provider-keeper.mjs",
     import.meta.url,
   );
-  return [...(fromSource ? ["--experimental-strip-types"] : []), NodeUrl.fileURLToPath(entry)];
+  return [...(fromSource ? ["--experimental-strip-types"] : []), NodeURL.fileURLToPath(entry)];
 });
 
 /** Agents stay direct children of the server. */
@@ -508,7 +511,7 @@ const disabled: ProviderKeeperShape = {
     continueInFlightPrompt: () => Effect.succeed(false),
   },
   takeHotSwapRequest: Effect.succeed(false),
-  holdRunningAgents: Effect.succeed(0),
+  holdRunningAgents: () => Effect.succeed(0),
 };
 
 export const make = Effect.fn("ProviderKeeper.make")(function* () {
@@ -586,12 +589,22 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
     options: NodeChildProcess.SpawnOptions,
   ): NodeChildProcessSpawner.SpawnedChildProcess => {
     const child = new KeptChild(opened);
-    const adoptSessionId = options.env?.[ADOPT_ENV_KEY] || undefined;
+    const {
+      [ADOPT_ENV_KEY]: adoptSessionId,
+      [THREAD_ENV_KEY]: threadId,
+      ...env
+    } = options.env ?? process.env;
+    child.threadId = threadId || undefined;
     child.once("spawn", () => children.set(child.pid!, child));
     child.once("exit", () => {
       if (child.pid !== undefined && children.get(child.pid) === child) children.delete(child.pid);
     });
-    child.start({ command, args: commandArgs, options, adoptSessionId });
+    child.start({
+      command,
+      args: commandArgs,
+      options: { ...options, env },
+      adoptSessionId: adoptSessionId || undefined,
+    });
     return child;
   };
 
@@ -623,6 +636,7 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
                   ...(input.resumeSessionId === undefined
                     ? {}
                     : { [ADOPT_ENV_KEY]: input.resumeSessionId }),
+                  ...(input.threadId === undefined ? {} : { [THREAD_ENV_KEY]: input.threadId }),
                 },
               }),
             );
@@ -647,14 +661,18 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
     return Number.isFinite(expiresAt) && (yield* Clock.currentTimeMillis) < expiresAt;
   });
 
-  const holdRunningAgents = Effect.promise(async () => {
-    const results = await Promise.all([...children.values()].map((child) => child.hold()));
-    return results.filter(Boolean).length;
-  }).pipe(
-    Effect.tap((held) =>
-      held === 0 ? Effect.void : Effect.logInfo("Provider keeper holds running agents", { held }),
-    ),
-  );
+  const holdRunningAgents = (threadIds: ReadonlySet<string>) =>
+    Effect.promise(async () => {
+      const handed = [...children.values()].filter(
+        (child) => child.threadId !== undefined && threadIds.has(child.threadId),
+      );
+      const results = await Promise.all(handed.map((child) => child.hold()));
+      return results.filter(Boolean).length;
+    }).pipe(
+      Effect.tap((held) =>
+        held === 0 ? Effect.void : Effect.logInfo("Provider keeper holds running agents", { held }),
+      ),
+    );
 
   // Leaving stops every agent this server did not hand over.
   yield* Effect.addFinalizer(() =>

@@ -264,7 +264,10 @@ export interface KeeperHandle {
   readonly close: () => void;
 }
 
-export function startKeeper(socketPath: string, options: KeeperOptions = {}): Promise<KeeperHandle> {
+export function startKeeper(
+  socketPath: string,
+  options: KeeperOptions = {},
+): Promise<KeeperHandle> {
   const holdTimeoutMs = options.holdTimeoutMs ?? DEFAULT_HOLD_TIMEOUT_MS;
   const idleExitMs = options.idleExitMs ?? DEFAULT_IDLE_EXIT_MS;
   const limits = {
@@ -353,7 +356,8 @@ export function startKeeper(socketPath: string, options: KeeperOptions = {}): Pr
       return;
     }
     child.once("error", (cause) => {
-      if (child.pid === undefined) send(owner, { t: "error", rid: request.rid, error: toSpawnError(cause) });
+      if (child.pid === undefined)
+        send(owner, { t: "error", rid: request.rid, error: toSpawnError(cause) });
     });
     child.once("spawn", () => {
       const id = `${process.pid}-${++nextId}`;
@@ -378,8 +382,12 @@ export function startKeeper(socketPath: string, options: KeeperOptions = {}): Pr
       processes.set(id, kept);
       owner.processes.add(kept);
       if (idleTimer !== undefined) clearTimeout(idleTimer);
-      child.stdout!.on("data", (chunk: Buffer) => kept.stdout.append(chunk, kept.held !== undefined));
-      child.stderr!.on("data", (chunk: Buffer) => kept.stderr.append(chunk, kept.held !== undefined));
+      child.stdout!.on("data", (chunk: Buffer) =>
+        kept.stdout.append(chunk, kept.held !== undefined),
+      );
+      child.stderr!.on("data", (chunk: Buffer) =>
+        kept.stderr.append(chunk, kept.held !== undefined),
+      );
       child.stdout!.once("end", () => kept.stdout.finish());
       child.stderr!.once("end", () => kept.stderr.finish());
       child.stdin!.on("error", () => {});
@@ -523,7 +531,7 @@ export function startKeeper(socketPath: string, options: KeeperOptions = {}): Pr
     socket.once("close", () => {
       owners.delete(owner);
       // A server that left without holding a process takes it down, as a direct child would.
-      for (const kept of [...owner.processes]) {
+      for (const kept of owner.processes) {
         if (kept.held !== undefined) {
           kept.owner = undefined;
           continue;
@@ -536,7 +544,12 @@ export function startKeeper(socketPath: string, options: KeeperOptions = {}): Pr
     const handle = (request: KeeperRequest) => {
       switch (request.t) {
         case "hello":
-          send(owner, { t: "hello", rid: request.rid, v: KEEPER_PROTOCOL_VERSION, pid: process.pid });
+          send(owner, {
+            t: "hello",
+            rid: request.rid,
+            v: KEEPER_PROTOCOL_VERSION,
+            pid: process.pid,
+          });
           break;
         case "spawn":
           launch(owner, request);
@@ -639,7 +652,10 @@ export function startKeeper(socketPath: string, options: KeeperOptions = {}): Pr
           server,
           close,
           processes: () =>
-            [...processes.values()].map((kept) => ({ pid: kept.pid, held: kept.held !== undefined })),
+            [...processes.values()].map((kept) => ({
+              pid: kept.pid,
+              held: kept.held !== undefined,
+            })),
         });
       });
     };

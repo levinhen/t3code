@@ -9,6 +9,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
+import { AgentScopeThreadId } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -33,6 +34,8 @@ const received = (requestLogPath: string) =>
     .filter((line) => line.length > 0)
     .map((line) => (JSON.parse(line) as { readonly method?: string }).method)
     .filter((method) => method !== undefined);
+
+const THREAD = "thread-1";
 
 /** One server: its own keeper connection and an ACP runtime spawned through it. */
 const startServer = (input: {
@@ -62,11 +65,13 @@ const startServer = (input: {
         : { resumeSessionId: input.resumeSessionId, resumeMethod: "resume" as const }),
     }).pipe(
       Effect.provideService(ProcessKeeper.ProcessKeeper, keeper.processKeeper),
+      Effect.provideService(AgentScopeThreadId, THREAD),
       Scope.provide(input.scope),
     );
     yield* runtime.getEvents().pipe(
       Stream.runForEach((event) => {
-        if (event._tag === "EventStreamBarrier") return Deferred.succeed(event.acknowledge, undefined);
+        if (event._tag === "EventStreamBarrier")
+          return Deferred.succeed(event.acknowledge, undefined);
         if (event._tag !== "ContentDelta") return Effect.void;
         input.texts.push(event.text);
         return input.onText?.(event.text) ?? Effect.void;
@@ -104,7 +109,9 @@ describe("ProviderKeeper", () => {
         requestLogPath,
         texts: firstTexts,
         onText: (text) =>
-          text.startsWith("before release") ? Deferred.succeed(turnRunning, undefined) : Effect.void,
+          text.startsWith("before release")
+            ? Deferred.succeed(turnRunning, undefined)
+            : Effect.void,
       });
       const firstPrompt = yield* first.runtime
         .prompt({ prompt: [{ type: "text", text: "work" }] })
@@ -112,7 +119,7 @@ describe("ProviderKeeper", () => {
       yield* Deferred.await(turnRunning);
       const [agent] = keeper.processes();
 
-      expect(yield* first.keeper.holdRunningAgents).toBe(1);
+      expect(yield* first.keeper.holdRunningAgents(new Set([THREAD]))).toBe(1);
       // Shutdown still closes the session: that must neither reach the agent nor wait on it.
       expect(Exit.isFailure(yield* Effect.exit(first.runtime.closeSession()))).toBe(true);
       // The first server shuts down as usual; its stop only ends its own view of the agent.
@@ -143,10 +150,14 @@ describe("ProviderKeeper", () => {
       expect(nextTexts.join("")).toContain("after release. ");
       // One agent process saw one handshake and one prompt: the turn never restarted.
       expect(received(requestLogPath)).toEqual(["initialize", "session/new", "session/prompt"]);
-    }).pipe(Effect.scoped, Effect.provide(layer(baseDir)), Effect.provideService(HostProcess.Platform, "darwin"));
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layer(baseDir)),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
   });
 
-  it.live("stops the agents of a server that leaves without handing them over", () => {
+  it.live("stops the agents of threads the next server does not continue", () => {
     const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
     return Effect.gen(function* () {
       yield* Effect.addFinalizer(() =>
@@ -171,11 +182,18 @@ describe("ProviderKeeper", () => {
         texts: [],
         onText: () => Deferred.succeed(turnRunning, undefined),
       });
-      yield* server.runtime.prompt({ prompt: [{ type: "text", text: "work" }] }).pipe(Effect.forkChild);
+      yield* server.runtime
+        .prompt({ prompt: [{ type: "text", text: "work" }] })
+        .pipe(Effect.forkChild);
       yield* Deferred.await(turnRunning);
       const [agent] = keeper.processes();
+      expect(yield* server.keeper.holdRunningAgents(new Set(["another-thread"]))).toBe(0);
       yield* Scope.close(scope, Exit.void);
       expect(yield* Deferred.await(exited)).toBe(agent!.pid);
-    }).pipe(Effect.scoped, Effect.provide(layer(baseDir)), Effect.provideService(HostProcess.Platform, "darwin"));
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layer(baseDir)),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
   });
 });

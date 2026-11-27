@@ -26,9 +26,13 @@ const runningTurn = () => {
       result: { sessionId: "s1", modes: { currentModeId: "ask", availableModes: [] } },
     }),
   );
-  shim.fromClient(line({ id: 3, method: "session/set_mode", params: { sessionId: "s1", modeId: "code" } }));
+  shim.fromClient(
+    line({ id: 3, method: "session/set_mode", params: { sessionId: "s1", modeId: "code" } }),
+  );
   shim.fromAgent(line({ id: 3, result: {} }));
-  shim.fromClient(line({ id: 4, method: "session/prompt", params: { sessionId: "s1", prompt: [] } }));
+  shim.fromClient(
+    line({ id: 4, method: "session/prompt", params: { sessionId: "s1", prompt: [] } }),
+  );
   expect(shim.fromAgent(update("before")).toClient).toEqual([update("before")]);
   return shim;
 };
@@ -36,10 +40,12 @@ const runningTurn = () => {
 const adopt = (shim: AcpHandoffShim) => {
   expect(shim.holdable()).toBe(true);
   const next = makeAcpHandoffShim(JSON.parse(JSON.stringify(shim.snapshot())));
-  expect(parsed(next.fromClient(line({ id: 1, method: "initialize", params: {} })).toClient)).toEqual([
-    { jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } },
-  ]);
-  const resumed = next.fromClient(line({ id: 2, method: "session/resume", params: { sessionId: "s1" } }));
+  expect(
+    parsed(next.fromClient(line({ id: 1, method: "initialize", params: {} })).toClient),
+  ).toEqual([{ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }]);
+  const resumed = next.fromClient(
+    line({ id: 2, method: "session/resume", params: { sessionId: "s1" } }),
+  );
   expect(resumed.toAgent).toEqual([]);
   expect(parsed(resumed.toClient)).toEqual([
     { jsonrpc: "2.0", id: 2, result: { modes: { currentModeId: "code", availableModes: [] } } },
@@ -57,9 +63,9 @@ describe("makeAcpHandoffShim", () => {
       line({ id: 3, method: "session/prompt", params: { sessionId: "s1", prompt: [] } }),
     );
     expect(joined).toEqual({ toClient: [update("after")], toAgent: [] });
-    expect(parsed(next.fromAgent(line({ id: 4, result: { stopReason: "end_turn" } })).toClient)).toEqual([
-      { jsonrpc: "2.0", id: 3, result: { stopReason: "end_turn" } },
-    ]);
+    expect(
+      parsed(next.fromAgent(line({ id: 4, result: { stopReason: "end_turn" } })).toClient),
+    ).toEqual([{ jsonrpc: "2.0", id: 3, result: { stopReason: "end_turn" } }]);
     // Later requests get ids the agent has not seen and answers keep the client's ids.
     const request = next.fromClient(
       line({ id: 4, method: "session/set_config_option", params: { sessionId: "s1" } }),
@@ -92,7 +98,11 @@ describe("makeAcpHandoffShim", () => {
 
   it("ends the orphaned turn before any other prompt reaches the agent", () => {
     const next = adopt(runningTurn());
-    const prompt = line({ id: 3, method: "session/prompt", params: { sessionId: "s1", prompt: [] } });
+    const prompt = line({
+      id: 3,
+      method: "session/prompt",
+      params: { sessionId: "s1", prompt: [] },
+    });
     expect(parsed(next.fromClient(prompt).toAgent)).toEqual([
       { jsonrpc: "2.0", method: "session/cancel", params: { sessionId: "s1" } },
     ]);
@@ -111,15 +121,19 @@ describe("makeAcpHandoffShim", () => {
     expect(parsed(ended.toAgent)).toEqual([
       { jsonrpc: "2.0", id: 5, method: "session/prompt", params: { sessionId: "s1", prompt: [] } },
     ]);
-    expect(parsed(next.fromAgent(line({ id: 5, result: { stopReason: "end_turn" } })).toClient)).toEqual(
-      [{ jsonrpc: "2.0", id: 3, result: { stopReason: "end_turn" } }],
-    );
+    expect(
+      parsed(next.fromAgent(line({ id: 5, result: { stopReason: "end_turn" } })).toClient),
+    ).toEqual([{ jsonrpc: "2.0", id: 3, result: { stopReason: "end_turn" } }]);
   });
 
   it("holds a running turn only while nobody has to answer the agent", () => {
     const shim = runningTurn();
     shim.fromAgent(
-      line({ id: 9, method: "session/request_permission", params: { sessionId: "s1", options: [] } }),
+      line({
+        id: 9,
+        method: "session/request_permission",
+        params: { sessionId: "s1", options: [] },
+      }),
     );
     expect(shim.holdable()).toBe(false);
     shim.fromClient(line({ id: 9, result: { outcome: { outcome: "cancelled" } } }));

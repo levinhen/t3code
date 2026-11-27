@@ -1,12 +1,7 @@
 /**
- * Lets a server take over a live ACP connection that an earlier server left running.
- *
- * The shim sits on the newline-delimited JSON-RPC stream between the T3 ACP client and the agent.
- * While it owns a connection it records what a successor needs: the negotiated `initialize` result,
- * each session's latest setup, and the requests either side has not answered. A successor built from
- * that snapshot answers the new client's handshake (`initialize`, `session/load`, `session/resume`)
- * itself, so the agent never sees a second one, and joins the turn the agent is still running to the
- * new client's restart continuation. The agent only ever sees spec-compliant traffic.
+ * Lets a server take over a live ACP connection an earlier server left running. A successor answers
+ * the new client's handshake from the recorded snapshot and joins its restart continuation to the
+ * turn still running, so the agent never sees a second handshake or prompt.
  */
 
 export type AcpJsonRpcId = string | number;
@@ -191,7 +186,8 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
       typeof update.currentModeId === "string"
     ) {
       patchSession(sessionId, (setup) => {
-        if (isObject(setup.modes)) setup.modes = { ...setup.modes, currentModeId: update.currentModeId };
+        if (isObject(setup.modes))
+          setup.modes = { ...setup.modes, currentModeId: update.currentModeId };
       });
     }
   };
@@ -280,10 +276,15 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
       return { toClient: [], toAgent: [line] };
     }
     if (!isId(message.id)) {
-      if (method === "$/cancel_request" && isObject(message.params) && isId(message.params.requestId)) {
+      if (
+        method === "$/cancel_request" &&
+        isObject(message.params) &&
+        isId(message.params.requestId)
+      ) {
         const requestId = message.params.requestId;
         for (const [key, request] of outgoing) {
-          if (request.clientId === undefined || idKey(request.clientId) !== idKey(requestId)) continue;
+          if (request.clientId === undefined || idKey(request.clientId) !== idKey(requestId))
+            continue;
           const agentId = Number(key.slice("number:".length));
           return {
             toClient: [],
@@ -395,7 +396,9 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
       initialize,
       sessions: [...sessions].map(([sessionId, setup]) => ({ sessionId, setup })),
       pendingOutgoing: [...outgoing].map(([key, request]) => ({
-        id: key.startsWith("number:") ? Number(key.slice("number:".length)) : key.slice("string:".length),
+        id: key.startsWith("number:")
+          ? Number(key.slice("number:".length))
+          : key.slice("string:".length),
         method: request.method,
         ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
       })),

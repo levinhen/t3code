@@ -38,32 +38,32 @@ const encodeHandoff = Schema.encodeSync(HandoffFile);
 const decodeHandoff = Schema.decodeUnknownOption(HandoffFile);
 
 /**
- * On a requested hot swap, hands the running ACP turns to the keeper before sessions stop. Held
- * agents keep their T3 MCP tokens, so the next server must keep honoring them.
+ * On a requested hot swap, hands the running ACP turns of `continuedThreads` to the keeper before
+ * sessions stop. Held agents keep their T3 MCP tokens, so the next server must keep honoring them.
  */
-export const handOffRunningAgents = Effect.gen(function* () {
-  const keeper = yield* Effect.serviceOption(ProviderKeeper.ProviderKeeper);
-  if (Option.isNone(keeper) || !(yield* keeper.value.takeHotSwapRequest)) return;
-  const held = yield* keeper.value.holdRunningAgents;
-  const registry = yield* Effect.serviceOption(McpSessionRegistry.McpSessionRegistry);
-  const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
-  if (held === 0 || Option.isNone(registry) || Option.isNone(config)) return;
-  const credentials = yield* registry.value.exportForHandoff;
-  const text = encodeHandoff({
-    expiresAt: (yield* Clock.currentTimeMillis) + CREDENTIALS_TTL_MS,
-    credentials,
-  });
-  yield* Effect.sync(() => {
-    const path = ProviderKeeper.mcpCredentialsPath(config.value.stateDir);
-    NodeFS.writeFileSync(`${path}.pending`, text, { mode: 0o600 });
-    NodeFS.renameSync(`${path}.pending`, path);
-  });
-  // Paragraph streaming holds text back until a boundary or until it idles. Held agents send this
-  // server nothing more, so their last text idles out and is stored before sessions stop.
-  yield* Effect.sleep(ASSISTANT_IDLE_FLUSH_MS + HELD_TEXT_FLUSH_MARGIN_MS);
-}).pipe(
+export const handOffRunningAgents = Effect.fn("providerKeeper.handOffRunningAgents")(
+  function* (continuedThreads: ReadonlySet<string>) {
+    const keeper = yield* Effect.serviceOption(ProviderKeeper.ProviderKeeper);
+    if (Option.isNone(keeper) || !(yield* keeper.value.takeHotSwapRequest)) return;
+    const held = yield* keeper.value.holdRunningAgents(continuedThreads);
+    const registry = yield* Effect.serviceOption(McpSessionRegistry.McpSessionRegistry);
+    const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+    if (held === 0 || Option.isNone(registry) || Option.isNone(config)) return;
+    const credentials = yield* registry.value.exportForHandoff;
+    const text = encodeHandoff({
+      expiresAt: (yield* Clock.currentTimeMillis) + CREDENTIALS_TTL_MS,
+      credentials,
+    });
+    yield* Effect.sync(() => {
+      const path = ProviderKeeper.mcpCredentialsPath(config.value.stateDir);
+      NodeFS.writeFileSync(`${path}.pending`, text, { mode: 0o600 });
+      NodeFS.renameSync(`${path}.pending`, path);
+    });
+    // Paragraph streaming holds text back until a boundary or until it idles. Held agents send this
+    // server nothing more, so their last text idles out and is stored before sessions stop.
+    yield* Effect.sleep(ASSISTANT_IDLE_FLUSH_MS + HELD_TEXT_FLUSH_MARGIN_MS);
+  },
   Effect.catchCause((cause) => Effect.logWarning("Hot swap handoff failed", { cause })),
-  Effect.withSpan("providerKeeper.handOffRunningAgents"),
 );
 
 export const restoreHandedOffCredentials = Effect.gen(function* () {

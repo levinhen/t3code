@@ -575,7 +575,7 @@ it.effect("prepares no continuation for background work another provider thread 
         ),
       ),
     );
-    yield* recovery.prepareForShutdown;
+    assert.deepEqual(yield* recovery.prepareForShutdown, new Set());
     assert.lengthOf(writes, 0);
     const ownWork = {
       ...projection,
@@ -602,7 +602,8 @@ it.effect("prepares no continuation for background work another provider thread 
         ),
       ),
     );
-    yield* ownRecovery.prepareForShutdown;
+    // The next server continues this thread, so a hot swap may hand its running turn over.
+    assert.deepEqual(yield* ownRecovery.prepareForShutdown, new Set([threadId]));
     assert.lengthOf(writes, 1);
     assert.deepEqual(writes[0]!.effects[0]?.request, {
       type: "provider-runtime.continue",

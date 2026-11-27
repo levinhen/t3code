@@ -7,6 +7,8 @@ export interface ProcessKeeperAcpSpawnInput {
   readonly fallback: ChildProcessSpawner.ChildProcessSpawner["Service"];
   /** A held agent already running this session is taken over instead of starting a new one. */
   readonly resumeSessionId?: string | undefined;
+  /** Only agents of threads the next server continues are handed over. */
+  readonly threadId?: string | undefined;
 }
 
 /**
@@ -27,5 +29,5 @@ export interface ProcessKeeperShape {
 
 /** Optional: read it with `Effect.serviceOption`, since only some hosts run a keeper. */
 export class ProcessKeeper extends Context.Service<ProcessKeeper, ProcessKeeperShape>()(
-  "t3/provider-core/ProcessKeeper",
+  "@t3tools/provider-core/server/ProcessKeeper",
 ) {}

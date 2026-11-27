@@ -484,8 +484,8 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         yield* Fiber.interrupt(workerFiber).pipe(Effect.ignore);
       }
       yield* providerRuntimeRecovery.prepareForShutdown.pipe(
-        // After continuations are recorded, so the next server resumes what the keeper holds.
-        Effect.andThen(HotSwap.handOffRunningAgents),
+        // Only turns the next server continues are handed over; the rest stop with their sessions.
+        Effect.flatMap(HotSwap.handOffRunningAgents),
         Effect.ensuring(providerSessions.shutdown),
       );
       const reconciliation = yield* providerRuntimeRecovery.reconcile("shutdown");

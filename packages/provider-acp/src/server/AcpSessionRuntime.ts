@@ -1551,7 +1551,11 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   const rootSpawner =
     keeper === undefined
       ? spawner
-      : keeper.acpSpawner({ fallback: spawner, resumeSessionId: options.resumeSessionId });
+      : keeper.acpSpawner({
+          fallback: spawner,
+          resumeSessionId: options.resumeSessionId,
+          threadId: yield* AgentScopeThreadId,
+        });
   const child = yield* rootSpawner
     .spawn(
       ChildProcess.make(containedSpawnCommand.command, containedSpawnCommand.args, {
