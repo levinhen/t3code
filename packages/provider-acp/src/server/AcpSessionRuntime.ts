@@ -1551,9 +1551,10 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   const rootSpawner =
     keeper === undefined
       ? spawner
-      : keeper.acpSpawner({
+      : keeper.spawner({
+          protocol: "acp",
           fallback: spawner,
-          resumeSessionId: options.resumeSessionId,
+          sessionKey: options.resumeSessionId,
           threadId: yield* AgentScopeThreadId,
         });
   const child = yield* rootSpawner
@@ -2899,7 +2900,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
                   ...payload,
                 } satisfies EffectAcpSchema.PromptRequest;
                 if (promptOptions?.continueInFlight === true && keeper !== undefined) {
-                  yield* keeper.continueInFlightPrompt(Number(child.pid), started.sessionId);
+                  yield* keeper.continueInFlightPrompt(started.sessionId);
                 }
                 const completed = yield* Deferred.make<void>();
                 const queued = yield* Deferred.make<void>();

@@ -11,11 +11,6 @@ import * as NodeStringDecoder from "node:string_decoder";
 import * as NodeURL from "node:url";
 
 import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner";
-import {
-  type AcpHandoffShim,
-  type AcpHandoffSnapshot,
-  makeAcpHandoffShim,
-} from "@t3tools/provider-acp/server/handoffShim";
 import { holdProcessGroup, releaseProcessGroup } from "@t3tools/provider-core/server/processGroup";
 import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -30,6 +25,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
+import { type HandoffProtocol, type HandoffShim, handoffProtocols } from "./handoffProtocol.ts";
 import {
   KEEPER_PROTOCOL_VERSION,
   type KeeperAttach,
@@ -38,10 +34,9 @@ import {
   type KeeperRequest,
 } from "./keeperWorker.ts";
 
-/** Travels with a spawn through the native spawner; never reaches the agent. */
-// Carry keeper inputs through the native spawner, which only passes command, args and options.
-const ADOPT_ENV_KEY = "__T3_KEEPER_ADOPT_SESSION";
-const THREAD_ENV_KEY = "__T3_KEEPER_THREAD";
+// Carries keeper inputs through the native spawner, which only passes command, args and options.
+// It never reaches the agent.
+const SPAWN_ENV_KEY = "__T3_KEEPER_SPAWN";
 const HOT_SWAP_FILE = "hot-swap";
 const MCP_CREDENTIALS_FILE = "mcp-credentials.json";
 const CONNECT_ATTEMPTS = 100;
@@ -177,8 +172,7 @@ class KeptChild
   readonly stderr: NodeStream.Readable;
   readonly stdio: Array<NodeStream.Readable | NodeStream.Writable | null>;
   id: string | undefined;
-  threadId: string | undefined;
-  shim: AcpHandoffShim = makeAcpHandoffShim();
+  shim: HandoffShim;
   adopted = false;
   /** Stops all traffic while a hold is being negotiated. */
   frozen = false;
@@ -198,10 +192,15 @@ class KeptChild
   private readonly ended = { stdout: false, stderr: false };
 
   readonly connection: KeeperConnection;
+  readonly spawn: KeptSpawn;
+  private readonly protocol: HandoffProtocol;
 
-  constructor(connection: KeeperConnection) {
+  constructor(connection: KeeperConnection, spawn: KeptSpawn, protocol: HandoffProtocol) {
     super();
     this.connection = connection;
+    this.spawn = spawn;
+    this.protocol = protocol;
+    this.shim = protocol.make({ threadId: spawn.threadId });
     this.stdout = new NodeStream.Readable({ read: () => this.sockets[1]?.resume() });
     this.stderr = new NodeStream.Readable({ read: () => this.sockets[2]?.resume() });
     this.stdin = new NodeStream.Writable({
@@ -248,19 +247,22 @@ class KeptChild
     readonly command: string;
     readonly args: ReadonlyArray<string>;
     readonly options: NodeChildProcess.SpawnOptions;
-    readonly adoptSessionId: string | undefined;
   }) {
     const cwd = typeof input.options.cwd === "string" ? input.options.cwd : process.cwd();
     const run = async () => {
       let reply: KeeperResponse | undefined;
-      if (input.adoptSessionId !== undefined) {
+      if (this.spawn.sessionKey !== undefined) {
         reply = await this.connection.request({
           t: "adopt",
-          key: input.adoptSessionId,
+          key: keeperKey(this.spawn.protocol, this.spawn.sessionKey),
           command: input.command,
           args: input.args,
           cwd,
         });
+        if (reply.t === "adopted" && !this.takeOver(reply)) {
+          this.connection.send({ t: "signal", id: reply.id, signal: "SIGKILL" });
+          reply = undefined;
+        }
       }
       if (reply === undefined || reply.t !== "adopted") {
         const env = { ...(input.options.env ?? process.env) };
@@ -286,7 +288,6 @@ class KeptChild
       if (reply.t === "adopted") {
         releaseProcessGroup(reply.pid);
         this.adopted = true;
-        this.shim = makeAcpHandoffShim(reply.snapshot as AcpHandoffSnapshot);
         this.stdoutPosition = reply.stdoutOffset;
       }
       this.id = reply.id;
@@ -305,6 +306,19 @@ class KeptChild
         this.connection.send({ t: "signal", id: this.id, signal: "SIGKILL" });
       this.emit("error", cause instanceof Error ? cause : new Error(String(cause)));
     });
+  }
+
+  /** Builds the successor shim; false when the held process speaks another protocol. */
+  private takeOver(reply: Extract<KeeperResponse, { readonly t: "adopted" }>) {
+    const held = reply.snapshot as { readonly protocol?: unknown; readonly state?: unknown } | null;
+    if (held === null || held.protocol !== this.spawn.protocol) return false;
+    try {
+      this.shim = this.protocol.make({ snapshot: held.state, threadId: this.spawn.threadId });
+      return true;
+    } catch {
+      // The shim refused: the held agent cannot serve what this server asked for.
+      return false;
+    }
   }
 
   private async attach(fd: KeeperFd, offset?: number) {
@@ -367,17 +381,7 @@ class KeptChild
    */
   private refuse(line: string) {
     if (this.ended.stdout) return;
-    let message: { readonly id?: unknown; readonly method?: unknown };
-    try {
-      message = JSON.parse(line) as typeof message;
-    } catch {
-      return;
-    }
-    if (typeof message.method !== "string" || message.id === undefined || message.id === null) {
-      return;
-    }
-    const error = { code: -32603, message: "The agent was handed to the next server." };
-    this.stdout.push(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, error })}\n`);
+    for (const answer of this.shim.refuse(line)) this.stdout.push(`${answer}\n`);
   }
 
   private writeAgent(text: string) {
@@ -432,17 +436,19 @@ class KeptChild
     this.emit("exit", null, signal);
   }
 
-  async hold(): Promise<boolean> {
+  async hold(threads: ReadonlySet<string>): Promise<boolean> {
     if (this.exited || this.held || this.id === undefined || this.pid === undefined) return false;
-    if (!this.shim.holdable()) return false;
+    if (!this.shim.holdable(threads)) return false;
     this.frozen = true;
+    const keys = new Set(this.shim.sessionIds());
+    if (this.spawn.sessionKey !== undefined) keys.add(this.spawn.sessionKey);
     const reply = await this.connection.request({
       t: "hold",
       id: this.id,
       stdinBytes: this.stdinBytes,
       stdoutOffset: this.stdoutPosition,
-      keys: this.shim.sessionIds(),
-      snapshot: this.shim.snapshot(),
+      keys: [...keys].map((key) => keeperKey(this.spawn.protocol, key)),
+      snapshot: { protocol: this.spawn.protocol, state: this.shim.snapshot() },
     });
     if (reply.t !== "held") {
       this.frozen = false;
@@ -482,6 +488,16 @@ class KeptChild
   }
 }
 
+interface KeptSpawn {
+  readonly protocol: ProcessKeeper.ProcessKeeperProtocol;
+  readonly sessionKey: string | undefined;
+  readonly threadId: string | undefined;
+}
+
+// Protocols never share a key, so a server only ever takes over an agent that speaks its protocol.
+const keeperKey = (protocol: ProcessKeeper.ProcessKeeperProtocol, sessionKey: string) =>
+  `${protocol}:${sessionKey}`;
+
 export interface ProviderKeeperShape {
   readonly processKeeper: ProcessKeeper.ProcessKeeperShape;
   /** True once, when someone asked this server to hand its running turns to the next one. */
@@ -507,7 +523,7 @@ const keeperArguments = Effect.fn("ProviderKeeper.keeperArguments")(function* ()
 /** Agents stay direct children of the server. */
 const disabled: ProviderKeeperShape = {
   processKeeper: {
-    acpSpawner: (input) => input.fallback,
+    spawner: (input) => input.fallback,
     continueInFlightPrompt: () => Effect.succeed(false),
   },
   takeHotSwapRequest: Effect.succeed(false),
@@ -588,23 +604,14 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
     commandArgs: ReadonlyArray<string>,
     options: NodeChildProcess.SpawnOptions,
   ): NodeChildProcessSpawner.SpawnedChildProcess => {
-    const child = new KeptChild(opened);
-    const {
-      [ADOPT_ENV_KEY]: adoptSessionId,
-      [THREAD_ENV_KEY]: threadId,
-      ...env
-    } = options.env ?? process.env;
-    child.threadId = threadId || undefined;
+    const { [SPAWN_ENV_KEY]: encoded, ...env } = options.env ?? process.env;
+    const spawn = JSON.parse(encoded!) as KeptSpawn;
+    const child = new KeptChild(opened, spawn, handoffProtocols[spawn.protocol]!);
     child.once("spawn", () => children.set(child.pid!, child));
     child.once("exit", () => {
       if (child.pid !== undefined && children.get(child.pid) === child) children.delete(child.pid);
     });
-    child.start({
-      command,
-      args: commandArgs,
-      options: { ...options, env },
-      adoptSessionId: adoptSessionId || undefined,
-    });
+    child.start({ command, args: commandArgs, options: { ...options, env } });
     return child;
   };
 
@@ -619,32 +626,37 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
   );
 
   const processKeeper: ProcessKeeper.ProcessKeeperShape = {
-    acpSpawner: (input) =>
+    spawner: (input) =>
       ChildProcessSpawner.make((command) =>
         Effect.flatMap(
           Effect.promise(() => connection()),
           (connected) => {
-            if (connected === undefined || command._tag !== "StandardCommand") {
+            if (
+              connected === undefined ||
+              command._tag !== "StandardCommand" ||
+              handoffProtocols[input.protocol] === undefined
+            ) {
               return input.fallback.spawn(command);
             }
             opened = connected;
+            const spawn: KeptSpawn = {
+              protocol: input.protocol,
+              sessionKey: input.sessionKey,
+              threadId: input.threadId,
+            };
             return hosted.spawn(
               ChildProcess.make(command.command, command.args, {
                 ...command.options,
-                env: {
-                  ...command.options.env,
-                  ...(input.resumeSessionId === undefined
-                    ? {}
-                    : { [ADOPT_ENV_KEY]: input.resumeSessionId }),
-                  ...(input.threadId === undefined ? {} : { [THREAD_ENV_KEY]: input.threadId }),
-                },
+                env: { ...command.options.env, [SPAWN_ENV_KEY]: JSON.stringify(spawn) },
               }),
             );
           },
         ),
       ),
-    continueInFlightPrompt: (pid, sessionId) =>
-      Effect.sync(() => children.get(pid)?.shim.continueInFlightPrompt(sessionId) ?? false),
+    continueInFlightPrompt: (sessionId) =>
+      Effect.sync(() =>
+        [...children.values()].some((child) => child.shim.continueInFlightPrompt(sessionId)),
+      ),
   };
 
   const takeHotSwapRequest = Effect.gen(function* () {
@@ -663,10 +675,9 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
 
   const holdRunningAgents = (threadIds: ReadonlySet<string>) =>
     Effect.promise(async () => {
-      const handed = [...children.values()].filter(
-        (child) => child.threadId !== undefined && threadIds.has(child.threadId),
+      const results = await Promise.all(
+        [...children.values()].map((child) => child.hold(threadIds)),
       );
-      const results = await Promise.all(handed.map((child) => child.hold()));
       return results.filter(Boolean).length;
     }).pipe(
       Effect.tap((held) =>
