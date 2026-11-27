@@ -211,7 +211,8 @@ class KeptChild
         while (newline !== -1) {
           const line = this.clientPending.slice(0, newline);
           this.clientPending = this.clientPending.slice(newline + 1);
-          this.route(this.shim.fromClient(line));
+          if (this.held) this.refuse(line);
+          else this.route(this.shim.fromClient(line));
           newline = this.clientPending.indexOf("\n");
         }
         const socket = this.sockets[0];
@@ -355,6 +356,25 @@ class KeptChild
     for (const line of output.toClient) {
       if (!this.stdout.push(`${line}\n`)) this.sockets[1]?.pause();
     }
+  }
+
+  /**
+   * The agent belongs to the next server now. Requests this one still sends while shutting down
+   * (a session close) fail at once rather than waiting out their timeouts.
+   */
+  private refuse(line: string) {
+    if (this.ended.stdout) return;
+    let message: { readonly id?: unknown; readonly method?: unknown };
+    try {
+      message = JSON.parse(line) as typeof message;
+    } catch {
+      return;
+    }
+    if (typeof message.method !== "string" || message.id === undefined || message.id === null) {
+      return;
+    }
+    const error = { code: -32603, message: "The agent was handed to the next server." };
+    this.stdout.push(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, error })}\n`);
   }
 
   private writeAgent(text: string) {

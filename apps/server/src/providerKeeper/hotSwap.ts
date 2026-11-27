@@ -8,10 +8,12 @@ import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
+import { ASSISTANT_IDLE_FLUSH_MS } from "../orchestration-v2/assistantStreaming.ts";
 import * as ProviderKeeper from "./ProviderKeeper.ts";
 
 // Long enough for a slow restart, short enough that a stale file never revives old tokens.
 const CREDENTIALS_TTL_MS = 15 * 60 * 1_000;
+const HELD_TEXT_FLUSH_MARGIN_MS = 200;
 
 const HandoffFile = Schema.fromJsonString(
   Schema.Struct({
@@ -56,6 +58,9 @@ export const handOffRunningAgents = Effect.gen(function* () {
     NodeFS.writeFileSync(`${path}.pending`, text, { mode: 0o600 });
     NodeFS.renameSync(`${path}.pending`, path);
   });
+  // Paragraph streaming holds text back until a boundary or until it idles. Held agents send this
+  // server nothing more, so their last text idles out and is stored before sessions stop.
+  yield* Effect.sleep(ASSISTANT_IDLE_FLUSH_MS + HELD_TEXT_FLUSH_MARGIN_MS);
 }).pipe(
   Effect.catchCause((cause) => Effect.logWarning("Hot swap handoff failed", { cause })),
   Effect.withSpan("providerKeeper.handOffRunningAgents"),

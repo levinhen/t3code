@@ -103,6 +103,8 @@ const promptResponseText = process.env.T3_ACP_PROMPT_RESPONSE_TEXT;
 const promptDelayMs = Number(process.env.T3_ACP_PROMPT_DELAY_MS ?? "0");
 // Holds each prompt mid-turn until SIGUSR2, so a test can act on a turn that is still running.
 const promptWaitsForSignal = process.env.T3_ACP_PROMPT_WAIT_FOR_SIGUSR2 === "1";
+// Lets a real-app check signal the agent of a waiting turn rather than one found by name.
+const promptPidPath = process.env.T3_ACP_PID_PATH;
 const signalWaiters: Array<() => void> = [];
 let unclaimedSignals = 0;
 if (promptWaitsForSignal) {
@@ -1579,6 +1581,7 @@ const program = Effect.gen(function* () {
             content: { type: "text", text: "before release. " },
           },
         });
+        if (promptPidPath) NodeFS.appendFileSync(promptPidPath, `${process.pid}\n`);
         yield* awaitReleaseSignal;
         yield* agent.client.sessionUpdate({
           sessionId: requestedSessionId,

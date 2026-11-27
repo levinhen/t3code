@@ -113,6 +113,8 @@ describe("ProviderKeeper", () => {
       const [agent] = keeper.processes();
 
       expect(yield* first.keeper.holdRunningAgents).toBe(1);
+      // Shutdown still closes the session: that must neither reach the agent nor wait on it.
+      expect(Exit.isFailure(yield* Effect.exit(first.runtime.closeSession()))).toBe(true);
       // The first server shuts down as usual; its stop only ends its own view of the agent.
       yield* Scope.close(firstScope, Exit.void);
       yield* Fiber.await(firstPrompt);

@@ -111,7 +111,7 @@ export function splitBufferedAssistantText(text: string): { ready: string; rest:
 
 // Long enough to ride out normal gaps between chunks; short enough that text written before a
 // long tool call or background wait does not look lost.
-const ASSISTANT_IDLE_FLUSH_MS = 800;
+export const ASSISTANT_IDLE_FLUSH_MS = 800;
 
 type StreamedMessage = {
   readonly id: string;
