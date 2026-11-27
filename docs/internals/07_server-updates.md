@@ -45,13 +45,14 @@ backend.
 
 ## Handing running turns to the next server (macOS)
 
-A requested hot swap (`scripts/fork-desktop-install.sh --hot`) keeps ACP agents running across a
-server restart instead of relying on restart continuation alone. On macOS, ACP agents run under a
-detached [provider keeper](../../apps/server/src/providerKeeper/ProviderKeeper.ts) instead of as
-server children. The usual recovery path still runs: the next server starts its restart
-continuation, and the [handoff shim](../../packages/provider-acp/src/server/handoffShim.ts) joins it
-to the turn the agent is still running, so the agent sees no second prompt. If the next server
-cannot adopt the agent, the continuation starts cold as before.
+A requested hot swap (`scripts/fork-desktop-install.sh --hot`) keeps ACP agents and Codex
+app-servers running across a server restart instead of relying on restart continuation alone. On
+macOS they run under a detached
+[provider keeper](../../apps/server/src/providerKeeper/ProviderKeeper.ts) instead of as server
+children. The usual recovery path still runs: the next server starts its restart continuation, and
+a protocol's [handoff shim](../../apps/server/src/providerKeeper/handoffProtocol.ts) joins it to the
+turn the agent is still running, so the agent sees no second handshake or prompt. If the next
+server cannot adopt the agent, the continuation starts cold as before.
 
 - The keeper stops a server's agents as soon as that server disconnects, unless the server held
   them first. A crash must never leave orphaned agents behind, so holding happens only when a hot
@@ -61,12 +62,17 @@ cannot adopt the agent, the continuation starts cold as before.
   name. A bump makes that update a cold restart, and the new server must first stop what the old
   keeper holds, or the held agent and the restarted one would both run the turn. Installers must
   replace the bundle with new files and never rewrite them in place.
-- Only turns the next server continues are held (the threads `prepareForShutdown` recorded). A
+- Only agents whose every running turn the next server continues are held (the threads
+  `prepareForShutdown` recorded). One Codex app-server serves every thread of an instance, so a
+  running subagent or a thread that is not continued keeps the whole app-server on the cold path. A
   held agent nobody adopts runs unobserved until the keeper's hold timeout stops it.
 - After a hold, the old server must not reach the agent. Its writes are dropped, its requests fail
   at once, and `process.kill` is intercepted for held process groups. A new way to signal agents
   that bypasses `process.kill` would kill handed-over agents.
 - A turn waiting on an approval or a question is not held. That request belongs to the old
   server's connection, so the turn takes the cold path.
+- Claude is not handed over. Its CLI accepts a repeated `initialize`, but the adapter attributes a
+  turn's frames to the prompt uuid the CLI echoes, and a joined continuation's prompt never reaches
+  the CLI. Supporting it needs an adapter mode that adopts the running prompt's uuid.
 - Linux keeps agents in their cgroup lease and Windows has no process groups, so both still run
   agents as server children.
