@@ -210,6 +210,7 @@ class KeptChild
 
   constructor(connection: KeeperConnection, spawn: KeptSpawn, protocol: HandoffProtocol) {
     super();
+    this.setMaxListeners(0);
     this.connection = connection;
     this.spawn = spawn;
     this.protocol = protocol;
