@@ -40,22 +40,13 @@ export interface ProcessKeeperChildProcess {
   readonly signalCode: NodeJS.Signals | null;
   readonly held: boolean;
   kill(signal?: NodeJS.Signals | number): boolean;
-  on(
-    event: "exit",
-    listener: (code: number | null, signal: NodeJS.Signals | null) => void,
-  ): this;
+  on(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
   on(event: "error", listener: (error: Error) => void): this;
   on(event: "spawn", listener: () => void): this;
-  once(
-    event: "exit",
-    listener: (code: number | null, signal: NodeJS.Signals | null) => void,
-  ): this;
+  once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
   once(event: "error", listener: (error: Error) => void): this;
   once(event: "spawn", listener: () => void): this;
-  off(
-    event: "exit",
-    listener: (code: number | null, signal: NodeJS.Signals | null) => void,
-  ): this;
+  off(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
   off(event: "error", listener: (error: Error) => void): this;
   off(event: "spawn", listener: () => void): this;
 }

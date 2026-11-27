@@ -1785,9 +1785,9 @@ export const layerQueryRunner: Layer.Layer<
               threadId: input.threadId,
             })
           : undefined;
-      const spawnProcess =
+      const spawnProcess: (spawnOptions: ClaudeSpawnOptions) => ClaudeSpawnedProcess =
         options.spawnClaudeCodeProcess ??
-        ((spawnOptions: ClaudeSpawnOptions) => {
+        ((spawnOptions: ClaudeSpawnOptions): ClaudeSpawnedProcess => {
           if (keptSpawner !== undefined) {
             let stderrDone = () => {};
             stderrClosed = new Promise((resolve) => (stderrDone = resolve));

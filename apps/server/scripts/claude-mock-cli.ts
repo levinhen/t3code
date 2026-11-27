@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - a standalone mock process.
 /**
- * A minimal Claude Code CLI (`--version` and stream-json + control protocol) for hot-swap tests
- * and real-server checks. Env: CLAUDE_MOCK_WAIT_FOR_SIGUSR2=1 holds each turn mid-way until
- * SIGUSR2; CLAUDE_MOCK_REQUEST_LOG and CLAUDE_MOCK_PID_PATH append frames and pids;
- * CLAUDE_MOCK_ECHO_MODE=early|result_only|none controls prompt uuid echoing;
- * CLAUDE_MOCK_CALL_STOP_HOOK=1 invokes the latest Stop hook from `initialize` before `result`.
+ * Minimal Claude Code CLI (`--version` + stream-json control protocol) for hot-swap tests.
+ * Env: CLAUDE_MOCK_WAIT_FOR_SIGUSR2, CLAUDE_MOCK_REQUEST_LOG, CLAUDE_MOCK_PID_PATH,
+ * CLAUDE_MOCK_ECHO_MODE=early|result_only|none, CLAUDE_MOCK_CALL_STOP_HOOK=1.
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";

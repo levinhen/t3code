@@ -1,11 +1,9 @@
 import type { HandoffLaunch, HandoffShim, HandoffShimOutput } from "./handoffProtocol.ts";
 
 /**
- * Lets a server take over a live Claude Code CLI (stream-json) that an earlier server left running.
- * The CLI accepts a repeated `initialize` (replacing hooks) and `mcp_set_servers` mid-turn, so a
- * successor's handshake reaches it directly; the shim holds the running turn's output back until
- * the successor's restart continuation joins it, and that continuation's prompt never reaches the
- * CLI.
+ * Lets a successor take over a live Claude Code CLI (stream-json). The CLI accepts repeated
+ * `initialize` and `mcp_set_servers` mid-turn; this shim queues turn output until the continuation
+ * joins it and drops the continuation prompt so the CLI never sees a second prompt.
  */
 
 type Json = Record<string, unknown>;
@@ -70,9 +68,7 @@ const echoedPromptUuids = (message: Json): ReadonlyArray<string> => {
 const isEmptyTaskNotificationResult = (message: Json): boolean => {
   const origin = record(message.origin);
   return (
-    message.type === "result" &&
-    origin?.kind === "task-notification" &&
-    message.num_turns === 0
+    message.type === "result" && origin?.kind === "task-notification" && message.num_turns === 0
   );
 };
 
@@ -91,7 +87,7 @@ const hasFlag = (args: ReadonlyArray<string>, flag: string): boolean => {
   return args.some((entry) => entry === flag || entry.startsWith(prefix));
 };
 
-export const claudeLaunchFingerprint = (args: ReadonlyArray<string>): ClaudeLaunchFingerprint => {
+const claudeLaunchFingerprint = (args: ReadonlyArray<string>): ClaudeLaunchFingerprint => {
   const outputFormatIndex = args.findIndex(
     (entry) => entry === "--output-format" || entry.startsWith("--output-format="),
   );
@@ -113,10 +109,7 @@ const sameArray = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) =>
  * A successor relaunches Claude with `--resume` instead of `--session-id`, so exact argv matching
  * would always miss. Instead verify the launch properties that cannot change on a live CLI.
  */
-export const claudeHandoffCompatible = (
-  snapshot: unknown,
-  launch: HandoffLaunch,
-): boolean => {
+export const claudeHandoffCompatible = (snapshot: unknown, launch: HandoffLaunch): boolean => {
   const held = record(snapshot) as Partial<ClaudeHandoffSnapshot> | undefined;
   if (held?.launch === undefined) return false;
   if (hasFlag(launch.args, "--fork-session") || hasFlag(launch.args, "--continue")) {

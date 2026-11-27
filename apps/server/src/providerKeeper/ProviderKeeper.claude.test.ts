@@ -12,7 +12,6 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
   RunAttemptId,
@@ -54,6 +53,7 @@ const NATIVE_SESSION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PROVIDER_THREAD_ID = ProviderThreadId.make("provider-thread:claude-hot-swap");
 const PROVIDER_SESSION_ID = ProviderSessionId.make("provider-session:claude-hot-swap");
 const MODEL = "claude-haiku-4-5-20251001";
+const decodeClaudeSettings = Schema.decodeSync(ClaudeSettings);
 
 const received = (requestLogPath: string) =>
   NodeFS.readFileSync(requestLogPath, "utf8")
@@ -71,17 +71,37 @@ const makeTurnInput = (input: {
   readonly restartContinuationOfRunId?: RunId;
 }): ProviderAdapter.ProviderAdapterV2TurnInput => {
   const now = DateTime.nowUnsafe();
+  const modelSelection = {
+    instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+    model: input.model ?? MODEL,
+  };
   return {
     appThread: {
+      createdBy: "user",
+      creationSource: "web",
       id: THREAD,
       projectId: ProjectId.make("project:claude-hot-swap"),
       title: "Hot swap test",
+      providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      activeProviderThreadId: PROVIDER_THREAD_ID,
       lineage: {
-        relationshipToParent: "root",
+        relationshipToParent: null,
         parentThreadId: null,
         rootThreadId: THREAD,
       },
       forkedFrom: null,
+      createdAt: now,
+      updatedAt: now,
+      archivedAt: null,
+      settledOverride: null,
+      settledAt: null,
+      lastVisitedAt: null,
+      deletedAt: null,
     },
     threadId: THREAD,
     runId: input.runId,
@@ -94,13 +114,23 @@ const makeTurnInput = (input: {
     rootNodeId: NodeId.make(`node:${input.runId}`),
     providerThread: {
       id: PROVIDER_THREAD_ID,
-      threadId: THREAD,
-      driver: "claude",
-      providerInstanceId: ProviderInstanceId.make("claude"),
-      nativeThreadRef: { driver: "claude", nativeId: NATIVE_SESSION_ID, strength: "strong" },
+      driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+      providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+      providerSessionId: PROVIDER_SESSION_ID,
+      appThreadId: THREAD,
+      ownerNodeId: null,
+      nativeThreadRef: {
+        driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        nativeId: NATIVE_SESSION_ID,
+        strength: "strong",
+      },
       nativeConversationHeadRef: null,
       nativeMetadata: { title: "Hot swap test" },
-      status: "ready",
+      status: "active",
+      firstRunOrdinal: null,
+      lastRunOrdinal: null,
+      handoffIds: [],
+      forkedFrom: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -109,12 +139,9 @@ const makeTurnInput = (input: {
       text: input.text,
       attachments: [],
       createdBy: "user",
-      creationSource: "user",
+      creationSource: "web",
     },
-    modelSelection: {
-      provider: "claude",
-      model: input.model ?? MODEL,
-    },
+    modelSelection,
     runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
       cwd: input.cwd,
       runtimeMode: "full-access",
@@ -149,12 +176,10 @@ const startServer = (input: {
         ),
       ),
     );
-    const idAllocator = yield* IdAllocator.IdAllocatorV2.pipe(
-      Effect.provide(IdAllocator.layer),
-    );
+    const idAllocator = yield* IdAllocator.IdAllocatorV2.pipe(Effect.provide(IdAllocator.layer));
     const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
       instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
-      settings: Schema.decodeSync(ClaudeSettings)({ binaryPath: mockCliPath }),
+      settings: decodeClaudeSettings({ binaryPath: mockCliPath }),
       environment: {
         ...process.env,
         CLAUDE_CONFIG_DIR: NodePath.join(input.baseDir, "claude-config"),
@@ -177,7 +202,10 @@ const startServer = (input: {
       .openSession({
         threadId: THREAD,
         providerSessionId: PROVIDER_SESSION_ID,
-        modelSelection: { provider: "claude", model: MODEL },
+        modelSelection: {
+          instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+          model: MODEL,
+        },
         runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           cwd: input.baseDir,
           runtimeMode: "full-access",
@@ -245,9 +273,7 @@ describe("ProviderKeeper with Claude", () => {
         texts: firstTexts,
         callStopHook: true,
         onText: (text) =>
-          text.includes("before release")
-            ? Deferred.succeed(turnRunning, undefined)
-            : Effect.void,
+          text.includes("before release") ? Deferred.succeed(turnRunning, undefined) : Effect.void,
       });
       yield* first.session
         .startTurn(
@@ -333,9 +359,7 @@ describe("ProviderKeeper with Claude", () => {
         texts: [],
         echoMode: "result_only",
         onText: (text) =>
-          text.includes("before release")
-            ? Deferred.succeed(turnRunning, undefined)
-            : Effect.void,
+          text.includes("before release") ? Deferred.succeed(turnRunning, undefined) : Effect.void,
       });
       yield* first.session
         .startTurn(

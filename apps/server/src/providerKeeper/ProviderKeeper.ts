@@ -576,9 +576,9 @@ const keeperArguments = Effect.fn("ProviderKeeper.keeperArguments")(function* ()
 const disabled: ProviderKeeperShape = {
   processKeeper: {
     spawner: (input) => input.fallback,
-    prepareChildSpawner: () => Effect.succeed(undefined),
+    prepareChildSpawner: () => Effect.undefined,
     continueInFlightPrompt: () => Effect.succeed(false),
-    inFlightPromptUuid: () => Effect.succeed(undefined),
+    inFlightPromptUuid: () => Effect.undefined,
   },
   takeHotSwapRequest: Effect.succeed(false),
   holdRunningAgents: () => Effect.succeed(0),

@@ -60,7 +60,10 @@ const assistantFrame = (text: string) =>
     parent_tool_use_id: null,
     message: { id: "msg-1", role: "assistant", content: [{ type: "text", text }] },
   });
-const resultFrame = (promptUuid: string | undefined = PROMPT_UUID, extra: Record<string, unknown> = {}) =>
+const resultFrame = (
+  promptUuid: string | undefined = PROMPT_UUID,
+  extra: Record<string, unknown> = {},
+) =>
   line({
     type: "result",
     subtype: "success",
@@ -256,7 +259,11 @@ describe("makeClaudeHandoffShim", () => {
     // An in-flight server control request blocks holding until it settles; simulate snapshot directly.
     expect(shim.holdable()).toBe(false);
     const snapshot = JSON.parse(JSON.stringify(shim.snapshot())) as ClaudeHandoffSnapshot;
-    const next = makeClaudeHandoffShim({ sessionKey: SESSION, launch: RESUME_LAUNCH, adopted: snapshot });
+    const next = makeClaudeHandoffShim({
+      sessionKey: SESSION,
+      launch: RESUME_LAUNCH,
+      adopted: snapshot,
+    });
     expect(
       next.fromAgent(
         line({
