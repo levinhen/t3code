@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - the keeper, its socket and the mock agent are real processes and files.
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -190,6 +191,39 @@ describe("ProviderKeeper", () => {
       expect(yield* server.keeper.holdRunningAgents(new Set(["another-thread"]))).toBe(0);
       yield* Scope.close(scope, Exit.void);
       expect(yield* Deferred.await(exited)).toBe(agent!.pid);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layer(baseDir)),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
+  });
+
+  it.live("ends the helpers an agent leaves in its group when it exits", () => {
+    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
+    return Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
+      );
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const socketPath = ProviderKeeper.keeperSocketPath(stateDir);
+      NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true });
+      const keeper = yield* Effect.promise(() => startKeeper(socketPath));
+      yield* Effect.addFinalizer(() => Effect.sync(() => keeper.close()));
+      const server = yield* ProviderKeeper.make();
+      const spawn = yield* server.processKeeper.prepareChildSpawner!({ protocol: "claude" });
+
+      // The helper holds the only write end of a FIFO, so the reader ends exactly when it dies.
+      const fifo = NodePath.join(baseDir, "helper.fifo");
+      NodeChildProcess.execFileSync("mkfifo", [fifo]);
+      const reader = NodeFS.createReadStream(fifo);
+      reader.on("data", () => {});
+      const helperGone = new Promise<void>((resolve) => reader.once("end", () => resolve()));
+      const agent = spawn!({
+        command: "/bin/sh",
+        args: ["-c", 'exec 3>"$0"; sleep 60 >&3 & exit 0', fifo],
+      });
+      yield* Effect.promise(() => new Promise((resolve) => agent.once("exit", resolve)));
+      yield* Effect.promise(() => helperGone);
     }).pipe(
       Effect.scoped,
       Effect.provide(layer(baseDir)),

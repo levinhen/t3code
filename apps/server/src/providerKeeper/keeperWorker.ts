@@ -395,6 +395,10 @@ export function startKeeper(
       child.stdin!.on("error", () => {});
       child.once("exit", (code, signal) => {
         kept.exit = { code, signal };
+        // Helpers the agent left in its group (MCP servers, jobs) end with it, as under the server.
+        try {
+          process.kill(-kept.pid, "SIGKILL");
+        } catch {}
         if (kept.stopTimer !== undefined) clearTimeout(kept.stopTimer);
         kept.stopTimer = undefined;
         send(kept.owner, { t: "exit", id, code, signal });
