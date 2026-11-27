@@ -2,7 +2,17 @@
 # Builds this checkout's desktop app and installs it as "T3 Code (Fork)" beside the official app.
 # Both apps use ~/.t3/userdata and the same Electron profile, so only one can run at a time:
 # quit one before opening the other.
+#   --hot  quit the running Fork app itself, hand its running agent turns to the new build, and
+#          open the new build (see docs/internals/07_server-updates.md).
 set -euo pipefail
+
+hot=0
+for arg in "$@"; do
+  case "$arg" in
+    --hot) hot=1 ;;
+    *) echo "usage: $0 [--hot]" >&2; exit 64 ;;
+  esac
+done
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 app_name="T3 Code (Fork)"
@@ -33,11 +43,39 @@ rm -rf "$out"
   --platform mac --target dir --arch arm64 --build-version "$build_version" --output-dir "$out")
 built="$(ls -d "$out"/mac-arm64/*.app | head -1)"
 
-# Replacing or re-signing a running app breaks it, so build first and swap once it has quit.
-while pgrep -qf '/Applications/T3 Code \(Fork\)\.app/Contents/MacOS/'; do
-  echo "Built. Quit $app_name to finish installing..."
-  sleep 3
+# Replacing or re-signing a running app breaks it, so prepare the new bundle beside the build and
+# swap it in once the app has quit.
+staged="$out/staged/${app_name}.app"
+rm -rf "$out/staged"
+mkdir -p "$out/staged"
+ditto "$built" "$staged"
+plist="$staged/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle_id" "$plist"
+# Leave CFBundleName alone: Electron finds "<CFBundleName> Helper.app" at startup and aborts if it is missing.
+/usr/libexec/PlistBuddy -c "Delete :CFBundleDisplayName" "$plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $app_name" "$plist"
+bash "$repo/scripts/fork-sign.sh" "$staged"
+
+running() { pgrep -qf '/Applications/T3 Code \(Fork\)\.app/Contents/MacOS/'; }
+reopen=0
+hot_swap_marker="$HOME/.t3/userdata/provider-keeper/hot-swap"
+if [ "$hot" = 1 ] && running; then
+  # The quitting server reads this request and leaves its running agent turns to the next server.
+  mkdir -p -m 700 "$(dirname "$hot_swap_marker")"
+  echo "$(( $(date +%s) * 1000 + 120000 ))" > "$hot_swap_marker"
+  osascript -e "tell application id \"$bundle_id\" to quit"
+  reopen=1
+fi
+while running; do
+  if [ "$hot" = 1 ]; then
+    sleep 0.5
+  else
+    echo "Built. Quit $app_name to finish installing..."
+    sleep 3
+  fi
 done
+# A request the quitting server never read must not hand over a later, unrelated quit.
+rm -f "$hot_swap_marker"
 
 # The fork applies newer migrations to the shared database; keep a copy from before this build.
 db="$HOME/.t3/userdata/statev2.sqlite"
@@ -59,13 +97,12 @@ if [ -f "$db" ]; then
   mv "$tmp" "$backup_dir/statev2-before-fork-$build_version.sqlite"
 fi
 
+# Removing first gives every file a new inode, so processes of the old build (such as the provider
+# keeper holding agents) keep running from the files they opened.
 rm -rf "$dest"
-ditto "$built" "$dest"
-plist="$dest/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle_id" "$plist"
-# Leave CFBundleName alone: Electron finds "<CFBundleName> Helper.app" at startup and aborts if it is missing.
-/usr/libexec/PlistBuddy -c "Delete :CFBundleDisplayName" "$plist" 2>/dev/null || true
-/usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $app_name" "$plist"
-bash "$repo/scripts/fork-sign.sh" "$dest"
+mv "$staged" "$dest"
 
 echo "Installed $dest ($build_version)."
+if [ "$reopen" = 1 ]; then
+  open "$dest"
+fi
