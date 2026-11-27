@@ -25,7 +25,12 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
-import { type HandoffProtocol, type HandoffShim, handoffProtocols } from "./handoffProtocol.ts";
+import {
+  type HandoffLaunch,
+  type HandoffProtocol,
+  type HandoffShim,
+  handoffProtocols,
+} from "./handoffProtocol.ts";
 import {
   KEEPER_PROTOCOL_VERSION,
   type KeeperAttach,
@@ -52,7 +57,9 @@ export const keeperSocketPath = (stateDir: string) => {
   const inState = NodePath.join(keeperDirectory(stateDir), name);
   if (Buffer.byteLength(inState) <= MAX_SOCKET_PATH) return inState;
   const hash = NodeCrypto.createHash("sha256").update(stateDir).digest("hex").slice(0, 16);
-  return NodePath.join(NodeOS.tmpdir(), `t3-keeper-${hash}-${name}`);
+  const inTmp = NodePath.join(NodeOS.tmpdir(), `t3-keeper-${hash}-${name}`);
+  if (Buffer.byteLength(inTmp) <= MAX_SOCKET_PATH) return inTmp;
+  return NodePath.join("/tmp", `t3-k-${hash}-${KEEPER_PROTOCOL_VERSION}.sock`);
 };
 
 const hotSwapRequestPath = (stateDir: string) =>
@@ -162,15 +169,17 @@ class KeeperConnection {
 /** An agent that runs in the keeper, presented to the native spawner as a Node ChildProcess. */
 class KeptChild
   extends NodeEvents.EventEmitter
-  implements NodeChildProcessSpawner.SpawnedChildProcess
+  implements NodeChildProcessSpawner.SpawnedChildProcess, ProcessKeeper.ProcessKeeperChildProcess
 {
   pid: number | undefined;
+  killed = false;
   exitCode: number | null = null;
   signalCode: NodeJS.Signals | null = null;
   readonly stdin: NodeStream.Writable;
   readonly stdout: NodeStream.Readable;
   readonly stderr: NodeStream.Readable;
   readonly stdio: Array<NodeStream.Readable | NodeStream.Writable | null>;
+  readonly started: Promise<void>;
   id: string | undefined;
   shim: HandoffShim;
   adopted = false;
@@ -183,7 +192,11 @@ class KeptChild
   stdinBytes = 0;
   /** Absolute offset of the first agent byte not yet consumed. */
   stdoutPosition = 0;
+  private ready = false;
+  private pendingKill: NodeJS.Signals | undefined;
+  private resolveStarted!: () => void;
   private readonly sockets: Array<NodeNet.Socket | undefined> = [];
+  private preStartClientLines: Array<string> = [];
   private agentWrites: Array<string> = [];
   private frozenOutput: Array<Buffer> = [];
   private stdoutPending: Buffer = Buffer.alloc(0);
@@ -200,7 +213,10 @@ class KeptChild
     this.connection = connection;
     this.spawn = spawn;
     this.protocol = protocol;
-    this.shim = protocol.make({ threadId: spawn.threadId });
+    this.started = new Promise<void>((resolve) => {
+      this.resolveStarted = resolve;
+    });
+    this.shim = protocol.make({ threadId: spawn.threadId, sessionKey: spawn.sessionKey });
     this.stdout = new NodeStream.Readable({ read: () => this.sockets[1]?.resume() });
     this.stderr = new NodeStream.Readable({ read: () => this.sockets[2]?.resume() });
     this.stdin = new NodeStream.Writable({
@@ -211,6 +227,7 @@ class KeptChild
           const line = this.clientPending.slice(0, newline);
           this.clientPending = this.clientPending.slice(newline + 1);
           if (this.held) this.refuse(line);
+          else if (!this.ready) this.preStartClientLines.push(line);
           else this.route(this.shim.fromClient(line));
           newline = this.clientPending.indexOf("\n");
         }
@@ -235,7 +252,8 @@ class KeptChild
         socket.once("close", done);
       },
       final: (callback) => {
-        if (!this.held) this.sockets[0]?.end();
+        if (this.held) setImmediate(() => this.emulateExit("SIGTERM"));
+        else this.sockets[0]?.end();
         callback();
       },
     });
@@ -249,6 +267,7 @@ class KeptChild
     readonly options: NodeChildProcess.SpawnOptions;
   }) {
     const cwd = typeof input.options.cwd === "string" ? input.options.cwd : process.cwd();
+    const launch: HandoffLaunch = { command: input.command, args: input.args, cwd };
     const run = async () => {
       let reply: KeeperResponse | undefined;
       if (this.spawn.sessionKey !== undefined) {
@@ -258,13 +277,19 @@ class KeptChild
           command: input.command,
           args: input.args,
           cwd,
+          ...(this.protocol.matchArgs === false ? { matchArgs: false } : {}),
         });
-        if (reply.t === "adopted" && !this.takeOver(reply)) {
+        if (reply.t === "adopted" && !this.takeOver(reply, launch)) {
           this.connection.send({ t: "signal", id: reply.id, signal: "SIGKILL" });
           reply = undefined;
         }
       }
       if (reply === undefined || reply.t !== "adopted") {
+        this.shim = this.protocol.make({
+          threadId: this.spawn.threadId,
+          sessionKey: this.spawn.sessionKey,
+          launch,
+        });
         const env = { ...(input.options.env ?? process.env) };
         reply = await this.connection.request({
           t: "spawn",
@@ -293,6 +318,9 @@ class KeptChild
       this.id = reply.id;
       this.pid = reply.pid;
       this.connection.register(this, reply.id);
+      if (this.pendingKill !== undefined) {
+        this.connection.send({ t: "signal", id: reply.id, signal: this.pendingKill });
+      }
       const [stdin, stdout, stderr] = await Promise.all([
         this.attach(0),
         this.attach(1, this.stdoutPosition),
@@ -301,19 +329,30 @@ class KeptChild
       this.wire(stdin, stdout, stderr);
       this.emit("spawn");
     };
-    run().catch((cause: unknown) => {
-      if (this.id !== undefined)
-        this.connection.send({ t: "signal", id: this.id, signal: "SIGKILL" });
-      this.emit("error", cause instanceof Error ? cause : new Error(String(cause)));
-    });
+    run()
+      .catch((cause: unknown) => {
+        if (this.id !== undefined)
+          this.connection.send({ t: "signal", id: this.id, signal: "SIGKILL" });
+        this.emit("error", cause instanceof Error ? cause : new Error(String(cause)));
+      })
+      .finally(() => this.resolveStarted());
   }
 
-  /** Builds the successor shim; false when the held process speaks another protocol. */
-  private takeOver(reply: Extract<KeeperResponse, { readonly t: "adopted" }>) {
+  /** Builds the successor shim; false when the held process speaks another protocol or is incompatible. */
+  private takeOver(
+    reply: Extract<KeeperResponse, { readonly t: "adopted" }>,
+    launch: HandoffLaunch,
+  ) {
     const held = reply.snapshot as { readonly protocol?: unknown; readonly state?: unknown } | null;
     if (held === null || held.protocol !== this.spawn.protocol) return false;
+    if (this.protocol.compatible?.(held.state, launch) === false) return false;
     try {
-      this.shim = this.protocol.make({ snapshot: held.state, threadId: this.spawn.threadId });
+      this.shim = this.protocol.make({
+        snapshot: held.state,
+        threadId: this.spawn.threadId,
+        sessionKey: this.spawn.sessionKey,
+        launch,
+      });
       return true;
     } catch {
       // The shim refused: the held agent cannot serve what this server asked for.
@@ -337,6 +376,7 @@ class KeptChild
     this.sockets[0] = stdin;
     this.sockets[1] = stdout;
     this.sockets[2] = stderr;
+    this.ready = true;
     for (const socket of [stdin, stdout, stderr]) socket.on("error", () => {});
     stdout.on("data", (chunk: Buffer) => {
       if (this.frozen) this.frozenOutput.push(chunk);
@@ -347,6 +387,12 @@ class KeptChild
       if (!this.frozen && !this.stderr.push(chunk)) stderr.pause();
     });
     stderr.once("end", () => this.endOutput("stderr"));
+    const earlyClient = this.preStartClientLines;
+    this.preStartClientLines = [];
+    for (const line of earlyClient) {
+      if (this.held) this.refuse(line);
+      else this.route(this.shim.fromClient(line));
+    }
     const queued = this.agentWrites;
     this.agentWrites = [];
     for (const text of queued) this.writeAgent(text);
@@ -469,8 +515,13 @@ class KeptChild
   }
 
   kill(signal: NodeJS.Signals | number = "SIGTERM"): boolean {
-    if (this.exited || this.id === undefined) return false;
+    if (this.exited) return false;
     const name = typeof signal === "number" ? "SIGTERM" : signal;
+    this.killed = true;
+    if (this.id === undefined) {
+      this.pendingKill = name;
+      return true;
+    }
     if (this.held) {
       setImmediate(() => this.emulateExit(name));
       return true;
@@ -524,7 +575,9 @@ const keeperArguments = Effect.fn("ProviderKeeper.keeperArguments")(function* ()
 const disabled: ProviderKeeperShape = {
   processKeeper: {
     spawner: (input) => input.fallback,
+    prepareChildSpawner: () => Effect.succeed(undefined),
     continueInFlightPrompt: () => Effect.succeed(false),
+    inFlightPromptUuid: () => Effect.succeed(undefined),
   },
   takeHotSwapRequest: Effect.succeed(false),
   holdRunningAgents: () => Effect.succeed(0),
@@ -597,6 +650,39 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
     return current;
   };
   const children = new Map<number, KeptChild>();
+  const pendingStarts = new Set<Promise<void>>();
+
+  const launchKeptChild = (
+    opened: KeeperConnection,
+    spawn: KeptSpawn,
+    command: string,
+    commandArgs: ReadonlyArray<string>,
+    options: NodeChildProcess.SpawnOptions,
+  ): KeptChild => {
+    const child = new KeptChild(opened, spawn, handoffProtocols[spawn.protocol]);
+    const tracked = child.started.finally(() => {
+      pendingStarts.delete(tracked);
+    });
+    pendingStarts.add(tracked);
+    child.once("spawn", () => children.set(child.pid!, child));
+    child.once("exit", () => {
+      if (child.pid !== undefined && children.get(child.pid) === child) children.delete(child.pid);
+    });
+    const signal = options.signal;
+    if (signal !== undefined) {
+      if (signal.aborted) {
+        child.kill("SIGTERM");
+      } else {
+        const onAbort = () => child.kill("SIGTERM");
+        signal.addEventListener("abort", onAbort, { once: true });
+        const cleanup = () => signal.removeEventListener("abort", onAbort);
+        child.once("exit", cleanup);
+        child.once("error", cleanup);
+      }
+    }
+    child.start({ command, args: commandArgs, options });
+    return child;
+  };
 
   const spawnKept = (
     opened: KeeperConnection,
@@ -606,14 +692,16 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
   ): NodeChildProcessSpawner.SpawnedChildProcess => {
     const { [SPAWN_ENV_KEY]: encoded, ...env } = options.env ?? process.env;
     const spawn = JSON.parse(encoded!) as KeptSpawn;
-    const child = new KeptChild(opened, spawn, handoffProtocols[spawn.protocol]);
-    child.once("spawn", () => children.set(child.pid!, child));
-    child.once("exit", () => {
-      if (child.pid !== undefined && children.get(child.pid) === child) children.delete(child.pid);
-    });
-    child.start({ command, args: commandArgs, options: { ...options, env } });
-    return child;
+    return launchKeptChild(opened, spawn, command, commandArgs, { ...options, env });
   };
+
+  const withStartedChildren = <A>(read: () => A): Effect.Effect<A> =>
+    pendingStarts.size === 0
+      ? Effect.sync(read)
+      : Effect.promise(async () => {
+          await Promise.all(pendingStarts);
+          return read();
+        });
 
   let opened: KeeperConnection | undefined;
   const hosted = Context.get(
@@ -649,10 +737,41 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
           },
         ),
       ),
+    prepareChildSpawner: (input) =>
+      Effect.map(
+        Effect.promise(() => connection()),
+        (connected) =>
+          connected === undefined
+            ? undefined
+            : (options: ProcessKeeper.ProcessKeeperChildSpawnOptions) =>
+                launchKeptChild(
+                  connected,
+                  {
+                    protocol: input.protocol,
+                    sessionKey: input.sessionKey,
+                    threadId: input.threadId,
+                  },
+                  options.command,
+                  options.args,
+                  {
+                    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+                    ...(options.env === undefined ? {} : { env: options.env }),
+                    ...(options.signal === undefined ? {} : { signal: options.signal }),
+                  },
+                ),
+      ),
     continueInFlightPrompt: (sessionId) =>
-      Effect.sync(() =>
+      withStartedChildren(() =>
         [...children.values()].some((child) => child.shim.continueInFlightPrompt(sessionId)),
       ),
+    inFlightPromptUuid: (sessionId) =>
+      withStartedChildren(() => {
+        for (const child of children.values()) {
+          const uuid = child.shim.inFlightPromptUuid?.(sessionId);
+          if (uuid !== undefined) return uuid;
+        }
+        return undefined;
+      }),
   };
 
   const takeHotSwapRequest = Effect.gen(function* () {

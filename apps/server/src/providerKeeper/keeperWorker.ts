@@ -28,6 +28,8 @@ export interface KeeperAdoptRequest {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
   readonly cwd: string;
+  /** Defaults to true; protocols whose resume relaunches with different flags check compatibility in the shim. */
+  readonly matchArgs?: boolean | undefined;
 }
 
 export interface KeeperHoldRequest {
@@ -417,7 +419,7 @@ export function startKeeper(
         kept.exit !== undefined ||
         kept.command !== request.command ||
         kept.cwd !== request.cwd ||
-        !sameArgs(kept.args, request.args)
+        (request.matchArgs !== false && !sameArgs(kept.args, request.args))
       ) {
         stop(kept);
         break;

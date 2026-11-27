@@ -4,11 +4,23 @@ import {
 } from "@t3tools/provider-acp/server/handoffShim";
 import type { ProcessKeeperProtocol } from "@t3tools/provider-core/server/ProcessKeeper";
 
+import {
+  claudeHandoffCompatible,
+  type ClaudeHandoffSnapshot,
+  makeClaudeHandoffShim,
+  refuseClaudeControl,
+} from "./claudeHandoffShim.ts";
 import { type CodexHandoffSnapshot, makeCodexHandoffShim } from "./codexHandoffShim.ts";
 
 export interface HandoffShimOutput {
   readonly toClient: ReadonlyArray<string>;
   readonly toAgent: ReadonlyArray<string>;
+}
+
+export interface HandoffLaunch {
+  readonly command: string;
+  readonly args: ReadonlyArray<string>;
+  readonly cwd: string;
 }
 
 /**
@@ -20,6 +32,8 @@ export interface HandoffShim {
   readonly fromClient: (line: string) => HandoffShimOutput;
   /** Makes the next turn start for `sessionId` join the turn a previous server left running. */
   readonly continueInFlightPrompt: (sessionId: string) => boolean;
+  /** The prompt uuid of the running turn awaiting join for `sessionId`, when the protocol tracks it. */
+  readonly inFlightPromptUuid?: (sessionId: string) => string | undefined;
   /** Whether every running turn belongs to `threads` and nothing waits on this server. */
   readonly holdable: (threads: ReadonlySet<string>) => boolean;
   /**
@@ -33,11 +47,17 @@ export interface HandoffShim {
 }
 
 export interface HandoffProtocol {
+  /** False when a successor relaunches with different flags (such as Claude's `--resume`). */
+  readonly matchArgs?: boolean;
+  /** Checks whether a held snapshot is compatible with this server's launch. */
+  readonly compatible?: (snapshot: unknown, launch: HandoffLaunch) => boolean;
   readonly make: (input: {
     /** What the previous server's shim recorded; absent for a new process. */
     readonly snapshot?: unknown;
     /** The thread the process was started for, for protocols whose traffic does not name it. */
     readonly threadId?: string | undefined;
+    readonly sessionKey?: string | undefined;
+    readonly launch?: HandoffLaunch | undefined;
   }) => HandoffShim;
 }
 
@@ -76,5 +96,25 @@ const codex: HandoffProtocol = {
   }),
 };
 
-// Claude is not handed over: see docs/internals/07_server-updates.md.
-export const handoffProtocols: Record<ProcessKeeperProtocol, HandoffProtocol> = { acp, codex };
+const claude: HandoffProtocol = {
+  matchArgs: false,
+  compatible: claudeHandoffCompatible,
+  make: ({ snapshot, threadId, sessionKey, launch }) => {
+    const shim = makeClaudeHandoffShim({
+      sessionKey,
+      launch,
+      adopted: snapshot as ClaudeHandoffSnapshot | undefined,
+    });
+    return {
+      ...shim,
+      holdable: holdableForThread(threadId, shim.holdable),
+      refuse: refuseClaudeControl,
+    };
+  },
+};
+
+export const handoffProtocols: Record<ProcessKeeperProtocol, HandoffProtocol> = {
+  acp,
+  codex,
+  claude,
+};

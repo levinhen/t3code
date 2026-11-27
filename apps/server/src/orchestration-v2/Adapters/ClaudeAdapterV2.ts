@@ -83,6 +83,7 @@ import {
   mcpAppToolResourceUri,
 } from "@t3tools/shared/mcpApp";
 import { AgentScope } from "@t3tools/shared/AgentScope";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -1631,6 +1632,9 @@ export const layerQueryRunner: Layer.Layer<
     const path = yield* Path.Path;
     const { native: nativeEventLogger } = yield* ProviderEventLoggers.ProviderEventLoggers;
     const agentScope = yield* AgentScope;
+    const processKeeper = Option.getOrUndefined(
+      yield* Effect.serviceOption(ProcessKeeper.ProcessKeeper),
+    );
     const providerProcesses = yield* ProviderProcesses.ProviderProcesses;
     const platform = yield* HostProcess.Platform;
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
@@ -1770,9 +1774,47 @@ export const layerQueryRunner: Layer.Layer<
         stderrTail = (stderrTail + text).slice(-CLAUDE_STDERR_TAIL_LENGTH);
       };
       let descendants: ReturnType<typeof trackDescendants> | undefined;
+      let keptChild: ProcessKeeper.ProcessKeeperChildProcess | undefined;
+      const keptSpawner =
+        options.spawnClaudeCodeProcess === undefined &&
+        unit === undefined &&
+        processKeeper?.prepareChildSpawner !== undefined
+          ? yield* processKeeper.prepareChildSpawner({
+              protocol: "claude",
+              sessionKey: sdkOptions.resume ?? sdkOptions.sessionId,
+              threadId: input.threadId,
+            })
+          : undefined;
       const spawnProcess =
         options.spawnClaudeCodeProcess ??
         ((spawnOptions: ClaudeSpawnOptions) => {
+          if (keptSpawner !== undefined) {
+            let stderrDone = () => {};
+            stderrClosed = new Promise((resolve) => (stderrDone = resolve));
+            const child = keptSpawner(spawnOptions);
+            keptChild = child;
+            let closed = false;
+            const finishStderr = () => {
+              if (closed) return;
+              closed = true;
+              stderrDone();
+            };
+            child.stderr
+              .setEncoding("utf8")
+              .on("data", appendStderr)
+              .once("end", finishStderr)
+              .once("close", finishStderr);
+            child.once("spawn", () => {
+              if (child.pid === undefined) return;
+              const tracker = trackDescendants(child.pid);
+              child.once("exit", () => {
+                // A held CLI keeps running under the keeper; do not reap its active jobs.
+                if (!child.held) runFork(tracker.stop);
+              });
+              descendants = tracker;
+            });
+            return child;
+          }
           if (platform !== "win32") {
             // Node can report "exit" before it has read the stderr the CLI wrote.
             let stderrDone = () => {};
@@ -2186,7 +2228,9 @@ export const layerQueryRunner: Layer.Layer<
         ),
         // A job started since the last poll is recorded before the CLI is told to exit.
         close: Effect.suspend(() =>
-          processExited || descendants === undefined ? Effect.void : descendants.refresh,
+          processExited || keptChild?.held || descendants === undefined
+            ? Effect.void
+            : descendants.refresh,
         ).pipe(
           Effect.andThen(Queue.shutdown(promptQueue)),
           Effect.andThen(closeClaudeQuery(queryRuntime)),
@@ -13982,6 +14026,23 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                       Effect.provideService(Path.Path, path),
                     );
             const querySession = yield* openQuery(turnInput, nativeThreadId, queryPolicy);
+            // A restart continuation joins the turn an earlier server left running, adopting its
+            // prompt uuid so the adapter correlates the live turn's frames instead of dropping them.
+            let joinedInFlight = false;
+            let joinedPromptUuid: string | undefined;
+            if (turnInput.restartContinuationOfRunId !== undefined) {
+              const keeper = yield* Effect.serviceOption(ProcessKeeper.ProcessKeeper);
+              if (Option.isSome(keeper)) {
+                const inFlightUuid =
+                  keeper.value.inFlightPromptUuid === undefined
+                    ? undefined
+                    : yield* keeper.value.inFlightPromptUuid(nativeThreadId);
+                if (yield* keeper.value.continueInFlightPrompt(nativeThreadId)) {
+                  joinedInFlight = true;
+                  joinedPromptUuid = inFlightUuid;
+                }
+              }
+            }
             yield* applySessionTitle(querySession.query, nativeThreadId, turnInput.appThread.title);
             const autoCompactWindow = yield* resolveAutoCompactWindow(
               querySession.settingsCwd,
@@ -14039,12 +14100,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               rootModels: new Set(),
               subagentsByTaskId: new Map(),
               subagentsByToolUseId: new Map(),
-              promptUuid,
+              promptUuid: joinedInFlight ? (joinedPromptUuid ?? promptUuid) : promptUuid,
               promptEcho:
-                isClaudeProviderContinuationTurn(turnInput) || turnInput.resume
+                isClaudeProviderContinuationTurn(turnInput) ||
+                turnInput.resume ||
+                (joinedInFlight && joinedPromptUuid === undefined)
                   ? "confirmed"
                   : "pending",
-              promptStarted: false,
+              promptStarted: joinedInFlight,
               nativeWakeStarted: false,
               gatedFramesBeforeEcho: 0,
               heldRootFrames: [],

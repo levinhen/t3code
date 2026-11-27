@@ -60,7 +60,8 @@
         "src/process-launcher.ts!",
         "src/provider-keeper.ts!",
         "scripts/cli.ts",
-        // Spawned by the Codex hot swap tests and real-server checks.
+        // Spawned by the Codex and Claude hot swap tests and real-server checks.
+        "scripts/claude-mock-cli.ts",
         "scripts/codex-mock-app-server.ts",
         "scripts/fetch-expo-schema.ts",
         "scripts/probe-claude-fork-local-rollback-replay.ts",
