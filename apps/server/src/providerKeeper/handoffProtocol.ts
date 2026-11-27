@@ -77,8 +77,4 @@ const codex: HandoffProtocol = {
 };
 
 // Claude is not handed over: see docs/internals/07_server-updates.md.
-export const handoffProtocols: Record<ProcessKeeperProtocol, HandoffProtocol | undefined> = {
-  acp,
-  codex,
-  claude: undefined,
-};
+export const handoffProtocols: Record<ProcessKeeperProtocol, HandoffProtocol> = { acp, codex };

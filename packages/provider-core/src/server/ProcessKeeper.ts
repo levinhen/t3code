@@ -3,7 +3,7 @@ import type * as Effect from "effect/Effect";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 /** The wire protocol a kept agent speaks, which decides how its connection is handed over. */
-export type ProcessKeeperProtocol = "acp" | "codex" | "claude";
+export type ProcessKeeperProtocol = "acp" | "codex";
 
 export interface ProcessKeeperSpawnInput {
   readonly protocol: ProcessKeeperProtocol;

@@ -606,7 +606,7 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
   ): NodeChildProcessSpawner.SpawnedChildProcess => {
     const { [SPAWN_ENV_KEY]: encoded, ...env } = options.env ?? process.env;
     const spawn = JSON.parse(encoded!) as KeptSpawn;
-    const child = new KeptChild(opened, spawn, handoffProtocols[spawn.protocol]!);
+    const child = new KeptChild(opened, spawn, handoffProtocols[spawn.protocol]);
     child.once("spawn", () => children.set(child.pid!, child));
     child.once("exit", () => {
       if (child.pid !== undefined && children.get(child.pid) === child) children.delete(child.pid);
@@ -631,11 +631,7 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
         Effect.flatMap(
           Effect.promise(() => connection()),
           (connected) => {
-            if (
-              connected === undefined ||
-              command._tag !== "StandardCommand" ||
-              handoffProtocols[input.protocol] === undefined
-            ) {
+            if (connected === undefined || command._tag !== "StandardCommand") {
               return input.fallback.spawn(command);
             }
             opened = connected;
