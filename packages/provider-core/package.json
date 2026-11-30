@@ -139,6 +139,10 @@
       "types": "./src/server/randomUuid.ts",
       "import": "./src/server/randomUuid.ts"
     },
+    "./server/roomDelivery": {
+      "types": "./src/server/roomDelivery.ts",
+      "import": "./src/server/roomDelivery.ts"
+    },
     "./server/runtimeInstructions": {
       "types": "./src/server/runtimeInstructions.ts",
       "import": "./src/server/runtimeInstructions.ts"

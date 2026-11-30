@@ -60,7 +60,7 @@ it.effect("replays task group events with application cursors and preserves grou
     });
     if (updated.type !== "task_group.updated") return yield* Effect.die("Wrong event type");
     yield* store.apply(updated);
-    assert.deepEqual(yield* store.listShells(), [updated.payload]);
+    assert.deepEqual(yield* store.listShells(), [{ ...updated.payload, room: null }]);
     assert.equal(yield* events.latestApplicationSequence, updated.sequence);
     const stats = yield* events.getReplayStats({
       afterSequence: 0,

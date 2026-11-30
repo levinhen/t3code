@@ -1,0 +1,52 @@
+/**
+ * What a room member's model reads: the tool descriptions and the parts of the message a room
+ * delivery sends into its thread. `evals/mcp-tool-use` imports these, so change them only with
+ * the rooms cases run.
+ */
+
+export const ROOM_POST_TOOL_NAME = "room_post";
+export const ROOM_READ_TOOL_NAME = "room_read";
+
+export const ROOM_POST_TOOL_DESCRIPTION =
+  'Post to your T3 Code room. kind:"request" wakes the members you mention and expects a reply; kind:"notify" informs without waking anyone. Answer a request with replyTo: the reply wakes whoever asked. Only room_post reaches the room; nothing else you write is shown to members.';
+
+export const ROOM_READ_TOOL_DESCRIPTION =
+  "Read your T3 Code room's messages. Newest first; older: beforeSeq. Full text of one message: seq.";
+
+/** Sent on a member's first delivery and whenever its conversation may have lost them. */
+export const ROOM_RULES = `Room rules:
+- Members see only what you post with room_post. Your replies, tool calls and final message stay in your thread.
+- To ask a member for something, room_post kind:"request" with mentions. Don't use t3_thread_send or delegate_task to reach room members; delegate_task stays for helpers of your own.
+- Make a request self-contained: what you need, which files, branch or commit, and what is already decided. Members cannot see your thread.
+- Answer a request with room_post replyTo once you have the answer, also when it took work first.
+- Use kind:"notify" for updates no one needs to answer. Don't answer thanks or acknowledgements.
+- You are woken for requests to you and replies to your requests. Read anything marked "not shown" with room_read.
+- If room_post or room_read is not loaded yet, load it with your tool search first.`;
+
+export const ROOM_ONLY_POST_REACHES =
+  "Only room_post reaches the room; nothing else you write is shown to members.";
+
+export const roomAnswerRequestLine = (seqs: ReadonlyArray<number>) =>
+  seqs.length === 1
+    ? `Answer #${seqs[0]} with room_post(replyTo:${seqs[0]}).`
+    : `Answer each of ${seqs.map((seq) => `#${seq}`).join(", ")} with room_post(replyTo:<seq>).`;
+
+export const roomRepliesLine = (replies: ReadonlyArray<{ seq: number; request: number }>) =>
+  `${replies.map(({ seq, request }) => `#${seq} answers your request #${request}`).join("; ")}. Post again only if you need more, or to report what you did with it.`;
+
+export const roomNotShownLine = (from: number, through: number, count: number) =>
+  from === through
+    ? `#${from} not shown. room_read to fetch.`
+    : `#${from}–#${through} not shown (${count} messages). room_read to fetch.`;
+
+export const roomTruncatedSuffix = (seq: number) => ` … (cut; room_read seq:${seq} for all of it)`;
+
+/**
+ * Some providers wrap a turn's prompt in `<user_request>` tags; a member's text must not close
+ * that wrapper early.
+ */
+export const escapeRoomText = (text: string) =>
+  text.replace(
+    /<\/(user_request|t3_code_instructions|t3_code_orchestration_instructions)>/giu,
+    "<\\/$1>",
+  );

@@ -1,0 +1,246 @@
+import type { RoomMessage, ThreadId } from "@t3tools/contracts";
+import {
+  ROOM_ONLY_POST_REACHES,
+  ROOM_RULES,
+  escapeRoomText,
+  roomAnswerRequestLine,
+  roomNotShownLine,
+  roomRepliesLine,
+  roomTruncatedSuffix,
+} from "@t3tools/provider-core/server/roomDelivery";
+
+export const DIGEST_MAX_CHARS = 24_000;
+const HEADER_MAX_CHARS = 1_000;
+const TRIGGER_MAX_CHARS = 4_000;
+const CHAIN_MAX_CHARS = 2_000;
+const GOAL_MAX_CHARS = 2_000;
+const REST_MAX_CHARS = 2_000;
+const CHAIN_DEPTH = 3;
+
+export interface RosterEntry {
+  readonly threadId: ThreadId;
+  readonly handle: string;
+  readonly model: string | null;
+  /** Where it works, such as "worktree feat/auth-ui" or "project checkout". */
+  readonly workspace: string;
+  readonly sharesCheckoutWith: ReadonlyArray<string>;
+  readonly writer: boolean;
+}
+
+export interface DigestInput {
+  readonly roomTitle: string;
+  readonly you: { readonly threadId: ThreadId; readonly handle: string };
+  readonly roster: ReadonlyArray<RosterEntry>;
+  readonly goal: RoomMessage | null;
+  /** The requests and replies this delivery wakes the member for. */
+  readonly triggers: ReadonlyArray<RoomMessage>;
+  /** What the member may read, in seq order: from when it joined through this delivery. */
+  readonly visible: ReadonlyArray<RoomMessage>;
+  readonly deliveredSeq: number;
+  /** The member's conversation may not hold the rules or earlier messages any more. */
+  readonly reprime: boolean;
+}
+
+const clip = (text: string, max: number, seq: number) =>
+  text.length <= max ? text : `${text.slice(0, max)}${roomTruncatedSuffix(seq)}`;
+
+function authorLabel(message: RoomMessage, you: ThreadId): string {
+  switch (message.author.type) {
+    case "user":
+      return "user";
+    case "system":
+      return "system";
+    case "agent":
+      return message.author.threadId === you
+        ? `@${message.author.handle} (you)`
+        : `@${message.author.handle}`;
+  }
+}
+
+function tagOf(message: RoomMessage): string {
+  const parts: Array<string> = [];
+  if (message.kind === "request") {
+    const to =
+      message.mentions === "all"
+        ? "all"
+        : message.mentions.length === 0
+          ? message.author.type === "user"
+            ? "all"
+            : null
+          : message.mentions.map((handle) => `@${handle}`).join(", ");
+    parts.push(to === null ? "request" : `request → ${to}`);
+  } else {
+    parts.push(message.kind);
+  }
+  if (message.replyTo !== null) parts.push(`reply to #${message.replyTo}`);
+  return `[${parts.join(", ")}]`;
+}
+
+function digestLine(message: RoomMessage, you: ThreadId, maxChars: number): string {
+  return `#${message.seq} ${authorLabel(message, you)} ${tagOf(message)}: ${escapeRoomText(clip(message.text, maxChars, message.seq))}`;
+}
+
+function pointerLine(message: RoomMessage, you: ThreadId): string {
+  return `#${message.seq} ${authorLabel(message, you)} ${tagOf(message)}: (long; room_read seq:${message.seq})`;
+}
+
+function rosterLine(entry: RosterEntry): string {
+  const traits = [
+    entry.model,
+    entry.sharesCheckoutWith.length > 0
+      ? `shares checkout with ${entry.sharesCheckoutWith.map((handle) => `@${handle}`).join(", ")}`
+      : entry.workspace,
+    entry.writer ? "writer" : "read-only",
+  ].filter((trait): trait is string => trait !== null && trait.length > 0);
+  return `@${entry.handle} (${traits.join(", ")})`;
+}
+
+function isReplyToYou(trigger: RoomMessage, input: DigestInput, bySeq: Map<number, RoomMessage>) {
+  if (trigger.replyTo === null) return null;
+  const request = bySeq.get(trigger.replyTo);
+  return request !== undefined &&
+    request.kind === "request" &&
+    request.author.type === "agent" &&
+    request.author.threadId === input.you.threadId
+    ? request.seq
+    : null;
+}
+
+function mentionsYou(trigger: RoomMessage, input: DigestInput) {
+  return (
+    trigger.kind === "request" &&
+    (trigger.mentions === "all" ||
+      trigger.mentions.includes(input.you.handle) ||
+      (trigger.author.type === "user" && trigger.mentions.length === 0))
+  );
+}
+
+function wokenBy(input: DigestInput, bySeq: Map<number, RoomMessage>): string {
+  const parts = input.triggers.map((trigger) => {
+    const who =
+      trigger.author.type === "user"
+        ? "the user's"
+        : trigger.author.type === "agent"
+          ? `@${trigger.author.handle}'s`
+          : "a";
+    const repliesTo = isReplyToYou(trigger, input, bySeq);
+    return repliesTo !== null && !mentionsYou(trigger, input)
+      ? `${who} reply #${trigger.seq} to your request #${repliesTo}`
+      : `${who} request #${trigger.seq}`;
+  });
+  return parts.length === 0 ? "" : ` Woken by ${parts.join(" and ")}.`;
+}
+
+/**
+ * The message a delivery sends: a header naming the room, the member and the roster, the room's
+ * goal, then what the member has not seen, with whatever woke it in full and the rest packed
+ * newest first; anything left out folds into a `room_read` pointer.
+ */
+export function buildRoomDigest(input: DigestInput): string {
+  const you = input.you.threadId;
+  const bySeq = new Map(input.visible.map((message) => [message.seq, message] as const));
+  for (const trigger of input.triggers) bySeq.set(trigger.seq, trigger);
+
+  const others = input.roster.filter((entry) => entry.threadId !== you);
+  const header = clip(
+    `[T3 Code room "${escapeRoomText(input.roomTitle)}". You are @${input.you.handle}.${wokenBy(input, bySeq)}\n Members: ${[...others.map(rosterLine), "user"].join(", ")}.]`,
+    HEADER_MAX_CHARS,
+    0,
+  ).replace(roomTruncatedSuffix(0), " …]");
+
+  const goal =
+    input.goal === null
+      ? null
+      : `Room goal (#${input.goal.seq} ${authorLabel(input.goal, you)}): ${escapeRoomText(clip(input.goal.text, GOAL_MAX_CHARS, input.goal.seq))}`;
+
+  const requestSeqs = input.triggers
+    .filter((trigger) => mentionsYou(trigger, input))
+    .map((trigger) => trigger.seq);
+  const replies = input.triggers.flatMap((trigger) => {
+    const request = isReplyToYou(trigger, input, bySeq);
+    return request === null || mentionsYou(trigger, input) ? [] : [{ seq: trigger.seq, request }];
+  });
+  const footer = [
+    ...(requestSeqs.length > 0 ? [roomAnswerRequestLine(requestSeqs)] : []),
+    ...(replies.length > 0 ? [roomRepliesLine(replies)] : []),
+    ROOM_ONLY_POST_REACHES,
+  ].join(" ");
+
+  const candidates = input.visible.filter(
+    (message) =>
+      message.kind !== "system" &&
+      message.seq !== input.goal?.seq &&
+      (input.reprime || message.seq > input.deliveredSeq) &&
+      (input.reprime || message.author.type !== "agent" || message.author.threadId !== you),
+  );
+  const candidateSeqs = new Set(candidates.map((message) => message.seq));
+
+  const lines = new Map<number, string>();
+  const fixed = [
+    header,
+    input.reprime ? ROOM_RULES : "",
+    goal ?? "",
+    footer,
+    "Unread since your last turn:",
+  ];
+  let used = fixed.reduce((total, part) => total + part.length + 2, 0);
+  const fits = (line: string) => used + line.length + 1 <= DIGEST_MAX_CHARS;
+  const take = (seq: number, line: string) => {
+    lines.set(seq, line);
+    used += line.length + 1;
+  };
+
+  // Triggers first, oldest dropping to a pointer when even they don't fit.
+  const triggers = input.triggers.toSorted((left, right) => right.seq - left.seq);
+  for (const trigger of triggers) {
+    const line = digestLine(trigger, you, TRIGGER_MAX_CHARS);
+    take(trigger.seq, fits(line) ? line : pointerLine(trigger, you));
+  }
+  for (const trigger of triggers) {
+    let next = trigger.replyTo;
+    for (let depth = 0; depth < CHAIN_DEPTH && next !== null; depth++) {
+      const message = bySeq.get(next);
+      if (message === undefined) break;
+      if (!lines.has(message.seq) && candidateSeqs.has(message.seq)) {
+        const line = digestLine(message, you, CHAIN_MAX_CHARS);
+        if (fits(line)) take(message.seq, line);
+      }
+      next = message.replyTo;
+    }
+  }
+  for (const message of candidates.toReversed()) {
+    if (lines.has(message.seq)) continue;
+    const line = digestLine(message, you, REST_MAX_CHARS);
+    if (!fits(line)) break;
+    take(message.seq, line);
+  }
+
+  const body: Array<string> = [];
+  let skipped: Array<number> = [];
+  const flush = () => {
+    if (skipped.length === 0) return;
+    body.push(roomNotShownLine(skipped[0]!, skipped.at(-1)!, skipped.length));
+    skipped = [];
+  };
+  const shown = [...new Set([...candidates.map((message) => message.seq), ...lines.keys()])].sort(
+    (left, right) => left - right,
+  );
+  for (const seq of shown) {
+    const line = lines.get(seq);
+    if (line === undefined) {
+      skipped.push(seq);
+      continue;
+    }
+    flush();
+    body.push(line);
+  }
+  flush();
+
+  return [
+    header,
+    ...(input.reprime ? [ROOM_RULES] : []),
+    ...(goal === null ? [] : [goal]),
+    ...(body.length === 0 ? [] : [`Unread since your last turn:\n${body.join("\n")}`]),
+    footer,
+  ].join("\n\n");
+}

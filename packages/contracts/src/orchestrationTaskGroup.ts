@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, TaskGroupId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { RoomStatus } from "./room.ts";
 
 export const TaskGroupColor = Schema.Literals([
   "slate",
@@ -24,6 +25,8 @@ export const OrchestrationTaskGroupShell = Schema.Struct({
   archivedAt: Schema.NullOr(IsoDateTime),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  /** Set while room chat is on or closed for this group; absent from servers without rooms. */
+  room: Schema.optionalKey(Schema.NullOr(Schema.Struct({ status: RoomStatus }))),
 });
 export type OrchestrationTaskGroupShell = typeof OrchestrationTaskGroupShell.Type;
 

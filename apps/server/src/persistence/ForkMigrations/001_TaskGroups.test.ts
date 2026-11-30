@@ -7,6 +7,7 @@ import { hasPendingMigrations, migrationManifest, runMigrations } from "../Migra
 const FORK_HISTORY = [
   { migration_id: 1, name: "TaskGroups" },
   { migration_id: 2, name: "OwnIndexes" },
+  { migration_id: 3, name: "Rooms" },
 ];
 
 const upstreamHistory = Effect.gen(function* () {
@@ -81,6 +82,21 @@ const restoreOldForkIndexes = Effect.gen(function* () {
   yield* sql`DROP INDEX fork_orchestration_events_application_high_water`;
 });
 
+// Fork builds before rooms had none of their tables.
+const dropRooms = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  for (const table of [
+    "fork_room_state",
+    "fork_room_batches",
+    "fork_room_messages",
+    "fork_room_members",
+    "fork_room_wakes",
+    "fork_room_deliveries",
+  ]) {
+    yield* sql`DROP TABLE ${sql(table)}`;
+  }
+});
+
 it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork migrations", (it) => {
   it.effect("add task groups and fork indexes without touching upstream's ledger or indexes", () =>
     Effect.gen(function* () {
@@ -112,7 +128,8 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork index upgrade",
       yield* runMigrations();
       const fresh = yield* indexDefinitions;
       yield* restoreOldForkIndexes;
-      yield* sql`DELETE FROM fork_sql_migrations WHERE migration_id = 2`;
+      yield* dropRooms;
+      yield* sql`DELETE FROM fork_sql_migrations WHERE migration_id >= 2`;
       assert.isTrue(yield* hasPendingMigrations());
 
       yield* runMigrations();
@@ -131,6 +148,7 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork ledger upgrade"
       const fresh = yield* indexDefinitions;
       yield* insertGroup;
       yield* restoreOldForkIndexes;
+      yield* dropRooms;
       yield* sql`DROP TABLE fork_sql_migrations`;
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
@@ -158,6 +176,7 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork ledger upgrade 
       yield* runMigrations();
       const fresh = yield* indexDefinitions;
       yield* restoreOldForkIndexes;
+      yield* dropRooms;
       yield* sql`DROP TABLE fork_sql_migrations`;
       yield* sql`DROP TABLE projection_task_groups`;
       yield* sql`DROP INDEX orchestration_v2_projection_threads_task_group_idx`;

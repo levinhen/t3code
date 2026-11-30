@@ -3,6 +3,7 @@ import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Struct from "effect/Struct";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
@@ -126,7 +127,7 @@ const make = Effect.gen(function* () {
             causationEventId: null,
             correlationId: null,
             metadata: {},
-            payload: { ...current.value, title, updatedAt: now },
+            payload: { ...Struct.omit(current.value, ["room"]), title, updatedAt: now },
           } as const,
         };
       }),

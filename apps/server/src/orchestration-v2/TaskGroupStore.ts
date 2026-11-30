@@ -4,6 +4,7 @@ import {
   type MessageId,
   ProjectId,
   OrchestrationTaskGroupShell,
+  RoomStatus,
   TaskGroupId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -26,11 +27,21 @@ export class TaskGroupStoreError extends Schema.TaggedError<TaskGroupStoreError>
   }
 }
 
-const TaskGroupDbRow = OrchestrationTaskGroupShell.mapFields((fields) => ({
+const TaskGroupDbRow = OrchestrationTaskGroupShell.mapFields(({ room: _room, ...fields }) => ({
   ...fields,
   hasCustomTitle: Schema.BooleanFromBit,
   deletedAt: Schema.NullOr(IsoDateTime),
+  roomStatus: Schema.NullOr(RoomStatus),
 }));
+
+const toShell = ({
+  deletedAt: _deletedAt,
+  roomStatus,
+  ...shell
+}: typeof TaskGroupDbRow.Type): OrchestrationTaskGroupShell => ({
+  ...shell,
+  room: roomStatus === null ? null : { status: roomStatus },
+});
 
 interface TaskGroupTitleContextRow {
   readonly projectId: ProjectId;
@@ -77,13 +88,15 @@ const make = Effect.gen(function* () {
     Result: TaskGroupDbRow,
     execute: ({ taskGroupId, includeDeleted }) =>
       sql`
-      SELECT task_group_id AS "id", title, has_custom_title AS "hasCustomTitle", color,
-        pinned_at AS "pinnedAt", pin_order_key AS "pinOrderKey", archived_at AS "archivedAt",
-        created_at AS "createdAt", updated_at AS "updatedAt", deleted_at AS "deletedAt"
-      FROM projection_task_groups
-      WHERE ${includeDeleted ? sql`1` : sql`deleted_at IS NULL`}
-        ${taskGroupId === undefined ? sql`` : sql`AND task_group_id = ${taskGroupId}`}
-      ORDER BY created_at, task_group_id
+      SELECT g.task_group_id AS "id", g.title, g.has_custom_title AS "hasCustomTitle", g.color,
+        g.pinned_at AS "pinnedAt", g.pin_order_key AS "pinOrderKey", g.archived_at AS "archivedAt",
+        g.created_at AS "createdAt", g.updated_at AS "updatedAt", g.deleted_at AS "deletedAt",
+        r.status AS "roomStatus"
+      FROM projection_task_groups g
+      LEFT JOIN fork_room_state r ON r.task_group_id = g.task_group_id
+      WHERE ${includeDeleted ? sql`1` : sql`g.deleted_at IS NULL`}
+        ${taskGroupId === undefined ? sql`` : sql`AND g.task_group_id = ${taskGroupId}`}
+      ORDER BY g.created_at, g.task_group_id
     `.pipe(NodeSqliteClient.readOnly),
   });
 
@@ -123,15 +136,12 @@ const make = Effect.gen(function* () {
       taskGroupId,
       includeDeleted: options?.includeDeleted === true,
     });
-    return Option.map(
-      Option.fromNullishOr(rows[0]),
-      ({ deletedAt: _deletedAt, ...shell }) => shell,
-    );
+    return Option.map(Option.fromNullishOr(rows[0]), toShell);
   }, mapError("getShell"));
 
   const listShells = Effect.fn("TaskGroupStore.listShells")(function* () {
     const rows = yield* selectRows({ includeDeleted: false });
-    return rows.map(({ deletedAt: _deletedAt, ...shell }) => shell);
+    return rows.map(toShell);
   }, mapError("listShells"));
 
   const listMemberIds = Effect.fn("TaskGroupStore.listMemberIds")(function* (

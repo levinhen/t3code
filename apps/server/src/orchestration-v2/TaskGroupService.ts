@@ -175,12 +175,14 @@ const make = Effect.gen(function* () {
             (input.archived === true && input.settleMemberThreads === true) || reopenedFrom !== null
               ? yield* taskGroups.listMemberIds(taskGroupId)
               : [];
+          // Room state is read from its own table, so the event leaves it out.
+          const { room: _room, ...payload } = taskGroup;
           return {
             result: { taskGroup, members, reopenedFrom },
             event: {
               ...eventFields(taskGroupId, now, yield* randomUuidV4, null),
               type: "task_group.updated",
-              payload: taskGroup,
+              payload,
             } as const,
           };
         }),
