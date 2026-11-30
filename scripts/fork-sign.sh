@@ -19,15 +19,17 @@ fi
 find_apple_identity() {
   local target_keychain="${1:-}"
   local identities
+  # Not -v: inside the mac runner's sandbox it reports no valid identities even when codesign
+  # accepts the Apple one. Skip identities flagged with a trust error (expired, revoked) instead.
   if [ -n "$target_keychain" ]; then
     security unlock-keychain -p "" "$target_keychain" 2>/dev/null || true
-    identities="$(security find-identity -v -p codesigning "$target_keychain" 2>/dev/null || true)"
+    identities="$(security find-identity -p codesigning "$target_keychain" 2>/dev/null || true)"
   else
-    identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+    identities="$(security find-identity -p codesigning 2>/dev/null || true)"
   fi
   local hash=""
   for prefix in "Developer ID Application:" "Apple Development:"; do
-    hash="$(printf '%s\n' "$identities" | awk -v p="$prefix" 'index($0, p) { print $2; exit }')"
+    hash="$(printf '%s\n' "$identities" | awk -v p="$prefix" 'index($0, p) && !index($0, "CSSMERR_") { print $2; exit }')"
     if [ -n "$hash" ]; then
       printf '%s\n' "$hash"
       return 0
