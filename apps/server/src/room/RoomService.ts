@@ -1,0 +1,742 @@
+import {
+  CommandId,
+  isDelegatedAppThread,
+  isListedThreadLineage,
+  type OrchestrationV2ThreadShell,
+  ROOM_MESSAGE_MAX_CHARS,
+  ROOM_PAGE_MESSAGES,
+  ROOM_WIRE_TEXT_MAX_BYTES,
+  type RoomControlInput,
+  type RoomDelivery,
+  RoomError,
+  type RoomGetMessageInput,
+  type RoomHistoryInput,
+  type RoomHistoryResult,
+  type RoomId,
+  type RoomIdInput,
+  type RoomMember,
+  type RoomMentions,
+  type RoomMessage,
+  type RoomMessageId,
+  type RoomPostInput,
+  type RoomPostKind,
+  type RoomPostResult,
+  type RoomSnapshot,
+  type RoomState,
+  type RoomStreamItem,
+  type RoomSubscribeInput,
+  type RoomUpdateMemberInput,
+  type RoomWake,
+  type RunId,
+  TaskGroupId,
+  type ThreadId,
+  isRoomError,
+} from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+
+import { assertTargetWithinLimits } from "../mcp/threadAccess.ts";
+import { forkParked } from "../serverActivation.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as RoomStore from "./RoomStore.ts";
+import * as RoomThreads from "./RoomThreads.ts";
+import { roomRunOwner } from "./roomRuns.ts";
+
+export interface MemberPostInput {
+  readonly threadId: ThreadId;
+  readonly messageId: RoomMessageId;
+  readonly text: string;
+  readonly kind: RoomPostKind;
+  readonly mentions: RoomMentions;
+  readonly replyTo: number | null;
+  readonly sourceRunId: RunId | null;
+  readonly senderLimits: RoomStore.ModeLimits;
+}
+
+export type WakeOutcome = "queued" | "waits-until-idle" | "held-by-budget" | "needs-user";
+
+export interface MemberPostResult {
+  readonly message: RoomMessage;
+  readonly woken: ReadonlyArray<{ readonly handle: string; readonly outcome: WakeOutcome }>;
+}
+
+export interface MemberReadResult {
+  readonly roomTitle: string;
+  readonly messages: ReadonlyArray<RoomMessage>;
+  readonly earlierSeq: number | null;
+}
+
+const NOT_A_MEMBER = TaskGroupId.make("none");
+
+export class RoomService extends Context.Service<
+  RoomService,
+  {
+    readonly open: (input: RoomIdInput) => Effect.Effect<RoomState, RoomError>;
+    readonly close: (input: RoomIdInput) => Effect.Effect<RoomState, RoomError>;
+    readonly post: (input: RoomPostInput) => Effect.Effect<RoomPostResult, RoomError>;
+    /** A member's `room_post`: authored by its thread and generation, never by name. */
+    readonly postAsMember: (input: MemberPostInput) => Effect.Effect<MemberPostResult, RoomError>;
+    /** A member's `room_read`: what it may see, from when it joined. */
+    readonly readAsMember: (input: {
+      readonly threadId: ThreadId;
+      readonly beforeSeq?: number;
+      readonly seq?: number;
+      readonly limit?: number;
+    }) => Effect.Effect<MemberReadResult, RoomError>;
+    readonly control: (input: RoomControlInput) => Effect.Effect<RoomState, RoomError>;
+    readonly updateMember: (
+      input: RoomUpdateMemberInput,
+    ) => Effect.Effect<{ readonly ok: true }, RoomError>;
+    readonly history: (input: RoomHistoryInput) => Effect.Effect<RoomHistoryResult, RoomError>;
+    readonly getMessage: (input: RoomGetMessageInput) => Effect.Effect<RoomMessage, RoomError>;
+    readonly subscribe: (input: RoomSubscribeInput) => Stream.Stream<RoomStreamItem, RoomError>;
+    readonly memberOf: (threadId: ThreadId) => Effect.Effect<RoomStore.CurrentMember | null>;
+    /** Brings a thread's membership in line with its group; runs on every thread event that can change it. */
+    readonly reconcileThread: (threadId: ThreadId) => Effect.Effect<void>;
+    /** Whether the thread is a member of an open room now, for listing room tools. */
+    readonly isMember: (threadId: ThreadId) => boolean;
+    /** Whether the thread's history, or that of a thread it was forked from, has room messages. */
+    readonly hasRoomHistory: (threadId: ThreadId) => Effect.Effect<boolean>;
+    /** For the delivery worker: wait until something may be deliverable. */
+    readonly awaitWork: Effect.Effect<void>;
+    readonly requestWork: Effect.Effect<void>;
+    readonly publish: (roomId: RoomId, items: ReadonlyArray<RoomStreamItem>) => Effect.Effect<void>;
+    readonly publishRoom: (
+      roomId: RoomId,
+      parts: { readonly state?: boolean; readonly members?: boolean },
+    ) => Effect.Effect<void>;
+  }
+>()("t3/room/RoomService") {}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** Cuts a message for the wire; `room.getMessage` returns the whole of it. */
+export function forWire(message: RoomMessage): RoomMessage {
+  const bytes = encoder.encode(message.text);
+  if (bytes.length <= ROOM_WIRE_TEXT_MAX_BYTES) return message;
+  const text = decoder.decode(bytes.slice(0, ROOM_WIRE_TEXT_MAX_BYTES)).replace(/�$/u, "");
+  return { ...message, text, truncated: true };
+}
+
+const eligibleRoomOf = (shell: OrchestrationV2ThreadShell | null): TaskGroupId | null =>
+  shell !== null &&
+  shell.deletedAt === null &&
+  shell.archivedAt === null &&
+  isListedThreadLineage(shell.lineage) &&
+  !isDelegatedAppThread(shell) &&
+  shell.taskGroupId != null
+    ? shell.taskGroupId
+    : null;
+
+const make = Effect.gen(function* () {
+  const store = yield* RoomStore.RoomStore;
+  const threads = yield* RoomThreads.RoomThreads;
+  const settings = yield* ServerSettings.ServerSettingsService;
+  const events = yield* PubSub.unbounded<{
+    readonly roomId: RoomId;
+    readonly item: RoomStreamItem;
+  }>();
+  const work = yield* Queue.sliding<void>(1);
+  const members = new Map<ThreadId, RoomId>();
+
+  const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
+  const unavailable = (roomId: RoomId) => (cause: unknown) =>
+    isRoomError(cause) ? cause : new RoomError({ roomId, reason: "unavailable", cause });
+  const requestWork = Queue.offer(work, undefined).pipe(Effect.asVoid);
+
+  const publish = (roomId: RoomId, items: ReadonlyArray<RoomStreamItem>) =>
+    PubSub.publishAll(
+      events,
+      items.map((item) => ({ roomId, item })),
+    ).pipe(Effect.asVoid);
+
+  const publicMembers = (list: ReadonlyArray<RoomStore.CurrentMember>): ReadonlyArray<RoomMember> =>
+    list.map(({ roomId: _roomId, ...member }) => member);
+
+  const publishRoom = Effect.fn("RoomService.publishRoom")(
+    function* (roomId: RoomId, parts: { readonly state?: boolean; readonly members?: boolean }) {
+      const items: Array<RoomStreamItem> = [];
+      if (parts.state === true) {
+        const state = yield* store.getState(roomId);
+        if (state !== null) items.push({ type: "state", state });
+      }
+      if (parts.members === true) {
+        items.push({ type: "members", members: publicMembers(yield* store.listMembers(roomId)) });
+      }
+      yield* publish(roomId, items);
+    },
+    Effect.ignore({ log: true }),
+  );
+
+  const publishMessages = (roomId: RoomId, messages: ReadonlyArray<RoomMessage>) =>
+    publish(
+      roomId,
+      messages.map((message) => ({ type: "message", message: forWire(message) })),
+    );
+
+  const publishWakes = (roomId: RoomId, wakes: ReadonlyArray<RoomWake>) =>
+    wakes.length === 0 ? Effect.void : publish(roomId, [{ type: "wakes", wakes }]);
+
+  const publishDeliveries = (roomId: RoomId, deliveries: ReadonlyArray<RoomDelivery>) =>
+    deliveries.length === 0 ? Effect.void : publish(roomId, [{ type: "deliveries", deliveries }]);
+
+  const requireState = Effect.fn("RoomService.requireState")(function* (roomId: RoomId) {
+    const state = yield* store.getState(roomId).pipe(Effect.mapError(unavailable(roomId)));
+    if (state === null) return yield* new RoomError({ roomId, reason: "not-found" });
+    return state;
+  });
+
+  const join = Effect.fn("RoomService.join")(function* (
+    roomId: RoomId,
+    shell: OrchestrationV2ThreadShell,
+  ) {
+    // A thread whose history holds room messages may not keep a guest link, so it loses it first.
+    if (yield* threads.hasGuestShare(shell.id)) {
+      yield* threads.closeGuestShare({
+        threadId: shell.id,
+        commandId: CommandId.make(`room:guest-share-close:${roomId}:${shell.id}:${yield* now}`),
+      });
+    }
+    const joined = yield* store.join({
+      roomId,
+      threadId: shell.id,
+      handle: RoomStore.roomHandleFor({
+        model: shell.modelSelection.model,
+        providerInstanceId: shell.providerInstanceId,
+      }),
+      now: yield* now,
+    });
+    if (joined === null) return;
+    members.set(shell.id, roomId);
+    yield* publishMessages(roomId, [joined.notice]);
+    yield* publishRoom(roomId, { state: true, members: true });
+  });
+
+  const leave = Effect.fn("RoomService.leave")(function* (roomId: RoomId, threadId: ThreadId) {
+    const left = yield* store.leave({ roomId, threadId, now: yield* now });
+    if (members.get(threadId) === roomId) members.delete(threadId);
+    if (left === null) return;
+    if (left.notice !== null) yield* publishMessages(roomId, [left.notice]);
+    yield* publishRoom(roomId, { state: true, members: true });
+    yield* requestWork;
+  });
+
+  /** Brings one thread's membership in line with its group and state. */
+  const reconcileThread = Effect.fn("RoomService.reconcileThread")(
+    function* (threadId: ThreadId) {
+      const shell = yield* threads.getShell(threadId);
+      const current = yield* store.memberOf(threadId);
+      const target = eligibleRoomOf(shell);
+      const targetState = target === null ? null : yield* store.getState(target);
+      const desired = targetState?.status === "open" ? target : null;
+      if (current !== null && current.roomId !== desired) yield* leave(current.roomId, threadId);
+      if (desired !== null && shell !== null && current?.roomId !== desired) {
+        yield* join(desired, shell);
+      }
+    },
+    Effect.catchCause((cause) => Effect.logWarning("room.reconcile-thread.failed", { cause })),
+  );
+
+  const reconcileRoom = Effect.fn("RoomService.reconcileRoom")(
+    function* (roomId: RoomId) {
+      const inGroup = yield* threads.listGroupThreadIds(roomId);
+      const current = yield* store.listMembers(roomId);
+      const state = yield* store.getState(roomId);
+      for (const member of current) {
+        if (state?.status === "open") members.set(member.threadId, roomId);
+        else members.delete(member.threadId);
+      }
+      if (state?.status !== "open") return;
+      const ids = new Set([...inGroup, ...current.map((member) => member.threadId)]);
+      for (const threadId of ids) yield* reconcileThread(threadId);
+    },
+    Effect.catchCause((cause) => Effect.logWarning("room.reconcile-room.failed", { cause })),
+  );
+
+  /** Stops the members' runs that work for this room, and takes back deliveries not yet started. */
+  const stopRoomWork = Effect.fn("RoomService.stopRoomWork")(function* (roomId: RoomId) {
+    const current = yield* store.listMembers(roomId);
+    for (const member of current) {
+      const shell = yield* threads.getShell(member.threadId);
+      if (shell === null) continue;
+      const deliveries = yield* store.listDeliveries({ threadId: member.threadId });
+      const runs = yield* threads.getRuns(member.threadId, { latest: 20 });
+      const targets = new Set<RunId>();
+      if (shell.activeRunId !== null) targets.add(shell.activeRunId);
+      for (const run of runs) if (run.status === "queued") targets.add(run.id);
+      for (const runId of targets) {
+        const owner = roomRunOwner(runs, deliveries, runId);
+        if (owner?.roomId !== roomId || owner.generation !== member.generation) continue;
+        yield* threads
+          .interrupt({
+            projectId: shell.projectId,
+            threadId: member.threadId,
+            runId,
+            commandId: CommandId.make(`room:stop:${roomId}:${runId}:${yield* now}`),
+          })
+          .pipe(Effect.ignore({ log: true }));
+      }
+    }
+    const open = yield* store.listDeliveries({ roomId, statuses: ["claimed"] });
+    const cancelled: Array<RoomDelivery> = [];
+    for (const delivery of open) {
+      const updated = yield* store.setDeliveryStatus({
+        deliveryId: delivery.id,
+        from: ["claimed"],
+        to: "cancelled",
+        now: yield* now,
+      });
+      if (updated !== null) cancelled.push(RoomStore.publicDelivery(updated));
+    }
+    yield* publishDeliveries(roomId, cancelled);
+    yield* requestWork;
+  });
+
+  const open = Effect.fn("RoomService.open")(function* ({ roomId }: RoomIdInput) {
+    const enabled = (yield* settings.getSettings.pipe(Effect.mapError(unavailable(roomId))))
+      .roomsEnabled;
+    const existing = yield* store.getState(roomId).pipe(Effect.mapError(unavailable(roomId)));
+    if (existing?.status === "open") return existing;
+    if (!enabled) return yield* new RoomError({ roomId, reason: "disabled" });
+    const group = yield* threads.getGroup(roomId).pipe(Effect.mapError(unavailable(roomId)));
+    if (group === null) return yield* new RoomError({ roomId, reason: "not-found" });
+    const opened = yield* store.open(roomId, yield* now).pipe(Effect.mapError(unavailable(roomId)));
+    if (opened.changed) {
+      if (existing !== null) {
+        const notice = yield* store
+          .appendSystem({
+            roomId,
+            systemKind: "reopened",
+            args: {},
+            text: "The user reopened the room.",
+            now: yield* now,
+          })
+          .pipe(Effect.mapError(unavailable(roomId)));
+        if (notice !== null) yield* publishMessages(roomId, [notice]);
+      }
+      yield* reconcileRoom(roomId);
+      yield* threads.touchGroup(roomId);
+      yield* publishRoom(roomId, { state: true, members: true });
+      yield* requestWork;
+    }
+    return yield* requireState(roomId);
+  });
+
+  const close = Effect.fn("RoomService.close")(function* ({ roomId }: RoomIdInput) {
+    const state = yield* requireState(roomId);
+    if (state.status === "closed") return state;
+    yield* stopRoomWork(roomId).pipe(Effect.mapError(unavailable(roomId)));
+    yield* store.close(roomId, yield* now).pipe(Effect.mapError(unavailable(roomId)));
+    const notice = yield* store
+      .appendSystem({
+        roomId,
+        systemKind: "closed",
+        args: {},
+        text: "The user closed the room.",
+        now: yield* now,
+      })
+      .pipe(Effect.mapError(unavailable(roomId)));
+    if (notice !== null) yield* publishMessages(roomId, [notice]);
+    for (const [threadId, room] of members) if (room === roomId) members.delete(threadId);
+    yield* threads.touchGroup(roomId);
+    yield* publishRoom(roomId, { state: true });
+    return yield* requireState(roomId);
+  });
+
+  const tooLong = (roomId: RoomId, text: string) =>
+    text.length > ROOM_MESSAGE_MAX_CHARS
+      ? Effect.fail(
+          new RoomError({
+            roomId,
+            reason: "invalid",
+            problem: `A room message holds at most ${ROOM_MESSAGE_MAX_CHARS} characters; this one has ${text.length}.`,
+          }),
+        )
+      : Effect.void;
+
+  const afterPost = Effect.fn("RoomService.afterPost")(function* (
+    roomId: RoomId,
+    outcome: RoomStore.RoomPostOutcome,
+  ) {
+    if (outcome.replayed) return;
+    yield* publishMessages(roomId, [outcome.message, ...outcome.notices]);
+    yield* publishWakes(roomId, outcome.wakes);
+    yield* publishRoom(roomId, { state: true });
+    if (outcome.wakes.some((wake) => wake.status === "reserved")) yield* requestWork;
+  });
+
+  const post = Effect.fn("RoomService.post")(function* (input: RoomPostInput) {
+    yield* tooLong(input.roomId, input.text);
+    const outcome = yield* store
+      .post({
+        roomId: input.roomId,
+        messageId: input.messageId,
+        author: { type: "user" },
+        kind: input.kind,
+        mentions: input.mentions,
+        replyTo: input.replyTo ?? null,
+        text: input.text,
+        now: yield* now,
+      })
+      .pipe(Effect.mapError(unavailable(input.roomId)));
+    yield* afterPost(input.roomId, outcome);
+    return { message: forWire(outcome.message) };
+  });
+
+  const requireMember = Effect.fn("RoomService.requireMember")(function* (threadId: ThreadId) {
+    const member = yield* store.memberOf(threadId).pipe(Effect.mapError(unavailable(NOT_A_MEMBER)));
+    if (member === null) {
+      return yield* new RoomError({ roomId: NOT_A_MEMBER, reason: "not-member" });
+    }
+    return member;
+  });
+
+  const postAsMember = Effect.fn("RoomService.postAsMember")(function* (input: MemberPostInput) {
+    const member = yield* requireMember(input.threadId);
+    yield* tooLong(member.roomId, input.text);
+    const shell = yield* threads
+      .getShell(input.threadId)
+      .pipe(Effect.mapError(unavailable(member.roomId)));
+    const outcome = yield* store
+      .post({
+        roomId: member.roomId,
+        messageId: input.messageId,
+        author: {
+          type: "agent",
+          threadId: input.threadId,
+          generation: member.generation,
+          handle: member.handle,
+          model: shell?.modelSelection.model ?? null,
+          sourceRunId: input.sourceRunId,
+          senderLimits: input.senderLimits,
+        },
+        kind: input.kind,
+        mentions: input.mentions,
+        replyTo: input.replyTo,
+        text: input.text,
+        now: yield* now,
+      })
+      .pipe(Effect.mapError(unavailable(member.roomId)));
+    yield* afterPost(member.roomId, outcome);
+    const roster = yield* store
+      .listMembers(member.roomId)
+      .pipe(Effect.mapError(unavailable(member.roomId)));
+    const woken = yield* Effect.forEach(outcome.wakes, (wake) =>
+      Effect.gen(function* () {
+        const target = roster.find((candidate) => candidate.threadId === wake.threadId);
+        const handle = target?.handle ?? "member";
+        if (wake.status === "held") return { handle, outcome: "held-by-budget" as const };
+        const targetShell = yield* threads
+          .getShell(wake.threadId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (targetShell === null) return { handle, outcome: "waits-until-idle" as const };
+        const allowed = yield* assertTargetWithinLimits(input.senderLimits, targetShell).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        );
+        if (!allowed) return { handle, outcome: "needs-user" as const };
+        return {
+          handle,
+          outcome:
+            targetShell.activeRunId === null && targetShell.status !== "queued"
+              ? ("queued" as const)
+              : ("waits-until-idle" as const),
+        };
+      }),
+    );
+    return { message: outcome.message, woken };
+  });
+
+  const readAsMember = Effect.fn("RoomService.readAsMember")(function* (input: {
+    readonly threadId: ThreadId;
+    readonly beforeSeq?: number;
+    readonly seq?: number;
+    readonly limit?: number;
+  }) {
+    const member = yield* requireMember(input.threadId);
+    const roomId = member.roomId;
+    const state = yield* requireState(roomId);
+    const group = yield* threads.getGroup(roomId).pipe(Effect.orElseSucceed(() => null));
+    const roomTitle = group?.title ?? "Room";
+    if (input.seq !== undefined) {
+      const visible = input.seq > member.joinedSeq || input.seq === state.goalSeq;
+      const message = visible
+        ? yield* store.getMessage(roomId, input.seq).pipe(Effect.mapError(unavailable(roomId)))
+        : null;
+      if (message === null) {
+        return yield* new RoomError({
+          roomId,
+          reason: "invalid",
+          problem: `#${input.seq} is not a message you can read in this room.`,
+        });
+      }
+      return { roomTitle, messages: [message], earlierSeq: null };
+    }
+    const limit = Math.min(input.limit ?? 20, ROOM_PAGE_MESSAGES);
+    const page = yield* store
+      .listMessages({
+        roomId,
+        ...(input.beforeSeq === undefined ? {} : { beforeSeq: input.beforeSeq }),
+        limit,
+      })
+      .pipe(Effect.mapError(unavailable(roomId)));
+    const visible = page.filter((message) => message.seq > member.joinedSeq);
+    const goal =
+      state.goalSeq !== null &&
+      state.goalSeq <= member.joinedSeq &&
+      (input.beforeSeq === undefined || visible.length < page.length)
+        ? yield* store.getMessage(roomId, state.goalSeq).pipe(Effect.mapError(unavailable(roomId)))
+        : null;
+    const messages = goal === null ? visible : [goal, ...visible];
+    const oldest = visible[0]?.seq;
+    const earlierSeq =
+      oldest !== undefined && visible.length === page.length && oldest - 1 > member.joinedSeq
+        ? oldest
+        : null;
+    return { roomTitle, messages: messages.toReversed(), earlierSeq };
+  });
+
+  const control = Effect.fn("RoomService.control")(function* (input: RoomControlInput) {
+    const { roomId } = input;
+    const state = yield* requireState(roomId);
+    if (state.status !== "open") return yield* new RoomError({ roomId, reason: "closed" });
+    const outcome = yield* store
+      .control({ ...input, now: yield* now })
+      .pipe(Effect.mapError(unavailable(roomId)));
+    if (outcome === null) return yield* new RoomError({ roomId, reason: "not-found" });
+    if (outcome.type === "stale") return yield* new RoomError({ roomId, reason: "stale" });
+    if (outcome.type === "replayed") return outcome.state;
+    if (outcome.notice !== null) yield* publishMessages(roomId, [outcome.notice]);
+    if (input.action.type === "stop") {
+      yield* stopRoomWork(roomId).pipe(Effect.mapError(unavailable(roomId)));
+    }
+    const wakes = yield* store
+      .listWakes({ roomId, openOnly: true })
+      .pipe(Effect.mapError(unavailable(roomId)));
+    yield* publishWakes(roomId, wakes.map(RoomStore.publicWake));
+    yield* publishRoom(roomId, { state: true });
+    yield* requestWork;
+    return yield* requireState(roomId);
+  });
+
+  const updateMember = Effect.fn("RoomService.updateMember")(function* (
+    input: RoomUpdateMemberInput,
+  ) {
+    const { roomId, threadId } = input;
+    const state = yield* requireState(roomId);
+    if (state.status !== "open") return yield* new RoomError({ roomId, reason: "closed" });
+    const fail = (reason: "not-member" | "invalid", problem?: string) =>
+      new RoomError({ roomId, reason, ...(problem === undefined ? {} : { problem }) });
+    const at = yield* now;
+    switch (input.action.type) {
+      case "rename": {
+        const renamed = yield* store
+          .rename({ roomId, threadId, handle: input.action.handle })
+          .pipe(Effect.mapError(unavailable(roomId)));
+        if (!renamed) {
+          return yield* fail("invalid", `Another member already has @${input.action.handle}.`);
+        }
+        yield* publishRoom(roomId, { members: true });
+        break;
+      }
+      case "mute":
+      case "unmute": {
+        const changed = yield* store
+          .setMuted({ roomId, threadId, mutedAt: input.action.type === "mute" ? at : null })
+          .pipe(Effect.mapError(unavailable(roomId)));
+        if (!changed) return yield* fail("not-member");
+        yield* publishRoom(roomId, { members: true });
+        break;
+      }
+      case "wake-blocked":
+      case "wake-again": {
+        const wake = yield* store
+          .rewake({
+            roomId,
+            threadId,
+            seq: input.action.seq,
+            from: input.action.type === "wake-blocked" ? ["blocked"] : ["delivered", "released"],
+            reason: input.action.type === "wake-blocked" ? "woken-by-user" : "woken-again",
+            now: at,
+          })
+          .pipe(Effect.mapError(unavailable(roomId)));
+        if (wake === null) {
+          return yield* fail("invalid", "That member has nothing to wake for this message.");
+        }
+        yield* publishWakes(roomId, [RoomStore.publicWake(wake)]);
+        yield* requestWork;
+        break;
+      }
+    }
+    return { ok: true } as const;
+  });
+
+  const deliveriesOf = Effect.fn("RoomService.deliveriesOf")(function* (
+    roomId: RoomId,
+    wakes: ReadonlyArray<RoomWake>,
+  ) {
+    const ids = [
+      ...new Set(wakes.flatMap((wake) => (wake.deliveryId === null ? [] : [wake.deliveryId]))),
+    ];
+    const pointed = yield* store.listDeliveries({ roomId, ids });
+    const unfinished = yield* store.listDeliveries({
+      roomId,
+      statuses: ["claimed", "sent", "consumed"],
+    });
+    const byId = new Map([...pointed, ...unfinished].map((delivery) => [delivery.id, delivery]));
+    return [...byId.values()].map(RoomStore.publicDelivery);
+  });
+
+  const snapshot = Effect.fn("RoomService.snapshot")(function* (
+    roomId: RoomId,
+    afterSeq: number | undefined,
+  ) {
+    const state = yield* requireState(roomId);
+    const caughtUp =
+      afterSeq !== undefined &&
+      afterSeq <= state.lastSeq &&
+      state.lastSeq - afterSeq <= ROOM_PAGE_MESSAGES;
+    const messages = yield* store
+      .listMessages({
+        roomId,
+        ...(caughtUp ? { afterSeq } : {}),
+        limit: ROOM_PAGE_MESSAGES,
+      })
+      .pipe(Effect.mapError(unavailable(roomId)));
+    const fromSeq = messages[0]?.seq ?? state.lastSeq + 1;
+    const wakes = [
+      ...(yield* store.listWakes({ roomId, fromSeq }).pipe(Effect.mapError(unavailable(roomId)))),
+      ...(yield* store
+        .listWakes({ roomId, throughSeq: fromSeq - 1, openOnly: true })
+        .pipe(Effect.mapError(unavailable(roomId)))),
+    ].map(RoomStore.publicWake);
+    return {
+      state,
+      members: publicMembers(
+        yield* store.listMembers(roomId).pipe(Effect.mapError(unavailable(roomId))),
+      ),
+      wakes,
+      deliveries: yield* deliveriesOf(roomId, wakes).pipe(Effect.mapError(unavailable(roomId))),
+      messages: messages.map(forWire),
+      hasEarlier: (messages[0]?.seq ?? 1) > 1,
+    } satisfies RoomSnapshot;
+  });
+
+  const history = Effect.fn("RoomService.history")(function* (input: RoomHistoryInput) {
+    const { roomId } = input;
+    yield* requireState(roomId);
+    const messages = yield* store
+      .listMessages({
+        roomId,
+        beforeSeq: input.beforeSeq,
+        limit: Math.min(input.limit ?? ROOM_PAGE_MESSAGES, ROOM_PAGE_MESSAGES),
+      })
+      .pipe(Effect.mapError(unavailable(roomId)));
+    const first = messages[0]?.seq;
+    const wakes =
+      first === undefined
+        ? []
+        : (yield* store
+            .listWakes({ roomId, fromSeq: first, throughSeq: input.beforeSeq - 1 })
+            .pipe(Effect.mapError(unavailable(roomId)))).map(RoomStore.publicWake);
+    return {
+      messages: messages.map(forWire),
+      wakes,
+      deliveries: yield* deliveriesOf(roomId, wakes).pipe(Effect.mapError(unavailable(roomId))),
+      hasEarlier: (first ?? 1) > 1,
+    };
+  });
+
+  const getMessage = Effect.fn("RoomService.getMessage")(function* (input: RoomGetMessageInput) {
+    const message = yield* store
+      .getMessage(input.roomId, input.seq)
+      .pipe(Effect.mapError(unavailable(input.roomId)));
+    if (message === null) {
+      return yield* new RoomError({
+        roomId: input.roomId,
+        reason: "invalid",
+        problem: `There is no message #${input.seq} in this room.`,
+      });
+    }
+    return message;
+  });
+
+  const subscribe = (input: RoomSubscribeInput): Stream.Stream<RoomStreamItem, RoomError> =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        // Subscribe first, so nothing published while the snapshot is read goes missing.
+        const subscription = yield* PubSub.subscribe(events);
+        const initial = yield* snapshot(input.roomId, input.afterSeq);
+        const live = Stream.fromSubscription(subscription).pipe(
+          Stream.filter(
+            (event) =>
+              event.roomId === input.roomId &&
+              (event.item.type !== "message" || event.item.message.seq > initial.state.lastSeq),
+          ),
+          Stream.map((event) => event.item),
+        );
+        return Stream.concat(Stream.make({ type: "snapshot" as const, snapshot: initial }), live);
+      }),
+    );
+
+  const hasRoomHistory = Effect.fn("RoomService.hasRoomHistory")(
+    function* (threadId: ThreadId) {
+      const lineage: Array<ThreadId> = [];
+      let next: ThreadId | null = threadId;
+      for (let depth = 0; next !== null && depth < 16; depth++) {
+        lineage.push(next);
+        const shell: OrchestrationV2ThreadShell | null = yield* threads.getShell(next);
+        next = shell?.forkedFrom?.type === "run" ? shell.forkedFrom.threadId : null;
+      }
+      if ((yield* store.memberOf(threadId)) !== null) return true;
+      return yield* store.hasRoomHistory(lineage);
+    },
+    // Unsure is a yes: a guest link must not carry room messages.
+    Effect.orElseSucceed(() => true),
+  );
+
+  // Startup reconciliation and membership follow-up run once the server is active.
+  yield* forkParked(
+    Effect.gen(function* () {
+      const states = yield* store.listStates().pipe(Effect.orElseSucceed(() => []));
+      for (const state of states) yield* reconcileRoom(state.roomId);
+      yield* requestWork;
+    }),
+  );
+  yield* forkParked(
+    Stream.runForEach(threads.signals, (signal) =>
+      signal.type === "membership" ? reconcileThread(signal.threadId) : requestWork,
+    ),
+  );
+
+  return RoomService.of({
+    open,
+    close,
+    post,
+    postAsMember,
+    readAsMember,
+    control,
+    updateMember,
+    history,
+    getMessage,
+    subscribe,
+    memberOf: Effect.fn("RoomService.memberOf")(function* (threadId) {
+      return yield* store.memberOf(threadId).pipe(Effect.orElseSucceed(() => null));
+    }),
+    reconcileThread,
+    isMember: (threadId) => members.has(threadId),
+    hasRoomHistory,
+    awaitWork: Queue.take(work),
+    requestWork,
+    publish,
+    publishRoom,
+  });
+});
+
+export const layer = Layer.effect(RoomService, make);

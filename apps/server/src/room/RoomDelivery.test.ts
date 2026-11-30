@@ -1,0 +1,531 @@
+import { describe, expect, it } from "@effect/vitest";
+import {
+  ROOM_MESSAGE_MAX_CHARS,
+  ROOM_PAGE_MESSAGES,
+  ROOM_WIRE_TEXT_MAX_BYTES,
+  RoomMessageId,
+  RunId,
+  TaskGroupId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as RoomDeliveryWorker from "./RoomDeliveryWorker.ts";
+import * as RoomService from "./RoomService.ts";
+import * as RoomStore from "./RoomStore.ts";
+import { makeFakeRoomThreads } from "./RoomThreads.testkit.ts";
+
+type Fake = ReturnType<typeof makeFakeRoomThreads>;
+
+const room = TaskGroupId.make("room");
+const fullAccess = { runtimeMode: "full-access", interactionMode: "default" } as const;
+let messageCounter = 0;
+const nextId = () => RoomMessageId.make(`m-${++messageCounter}`);
+
+const layerFor = (fake: Fake) =>
+  RoomDeliveryWorker.layer.pipe(
+    Layer.provideMerge(RoomService.layer),
+    Layer.provideMerge(RoomStore.layer),
+    Layer.provideMerge(fake.layer),
+    Layer.provide(ServerSettings.ServerSettingsService.layerTest({ roomsEnabled: true })),
+    Layer.provide(SqlitePersistence.layerMemory),
+  );
+
+const services = Effect.gen(function* () {
+  return {
+    rooms: yield* RoomService.RoomService,
+    worker: yield* RoomDeliveryWorker.RoomDeliveryWorker,
+    store: yield* RoomStore.RoomStore,
+  };
+});
+
+const userAsks = (mentions: ReadonlyArray<string>, text = "Please look at session.ts.") =>
+  Effect.flatMap(RoomService.RoomService, (rooms) =>
+    rooms.post({ roomId: room, messageId: nextId(), text, kind: "request", mentions }),
+  );
+
+const memberPosts = (
+  threadId: ThreadId,
+  fields: {
+    readonly kind: "notify" | "request";
+    readonly mentions?: ReadonlyArray<string>;
+    readonly replyTo?: number;
+    readonly text?: string;
+    readonly limits?: RoomStore.ModeLimits;
+  },
+) =>
+  Effect.flatMap(RoomService.RoomService, (rooms) =>
+    rooms.postAsMember({
+      threadId,
+      messageId: nextId(),
+      text: fields.text ?? `${threadId} says hi`,
+      kind: fields.kind,
+      mentions: fields.mentions ?? [],
+      replyTo: fields.replyTo ?? null,
+      sourceRunId: null,
+      senderLimits: fields.limits ?? fullAccess,
+    }),
+  );
+
+/** Two sweeps: the first delivers, the second sees which deliveries started or ended. */
+const settle = Effect.flatMap(RoomDeliveryWorker.RoomDeliveryWorker, (worker) =>
+  worker.sweep.pipe(Effect.andThen(worker.sweep)),
+);
+
+const deliveryStatuses = (threadId: ThreadId) =>
+  Effect.flatMap(RoomStore.RoomStore, (store) =>
+    store.listDeliveries({ threadId }).pipe(Effect.map((list) => list.map((d) => d.status))),
+  );
+
+describe("room deliveries", () => {
+  it.effect("a request reaches its member, the reply wakes the asker, and a notify ends it", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Auth refactor");
+    const claude = fake.addThread("thread-claude", { taskGroupId: room, model: "claude-opus-5-5" });
+    const codex = fake.addThread("thread-codex", { taskGroupId: room, worktreePath: "/w/codex" });
+    return Effect.gen(function* () {
+      const { rooms } = yield* services;
+      yield* rooms.open({ roomId: room });
+      const ask = yield* userAsks(["claude"], "Split session.ts, then get it reviewed.");
+      yield* settle;
+      expect(fake.deliveries(claude)).toHaveLength(1);
+      expect(fake.deliveries(codex)).toHaveLength(0);
+
+      const request = yield* memberPosts(claude, {
+        kind: "request",
+        mentions: ["codex"],
+        replyTo: ask.message.seq,
+        text: "Split into 3 files on feat/session. Review expiry.ts?",
+      });
+      expect(request.woken).toEqual([{ handle: "codex", outcome: "queued" }]);
+      yield* settle;
+      const toCodex = fake.deliveries(codex)[0]!.text;
+      expect(toCodex).toContain(`Woken by @claude's request #${request.message.seq}.`);
+      expect(toCodex).toContain(
+        `Answer #${request.message.seq} with room_post(replyTo:${request.message.seq}).`,
+      );
+      expect(toCodex).toContain("Room rules:");
+
+      // claude is still working, so codex's reply waits for it to finish.
+      const reply = yield* memberPosts(codex, {
+        kind: "notify",
+        replyTo: request.message.seq,
+        text: "Clock skew is handled. LGTM.",
+      });
+      yield* settle;
+      expect(fake.deliveries(claude)).toHaveLength(1);
+      fake.finish(claude);
+      fake.finish(codex);
+      yield* settle;
+      const toClaude = fake.deliveries(claude)[1]!.text;
+      expect(toClaude).toContain(
+        `#${reply.message.seq} answers your request #${request.message.seq}.`,
+      );
+      expect(toClaude).not.toContain("Room rules:");
+
+      fake.finish(claude);
+      const done = yield* memberPosts(claude, { kind: "notify", text: "Merged." });
+      expect(done.woken).toEqual([]);
+      yield* settle;
+      expect(fake.deliveries(claude)).toHaveLength(2);
+      expect(fake.deliveries(codex)).toHaveLength(1);
+      expect(yield* deliveryStatuses(claude)).toEqual(["finished", "finished"]);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+
+  it.effect(
+    "posts land once and every delivery is taken once across failed and repeated sends",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Room");
+      const claude = fake.addThread("thread-claude", {
+        taskGroupId: room,
+        model: "claude-opus-5-5",
+      });
+      const codex = fake.addThread("thread-codex", { taskGroupId: room, worktreePath: "/w/codex" });
+      return Effect.gen(function* () {
+        const { rooms, worker, store } = yield* services;
+        yield* rooms.open({ roomId: room });
+        yield* userAsks(["claude", "codex"]);
+        fake.failNextSend();
+        yield* worker.sweep;
+        // One send failed and stayed claimed; the next sweep sends it again.
+        expect(fake.acceptedCount()).toBe(1);
+        yield* settle;
+        expect(fake.acceptedCount()).toBe(2);
+
+        // Both members and the user post at once.
+        const [a, b, user] = yield* Effect.all(
+          [
+            memberPosts(claude, { kind: "request", mentions: ["codex"] }),
+            memberPosts(codex, { kind: "request", mentions: ["claude"] }),
+            userAsks(["codex"], "#42 from the user"),
+          ],
+          { concurrency: "unbounded" },
+        );
+        expect(new Set([a.message.seq, b.message.seq, user.message.seq]).size).toBe(3);
+
+        fake.finish(claude);
+        fake.finish(codex);
+        yield* worker.sweep;
+        // A crash after the send but before it was marked sent: the next sweep resends it.
+        for (const delivery of yield* store.listDeliveries({ statuses: ["sent"] })) {
+          yield* store.setDeliveryStatus({
+            deliveryId: delivery.id,
+            from: ["sent"],
+            to: "claimed",
+            now: "2026-11-30T00:00:00.000Z",
+          });
+        }
+        yield* settle;
+        expect(fake.deliveries(claude)).toHaveLength(2);
+        expect(fake.deliveries(codex)).toHaveLength(2);
+        expect(fake.acceptedCount()).toBe(4);
+        expect(fake.deliveries(codex)[1]!.text).toContain("#42 from the user");
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
+
+  it.effect("a member in a private turn gets room messages only after it ends", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Room");
+    const codex = fake.addThread("thread-codex", { taskGroupId: room });
+    return Effect.gen(function* () {
+      const { rooms } = yield* services;
+      yield* rooms.open({ roomId: room });
+      const privateRun = fake.userTurn(codex, "fix the tests");
+      yield* userAsks(["codex"]);
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(0);
+      expect(fake.run(codex, privateRun.id)?.status).toBe("running");
+
+      fake.finish(codex);
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(1);
+      expect(fake.activeRun(codex)?.userMessageId).toBe(fake.deliveries(codex)[0]!.id);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+
+  it.effect(
+    "a room run continued after a restart still belongs to the room, so stop reaches it",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Room");
+      const codex = fake.addThread("thread-codex", { taskGroupId: room });
+      return Effect.gen(function* () {
+        const { rooms, store } = yield* services;
+        yield* rooms.open({ roomId: room });
+        yield* userAsks(["codex"]);
+        yield* settle;
+        const continued = fake.restartContinuation(codex);
+        yield* settle;
+        expect(yield* deliveryStatuses(codex)).toEqual(["consumed"]);
+        const state = (yield* store.getState(room))!;
+        yield* rooms.control({
+          roomId: room,
+          operationId: "stop",
+          expectedVersion: state.version,
+          action: { type: "stop" },
+        });
+        expect(fake.run(codex, continued.id)?.status).toBe("interrupted");
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
+
+  it.effect(
+    "a lower-permission sender's wake waits for the user; others in the batch go on",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Room");
+      const reviewer = fake.addThread("thread-reviewer", {
+        taskGroupId: room,
+        model: "claude-opus-5-5",
+        runtimeMode: "approval-required",
+        interactionMode: "plan",
+      });
+      const codex = fake.addThread("thread-codex", { taskGroupId: room });
+      return Effect.gen(function* () {
+        const { rooms } = yield* services;
+        yield* rooms.open({ roomId: room });
+        fake.userTurn(codex, "busy");
+        const low = yield* memberPosts(reviewer, {
+          kind: "request",
+          mentions: ["codex"],
+          limits: { runtimeMode: "approval-required", interactionMode: "plan" },
+          text: "Please change the expiry window.",
+        });
+        expect(low.woken).toEqual([{ handle: "codex", outcome: "needs-user" }]);
+        const user = yield* userAsks(["codex"], "And rerun the tests.");
+        fake.finish(codex);
+        yield* settle;
+        const first = fake.deliveries(codex)[0]!.text;
+        expect(first).toContain(`Woken by the user's request #${user.message.seq}.`);
+        expect(first).not.toContain(`Answer #${low.message.seq}`);
+        const snapshot = yield* rooms.history({ roomId: room, beforeSeq: 100 });
+        expect(snapshot.messages.at(-1)?.systemKind).toBe("wake-blocked");
+        expect(snapshot.wakes.find((wake) => wake.seq === low.message.seq)?.status).toBe("blocked");
+
+        fake.finish(codex);
+        yield* settle;
+        yield* rooms.updateMember({
+          roomId: room,
+          threadId: codex,
+          action: { type: "wake-blocked", seq: low.message.seq },
+        });
+        yield* settle;
+        expect(fake.deliveries(codex)[1]!.text).toContain(`Answer #${low.message.seq}`);
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
+
+  it.effect("past the budget the room pauses; nothing goes out until the user continues", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Room");
+    const claude = fake.addThread("thread-claude", { taskGroupId: room, model: "claude-opus-5-5" });
+    const codex = fake.addThread("thread-codex", { taskGroupId: room, worktreePath: "/w/codex" });
+    return Effect.gen(function* () {
+      const { rooms, store } = yield* services;
+      yield* rooms.open({ roomId: room });
+      const before = (yield* store.getState(room))!;
+      yield* rooms.control({
+        roomId: room,
+        operationId: "budget",
+        expectedVersion: before.version,
+        action: { type: "set-budget", budgetPerBatch: 1 },
+      });
+      yield* userAsks(["claude"]);
+      yield* settle;
+      fake.finish(claude);
+      yield* memberPosts(claude, { kind: "request", mentions: ["codex"] });
+      const held = yield* memberPosts(codex, { kind: "request", mentions: ["claude"] });
+      expect(held.woken).toEqual([{ handle: "claude", outcome: "held-by-budget" }]);
+      const paused = (yield* store.getState(room))!;
+      expect(paused.pauseReason).toBe("budget");
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(0);
+
+      const stale = yield* rooms
+        .control({
+          roomId: room,
+          operationId: "late-resume",
+          expectedVersion: before.version,
+          action: { type: "resume" },
+        })
+        .pipe(Effect.flip);
+      expect(stale.reason).toBe("stale");
+      yield* rooms.control({
+        roomId: room,
+        operationId: "resume",
+        expectedVersion: paused.version,
+        action: { type: "resume" },
+      });
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(1);
+      expect(fake.deliveries(claude)).toHaveLength(2);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+
+  it.effect(
+    "leaving drops a member's wakes; joining again starts fresh; an archived group lapses",
+    () => {
+      const fake = makeFakeRoomThreads();
+      const other = TaskGroupId.make("other-room");
+      fake.addGroup(room, "Room");
+      fake.addGroup(other, "Other");
+      const codex = fake.addThread("thread-codex", { taskGroupId: room });
+      const claude = fake.addThread("thread-claude", {
+        taskGroupId: room,
+        model: "claude-opus-5-5",
+      });
+      return Effect.gen(function* () {
+        const { rooms, store } = yield* services;
+        yield* rooms.open({ roomId: room });
+        yield* rooms.open({ roomId: other });
+        fake.userTurn(codex, "busy");
+        yield* userAsks(["codex"]);
+        fake.setShell(codex, { taskGroupId: null });
+        yield* rooms.reconcileThread(codex);
+        fake.setShell(codex, { taskGroupId: room });
+        yield* rooms.reconcileThread(codex);
+        const member = (yield* store.listMembers(room)).find((m) => m.threadId === codex)!;
+        expect(member.generation).toBe(2);
+        fake.finish(codex);
+        yield* settle;
+        expect(fake.deliveries(codex)).toHaveLength(0);
+
+        // A run working for this room keeps belonging to it after the member moves rooms.
+        yield* userAsks(["codex"]);
+        yield* settle;
+        const roomRun = fake.activeRun(codex)!;
+        fake.setShell(codex, { taskGroupId: other });
+        yield* rooms.reconcileThread(codex);
+        const otherState = (yield* store.getState(other))!;
+        yield* rooms.control({
+          roomId: other,
+          operationId: "stop-other",
+          expectedVersion: otherState.version,
+          action: { type: "stop" },
+        });
+        expect(fake.run(codex, roomRun.id)?.status).toBe("running");
+
+        fake.userTurn(claude, "busy");
+        yield* userAsks(["claude"]);
+        fake.archiveGroup(room);
+        fake.finish(claude);
+        yield* settle;
+        expect(fake.deliveries(claude)).toHaveLength(0);
+        const lapsed = yield* store.memberWakes({ roomId: room, threadId: claude, generation: 1 }, [
+          "released",
+        ]);
+        expect(lapsed.map((wake) => wake.reason)).toEqual(["group-archived"]);
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
+
+  it.effect(
+    "stop ends the room's runs but not private ones, and a cancelled delivery comes back",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Room");
+      const codex = fake.addThread("thread-codex", { taskGroupId: room });
+      const claude = fake.addThread("thread-claude", {
+        taskGroupId: room,
+        model: "claude-opus-5-5",
+        worktreePath: "/w/claude",
+      });
+      const gemini = fake.addThread("thread-gemini", {
+        taskGroupId: room,
+        model: "gemini-4",
+        worktreePath: "/w/gemini",
+      });
+      return Effect.gen(function* () {
+        const { rooms, store } = yield* services;
+        yield* rooms.open({ roomId: room });
+        const privateRun = fake.userTurn(gemini, "private work");
+        // The user starts a turn in codex just as its delivery is sent, so the delivery queues.
+        fake.beforeNextSend((threadId) => fake.userTurn(threadId, "typed at the same time"));
+        const asked = yield* userAsks(["codex"], "Please bump the version.");
+        yield* settle;
+        expect(yield* deliveryStatuses(codex)).toEqual(["sent"]);
+        fake.cancelQueued(codex);
+        yield* settle;
+        expect(yield* deliveryStatuses(codex)).toEqual(["cancelled"]);
+        fake.finish(codex);
+        yield* settle;
+        expect(fake.deliveries(codex)).toHaveLength(2);
+        expect(fake.deliveries(codex)[1]!.text).toContain(`#${asked.message.seq} user`);
+
+        yield* userAsks(["claude"]);
+        yield* settle;
+        const claudeRun = fake.activeRun(claude)!;
+        const state = (yield* store.getState(room))!;
+        yield* rooms.control({
+          roomId: room,
+          operationId: "stop",
+          expectedVersion: state.version,
+          action: { type: "stop" },
+        });
+        expect(fake.run(claude, claudeRun.id)?.status).toBe("interrupted");
+        expect(fake.run(gemini, privateRun.id)?.status).toBe("running");
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
+
+  it.effect(
+    "two writers in one checkout start one after the other; a reviewer does not wait",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Room");
+      const claude = fake.addThread("thread-claude", {
+        taskGroupId: room,
+        model: "claude-opus-5-5",
+      });
+      const codex = fake.addThread("thread-codex", { taskGroupId: room });
+      const reviewer = fake.addThread("thread-gemini", {
+        taskGroupId: room,
+        model: "gemini-4",
+        interactionMode: "plan",
+      });
+      return Effect.gen(function* () {
+        const { rooms } = yield* services;
+        yield* rooms.open({ roomId: room });
+        yield* userAsks([]);
+        yield* settle;
+        const started = [claude, codex].filter(
+          (threadId) => fake.deliveries(threadId).length === 1,
+        );
+        expect(started).toHaveLength(1);
+        expect(fake.deliveries(reviewer)).toHaveLength(1);
+        fake.finish(started[0]!);
+        yield* settle;
+        expect(fake.deliveries(claude)).toHaveLength(1);
+        expect(fake.deliveries(codex)).toHaveLength(1);
+        expect(fake.deliveries(codex)[0]!.text).toContain("shares checkout with @claude");
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
+
+  it.effect(
+    "joining revokes a guest link, and room history keeps blocking new ones after leaving",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Room");
+      const codex = fake.addThread("thread-codex", { taskGroupId: room, guestShare: true });
+      const outsider = fake.addThread("thread-outsider");
+      return Effect.gen(function* () {
+        const { rooms } = yield* services;
+        yield* rooms.open({ roomId: room });
+        expect(fake.guestShare(codex)).toBe(false);
+        yield* userAsks(["codex"]);
+        yield* settle;
+        fake.setShell(codex, { taskGroupId: null });
+        yield* rooms.reconcileThread(codex);
+        expect(yield* rooms.hasRoomHistory(codex)).toBe(true);
+        expect(yield* rooms.hasRoomHistory(outsider)).toBe(false);
+        fake.setShell(outsider, {
+          forkedFrom: { type: "run", threadId: codex, runId: RunId.make("run-1") },
+        });
+        expect(yield* rooms.hasRoomHistory(outsider)).toBe(true);
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
+
+  it.effect("a cold subscription opens with one page and cuts long messages for the wire", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Room");
+    return Effect.gen(function* () {
+      const { rooms } = yield* services;
+      yield* rooms.open({ roomId: room });
+      const long = "界".repeat(ROOM_MESSAGE_MAX_CHARS);
+      for (let index = 0; index < ROOM_PAGE_MESSAGES + 10; index++) {
+        yield* rooms.post({
+          roomId: room,
+          messageId: nextId(),
+          text: index === 0 ? long : `note ${index}`,
+          kind: "notify",
+          mentions: [],
+        });
+      }
+      const first = yield* rooms.subscribe({ roomId: room }).pipe(Stream.take(1), Stream.runHead);
+      const snapshot = Option.getOrThrow(first);
+      if (snapshot.type !== "snapshot") return yield* Effect.die("expected a snapshot");
+      expect(snapshot.snapshot.messages).toHaveLength(ROOM_PAGE_MESSAGES);
+      expect(snapshot.snapshot.hasEarlier).toBe(true);
+
+      const page = yield* rooms.history({
+        roomId: room,
+        beforeSeq: snapshot.snapshot.messages[0]!.seq,
+      });
+      const cut = page.messages.find((message) => message.truncated === true)!;
+      expect(new TextEncoder().encode(cut.text).length).toBeLessThanOrEqual(
+        ROOM_WIRE_TEXT_MAX_BYTES,
+      );
+      expect((yield* rooms.getMessage({ roomId: room, seq: cut.seq })).text).toBe(long);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+});

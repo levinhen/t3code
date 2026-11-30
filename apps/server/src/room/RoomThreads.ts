@@ -1,0 +1,251 @@
+import {
+  CommandId,
+  isCompactionCommandMessage,
+  type MessageId,
+  type OrchestrationV2Run,
+  type OrchestrationV2ThreadShell,
+  type ProjectId,
+  type RunId,
+  type TaskGroupId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+
+import * as TaskGroupService from "../orchestration-v2/TaskGroupService.ts";
+import * as TaskGroupStore from "../orchestration-v2/TaskGroupStore.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+
+export class RoomThreadsError extends Schema.TaggedError<RoomThreadsError>()("RoomThreadsError", {
+  operation: Schema.String,
+  threadId: Schema.optional(Schema.String),
+  /** The thread cannot take this message any more, so retrying will not help. */
+  permanent: Schema.Boolean,
+  cause: Schema.Defect(),
+}) {
+  override get message(): string {
+    return `Room thread operation '${this.operation}' failed.`;
+  }
+}
+
+export type RoomThreadSignal =
+  /** The thread may have joined, left, or changed in a way its room membership depends on. */
+  | { readonly type: "membership"; readonly threadId: ThreadId }
+  /** A run, message or request changed; a member may have become idle or started a delivery. */
+  | { readonly type: "activity"; readonly threadId: ThreadId };
+
+export interface RoomGroup {
+  readonly title: string;
+  readonly archivedAt: string | null;
+}
+
+/**
+ * What rooms need from threads and task groups. Rooms only read projections and send through the
+ * same commands a client would, so this is the whole surface they touch.
+ */
+export class RoomThreads extends Context.Service<
+  RoomThreads,
+  {
+    readonly getShell: (
+      threadId: ThreadId,
+    ) => Effect.Effect<OrchestrationV2ThreadShell | null, RoomThreadsError>;
+    /** The thread's newest runs, and the named ones wherever they are. */
+    readonly getRuns: (
+      threadId: ThreadId,
+      input: { readonly latest: number; readonly runIds?: ReadonlyArray<RunId> },
+    ) => Effect.Effect<ReadonlyArray<OrchestrationV2Run>, RoomThreadsError>;
+    /** The run a message started, once one took it. */
+    readonly getMessageRun: (
+      threadId: ThreadId,
+      messageId: MessageId,
+    ) => Effect.Effect<
+      { readonly found: boolean; readonly run: OrchestrationV2Run | null },
+      RoomThreadsError
+    >;
+    /** Whether any of these runs was a compaction. */
+    readonly anyCompaction: (
+      threadId: ThreadId,
+      runIds: ReadonlyArray<RunId>,
+    ) => Effect.Effect<boolean, RoomThreadsError>;
+    /** Queues a message as a server agent message; it starts at once on an idle thread. */
+    readonly send: (input: {
+      readonly projectId: ProjectId;
+      readonly threadId: ThreadId;
+      readonly commandId: CommandId;
+      readonly messageId: MessageId;
+      readonly text: string;
+    }) => Effect.Effect<void, RoomThreadsError>;
+    readonly interrupt: (input: {
+      readonly projectId: ProjectId;
+      readonly threadId: ThreadId;
+      readonly runId: RunId;
+      readonly commandId: CommandId;
+    }) => Effect.Effect<void, RoomThreadsError>;
+    readonly hasGuestShare: (threadId: ThreadId) => Effect.Effect<boolean, RoomThreadsError>;
+    readonly closeGuestShare: (input: {
+      readonly threadId: ThreadId;
+      readonly commandId: CommandId;
+    }) => Effect.Effect<void, RoomThreadsError>;
+    readonly listGroupThreadIds: (
+      taskGroupId: TaskGroupId,
+    ) => Effect.Effect<ReadonlyArray<ThreadId>, RoomThreadsError>;
+    readonly getGroup: (
+      taskGroupId: TaskGroupId,
+    ) => Effect.Effect<RoomGroup | null, RoomThreadsError>;
+    /** Republishes the group's shell, so sidebars see its room status change. */
+    readonly touchGroup: (taskGroupId: TaskGroupId) => Effect.Effect<void>;
+    readonly signals: Stream.Stream<RoomThreadSignal>;
+  }
+>()("t3/room/RoomThreads") {}
+
+const MEMBERSHIP_EVENTS: ReadonlySet<string> = new Set([
+  "thread.created",
+  "thread.task-group.updated",
+  "thread.archived",
+  "thread.unarchived",
+  "thread.deleted",
+]);
+
+const ACTIVITY_EVENTS: ReadonlySet<string> = new Set([
+  "run.created",
+  "run.updated",
+  "message.updated",
+  "runtime-request.updated",
+  "thread.runtime-mode-updated",
+  "thread.interaction-mode-updated",
+  "thread.guest-share-updated",
+]);
+
+const make = Effect.gen(function* () {
+  const threads = yield* ThreadManagementService.ThreadManagementService;
+  const taskGroups = yield* TaskGroupStore.TaskGroupStore;
+  const taskGroupService = yield* TaskGroupService.TaskGroupService;
+  const failed =
+    (operation: string, threadId?: string, permanent = false) =>
+    (cause: unknown) =>
+      new RoomThreadsError({
+        operation,
+        ...(threadId === undefined ? {} : { threadId }),
+        permanent,
+        cause,
+      });
+
+  const getRuns: RoomThreads["Service"]["getRuns"] = (threadId, input) =>
+    threads
+      .getThreadRecords(threadId, ["runs"], {
+        latestRunLimit: input.latest,
+        ...(input.runIds === undefined ? {} : { runIds: input.runIds }),
+      })
+      .pipe(
+        Effect.map((records) => records.runs),
+        Effect.mapError(failed("getRuns", threadId)),
+      );
+
+  return RoomThreads.of({
+    getShell: Effect.fn("RoomThreads.getShell")(function* (threadId) {
+      return yield* threads
+        .getThreadShell(threadId)
+        .pipe(Effect.mapError(failed("getShell", threadId)));
+    }),
+    getRuns,
+    getMessageRun: Effect.fn("RoomThreads.getMessageRun")(function* (threadId, messageId) {
+      const records = yield* threads
+        .getThreadRecords(threadId, ["messages"], { messageIds: [messageId] })
+        .pipe(Effect.mapError(failed("getMessageRun", threadId)));
+      const message = records.messages.find((candidate) => candidate.id === messageId);
+      if (message === undefined) return { found: false, run: null };
+      if (message.runId === null) return { found: true, run: null };
+      const runs = yield* getRuns(threadId, { latest: 1, runIds: [message.runId] });
+      return { found: true, run: runs.find((run) => run.id === message.runId) ?? null };
+    }),
+    anyCompaction: Effect.fn("RoomThreads.anyCompaction")(function* (threadId, runIds) {
+      if (runIds.length === 0) return false;
+      const records = yield* threads
+        .getThreadRecords(threadId, ["messages"], { messageRunIds: runIds, messageRoles: ["user"] })
+        .pipe(Effect.mapError(failed("anyCompaction", threadId)));
+      return records.messages.some(isCompactionCommandMessage);
+    }),
+    send: Effect.fn("RoomThreads.send")(function* (input) {
+      yield* threads
+        .sendToThread({
+          projectId: input.projectId,
+          commandId: input.commandId,
+          threadId: input.threadId,
+          messageId: input.messageId,
+          text: input.text,
+          attachments: [],
+          mode: "queue",
+          createdBy: "agent",
+          creationSource: "server",
+        })
+        .pipe(
+          Effect.mapError((cause) =>
+            failed(
+              "send",
+              input.threadId,
+              cause._tag === "ThreadManagementThreadArchivedError" ||
+                cause._tag === "ThreadManagementThreadNotFoundError",
+            )(cause),
+          ),
+        );
+    }),
+    interrupt: Effect.fn("RoomThreads.interrupt")(function* (input) {
+      yield* threads
+        .interruptThread({
+          projectId: input.projectId,
+          commandId: input.commandId,
+          threadId: input.threadId,
+          runId: input.runId,
+          reason: "The user stopped the room's work.",
+        })
+        .pipe(Effect.mapError(failed("interrupt", input.threadId)));
+    }),
+    hasGuestShare: Effect.fn("RoomThreads.hasGuestShare")(function* (threadId) {
+      const records = yield* threads
+        .getThreadRecords(threadId, [])
+        .pipe(Effect.mapError(failed("hasGuestShare", threadId)));
+      return records.thread.guestShare != null;
+    }),
+    closeGuestShare: Effect.fn("RoomThreads.closeGuestShare")(function* (input) {
+      yield* threads
+        .dispatch({
+          type: "thread.guest-share.close",
+          commandId: input.commandId,
+          threadId: input.threadId,
+        })
+        .pipe(Effect.mapError(failed("closeGuestShare", input.threadId)));
+    }),
+    listGroupThreadIds: Effect.fn("RoomThreads.listGroupThreadIds")(function* (taskGroupId) {
+      return yield* taskGroups
+        .listMemberIds(taskGroupId)
+        .pipe(Effect.mapError(failed("listGroupThreadIds")));
+    }),
+    getGroup: Effect.fn("RoomThreads.getGroup")(function* (taskGroupId) {
+      const group = yield* taskGroups
+        .getShell(taskGroupId)
+        .pipe(Effect.mapError(failed("getGroup")));
+      return Option.isNone(group)
+        ? null
+        : { title: group.value.title, archivedAt: group.value.archivedAt };
+    }),
+    touchGroup: Effect.fn("RoomThreads.touchGroup")(function* (taskGroupId) {
+      yield* taskGroupService.update({ taskGroupId }).pipe(Effect.ignore({ log: true }));
+    }),
+    signals: threads.streamDomainEvents.pipe(
+      Stream.filter(
+        (event) => MEMBERSHIP_EVENTS.has(event.type) || ACTIVITY_EVENTS.has(event.type),
+      ),
+      Stream.map((event): RoomThreadSignal => ({
+        type: MEMBERSHIP_EVENTS.has(event.type) ? "membership" : "activity",
+        threadId: event.threadId,
+      })),
+      Stream.catchCause(() => Stream.empty),
+    ),
+  });
+});
+
+export const layer = Layer.effect(RoomThreads, make);

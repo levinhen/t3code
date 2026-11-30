@@ -183,6 +183,7 @@ import * as EventStore from "./orchestration-v2/EventStore.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as TaskGroupService from "./orchestration-v2/TaskGroupService.ts";
+import * as RoomService from "./room/RoomService.ts";
 import * as TaskGroupStore from "./orchestration-v2/TaskGroupStore.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as EventSink from "./orchestration-v2/EventSink.ts";
@@ -873,7 +874,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
       full?.threads.map((thread) => thread.id),
       threads.map((thread) => thread.id),
     );
-    assert.deepEqual(full?.taskGroups, [taskGroup]);
+    assert.deepEqual(full?.taskGroups, [{ ...taskGroup, room: null }]);
     assert.isUndefined(full?.olderSettled);
     assert.isUndefined(full?.idleSubagents);
     const withoutChildren = yield* firstSnapshot({ omitIdleSubagents: true });
@@ -911,6 +912,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
 // Build the production RPC layer; unrelated capabilities fail if this test calls them.
 const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(TaskGroupService.TaskGroupService)({}),
+  Layer.mock(RoomService.RoomService)({ isMember: () => false }),
   Layer.mock(DocumentText.DocumentText)({}),
   Layer.mock(ServerSecretStore.ServerSecretStore)({}),
   Layer.mock(SecretCheck.SecretCheck)({}),

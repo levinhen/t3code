@@ -57,6 +57,7 @@ import {
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as RoomService from "../room/RoomService.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import { guestShareView, guestThreadModel } from "./guestView.ts";
 import {
@@ -239,6 +240,8 @@ const make = Effect.gen(function* () {
   const analytics = yield* AnalyticsService.AnalyticsService;
   const documents = yield* DocumentText.DocumentText;
   const signer = yield* PayloadSigner.make(SIGNING_SECRET_NAME);
+  // Optional so a server built without rooms still shares threads.
+  const rooms = yield* Effect.serviceOption(RoomService.RoomService);
   /** A truncated HMAC keeps invite links short. 128 bits is still far beyond guessing range. */
   const inviteSignature = (shareId: string) =>
     signer.sign(`guest-invite:${shareId}`).pipe(
@@ -349,6 +352,10 @@ const make = Effect.gen(function* () {
   const create = Effect.fn("GuestShareService.create")(function* (input: GuestShareCreateInput) {
     if (!(yield* sharingEnabled)) {
       return yield* new GuestShareCreateError({ reason: "disabled" });
+    }
+    // A guest would see other room members' messages, which only the user may see.
+    if (Option.isSome(rooms) && (yield* rooms.value.hasRoomHistory(input.threadId))) {
+      return yield* new GuestShareCreateError({ reason: "room" });
     }
     const host = yield* connectHostname;
     if (host === null) {

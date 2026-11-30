@@ -185,6 +185,7 @@ import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodi
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as TaskGroupStore from "./orchestration-v2/TaskGroupStore.ts";
 import * as TaskGroupService from "./orchestration-v2/TaskGroupService.ts";
+import * as RoomService from "./room/RoomService.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
@@ -1485,6 +1486,7 @@ export const layerWsRpc = (
       const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
       const projectStore = yield* ProjectStore.ProjectStoreV2;
       const taskGroupService = yield* TaskGroupService.TaskGroupService;
+      const rooms = yield* RoomService.RoomService;
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
       const scratchThreadPromotion = yield* ScratchThreadPromotion.ScratchThreadPromotion;
@@ -3158,6 +3160,14 @@ export const layerWsRpc = (
         [WS_METHODS.taskGroupUpdate]: taskGroupService.update,
         [WS_METHODS.taskGroupDelete]: taskGroupService.remove,
         [WS_METHODS.taskGroupRegenerateTitle]: taskGroupService.regenerateTitle,
+        [WS_METHODS.roomSubscribe]: rooms.subscribe,
+        [WS_METHODS.roomHistory]: rooms.history,
+        [WS_METHODS.roomGetMessage]: rooms.getMessage,
+        [WS_METHODS.roomOpen]: rooms.open,
+        [WS_METHODS.roomClose]: rooms.close,
+        [WS_METHODS.roomPost]: rooms.post,
+        [WS_METHODS.roomControl]: rooms.control,
+        [WS_METHODS.roomUpdateMember]: rooms.updateMember,
         [WS_METHODS.projectsMutate]: (mutation) =>
           startup.enqueueCommand(mutateProject(mutation)).pipe(
             Effect.mapError(

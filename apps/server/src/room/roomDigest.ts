@@ -39,6 +39,8 @@ export interface DigestInput {
   readonly deliveredSeq: number;
   /** The member's conversation may not hold the rules or earlier messages any more. */
   readonly reprime: boolean;
+  /** Unread messages older than `visible` that were not loaded; they fold into one pointer. */
+  readonly notLoaded?: { readonly from: number; readonly through: number } | null;
 }
 
 const clip = (text: string, max: number, seq: number) =>
@@ -175,14 +177,11 @@ export function buildRoomDigest(input: DigestInput): string {
   );
   const candidateSeqs = new Set(candidates.map((message) => message.seq));
 
+  const heading = input.reprime
+    ? "Room messages since you joined:"
+    : "Unread since your last turn:";
   const lines = new Map<number, string>();
-  const fixed = [
-    header,
-    input.reprime ? ROOM_RULES : "",
-    goal ?? "",
-    footer,
-    "Unread since your last turn:",
-  ];
+  const fixed = [header, input.reprime ? ROOM_RULES : "", goal ?? "", footer, heading];
   let used = fixed.reduce((total, part) => total + part.length + 2, 0);
   const fits = (line: string) => used + line.length + 1 <= DIGEST_MAX_CHARS;
   const take = (seq: number, line: string) => {
@@ -216,6 +215,10 @@ export function buildRoomDigest(input: DigestInput): string {
   }
 
   const body: Array<string> = [];
+  if (input.notLoaded != null && input.notLoaded.through >= input.notLoaded.from) {
+    const { from, through } = input.notLoaded;
+    body.push(roomNotShownLine(from, through, through - from + 1));
+  }
   let skipped: Array<number> = [];
   const flush = () => {
     if (skipped.length === 0) return;
@@ -240,7 +243,7 @@ export function buildRoomDigest(input: DigestInput): string {
     header,
     ...(input.reprime ? [ROOM_RULES] : []),
     ...(goal === null ? [] : [goal]),
-    ...(body.length === 0 ? [] : [`Unread since your last turn:\n${body.join("\n")}`]),
+    ...(body.length === 0 ? [] : [`${heading}\n${body.join("\n")}`]),
     footer,
   ].join("\n\n");
 }

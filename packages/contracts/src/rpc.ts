@@ -497,6 +497,22 @@ import {
   TaskGroupActionResult,
   TaskGroupError,
 } from "./orchestrationTaskGroup.ts";
+import {
+  RoomActionResult,
+  RoomControlInput,
+  RoomError,
+  RoomGetMessageInput,
+  RoomHistoryInput,
+  RoomHistoryResult,
+  RoomIdInput,
+  RoomMessage,
+  RoomPostInput,
+  RoomPostResult,
+  RoomState,
+  RoomStreamItem,
+  RoomSubscribeInput,
+  RoomUpdateMemberInput,
+} from "./room.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -510,6 +526,14 @@ export const WS_METHODS = {
   taskGroupUpdate: "taskGroup.update",
   taskGroupDelete: "taskGroup.delete",
   taskGroupRegenerateTitle: "taskGroup.regenerateTitle",
+  roomSubscribe: "room.subscribe",
+  roomHistory: "room.history",
+  roomGetMessage: "room.getMessage",
+  roomOpen: "room.open",
+  roomClose: "room.close",
+  roomPost: "room.post",
+  roomControl: "room.control",
+  roomUpdateMember: "room.updateMember",
   projectsEnsureScratch: "projects.ensureScratch",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
@@ -1705,6 +1729,57 @@ const WsTaskGroupRegenerateTitleRpc = Rpc.make(WS_METHODS.taskGroupRegenerateTit
   error: Schema.Union([TaskGroupError, EnvironmentAuthorizationError]),
 });
 
+const RoomRpcError = Schema.Union([RoomError, EnvironmentAuthorizationError]);
+
+const WsRoomSubscribeRpc = Rpc.make(WS_METHODS.roomSubscribe, {
+  payload: RoomSubscribeInput,
+  success: RoomStreamItem,
+  error: RoomRpcError,
+  stream: true,
+});
+
+const WsRoomHistoryRpc = Rpc.make(WS_METHODS.roomHistory, {
+  payload: RoomHistoryInput,
+  success: RoomHistoryResult,
+  error: RoomRpcError,
+});
+
+const WsRoomGetMessageRpc = Rpc.make(WS_METHODS.roomGetMessage, {
+  payload: RoomGetMessageInput,
+  success: RoomMessage,
+  error: RoomRpcError,
+});
+
+const WsRoomOpenRpc = Rpc.make(WS_METHODS.roomOpen, {
+  payload: RoomIdInput,
+  success: RoomState,
+  error: RoomRpcError,
+});
+
+const WsRoomCloseRpc = Rpc.make(WS_METHODS.roomClose, {
+  payload: RoomIdInput,
+  success: RoomState,
+  error: RoomRpcError,
+});
+
+const WsRoomPostRpc = Rpc.make(WS_METHODS.roomPost, {
+  payload: RoomPostInput,
+  success: RoomPostResult,
+  error: RoomRpcError,
+});
+
+const WsRoomControlRpc = Rpc.make(WS_METHODS.roomControl, {
+  payload: RoomControlInput,
+  success: RoomState,
+  error: RoomRpcError,
+});
+
+const WsRoomUpdateMemberRpc = Rpc.make(WS_METHODS.roomUpdateMember, {
+  payload: RoomUpdateMemberInput,
+  success: RoomActionResult,
+  error: RoomRpcError,
+});
+
 const WsProjectsMutateRpc = Rpc.make(WS_METHODS.projectsMutate, {
   payload: ProjectMutation,
   success: Project,
@@ -2690,6 +2765,14 @@ export const WsRpcGroup = RpcGroup.make(
   WsTaskGroupUpdateRpc,
   WsTaskGroupDeleteRpc,
   WsTaskGroupRegenerateTitleRpc,
+  WsRoomSubscribeRpc,
+  WsRoomHistoryRpc,
+  WsRoomGetMessageRpc,
+  WsRoomOpenRpc,
+  WsRoomCloseRpc,
+  WsRoomPostRpc,
+  WsRoomControlRpc,
+  WsRoomUpdateMemberRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,

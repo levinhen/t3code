@@ -1,6 +1,10 @@
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
+import * as RoomDeliveryWorker from "../room/RoomDeliveryWorker.ts";
+import * as RoomService from "../room/RoomService.ts";
+import * as RoomStore from "../room/RoomStore.ts";
+import * as RoomThreads from "../room/RoomThreads.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as Layer from "effect/Layer";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -454,6 +458,14 @@ const layerTaskGroupProvided = TaskGroupService.layer.pipe(
   Layer.provideMerge(TaskGroupStore.layer),
 );
 
+const layerRoomsProvided = RoomDeliveryWorker.layerLoop.pipe(
+  Layer.provideMerge(RoomDeliveryWorker.layer),
+  Layer.provideMerge(RoomService.layer),
+  Layer.provide(RoomThreads.layer),
+  Layer.provide(Layer.merge(layerThreadManagementProvided, layerTaskGroupProvided)),
+  Layer.provideMerge(RoomStore.layer),
+);
+
 export const layerProduction = Layer.mergeAll(
   WorktreeBranchSync.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectionStore.layer)),
@@ -463,12 +475,15 @@ export const layerProduction = Layer.mergeAll(
   layerThreadLaunchProvided,
   layerScheduledTaskProvided,
   layerTaskGroupProvided,
+  layerRoomsProvided,
   layerWorkflowsProvided,
   layerScratchThreadPromotionProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
   GuestShareService.layer.pipe(
-    Layer.provide(Layer.merge(layerOrchestratorProvided, layerCommandOutputHubProvided)),
+    Layer.provide(
+      Layer.mergeAll(layerOrchestratorProvided, layerCommandOutputHubProvided, layerRoomsProvided),
+    ),
   ),
   UsageLimitRecoveryWorker.layer.pipe(
     Layer.provide(
