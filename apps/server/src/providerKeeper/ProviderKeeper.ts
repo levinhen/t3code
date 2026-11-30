@@ -21,7 +21,9 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as Path from "effect/Path";
@@ -731,6 +733,7 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
     ChildProcessSpawner.ChildProcessSpawner,
   );
 
+  const joinWatchers = new Map<string, Deferred.Deferred<boolean>>();
   const processKeeper: ProcessKeeper.ProcessKeeperShape = {
     spawner: (input) =>
       ChildProcessSpawner.make((command) =>
@@ -779,8 +782,19 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
                 ),
       ),
     continueInFlightPrompt: (sessionId) =>
-      withStartedChildren(() =>
-        [...children.values()].some((child) => child.shim.continueInFlightPrompt(sessionId)),
+      withStartedChildren(() => {
+        const joined = [...children.values()].some((child) =>
+          child.shim.continueInFlightPrompt(sessionId),
+        );
+        const watcher = joinWatchers.get(sessionId);
+        joinWatchers.delete(sessionId);
+        if (watcher !== undefined) Deferred.doneUnsafe(watcher, Exit.succeed(joined));
+        return joined;
+      }),
+    watchJoin: (sessionId) =>
+      Deferred.make<boolean>().pipe(
+        Effect.tap((watcher) => Effect.sync(() => joinWatchers.set(sessionId, watcher))),
+        Effect.map(Deferred.await),
       ),
     inFlightPromptUuid: (sessionId) =>
       withStartedChildren(() => {

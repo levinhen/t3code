@@ -308,6 +308,7 @@ describe("ProviderKeeper with Claude", () => {
         completed,
         callStopHook: true,
       });
+      const joined = yield* next.keeper.processKeeper.watchJoin!(NATIVE_SESSION_ID);
       // Restart continuation relaunches with `--resume` instead of `--session-id` and joins the turn.
       // A continuation that tells the agent about cancelled background work reaches the adapter
       // without restartContinuationOfRunId, and must join all the same.
@@ -324,6 +325,7 @@ describe("ProviderKeeper with Claude", () => {
         )
         .pipe(Effect.provideService(ProcessKeeper.ProcessKeeper, next.keeper.processKeeper));
       expect(keeper.processes()).toEqual([{ pid: cli!.pid, held: false }]);
+      expect(yield* joined).toBe(true);
       process.kill(cli!.pid, "SIGUSR2");
 
       expect(yield* Deferred.await(completed)).toBe("completed");

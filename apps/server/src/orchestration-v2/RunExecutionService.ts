@@ -34,6 +34,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -47,6 +48,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { PROVIDER_STOP_REASON_SIGNAL } from "@t3tools/provider-core/server/subagentProjection";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
@@ -662,6 +664,8 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly shouldFinalizeRun?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
   readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
   readonly loadRunInterruptReason?: () => Effect.Effect<string | undefined, never>;
+  /** The notice a restart continuation was dispatched with. */
+  readonly loadRestartNotice?: () => Effect.Effect<OrchestrationV2TurnItem | undefined, never>;
   readonly hasWorkspaceMoved?: () => Effect.Effect<boolean, never>;
   /** Restores inline context handoffs if the provider drops this turn's prompt before persisting it. */
   readonly loadDroppedInlineHandoffs?: () => Effect.Effect<
@@ -697,6 +701,9 @@ export interface RunExecutionServiceV2Shape {
   readonly forkBaseline: (input: RunBaselineInput) => Effect.Effect<Effect.Effect<void>>;
 }
 
+// Adapters that send prompts from a forked fiber decide a join just after their turn start returns.
+const JOIN_DECISION_TIMEOUT = Duration.minutes(1);
+
 export class RunExecutionServiceV2 extends Context.Service<
   RunExecutionServiceV2,
   RunExecutionServiceV2Shape
@@ -729,6 +736,58 @@ export const layer: Layer.Layer<
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
+
+    // A restart continuation can join the turn its agent kept running across the restart. Its
+    // prompt then never reached the agent, so its notice must not show it as what the agent was told.
+    const markTurnKeptRunning = Effect.fn("RunExecutionService.markTurnKeptRunning")(
+      function* (input: RunExecutionServiceV2StartRootRunInput) {
+        const notice = yield* input.loadRestartNotice?.() ?? Effect.undefined;
+        if (notice?.type !== "notification") return;
+        const now = yield* DateTime.now;
+        yield* eventSink.writeWithEffects({
+          effects: [],
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId: input.run.threadId }),
+              type: "turn-item.updated",
+              threadId: notice.threadId,
+              runId: input.run.id,
+              ...(notice.nodeId === null ? {} : { nodeId: notice.nodeId }),
+              providerInstanceId: input.run.providerInstanceId,
+              occurredAt: now,
+              payload: {
+                ...notice,
+                summary: "T3 Code updated while this turn kept running",
+                detail:
+                  "The agent kept working through the update, so it was not asked to continue.",
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+      },
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not mark a restart continuation as kept running", { cause }),
+      ),
+    );
+    /** Registered before the turn starts; runs once the provider keeper decided whether it joined. */
+    const watchTurnKeptRunning = Effect.fn("RunExecutionService.watchTurnKeptRunning")(function* (
+      input: RunExecutionServiceV2StartRootRunInput,
+    ) {
+      const sessionId = input.providerThread.nativeThreadRef?.nativeId;
+      const keeper = yield* Effect.serviceOption(ProcessKeeper.ProcessKeeper);
+      if (sessionId == null || Option.isNone(keeper) || keeper.value.watchJoin === undefined) {
+        return Effect.void;
+      }
+      const joined = yield* keeper.value.watchJoin(sessionId);
+      return joined.pipe(
+        Effect.timeoutOrElse({
+          duration: JOIN_DECISION_TIMEOUT,
+          orElse: () => Effect.succeed(false),
+        }),
+        Effect.flatMap((kept) => (kept ? markTurnKeptRunning(input) : Effect.void)),
+      );
+    });
 
     const writeFinalRunEvents = Effect.fn("RunExecutionService.writeFinalRunEvents")(
       function* (input: {
@@ -2344,7 +2403,10 @@ export const layer: Layer.Layer<
                   }),
                 ))
               : input.session.startTurn(turnInput);
+        const keptRunning =
+          turnInput.continueInFlight === true ? yield* watchTurnKeptRunning(input) : Effect.void;
         yield* Effect.andThen(shouldStart, startTurn).pipe(
+          Effect.tap(() => keptRunning.pipe(Effect.forkDetach)),
           // Wait for acceptance so abandoned startup cannot leave a refresher
           // on the already-detached ingestion fiber.
           Effect.tap(() =>

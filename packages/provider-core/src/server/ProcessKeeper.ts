@@ -81,6 +81,12 @@ export interface ProcessKeeperShape {
    * waiting to be joined. Lets an adapter that correlates frames by prompt uuid adopt it.
    */
   readonly inFlightPromptUuid?: (sessionId: string) => Effect.Effect<string | undefined>;
+  /**
+   * Watches the next `continueInFlightPrompt` for `sessionId`, which some adapters call only after
+   * their turn start returns. The returned effect tells whether that turn start joined the turn a
+   * previous server left running: the agent kept running it and never saw the new prompt.
+   */
+  readonly watchJoin?: (sessionId: string) => Effect.Effect<Effect.Effect<boolean>>;
 }
 
 /** Optional: read it with `Effect.serviceOption`, since only some hosts run a keeper. */

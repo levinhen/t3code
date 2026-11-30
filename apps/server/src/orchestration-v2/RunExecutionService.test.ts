@@ -53,6 +53,7 @@ import * as CheckpointService from "./CheckpointService.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
@@ -1001,6 +1002,117 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
       ),
     ),
   ),
+);
+
+it.effect("says a restart continuation's turn kept running when the agent was handed over", () =>
+  Effect.gen(function* () {
+    const written = yield* Deferred.make<ReadonlyArray<OrchestrationV2DomainEvent>>();
+    const layerTest = RunExecutionService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          McpAppModelContext.layerEmpty,
+          PreviewAgentActivity.layer,
+          Layer.mock(CheckpointService.CheckpointServiceV2)({ captureBaseline: () => Effect.void }),
+          layerTurnItemPositionsTest,
+          mockEventSink({
+            writeWithEffects: (input) =>
+              Deferred.succeed(written, input.events).pipe(Effect.as([])),
+          }),
+          IdAllocator.layer,
+          ThreadCommandExecutor.layer,
+          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+            ingestNormalized: () => Effect.succeed([]),
+          }),
+          ServerSettings.layerTest(),
+        ),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
+      const threadId = ThreadId.make("thread:run-execution-kept-running");
+      const runId = RunId.make("run:run-execution-kept-running:2");
+      const providerInstanceId = ProviderInstanceId.make("codex");
+      const attemptId = RunAttemptId.make("attempt:run-execution-kept-running");
+      // The adapter decides the join while it starts the turn, as Claude and Codex do.
+      const decision = yield* Deferred.make<boolean>();
+      const keeper = {
+        continueInFlightPrompt: () => Effect.succeed(true),
+        watchJoin: (sessionId: string) =>
+          Effect.succeed(
+            sessionId === "native-session-1" ? Deferred.await(decision) : Effect.succeed(false),
+          ),
+      } as unknown as ProcessKeeper.ProcessKeeperShape;
+      const session = {
+        events: Stream.never,
+        startTurn: (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+          Deferred.succeed(decision, input.continueInFlight === true),
+      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      const notice = {
+        id: TurnItemId.make("turn-item:message:restart-continuation"),
+        threadId,
+        runId,
+        nodeId: NodeId.make("node:run-execution-kept-running"),
+        type: "notification",
+        source: { kind: "system" },
+        outcome: "updated",
+        summary: "T3 Code restarted and resumed this turn",
+        detail: "Continue where you left off.",
+      } as unknown as OrchestrationV2TurnItem;
+
+      yield* runExecution
+        .startRootRun({
+          commandId: CommandId.make("command:run-execution-kept-running"),
+          appThread: rootAppThread(threadId),
+          providerSessionId: ProviderSessionId.make("session:run-execution-kept-running"),
+          session,
+          run: {
+            id: runId,
+            threadId,
+            ordinal: 2,
+            providerInstanceId,
+            restartContinuationOfRunId: RunId.make("run:run-execution-kept-running:1"),
+          } as OrchestrationV2Run,
+          rootNode: {
+            id: NodeId.make("node:run-execution-kept-running"),
+          } as OrchestrationV2ExecutionNode,
+          checkpointScope: {
+            id: CheckpointScopeId.make("checkpoint-scope:run-execution-kept-running"),
+          } as OrchestrationV2CheckpointScope,
+          providerThread: {
+            id: ProviderThreadId.make("provider-thread:run-execution-kept-running"),
+            driver,
+            nativeThreadRef: { driver, nativeId: "native-session-1", strength: "strong" },
+          } as OrchestrationV2ProviderThread,
+          attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
+          attemptId,
+          providerTurnOrdinal: 2,
+          loadRestartNotice: () => Effect.succeed(notice),
+          message: {
+            messageId: MessageId.make("message:restart-continuation"),
+            text: "Continue where you left off.",
+            attachments: [],
+            createdBy: "agent",
+            creationSource: "server",
+          },
+          modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+          runtimePolicy: {
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            cwd: process.cwd(),
+          },
+        })
+        .pipe(Effect.provideService(ProcessKeeper.ProcessKeeper, keeper), Effect.forkChild);
+
+      const [event] = yield* Deferred.await(written);
+      assert.equal(event?.type, "turn-item.updated");
+      assert.deepInclude(event?.payload, {
+        id: notice.id,
+        type: "notification",
+        summary: "T3 Code updated while this turn kept running",
+        detail: "The agent kept working through the update, so it was not asked to continue.",
+      });
+    }).pipe(Effect.provide(layerTest));
+  }),
 );
 
 it.effect("fails the run when its ownership check cannot be read before calling the provider", () =>
