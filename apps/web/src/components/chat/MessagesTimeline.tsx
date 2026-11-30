@@ -326,7 +326,7 @@ interface MessagesTimelineProps {
   liveFollowEnabled: boolean;
   /** Receives the list's viewport when it mounts; the returned cleanup runs when it goes away. */
   onViewportAttach?: (viewport: TimelineViewport) => () => void;
-  /** The footer's content grew, such as a new queued turn or status line. */
+  /** The footer's content grew, such as a new status line or guest message. */
   onFooterGrow?: () => void;
   findOpen?: boolean;
   hideEmptyPlaceholder?: boolean;

@@ -273,8 +273,8 @@ Steer. Click it or press your send shortcut to use that action. Hold `Cmd` on ma
 Windows and Linux to switch the button to the opposite action, then click, or use the opposite-action
 shortcut described above.
 
-On web and desktop, queued messages appear at the end of the thread as dashed messages that have
-not been sent yet. On mobile they appear above the composer. Each shows its text and any attached
+Queued messages appear above the composer and stay there while you scroll the thread. On web and
+desktop they are dashed messages that have not been sent yet. Each shows its text and any attached
 images. **Send now** sends a message right away, into the running turn if there is one. While a
 turn runs, a slash command moves to the front of the queue instead. You can also edit or
 remove it.

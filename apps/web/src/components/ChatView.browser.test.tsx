@@ -48,8 +48,10 @@ import {
   hasPendingAssetUrl,
   installFakeEnvironment,
   rejectPendingCommand,
+  runningRun,
   threadWithHistory,
   threadWithQuestion,
+  userItem,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
 import { act, fakeTimers, render } from "../../test/render";
@@ -901,6 +903,51 @@ it("a shortcut conditioned on rightPanelOpen sees the thread's open right panel"
   await userEvent.keyboard("{Control>}t{/Control}");
   await expect.element(page.getByRole("menuitem", { name: /Files/ })).toBeVisible();
   await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
+it("pins queued messages above the composer instead of the end of the timeline", async () => {
+  await page.viewport(1280, 800);
+  const history = threadWithHistory("thread-queue-pinned", 1);
+  const thread = {
+    ...history,
+    runs: [
+      ...history.runs,
+      runningRun(history.id, "thread-queue-pinned-run-1", 2, "thread-queue-pinned-user-1"),
+      {
+        ...runningRun(history.id, "thread-queue-pinned-run-2", 3, "thread-queue-pinned-user-2"),
+        status: "queued" as const,
+        startedAt: null,
+      },
+    ],
+    items: [
+      ...history.items,
+      userItem(
+        history.id,
+        RunId.make("thread-queue-pinned-run-1"),
+        "thread-queue-pinned-user-1",
+        2,
+        "keep going",
+      ),
+    ],
+  };
+  using _environment = installFakeEnvironment([thread]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const queue = page.getByRole("region", { name: "1 queued message" });
+  await expect.element(queue).toBeVisible();
+  const element = queue.element();
+  expect(element.closest('[data-chat-composer-stack="true"]')).not.toBeNull();
+  expect(element.closest(".messages-timeline-scroll")).toBeNull();
 });
 
 it("selecting a side-chat tab focuses that side chat's composer", async () => {
