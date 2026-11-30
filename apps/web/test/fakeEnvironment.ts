@@ -17,6 +17,8 @@ import {
   RunId,
   RuntimeRequestId,
   ServerConfig,
+  type ServerConfigStreamEvent,
+  type ServerSettingsPatch,
   ThreadId,
   TurnItemId,
   WS_METHODS,
@@ -44,6 +46,7 @@ import type {
 } from "@t3tools/client-runtime/connection";
 import type { WsRpcProtocolClient } from "@t3tools/client-runtime/rpc";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { APP_VERSION } from "~/branding";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -436,6 +439,8 @@ let pendingDispatches: Array<{
 let pendingAssetUrls: Array<Deferred.Deferred<AssetCreateUrlResult>> = [];
 let sequence = 1;
 let vcsStatusSubscriber: Queue.Queue<VcsStatusStreamEvent> | null = null;
+const serverConfigSubscribers = new Set<Queue.Queue<ServerConfigStreamEvent>>();
+let settingsPatches: ServerSettingsPatch[] = [];
 
 const subscribe = <A>(first: ReadonlyArray<A>, register?: (queue: Queue.Queue<A>) => () => void) =>
   Stream.unwrap(
@@ -448,6 +453,17 @@ const subscribe = <A>(first: ReadonlyArray<A>, register?: (queue: Queue.Queue<A>
       }
       return Stream.fromQueue(queue);
     }),
+  );
+
+const subscribeServerConfig = () =>
+  subscribe<ServerConfigStreamEvent>(
+    [{ version: 1 as const, type: "snapshot" as const, config: serverConfig() }],
+    (queue) => {
+      serverConfigSubscribers.add(queue);
+      return () => {
+        serverConfigSubscribers.delete(queue);
+      };
+    },
   );
 
 const handlers: Record<string, (input: never) => unknown> = {
@@ -550,8 +566,21 @@ const handlers: Record<string, (input: never) => unknown> = {
         if (vcsStatusSubscriber === queue) vcsStatusSubscriber = null;
       };
     }),
-  [WS_METHODS.subscribeServerConfig]: () =>
-    subscribe([{ version: 1 as const, type: "snapshot" as const, config: serverConfig() }]),
+  [WS_METHODS.subscribeServerConfig]: subscribeServerConfig,
+  [WS_METHODS.serverUpdateSettings]: ({ patch }: { readonly patch: ServerSettingsPatch }) =>
+    Effect.suspend(() => {
+      settingsPatches.push(patch);
+      const nextSettings = applyServerSettingsPatch(baseServerConfig.settings, patch);
+      baseServerConfig = { ...baseServerConfig, settings: nextSettings };
+      const event: ServerConfigStreamEvent = {
+        version: 1,
+        type: "snapshot",
+        config: serverConfig(),
+      };
+      return Effect.forEach(serverConfigSubscribers, (queue) => Queue.offer(queue, event), {
+        discard: true,
+      }).pipe(Effect.as(nextSettings));
+    }),
 };
 
 // Unanswered calls stay pending, like a server that has not replied yet.
@@ -567,8 +596,7 @@ const client = new Proxy(handlers, {
 const session: EnvironmentConnectionLease["session"] = {
   client: client as unknown as WsRpcProtocolClient,
   initialConfig: Effect.sync(serverConfig),
-  subscribeServerConfig: () =>
-    subscribe([{ version: 1 as const, type: "snapshot" as const, config: serverConfig() }]),
+  subscribeServerConfig,
   ready: Effect.void,
   probe: Effect.void,
   inboundFrames: Effect.succeed(0),
@@ -623,6 +651,7 @@ export function installFakeEnvironment(
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
   dispatched = [];
+  settingsPatches = [];
   acceptCommands = options?.acceptCommands === true;
   projects = [
     project,
@@ -656,6 +685,7 @@ export function installFakeEnvironment(
       threads = [];
       baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
       dispatched = [];
+      settingsPatches = [];
       acceptCommands = false;
       projects = [project];
       holdCommand = () => false;
@@ -699,6 +729,10 @@ export async function answerAssetUrls(): Promise<void> {
 /** Commands the app dispatched to the environment, oldest first. */
 export function dispatchedCommands(): ReadonlyArray<OrchestrationV2Command> {
   return dispatched;
+}
+
+export function dispatchedSettingsPatches(): ReadonlyArray<ServerSettingsPatch> {
+  return settingsPatches;
 }
 
 type ThreadEvent = Extract<OrchestrationV2ThreadStreamItem, { readonly kind: "event" }>["event"];

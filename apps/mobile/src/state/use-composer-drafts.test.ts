@@ -231,7 +231,6 @@ import {
   rememberComposerDraftSelection,
   setComposerDraftAttachmentUpload,
   waitForComposerDraftsLoaded,
-  setStickyComposerModelSelection,
   stickyComposerModelSelectionAtom,
   undoComposerDraftMergeState,
   updateComposerDraftSettings,
@@ -2301,10 +2300,11 @@ describe("mobile composer drafts", () => {
       "environment-1:thread-1": DRAFT,
       "environment-2:thread-2": { text: "keep", attachments: [] },
     });
-    setStickyComposerModelSelection({
+    appAtomRegistry.set(stickyComposerModelSelectionAtom, {
       instanceId: ProviderInstanceId.make("codex"),
       model: "gpt-5.6-sol",
     });
+    setComposerDraftText("environment-2:thread-2", "keep");
     await vi.advanceTimersByTimeAsync(200);
 
     const clear = clearComposerDraftsEnvironment(EnvironmentId.make("environment-1"));

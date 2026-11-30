@@ -7,6 +7,8 @@ import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
   type VcsListRefsResult,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -35,7 +37,9 @@ const mocks = vi.hoisted(() => ({
   writeText: vi.fn(),
   serverConfig: vi.fn(),
   openScratch: vi.fn(),
+  updateSettings: vi.fn(),
   prepareTriage: vi.fn(),
+  canWriteSettings: true,
 }));
 vi.mock("../../state/atom-registry", () => ({
   appAtomRegistry: {
@@ -55,10 +59,14 @@ vi.mock("../../state/vcs", () => ({
 }));
 vi.mock("../../state/filesystem", () => ({ filesystemEnvironment: {} }));
 vi.mock("../../state/projects", () => ({
-  projectEnvironment: { readFile: mocks.readFile, openScratch: {} },
+  projectEnvironment: { readFile: mocks.readFile, openScratch: "openScratch" },
+}));
+vi.mock("../../state/server", () => ({
+  serverEnvironment: { updateSettings: "updateSettings" },
 }));
 vi.mock("../../state/session", () => ({
   environmentSession: { sessionStateAtom: mocks.session },
+  readEnvironmentScope: () => mocks.canWriteSettings,
 }));
 vi.mock("../../state/presentation", () => ({
   useEnvironmentPresentation: mocks.presentation,
@@ -71,7 +79,10 @@ vi.mock("../../state/project-grouping", () => ({
   useMobileProjectGroupingSettings: () => ({ sidebarProjectGroupingMode: "none" }),
 }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.openScratch }));
+vi.mock("../../state/use-atom-command", () => ({
+  useAtomCommand: (command: unknown) =>
+    command === "updateSettings" ? mocks.updateSettings : mocks.openScratch,
+}));
 vi.mock("../triage/usePrepareTriage", () => ({ usePrepareTriage: () => mocks.prepareTriage }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
   useSavedRemoteConnections: () => ({ savedConnectionsById: {} }),
@@ -90,13 +101,11 @@ vi.mock("../../state/use-composer-drafts", () => ({
   retargetNewTaskDraft: mocks.retargetDraft,
   updateComposerDraftSettings: mocks.writeSettings,
   setComposerDraftText: mocks.writeText,
-  useStickyComposerModelSelection: () => null,
   isNewTaskDraftKey: (key: string) => key.startsWith("new-task:"),
   clearComposerDraft: vi.fn(),
   appendComposerDraftAttachments: vi.fn(),
   removeComposerDraftAttachment: vi.fn(),
   replaceComposerDraftAttachments: vi.fn(),
-  setStickyComposerModelSelection: vi.fn(),
   setComposerDraftContext: vi.fn(),
   scheduleUnusedComposerAttachmentCleanup: vi.fn(),
   isComposerDraftEmpty: (draft: ComposerDraft) =>
@@ -133,6 +142,8 @@ function setup() {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
   vi.clearAllMocks();
+  mocks.canWriteSettings = true;
+  mocks.updateSettings.mockResolvedValue({ _tag: "Success", value: undefined });
   const registry = AtomRegistry.make();
   mocks.registry.mockReturnValue(registry);
   const projects = [project("one", "a"), project("one", "b"), project("two", "b")];
@@ -462,3 +473,90 @@ it.each([
     expect(screen.current.selectedProject).toEqual(screen.projects[expectedProject]);
   },
 );
+
+it("syncs the project default model (not global) when switching models or options in a new task draft", async () => {
+  using screen = setup();
+  const codex = ProviderInstanceId.make("codex");
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const projectAId = ProjectId.make("a");
+  mocks.serverConfig.mockReturnValue({
+    providers: [
+      {
+        instanceId: codex,
+        driver: ProviderDriverKind.make("codex"),
+        enabled: true,
+        installed: true,
+        version: null,
+        status: "ready",
+        auth: { status: "authenticated" },
+        checkedAt: "2026-01-01T00:00:00.000Z",
+        models: [
+          { slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, isDefault: true, capabilities: {} },
+        ],
+        slashCommands: [],
+        skills: [],
+      },
+      {
+        instanceId: claude,
+        driver: ProviderDriverKind.make("claudeAgent"),
+        enabled: true,
+        installed: true,
+        version: null,
+        status: "ready",
+        auth: { status: "authenticated" },
+        checkedAt: "2026-01-01T00:00:00.000Z",
+        models: [{ slug: "claude-sonnet-4-6", name: "Sonnet", isCustom: false, capabilities: {} }],
+        slashCommands: [],
+        skills: [],
+      },
+    ],
+    settings: {
+      ...DEFAULT_SERVER_SETTINGS,
+      defaultModelSelection: { instanceId: codex, model: "gpt-5.4" },
+    },
+  });
+  await screen.render(true);
+
+  await act(async () => {
+    screen.current.setSelectedModelKey(`${claude}:claude-sonnet-4-6`);
+  });
+  expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+    environmentId: EnvironmentId.make("one"),
+    input: {
+      patch: {
+        projectSettingsOverrides: {
+          [projectAId]: {
+            defaultModelSelection: { instanceId: claude, model: "claude-sonnet-4-6" },
+          },
+        },
+      },
+    },
+  });
+
+  await act(async () => {
+    screen.current.setSelectedModelOptions([{ id: "effort", value: "high" }]);
+  });
+  expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+    environmentId: EnvironmentId.make("one"),
+    input: {
+      patch: {
+        projectSettingsOverrides: {
+          [projectAId]: {
+            defaultModelSelection: {
+              instanceId: claude,
+              model: "claude-sonnet-4-6",
+              options: [{ id: "effort", value: "high" }],
+            },
+          },
+        },
+      },
+    },
+  });
+
+  mocks.updateSettings.mockClear();
+  mocks.canWriteSettings = false;
+  await act(async () => {
+    screen.current.setSelectedModelKey(`${codex}:gpt-5.4`);
+  });
+  expect(mocks.updateSettings).not.toHaveBeenCalled();
+});

@@ -12,19 +12,37 @@ const testState = vi.hoisted(() => {
     environmentSelection: undefined as "manual" | undefined,
   };
   let connectedEnvironmentIds = ["environment-primary", "environment-ssh"];
-  let targetSettings = {
-    defaultThreadEnvMode: "local" as "local" | "worktree" | null,
+  let targetSettings: {
+    defaultThreadEnvMode: "local" | "worktree" | null;
+    newWorktreesStartFromOrigin: boolean;
+    defaultModelSelection: { instanceId: string; model: string } | null;
+    taskGroupDefaultModels: Record<string, { instanceId: string; model: string }>;
+    defaultRuntimeMode: RuntimeMode;
+  } = {
+    defaultThreadEnvMode: "local",
     newWorktreesStartFromOrigin: false,
     defaultModelSelection: null,
-    defaultRuntimeMode: "full-access" as RuntimeMode,
+    taskGroupDefaultModels: {},
+    defaultRuntimeMode: "full-access",
   };
   let storedDraft: {
     readonly draftId: string;
     readonly environmentId: string;
     readonly promotedTo: null;
     readonly threadId: string;
+    readonly taskGroupId?: string;
   } | null = null;
-  let openDraftRoute: { readonly kind: "draft"; readonly draftId: string } | null = null;
+  let openRoute:
+    | { readonly kind: "draft"; readonly draftId: string }
+    | { readonly kind: "server"; readonly threadRef: { environmentId: string; threadId: string } }
+    | null = null;
+  let activeServerThreadShell: {
+    readonly modelSelection: { instanceId: string; model: string };
+    readonly interactionMode: "default" | "plan";
+    readonly latestRun: null;
+    readonly itemCount: number;
+    readonly runtime: null;
+  } | null = null;
   const router = {
     state: {
       location: { href: "/" },
@@ -38,10 +56,11 @@ const testState = vi.hoisted(() => {
     }),
   };
   const draftStore = {
+    stickyActiveProvider: null as string | null,
     getComposerDraft: vi.fn((draftId: string) => ({ draftId })),
     getDraftSessionByLogicalProjectKey: vi.fn(() => storedDraft),
     getDraftSession: vi.fn(() =>
-      openDraftRoute === null
+      openRoute?.kind !== "draft"
         ? { ...draftSession, promotedTo: null, startFromOrigin: false }
         : {
             logicalProjectKey: "remote-project",
@@ -53,7 +72,7 @@ const testState = vi.hoisted(() => {
           },
     ),
     getDraftThread: vi.fn(() => null),
-    applyStickyState: vi.fn(),
+    clearModelSelection: vi.fn(),
     setDraftThreadContext: vi.fn(),
     setLogicalProjectDraftThreadId: vi.fn(),
     setModelSelection: vi.fn(),
@@ -81,11 +100,42 @@ const testState = vi.hoisted(() => {
     disconnect(environmentId: string) {
       connectedEnvironmentIds = connectedEnvironmentIds.filter((id) => id !== environmentId);
     },
-    get openDraftRoute() {
-      return openDraftRoute;
+    get openRoute() {
+      return openRoute;
+    },
+    get activeServerThreadShell() {
+      return activeServerThreadShell;
     },
     openEmptyDraft(draftId: string) {
-      openDraftRoute = { kind: "draft", draftId };
+      openRoute = { kind: "draft", draftId };
+    },
+    openServerThread(model: string) {
+      openRoute = {
+        kind: "server",
+        threadRef: { environmentId: "environment-ssh", threadId: "thread-started" },
+      };
+      activeServerThreadShell = {
+        modelSelection: { instanceId: "claudeAgent", model },
+        interactionMode: "default",
+        latestRun: null,
+        itemCount: 1,
+        runtime: null,
+      };
+    },
+    setDefaultModel(selection: { instanceId: string; model: string } | null) {
+      targetSettings = { ...targetSettings, defaultModelSelection: selection };
+    },
+    setTaskGroupDefaultModel(
+      taskGroupId: string,
+      selection: { instanceId: string; model: string },
+    ) {
+      targetSettings = {
+        ...targetSettings,
+        taskGroupDefaultModels: {
+          ...targetSettings.taskGroupDefaultModels,
+          [taskGroupId]: selection,
+        },
+      };
     },
     get targetSettings() {
       return targetSettings;
@@ -98,7 +148,9 @@ const testState = vi.hoisted(() => {
       },
     ) {
       storedDraft = nextStoredDraft;
-      openDraftRoute = null;
+      openRoute = null;
+      activeServerThreadShell = null;
+      draftStore.stickyActiveProvider = null;
       draftSession = {
         envMode: "local",
         worktreePath: null,
@@ -110,12 +162,15 @@ const testState = vi.hoisted(() => {
         defaultThreadEnvMode: workspaceDefaults.envMode,
         newWorktreesStartFromOrigin: workspaceDefaults.startFromOrigin,
         defaultModelSelection: null,
+        taskGroupDefaultModels: {},
         defaultRuntimeMode: "full-access",
       };
       router.state.location.href = "/";
       router.navigate.mockClear();
+      draftStore.clearModelSelection.mockClear();
       draftStore.setDraftThreadContext.mockClear();
       draftStore.setLogicalProjectDraftThreadId.mockClear();
+      draftStore.setModelSelection.mockClear();
       draftStore.setPrompt.mockClear();
       projectFileRead = new Promise<ProjectFile>((resolve) => {
         completeProjectFileRead = resolve;
@@ -165,6 +220,18 @@ vi.mock("@t3tools/contracts", () => ({
   DEFAULT_SERVER_SETTINGS: {},
 }));
 vi.mock("@t3tools/shared/projectSettings", () => ({
+  resolveNewThreadDefaultModelSelection: (
+    settings: {
+      defaultModelSelection?: { instanceId: string; model: string } | null;
+      taskGroupDefaultModels?: Record<string, { instanceId: string; model: string }>;
+    },
+    _projectId: unknown,
+    _project: unknown,
+    taskGroupId?: string | null,
+  ) =>
+    (taskGroupId != null ? settings.taskGroupDefaultModels?.[taskGroupId] : undefined) ??
+    settings.defaultModelSelection ??
+    null,
   resolveProjectSettings: (
     settings: Record<string, unknown>,
     _projectId: unknown,
@@ -208,12 +275,10 @@ vi.mock("../composerDraftStore", () => {
     useComposerDraftStore,
   };
 });
-vi.mock("../lib/chatThreadActions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/chatThreadActions")>()),
-  hasExplicitComposerModelSelection: () => false,
-  resolveNewThreadModelSelectionOverride: () => null,
+vi.mock("../providerInstances", () => ({
+  resolveDefaultProviderModelSelection: () => null,
+  resolveProjectDefaultProviderModelSelection: () => null,
 }));
-vi.mock("../providerInstances", () => ({ resolveDefaultProviderModelSelection: () => null }));
 vi.mock("../lib/t3ProjectFileDefaults", () => ({
   readT3ProjectFile: () => testState.projectFileRead,
   peekT3ProjectFile: () => undefined,
@@ -237,7 +302,8 @@ vi.mock("../state/entities", () => {
   };
   return {
     readProjects: () => [project],
-    readThreadShell: () => null,
+    readThreadShell: (ref: { threadId: string }) =>
+      ref.threadId === "thread-started" ? testState.activeServerThreadShell : null,
     readThreadShells: () => [],
     useProjects: () => [],
     useThread: () => null,
@@ -253,7 +319,7 @@ vi.mock("../state/server", () => ({
   primaryServerSettingsAtom: "primary-settings",
 }));
 vi.mock("../threadRoutes", () => ({
-  resolveThreadRouteTarget: () => testState.openDraftRoute,
+  resolveThreadRouteTarget: () => testState.openRoute,
 }));
 vi.mock("../uiStateStore", () => ({
   legacyProjectCwdPreferenceKey: () => "remote-project",
@@ -390,6 +456,71 @@ describe("useNewThreadHandler", () => {
 
     expect(opened).toEqual({ draftId: "draft-delayed", threadId: "thread-delayed" });
     expect(testState.router.navigate).toHaveBeenCalledOnce();
+  });
+
+  it("does not carry a started thread's model into a new thread", async () => {
+    testState.reset(null);
+    testState.openServerThread("claude-haiku-4-5");
+
+    const opened = await useNewThreadHandler()({
+      environmentId: "environment-ssh",
+      projectId: "project-remote",
+    } as never);
+
+    expect(testState.draftStore.clearModelSelection).toHaveBeenCalledWith(opened?.draftId);
+    expect(testState.draftStore.setModelSelection).not.toHaveBeenCalled();
+  });
+
+  it("re-seeds a reopened empty draft with the project or task-group default", async () => {
+    const existing = {
+      draftId: "draft-existing",
+      environmentId: "environment-ssh",
+      promotedTo: null,
+      threadId: "thread-existing",
+    };
+    const globalDefault = { instanceId: "codex", model: "gpt-5.4" };
+    const groupDefault = { instanceId: "claudeAgent", model: "claude-sonnet-4-6" };
+    testState.reset(existing);
+    testState.setDefaultModel(globalDefault);
+    testState.setTaskGroupDefaultModel("group-1", groupDefault);
+
+    await useNewThreadHandler()({
+      environmentId: "environment-ssh",
+      projectId: "project-remote",
+    } as never);
+
+    expect(testState.draftStore.setModelSelection).toHaveBeenCalledWith(
+      "draft-existing",
+      globalDefault,
+      { replaceOptions: true },
+    );
+
+    testState.draftStore.clearModelSelection.mockClear();
+    testState.draftStore.setModelSelection.mockClear();
+    testState.openEmptyDraft("draft-existing");
+
+    await useNewThreadHandler()({
+      environmentId: "environment-ssh",
+      projectId: "project-remote",
+    } as never);
+
+    expect(testState.draftStore.clearModelSelection).not.toHaveBeenCalled();
+    expect(testState.draftStore.setModelSelection).not.toHaveBeenCalled();
+
+    // Switching the already-open empty draft into a task group applies that group's default.
+    await useNewThreadHandler()(
+      {
+        environmentId: "environment-ssh",
+        projectId: "project-remote",
+      } as never,
+      { taskGroupId: "group-1" as never },
+    );
+
+    expect(testState.draftStore.setModelSelection).toHaveBeenCalledWith(
+      "draft-existing",
+      groupDefault,
+      { replaceOptions: true },
+    );
   });
 });
 

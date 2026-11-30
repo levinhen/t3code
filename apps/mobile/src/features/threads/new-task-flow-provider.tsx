@@ -15,12 +15,14 @@ import type {
   ServerProvider,
 } from "@t3tools/contracts";
 import {
+  AuthSettingsWriteScope,
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
   repositoryGroupingKeyOf,
   ThreadId,
 } from "@t3tools/contracts";
+import { planDefaultModelSelectionPatch } from "@t3tools/shared/projectSettings";
 import { threadContextsOutsideEnvironment } from "@t3tools/shared/composerContextReferences";
 import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triagePrompt";
 import * as Arr from "effect/Array";
@@ -42,6 +44,8 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useAtomValue } from "@effect/atom-react";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { projectEnvironment } from "../../state/projects";
+import { serverEnvironment } from "../../state/server";
+import { readEnvironmentScope } from "../../state/session";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -57,10 +61,8 @@ import {
   replaceComposerDraftAttachments,
   retargetNewTaskDraft,
   setComposerDraftText,
-  setStickyComposerModelSelection,
   updateComposerDraftSettings,
   useComposerDraft,
-  useStickyComposerModelSelection,
 } from "../../state/use-composer-drafts";
 import {
   rememberModelOptions,
@@ -235,6 +237,11 @@ type NewTaskFlowContextValue = {
 
 const NewTaskFlowContext = React.createContext<NewTaskFlowContextValue | null>(null);
 
+const pendingDefaultModelByScope = new Map<
+  string,
+  { readonly count: number; readonly selection: ModelSelection }
+>();
+
 export function NewTaskFlowProvider(
   props: React.PropsWithChildren<{
     active?: boolean;
@@ -248,6 +255,10 @@ export function NewTaskFlowProvider(
   const threads = useThreadShells();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const groupingSettings = useMobileProjectGroupingSettings();
+  const updateServerSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "default model update",
+    reportFailure: false,
+  });
 
   const projectScopes = sortHomeProjectScopes({
     scopes: buildHomeProjectScopes(
@@ -361,7 +372,6 @@ export function NewTaskFlowProvider(
         null);
 
   const linkedEnvironments = useLinkedEnvironments(selectedProject?.environmentId ?? null);
-  const storedStickyModelSelection = useStickyComposerModelSelection();
   const modelSelectionNow = useNowMinuteMs();
   const projectDefaults = useNewTaskProjectDefaults(selectedProject);
   const isScratchDraft = projectDefaults.isScratch;
@@ -467,14 +477,9 @@ export function NewTaskFlowProvider(
     projectSettings.settings.defaultModelSelection,
     selectedProject?.id ?? null,
   );
-  const stickyModelSelection = resolveDefaultableModelSelection(
-    selectedEnvironmentServerConfig,
-    storedStickyModelSelection,
-    selectedProject?.id ?? null,
-  );
   const modelOptions = buildModelOptions(
     selectedEnvironmentServerConfig,
-    draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection,
+    draftModelSelection ?? projectDefaultModelSelection,
     undefined,
     selectedProject?.id ?? null,
   );
@@ -482,13 +487,12 @@ export function NewTaskFlowProvider(
   const selectedDefaultModel = resolveNewTaskModelSelection({
     draftSelection: draftModelSelection,
     projectDefaultSelection: projectDefaultModelSelection,
-    stickySelection: stickyModelSelection,
+    stickySelection: null,
     modelOptions,
   });
   const selectedModel = resolveNewThreadModelSelection({
     defaultSelection: selectedDefaultModel,
-    explicitSelection:
-      draftModelSelection ?? (projectDefaultModelSelection ? null : stickyModelSelection),
+    explicitSelection: draftModelSelection,
     fallbackSelection: selectedEnvironmentServerConfig?.settings.fallbackModelSelection ?? null,
     providers: selectedEnvironmentServerConfig?.providers ?? [],
     ...(selectedEnvironmentServerConfig
@@ -512,6 +516,38 @@ export function NewTaskFlowProvider(
     selectedEnvironmentServerConfig?.providers.find(
       (provider) => provider.instanceId === selectedModel?.instanceId,
     ) ?? null;
+  const persistDefaultModelSelection = (selection: ModelSelection) => {
+    const serverConfig = projectDefaults.serverConfig;
+    if (!selectedProject || !serverConfig) return;
+    const key = scopedProjectKey(selectedProject.environmentId, selectedProject.id);
+    const pending = pendingDefaultModelByScope.get(key);
+    const patch = planDefaultModelSelectionPatch({
+      settings: serverConfig.settings,
+      providers: serverConfig.providers,
+      projectId: selectedProject.id,
+      project: selectedProject,
+      selection,
+      managedPolicy: serverConfig.managedPolicy ?? null,
+      canWriteSettings: readEnvironmentScope(selectedProject.environmentId, AuthSettingsWriteScope),
+      pendingSelection: pending?.selection ?? null,
+    });
+    if (patch === null) return;
+    const nextSelection =
+      patch.projectSettingsOverrides?.[selectedProject.id]?.defaultModelSelection ?? selection;
+    pendingDefaultModelByScope.set(key, {
+      count: (pending?.count ?? 0) + 1,
+      selection: nextSelection,
+    });
+    void updateServerSettings({
+      environmentId: selectedProject.environmentId,
+      input: { patch },
+    }).finally(() => {
+      const current = pendingDefaultModelByScope.get(key);
+      if (!current) return;
+      if (current.count <= 1) pendingDefaultModelByScope.delete(key);
+      else pendingDefaultModelByScope.set(key, { ...current, count: current.count - 1 });
+    });
+  };
   const setSelectedModelKey = (
     key: string | null,
     options?: ReadonlyArray<ProviderOptionSelection>,
@@ -527,7 +563,7 @@ export function NewTaskFlowProvider(
       options ? { ...option.selection, options } : option.selection,
     );
     updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
-    setStickyComposerModelSelection(selection);
+    persistDefaultModelSelection(selection);
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {
@@ -543,7 +579,7 @@ export function NewTaskFlowProvider(
     updateComposerDraftSettings(selectedProjectDraftKey, {
       modelSelection: nextSelection,
     });
-    setStickyComposerModelSelection(nextSelection);
+    persistDefaultModelSelection(nextSelection);
   };
 
   const providerGroups = groupByProvider(modelOptions);

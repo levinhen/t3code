@@ -1382,11 +1382,6 @@ function updateComposerDrafts(
   schedulePersistComposerState();
 }
 
-export function setStickyComposerModelSelection(modelSelection: ModelSelection): void {
-  appAtomRegistry.set(stickyComposerModelSelectionAtom, modelSelection);
-  schedulePersistComposerState();
-}
-
 export function setComposerDraftText(draftKey: string, value: string): void {
   let removed: ReadonlyArray<DraftComposerAttachment> = [];
   updateComposerDrafts((current) => {
@@ -2236,13 +2231,4 @@ export function useComposerDraft(draftKey: string | null): ComposerDraft {
     ensureComposerDraftsLoaded();
   }, []);
   return draft;
-}
-
-export function useStickyComposerModelSelection(): ModelSelection | null {
-  const selection = useAtomValue(stickyComposerModelSelectionAtom);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts loading persisted composer drafts from native storage on first use
-  useEffect(() => {
-    ensureComposerDraftsLoaded();
-  }, []);
-  return selection;
 }

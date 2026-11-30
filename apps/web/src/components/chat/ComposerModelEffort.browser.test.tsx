@@ -1,15 +1,19 @@
 import {
+  EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ThreadId,
   type ProviderOptionSelection,
   type ServerProviderModel,
 } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { useState } from "react";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { ComposerEffortColumn, describeComposerEffort } from "./ComposerModelEffort";
 import type { TraitsSelectionInput } from "./TraitsPicker";
 
@@ -145,4 +149,62 @@ it("focuses a reasoning level by its first letter without selecting it", async (
   await expect
     .element(screen.getByRole("radio", { name: "High" }))
     .toHaveAttribute("aria-checked", "true");
+});
+
+it("updates sticky state and passes next options only for new drafts, not started threads", async () => {
+  const store = useComposerDraftStore.getState();
+  store.clearStickyModelSelection();
+  const instanceId = ProviderInstanceId.make("devin");
+  const driver = ProviderDriverKind.make("acpRegistry");
+  const threadRef = scopeThreadRef(EnvironmentId.make("env-local"), ThreadId.make("thread-1"));
+  const onThreadOptionsChange = vi.fn();
+
+  await using threadScreen = await render(
+    <div data-model-picker-effort>
+      <ComposerEffortColumn
+        traits={{
+          provider: driver,
+          instanceId,
+          threadRef,
+          persistSticky: false,
+          onDraftModelOptionsChange: onThreadOptionsChange,
+          models,
+          model: "fusion",
+          modelOptions: [],
+        }}
+      />
+    </div>,
+    { router: false },
+  );
+  await userEvent.click(threadScreen.getByRole("radio", { name: "High" }));
+  expect(onThreadOptionsChange).toHaveBeenCalledWith(
+    expect.arrayContaining([{ id: "thought_level", value: "high" }]),
+  );
+  expect(useComposerDraftStore.getState().stickyActiveProvider).toBeNull();
+  expect(useComposerDraftStore.getState().stickyModelSelectionByProvider).toEqual({});
+
+  const draftId = DraftId.make("draft-options");
+  const onDraftOptionsChange = vi.fn();
+  await using draftScreen = await render(
+    <div data-model-picker-effort>
+      <ComposerEffortColumn
+        traits={{
+          provider: driver,
+          instanceId,
+          draftId,
+          persistSticky: true,
+          onDraftModelOptionsChange: onDraftOptionsChange,
+          models,
+          model: "fusion",
+          modelOptions: [],
+        }}
+      />
+    </div>,
+    { router: false },
+  );
+  await userEvent.click(draftScreen.getByRole("radio", { name: "Low" }));
+  expect(onDraftOptionsChange).toHaveBeenCalledWith(
+    expect.arrayContaining([{ id: "thought_level", value: "low" }]),
+  );
+  expect(useComposerDraftStore.getState().stickyActiveProvider).toBe(instanceId);
 });

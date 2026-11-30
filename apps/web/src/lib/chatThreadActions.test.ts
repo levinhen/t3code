@@ -1,36 +1,33 @@
 import { ProviderInstanceId, type ModelSelection } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { resolveNewThreadModelSelectionOverride } from "./chatThreadActions";
+import { draftModelSelectionApplies, hasExplicitComposerModelSelection } from "./chatThreadActions";
 
-const PROJECT_DEFAULT_SELECTION: ModelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
-  model: "project-default",
-};
-const CARRIED_SELECTION: ModelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
-  model: "carried-model",
+const CODEX_INSTANCE = ProviderInstanceId.make("codex");
+const CODEX_SELECTION: ModelSelection = {
+  instanceId: CODEX_INSTANCE,
+  model: "gpt-5.4",
 };
 
 describe("chatThreadActions", () => {
-  it("does not carry a non-explicit model from the destination draft back into itself", () => {
+  it("recognizes explicit composer model picks only when the active provider has a selection", () => {
     expect(
-      resolveNewThreadModelSelectionOverride({
-        projectDefaultSelection: null,
-        carrySelection: CARRIED_SELECTION,
-        carrySourceDraftId: "draft-a",
-        destinationDraftId: "draft-a",
+      hasExplicitComposerModelSelection({
+        activeProvider: CODEX_INSTANCE,
+        modelSelectionByProvider: { [CODEX_INSTANCE]: CODEX_SELECTION },
+        modelSelectionExplicit: true,
       }),
-    ).toBeNull();
+    ).toBe(true);
+    expect(
+      hasExplicitComposerModelSelection({
+        activeProvider: CODEX_INSTANCE,
+        modelSelectionByProvider: { [CODEX_INSTANCE]: CODEX_SELECTION },
+      }),
+    ).toBe(false);
   });
 
-  it("keeps the project default above any carried selection", () => {
-    expect(
-      resolveNewThreadModelSelectionOverride({
-        projectDefaultSelection: PROJECT_DEFAULT_SELECTION,
-        carrySelection: CARRIED_SELECTION,
-        carrySourceDraftId: "draft-a",
-        destinationDraftId: "draft-b",
-      }),
-    ).toEqual(PROJECT_DEFAULT_SELECTION);
+  it("ignores seeded draft selections once a thread has started", () => {
+    expect(draftModelSelectionApplies({}, false)).toBe(true);
+    expect(draftModelSelectionApplies({}, true)).toBe(false);
+    expect(draftModelSelectionApplies({ modelSelectionExplicit: true }, true)).toBe(true);
   });
 });

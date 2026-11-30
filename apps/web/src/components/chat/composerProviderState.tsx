@@ -49,7 +49,10 @@ type ComposerTraitsTarget = {
   instanceId: ProviderInstanceId;
   threadRef?: ScopedThreadRef | undefined;
   draftId?: DraftId | undefined;
-  onDraftModelOptionsChange?: () => void;
+  persistSticky?: boolean | undefined;
+  onDraftModelOptionsChange?:
+    | ((nextOptions: ReadonlyArray<ProviderOptionSelection> | undefined) => void)
+    | undefined;
   model: string;
   models: ReadonlyArray<ServerProviderModel>;
   modelOptions: ReadonlyArray<ProviderOptionSelection> | undefined;

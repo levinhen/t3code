@@ -1,4 +1,7 @@
 import {
+  isManagedSettingPath,
+  isProviderAvailable,
+  type ManagedPolicySummary,
   type ModelSelection,
   PROJECT_FILE_BACKED_SETTINGS,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
@@ -9,12 +12,16 @@ import {
   resolveProjectProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
   type ResolvedServerSettings,
+  type ServerProvider,
   type ServerSettings,
+  type ServerSettingsPatch,
   type T3ProjectFile,
+  type TaskGroupId,
   type ThreadEnvMode,
   type WorktreeCleanupRules,
 } from "@t3tools/contracts";
-import { readCustomModelEntries } from "./model.ts";
+import * as Equal from "effect/Equal";
+import { createModelSelection, readCustomModelEntries, resolveSelectableModel } from "./model.ts";
 import { normalizeProjectPathForComparison } from "./path.ts";
 import { fallbackTextGenerationModelSelection } from "./serverSettings.ts";
 
@@ -107,6 +114,49 @@ export function resolveProjectFileBackedSetting<K extends ProjectFileBackedSetti
     : { value: fromFile, source: "t3.json" };
 }
 
+function isDefaultModelSelectionAllowed(
+  settings: ServerSettings,
+  projectId: ProjectId | null,
+  selection: ModelSelection,
+): boolean {
+  if (!resolveProjectProviderInstanceEnabled(settings, projectId, selection.instanceId)) {
+    return false;
+  }
+  // Clients resolve a hidden model to the catalog's first visible one, so a
+  // hidden default would silently pick a model nobody chose.
+  // Custom models stay visible even when listed as hidden, as in the clients.
+  const config = settings.providerInstances[selection.instanceId]?.config as
+    | { customModels?: unknown }
+    | undefined;
+  if (
+    settings.providerModelPreferences?.[selection.instanceId]?.hiddenModels.includes(
+      selection.model,
+    ) &&
+    !readCustomModelEntries(config?.customModels).some((entry) => entry.slug === selection.model)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function resolveNewThreadDefaultModelSelection(
+  settings: ServerSettings,
+  projectId: ProjectId | null,
+  project?: LegacyProjectSettingsFields | null,
+  taskGroupId?: TaskGroupId | null,
+): ModelSelection | null {
+  if (taskGroupId != null) {
+    const groupDefault = settings.taskGroupDefaultModels[taskGroupId];
+    if (
+      groupDefault !== undefined &&
+      isDefaultModelSelectionAllowed(settings, projectId, groupDefault)
+    ) {
+      return groupDefault;
+    }
+  }
+  return resolveProjectSettings(settings, projectId, project).settings.defaultModelSelection;
+}
+
 function resolveProjectOverrides(
   settings: ServerSettings,
   projectId: ProjectId | null,
@@ -138,31 +188,22 @@ function resolveProjectOverrides(
     // Forward-compatible decoding can leave a present undefined, which is not an override.
     if (value === undefined) continue;
     if (
-      (key === "textGenerationModelSelection" || key === "defaultModelSelection") &&
-      value !== undefined &&
+      key === "textGenerationModelSelection" &&
       value !== null &&
-      !(
-        key === "textGenerationModelSelection"
-          ? resolveTextGenerationSelectionEnabled
-          : resolveProjectProviderInstanceEnabled
-      )(settings, projectId, (value as ModelSelection).instanceId)
+      !resolveTextGenerationSelectionEnabled(
+        settings,
+        projectId,
+        (value as ModelSelection).instanceId,
+      )
     ) {
       continue;
     }
-    // Clients resolve a hidden model to the catalog's first visible one, so a
-    // hidden project default would silently pick a model nobody chose.
-    // Custom models stay visible even when listed as hidden, as in the clients.
-    if (key === "defaultModelSelection" && value !== null) {
-      const { instanceId, model } = value as ModelSelection;
-      const config = settings.providerInstances[instanceId]?.config as
-        | { customModels?: unknown }
-        | undefined;
-      if (
-        settings.providerModelPreferences?.[instanceId]?.hiddenModels.includes(model) &&
-        !readCustomModelEntries(config?.customModels).some((entry) => entry.slug === model)
-      ) {
-        continue;
-      }
+    if (
+      key === "defaultModelSelection" &&
+      value !== null &&
+      !isDefaultModelSelectionAllowed(settings, projectId, value as ModelSelection)
+    ) {
+      continue;
     }
     effective[key] = value;
     sources[key] = "project";
@@ -226,6 +267,84 @@ export function clearProjectSettingsOverrides(
   const next = { ...current };
   for (const key of keys) delete next[key];
   return Object.keys(next).length === 0 ? null : next;
+}
+
+/**
+ * Plans the settings patch that saves a new-thread model pick as the default for its task group
+ * or project. Never modifies the global environment-wide `defaultModelSelection`.
+ */
+export function planDefaultModelSelectionPatch(input: {
+  readonly settings: ServerSettings;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly projectId: ProjectId | null;
+  readonly project?: LegacyProjectSettingsFields | null;
+  readonly taskGroupId?: TaskGroupId | null;
+  readonly selection: ModelSelection;
+  readonly managedPolicy?: ManagedPolicySummary | null;
+  readonly canWriteSettings: boolean;
+  readonly pendingSelection?: ModelSelection | null;
+}): ServerSettingsPatch | null {
+  if (!input.canWriteSettings) return null;
+  if (input.taskGroupId == null && input.projectId === null) return null;
+  if (isManagedSettingPath(input.managedPolicy ?? undefined, "defaultModelSelection")) return null;
+  const provider = input.providers.find(
+    (candidate) => candidate.instanceId === input.selection.instanceId,
+  );
+  if (!provider || !provider.enabled || !isProviderAvailable(provider)) return null;
+  if (
+    !resolveProjectProviderInstanceEnabled(input.settings, input.projectId, provider.instanceId)
+  ) {
+    return null;
+  }
+  const trimmedModel = input.selection.model.trim();
+  if (trimmedModel.length === 0) return null;
+  const config = input.settings.providerInstances[provider.instanceId]?.config as
+    | { customModels?: unknown }
+    | undefined;
+  const isCustom = readCustomModelEntries(config?.customModels).some(
+    (entry) => entry.slug === trimmedModel,
+  );
+  const resolvedModel = isCustom
+    ? trimmedModel
+    : resolveSelectableModel(provider.driver, trimmedModel, provider.models);
+  if (resolvedModel === null) return null;
+  if (
+    !isCustom &&
+    input.settings.providerModelPreferences?.[provider.instanceId]?.hiddenModels.includes(
+      resolvedModel,
+    )
+  ) {
+    return null;
+  }
+  const nextSelection = createModelSelection(
+    provider.instanceId,
+    resolvedModel,
+    input.selection.options,
+  );
+  const current =
+    input.pendingSelection ??
+    resolveNewThreadDefaultModelSelection(
+      input.settings,
+      input.projectId,
+      input.project,
+      input.taskGroupId,
+    );
+  if (Equal.equals(current, nextSelection)) return null;
+  if (input.taskGroupId != null) {
+    return {
+      taskGroupDefaultModels: {
+        [input.taskGroupId]: nextSelection,
+      },
+    };
+  }
+  return {
+    projectSettingsOverrides: {
+      [input.projectId!]: {
+        ...input.settings.projectSettingsOverrides[input.projectId!],
+        defaultModelSelection: nextSelection,
+      },
+    },
+  };
 }
 
 export function resolveWorktreeCleanup(

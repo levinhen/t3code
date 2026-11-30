@@ -21,12 +21,13 @@ const decodeSettingsExit = Schema.decodeUnknownExit(ServerSettings);
 const PROJECT_OVERRIDE_KEYS: ReadonlySet<string> = new Set(
   Object.keys(ProjectSettingsOverrides.fields),
 );
-/** Per-project stores; admins lock the top-level key and the lock reaches every project. */
+/** Per-project and per-task-group stores; admins lock the top-level key and the lock reaches every scope. */
 const UNMANAGEABLE_KEYS: ReadonlySet<string> = new Set([
   "projectSettingsOverrides",
   "projectAgentBrowserAccessOverrides",
   "projectAutoPullOverrides",
   "projectScriptOverrides",
+  "taskGroupDefaultModels",
 ]);
 
 /**
@@ -417,6 +418,9 @@ export function makeManagedSettings(
   }));
   const lockedPaths = locks.map((entry) => entry.path);
   const idleCompactionLocked = lockedPaths.includes("idleCompaction");
+  const defaultModelSelectionLock = lockEntries.find(
+    (entry) => entry.segments[0] === "defaultModelSelection",
+  );
   const lockCache = new WeakMap<ServerSettings, ServerSettings>();
 
   const applyLocks = (current: ServerSettings): ServerSettings => {
@@ -437,7 +441,14 @@ export function makeManagedSettings(
               encodeSettings(current),
             ),
           );
-    const derived = idleCompactionLocked ? syncIdleCompaction(locked) : locked;
+    const withTaskGroupLock =
+      defaultModelSelectionLock !== undefined &&
+      Object.keys(locked.taskGroupDefaultModels).length > 0
+        ? { ...locked, taskGroupDefaultModels: {} }
+        : locked;
+    const derived = idleCompactionLocked
+      ? syncIdleCompaction(withTaskGroupLock)
+      : withTaskGroupLock;
     const result =
       maxRuntimeMode === undefined ? derived : clampDefaultRuntimeModes(derived, maxRuntimeMode);
     lockCache.set(current, result);
@@ -446,6 +457,17 @@ export function makeManagedSettings(
 
   const vetWrite: ManagedSettings["vetWrite"] = (current, next, patch) => {
     if (locks.length === 0) return { _tag: "Allowed", settings: next };
+    if (defaultModelSelectionLock !== undefined) {
+      const taskGroupPatch = getPath(patch, ["taskGroupDefaultModels"]);
+      if (
+        isRecord(taskGroupPatch) &&
+        Object.values(taskGroupPatch).some(
+          (value) => value !== null && !matchesLock(value, defaultModelSelectionLock.decodedValue),
+        )
+      ) {
+        return { _tag: "Locked", path: defaultModelSelectionLock.path };
+      }
+    }
     const before = encodeSettings(current);
     const after = encodeSettings(next);
     const changed = lockEntries.find(

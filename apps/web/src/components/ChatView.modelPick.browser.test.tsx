@@ -1,5 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { ProjectId, ProviderInstanceId, TaskGroupId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
@@ -9,11 +10,14 @@ import { AppRoot } from "~/AppRoot";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
+import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
+  PROJECT_ID,
   dispatchedCommands,
+  dispatchedSettingsPatches,
   installFakeEnvironment,
   threadWithHistory,
   type FakeDriver,
@@ -47,7 +51,12 @@ it("a model picked for an existing thread reaches the server before any message 
     ...threadWithHistory("thread-model-alias", 1),
     modelSelection: { ...stored, model: "gpt-5-codex" },
   };
-  using _environment = installFakeEnvironment([thread, aliasThread], { acceptCommands: true });
+  const otherProjectId = ProjectId.make("project-other");
+  const taskGroupId = TaskGroupId.make("group-model-pick");
+  using _environment = installFakeEnvironment([thread, aliasThread], {
+    acceptCommands: true,
+    extraProjects: [{ id: otherProjectId, title: "other" }],
+  });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -87,4 +96,73 @@ it("a model picked for an existing thread reaches the server before any message 
       expect.objectContaining({ threadId: aliasThread.id, modelSelection: stored }),
     ),
   );
+  // Mid-thread model picks never overwrite project, task-group, or global defaults.
+  expect(dispatchedSettingsPatches()).toEqual([]);
+
+  // Opening a new thread from a started thread uses the default model instead of carrying GPT-5.5.
+  await userEvent.keyboard("{Escape}");
+  await page
+    .getByRole("button", { name: /New thread/i })
+    .first()
+    .click();
+  await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
+
+  // Switching the model in a project's new thread saves only that project's default, not global.
+  await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
+  await page.getByRole("option", { name: /GPT-5\.5/ }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedSettingsPatches()).toEqual([
+      {
+        projectSettingsOverrides: {
+          [PROJECT_ID]: {
+            defaultModelSelection: { instanceId: "codex", model: "gpt-5.5" },
+          },
+        },
+      },
+    ]),
+  );
+
+  // Another project without its own override still follows the global/automatic default (GPT-5.4).
+  await userEvent.keyboard("{Escape}");
+  const switchDraftProject = async (title: string) => {
+    const trigger = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
+    if (!trigger) throw new Error("The draft project picker did not render.");
+    await userEvent.click(page.elementLocator(trigger));
+    await page.getByRole("option", { name: title }).click();
+  };
+  await switchDraftProject("other");
+  await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
+
+  // Returning to the original project still starts on its saved project default (GPT-5.5).
+  await switchDraftProject("render");
+  await expect.element(page.getByRole("button", { name: "GPT-5.5", exact: true })).toBeVisible();
+
+  // A new draft in a task group inherits the project's default, and switching updates only the task group.
+  const groupDraftId = DraftId.make("draft-task-group");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), groupDraftId, {
+      taskGroupId,
+    });
+  await router.navigate({ to: "/draft/$draftId", params: { draftId: groupDraftId } });
+  await expect.element(page.getByRole("button", { name: "GPT-5.5", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "GPT-5.5", exact: true }).click();
+  await page.getByRole("option", { name: /GPT-5\.4/ }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedSettingsPatches().at(-1)).toEqual({
+      taskGroupDefaultModels: {
+        [taskGroupId]: { instanceId: "codex", model: "gpt-5.4" },
+      },
+    }),
+  );
+
+  // Returning to the started thread and opening a normal project new thread still uses the project's GPT-5.5.
+  await userEvent.keyboard("{Escape}");
+  await router.navigate({ href: `/${ENVIRONMENT_ID}/${aliasThread.id}` });
+  await expect.element(page.getByText("Answer 0 for thread-model-alias.")).toBeVisible();
+  await page
+    .getByRole("button", { name: /New thread/i })
+    .first()
+    .click();
+  await expect.element(page.getByRole("button", { name: "GPT-5.5", exact: true })).toBeVisible();
 });

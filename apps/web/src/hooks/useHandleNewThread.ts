@@ -30,7 +30,11 @@ import {
   selectProjectGroupingSettings,
   type ProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import {
+  resolveNewThreadDefaultModelSelection,
+  resolveNewThreadEnvMode,
+  resolveProjectSettings,
+} from "@t3tools/shared/projectSettings";
 import {
   readProjects,
   readThreadShell,
@@ -38,13 +42,7 @@ import {
   useProjects,
   useQuietThreadShell,
 } from "../state/entities";
-import {
-  draftModelSelectionApplies,
-  hasExplicitComposerModelSelection,
-  resolveNewDraftStartFromOrigin,
-  resolveNewThreadModelSelectionOverride,
-  threadHasStarted,
-} from "../lib/chatThreadActions";
+import { resolveNewDraftStartFromOrigin } from "../lib/chatThreadActions";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -159,7 +157,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       getDraftSessionByLogicalProjectKey,
       getDraftSession,
       getDraftThread,
-      applyStickyState,
+      clearModelSelection,
       setDraftThreadContext,
       setLogicalProjectDraftThreadId,
       setModelSelection,
@@ -183,16 +181,6 @@ export function createNewThreadHandler(router: AnyRouter) {
             : currentRouteTarget.draftId,
         )
       : null;
-    const composerActiveProvider = draftModelSelectionApplies(
-      carrySourceComposer,
-      threadHasStarted(carrySourceShell),
-    )
-      ? (carrySourceComposer?.activeProvider ?? null)
-      : null;
-    const composerModelSelection = composerActiveProvider
-      ? (carrySourceComposer?.modelSelectionByProvider[composerActiveProvider] ?? null)
-      : null;
-    const carryModelSelection = composerModelSelection ?? carrySourceShell?.modelSelection ?? null;
     const carryInteractionMode =
       carrySourceComposer?.interactionMode ??
       carrySourceShell?.interactionMode ??
@@ -203,22 +191,27 @@ export function createNewThreadHandler(router: AnyRouter) {
         candidate.id === projectRef.projectId &&
         candidate.environmentId === projectRef.environmentId,
     );
+    // Every new thread sets it, so a reused draft never carries an earlier group along.
+    const taskGroupId = options?.taskGroupId ?? null;
     const projectSettings = resolveProjectSettings(
       targetServerSettings,
       project?.id ?? null,
       project,
     );
-    const configuredDefaultModelSelection = projectSettings.settings.defaultModelSelection ?? null;
+    const configuredDefaultModelSelection = resolveNewThreadDefaultModelSelection(
+      targetServerSettings,
+      project?.id ?? null,
+      project,
+      taskGroupId,
+    );
     const fallbackResolution = resolveNewThreadModelSelection({
       defaultSelection:
         configuredDefaultModelSelection ??
-        (carryModelSelection || useComposerDraftStore.getState().stickyActiveProvider !== null
-          ? null
-          : resolveProjectDefaultProviderModelSelection(
-              environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
-              targetServerSettings,
-              projectRef.projectId,
-            )),
+        resolveProjectDefaultProviderModelSelection(
+          environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
+          targetServerSettings,
+          projectRef.projectId,
+        ),
       fallbackSelection: targetServerSettings.fallbackModelSelection ?? null,
       providers: environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
       settings: targetServerSettings,
@@ -228,15 +221,14 @@ export function createNewThreadHandler(router: AnyRouter) {
     const projectDefaultModelSelection = fallbackResolution.fallback
       ? fallbackResolution.selection
       : configuredDefaultModelSelection;
+    const seedModelSelection = (targetDraftId: DraftId) => {
+      if (projectDefaultModelSelection) {
+        setModelSelection(targetDraftId, projectDefaultModelSelection, { replaceOptions: true });
+      } else {
+        clearModelSelection(targetDraftId);
+      }
+    };
     const defaultRuntimeMode = projectSettings.settings.defaultRuntimeMode;
-    const resolveModelSelectionOverride = (destinationDraftId: DraftId) =>
-      resolveNewThreadModelSelectionOverride({
-        projectDefaultSelection: projectDefaultModelSelection ?? null,
-        carrySelection: carryModelSelection,
-        carrySourceDraftId:
-          currentRouteTarget?.kind === "draft" ? currentRouteTarget.draftId : null,
-        destinationDraftId,
-      });
     const envModeFor = (projectFile: T3ProjectFile | null): DraftThreadEnvMode =>
       resolveNewThreadEnvMode({
         projectSettings: resolveProjectSettings(
@@ -312,8 +304,6 @@ export function createNewThreadHandler(router: AnyRouter) {
     const logicalProjectKey = project
       ? deriveLogicalProjectKeyFromSettings(project, projectGroupingSettings)
       : scopedProjectKey(projectRef);
-    // Every new thread sets it, so a reused draft never carries an earlier group along.
-    const taskGroupId = options?.taskGroupId ?? null;
     const hasBranchOption = options?.branch !== undefined;
     const hasWorktreePathOption = options?.worktreePath !== undefined;
     const hasEnvModeOption = options?.envMode !== undefined;
@@ -370,18 +360,9 @@ export function createNewThreadHandler(router: AnyRouter) {
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
           });
         }
-        const storedDraft = getComposerDraft(emptyStoredDraftThread.draftId);
-        const storedDraftHasExplicitModelPick = hasExplicitComposerModelSelection(storedDraft);
-        if (!storedDraftHasExplicitModelPick) {
-          applyStickyState(emptyStoredDraftThread.draftId);
-          const modelSelectionOverride = resolveModelSelectionOverride(
-            emptyStoredDraftThread.draftId,
-          );
-          if (modelSelectionOverride) {
-            setModelSelection(emptyStoredDraftThread.draftId, modelSelectionOverride, {
-              replaceOptions: true,
-            });
-          }
+        const taskGroupChanged = (emptyStoredDraftThread.taskGroupId ?? null) !== taskGroupId;
+        if (!isDraftAlreadyOpen || taskGroupChanged) {
+          seedModelSelection(emptyStoredDraftThread.draftId);
         }
         // Remapping physical projects clears workspace context; preserve the branch and worktree.
         setLogicalProjectDraftThreadId(
@@ -433,6 +414,9 @@ export function createNewThreadHandler(router: AnyRouter) {
       ) {
         setDraftThreadContext(currentRouteTarget.draftId, pickExplicitWorkspaceOptions(options));
       }
+      if ((latestActiveDraftThread.taskGroupId ?? null) !== taskGroupId) {
+        seedModelSelection(currentRouteTarget.draftId);
+      }
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, currentRouteTarget.draftId, {
         threadId: latestActiveDraftThread.threadId,
         createdAt: latestActiveDraftThread.createdAt,
@@ -465,11 +449,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
         taskGroupId,
       });
-      applyStickyState(draftId);
-      const modelSelectionOverride = resolveModelSelectionOverride(draftId);
-      if (modelSelectionOverride) {
-        setModelSelection(draftId, modelSelectionOverride, { replaceOptions: true });
-      }
+      seedModelSelection(draftId);
       seedPrompt(draftId);
       defaultEnvMode?.applyProjectFile(draftId);
       await router.navigate({

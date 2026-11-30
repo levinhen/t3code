@@ -14,15 +14,20 @@ import {
 import {
   type EnvironmentId,
   type ModelSelection,
+  type ProjectId,
   type ProviderDriverKind,
   type ProviderInstanceId,
+  type ProviderOptionSelection,
   type RuntimeMode,
   type ServerProvider,
+  type TaskGroupId,
 } from "@t3tools/contracts";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
+import { createModelSelection } from "@t3tools/shared/model";
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
+import { usePersistDraftDefaultModel } from "./usePersistDraftDefaultModel";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   ComposerEffortColumn,
@@ -42,6 +47,9 @@ const MODEL_TRIGGER_STATES = "data-popup-open:bg-accent data-popup-open:text-for
 
 export function ComposerControlsBar(props: {
   environmentId: EnvironmentId;
+  activeProjectId: ProjectId | null;
+  activeTaskGroupId: TaskGroupId | null;
+  isNewThreadDraft: boolean;
   workspaceCwd: string | null;
   routeKind: ChatComposerProps["routeKind"];
   routeThreadRef: ChatComposerProps["routeThreadRef"];
@@ -90,6 +98,9 @@ export function ComposerControlsBar(props: {
 }) {
   const {
     environmentId,
+    activeProjectId,
+    activeTaskGroupId,
+    isNewThreadDraft,
     routeKind,
     routeThreadRef,
     draftId,
@@ -150,13 +161,30 @@ export function ComposerControlsBar(props: {
   const m = useMessages();
   const applyThreadModelPick = useApplyThreadModelPick();
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
+  const persistDraftDefaultModel = usePersistDraftDefaultModel();
+  const persistNewDraftModelOptions = useStableCallback(
+    (nextOptions: ReadonlyArray<ProviderOptionSelection> | undefined) => {
+      persistDraftDefaultModel({
+        environmentId,
+        projectId: activeProjectId,
+        taskGroupId: activeTaskGroupId,
+        selection: createModelSelection(selectedInstanceId, selectedModel, nextOptions),
+      });
+    },
+  );
   const traitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
+    persistSticky: false,
     ...(routeKind === "server"
       ? { threadRef: routeThreadRef, onDraftModelOptionsChange: applyRouteThreadModelPick }
       : {}),
-    ...(routeKind === "draft" && draftId ? { draftId } : {}),
+    ...(routeKind === "draft" && draftId
+      ? {
+          draftId,
+          ...(isNewThreadDraft ? { onDraftModelOptionsChange: persistNewDraftModelOptions } : {}),
+        }
+      : {}),
     model: selectedModel,
     models: selectedProviderModels,
     modelOptions: composerModelOptions?.[selectedInstanceId],

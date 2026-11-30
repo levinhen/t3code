@@ -39,6 +39,7 @@ import type {
   RuntimeRequestId,
   ScopedThreadRef,
   ServerProvider,
+  TaskGroupId,
   ThreadId,
 } from "@t3tools/contracts";
 import {
@@ -232,6 +233,7 @@ import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDeta
 import { getComposerPromptInjectionState, getComposerReasoningStep } from "./composerProviderState";
 import { readPromptUltrathink } from "./TraitsPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
+import { usePersistDraftDefaultModel } from "./usePersistDraftDefaultModel";
 import {
   buildAttachmentVideoPreview,
   buildExpandedImagePreview,
@@ -432,6 +434,7 @@ export interface ChatComposerProps {
   activeThreadModelSelection: ModelSelection | null | undefined;
   reportedModelSelection?: ModelSelection | null;
   activeProjectId: ProjectId | null;
+  activeTaskGroupId: TaskGroupId | null;
   projectName?: string | undefined;
 
   compactThreadUnavailable: boolean;
@@ -566,6 +569,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadModelSelection,
     reportedModelSelection,
     activeProjectId,
+    activeTaskGroupId,
     projectName,
     compactThreadUnavailable,
     compactDisabled,
@@ -652,6 +656,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isLiteralPendingAnswer = activePendingProgress?.activeQuestion?.initialAnswer !== undefined;
   const isEditingQueuedMessage = editingQueuedAttachments !== null;
   const applyThreadModelPick = useApplyThreadModelPick();
+  const persistDraftDefaultModel = usePersistDraftDefaultModel();
   const composerDraft = useComposerThreadDraft(composerDraftTarget);
   const composerDraftTargetKeyRef = useRef("");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft target key to a ref read by async handlers
@@ -2688,6 +2693,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerControls = (
     <ComposerControlsBar
       environmentId={environmentId}
+      activeProjectId={activeProjectId}
+      activeTaskGroupId={activeTaskGroupId}
+      isNewThreadDraft={routeKind === "draft"}
       workspaceCwd={gitCwd}
       routeKind={typeof composerDraftTarget === "string" ? "draft" : routeKind}
       routeThreadRef={routeThreadRef}
@@ -3362,14 +3370,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           direction,
         });
         if (!change) return;
+        const isNewThreadDraft = routeKind === "draft";
         useComposerDraftStore
           .getState()
           .setProviderModelOptions(composerDraftTarget, selectedProvider, change.modelOptions, {
             instanceId: selectedInstanceId,
             model: selectedModel,
-            persistSticky: true,
+            persistSticky: false,
           });
-        applyThreadModelPick(composerDraftTarget);
+        if (isNewThreadDraft) {
+          persistDraftDefaultModel({
+            environmentId,
+            projectId: activeProjectId,
+            taskGroupId: activeTaskGroupId,
+            selection: createModelSelection(selectedInstanceId, selectedModel, change.modelOptions),
+          });
+        } else {
+          applyThreadModelPick(composerDraftTarget);
+        }
         if (change.prompt !== promptRef.current) {
           applyPromptReplacementStable(0, promptRef.current.length, change.prompt, {
             expandedCursorAfterReplace: change.cursor,

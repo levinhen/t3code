@@ -18,6 +18,7 @@ import {
   ForwardCompatibleOptional,
   OmittedWhenNull,
   ProjectId,
+  TaskGroupId,
   ThreadId,
   TrimmedNonEmptyString,
   TrimmedString,
@@ -1468,6 +1469,9 @@ export const ServerSettings = Schema.Struct({
     ProjectId,
     keepUnknownOverrideKeys(ProjectSettingsOverrides),
   ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  taskGroupDefaultModels: Schema.Record(TaskGroupId, ModelSelection).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   /** Fold once so restarts cannot undo later UI resets. */
   projectSettingsFolded: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
 
@@ -1930,6 +1934,9 @@ export const ServerSettingsPatch = Schema.Struct({
         ),
       ),
     ),
+  ),
+  taskGroupDefaultModels: Schema.optionalKey(
+    Schema.Record(TaskGroupId, Schema.NullOr(ModelSelection)),
   ),
   enableAgentDeviceAccess: Schema.optionalKey(Schema.Boolean),
   enableDeviceSupport: Schema.optionalKey(Schema.Boolean),

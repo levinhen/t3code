@@ -2,11 +2,15 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   RunId,
+  TaskGroupId,
   ThreadId,
+  type ServerConfig,
   type ServerProvider,
 } from "@t3tools/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
@@ -18,12 +22,41 @@ import { page } from "vite-plus/test/browser";
 
 const mocks = vi.hoisted(() => ({
   setModelSelection: null as ((value: unknown) => Promise<AtomCommandResult<void, unknown>>) | null,
+  updateSettings: null as ((value: unknown) => Promise<AtomCommandResult<void, unknown>>) | null,
+  canWriteSettings: true,
 }));
 
 vi.mock(import("../../state/use-orchestration-command"), async (importOriginal) => ({
   ...(await importOriginal()),
   useOrchestrationCommand: (() => (value: unknown) => mocks.setModelSelection?.(value)) as never,
 }));
+
+vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useAtomCommand: (() => (value: unknown) =>
+    mocks.updateSettings?.(value) ?? Promise.resolve(AsyncResult.success(undefined))) as never,
+}));
+
+vi.mock(import("../../state/session"), async (original) => ({
+  ...(await original()),
+  readEnvironmentScope: () => mocks.canWriteSettings,
+}));
+
+vi.mock(import("../../state/entities"), async (original) => ({
+  ...(await original()),
+  readProject: () => null,
+}));
+
+vi.mock(import("../../state/server"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      configValueAtom: ((envId: string) => serverConfigAtom(envId)) as never,
+    },
+  };
+});
 
 vi.mock(import("../../state/threads"), async (original) => {
   const actual = await original();
@@ -38,6 +71,7 @@ vi.mock(import("../../state/threads"), async (original) => {
 
 import { render } from "../../../test/render";
 import {
+  DraftId,
   deriveEffectiveComposerModelState,
   queuedRunEditDraftId,
   useComposerDraftStore,
@@ -47,11 +81,29 @@ import { useComposerSelection } from "./useComposerSelection";
 
 // Kept alive so a shell set before the hook mounts is still there when it saves a pick.
 const shellAtom = Atom.family((_threadId: string) => Atom.make<unknown>(null).pipe(Atom.keepAlive));
+const serverConfigAtom = Atom.family((_envId: string) =>
+  Atom.make<ServerConfig | null>(null).pipe(Atom.keepAlive),
+);
 
 function setup() {
+  useComposerDraftStore.getState().clearStickyModelSelection();
+  mocks.canWriteSettings = true;
   const setModelSelection = vi.fn<(value: unknown) => Promise<AtomCommandResult<void, unknown>>>();
+  const updateSettings = vi.fn<(value: unknown) => Promise<AtomCommandResult<void, unknown>>>(
+    async () => AsyncResult.success(undefined),
+  );
   mocks.setModelSelection = setModelSelection;
-  return { setModelSelection };
+  mocks.updateSettings = updateSettings;
+  appAtomRegistry.set(serverConfigAtom(environmentId), {
+    providers,
+    settings: {
+      ...DEFAULT_SERVER_SETTINGS,
+      providerInstances: {
+        [cursor]: { driver: ProviderDriverKind.make("cursor"), enabled: true },
+      },
+    },
+  } as ServerConfig);
+  return { setModelSelection, updateSettings };
 }
 
 const environmentId = EnvironmentId.make("environment-local");
@@ -84,9 +136,15 @@ function Picker(props: {
   runtime: Parameters<typeof useComposerSelection>[0]["activeRuntime"];
   model?: string;
   draftTarget?: Parameters<typeof useComposerSelection>[0]["composerDraftTarget"];
+  isLocalDraftThread?: boolean;
+  activeProjectId?: ProjectId | null;
+  activeTaskGroupId?: TaskGroupId | null;
+  persistAsDefault?: boolean;
 }) {
   const { onProviderModelSelectStable } = useComposerSelection({
     environmentId,
+    activeProjectId: props.activeProjectId ?? null,
+    activeTaskGroupId: props.activeTaskGroupId ?? null,
     composerDraftTarget: props.draftTarget ?? scopeThreadRef(environmentId, props.thread.id),
     draftThread: null,
     activeThread: props.thread,
@@ -98,7 +156,7 @@ function Picker(props: {
     supportsProviderSwitchingViaHandoff: true,
     multipleModelSelections: null,
     runtimeMode: "full-access",
-    isLocalDraftThread: false,
+    isLocalDraftThread: props.isLocalDraftThread ?? false,
     canOverrideServerThreadEnvMode: false,
     setPendingServerThreadEnvModeEntry: () => {},
     setPendingServerThreadStartFromOriginByThreadId: () => {},
@@ -107,7 +165,15 @@ function Picker(props: {
   return (
     <button
       type="button"
-      onClick={() => onProviderModelSelectStable(cursor, props.model ?? stored.model)}
+      onClick={() =>
+        onProviderModelSelectStable(
+          cursor,
+          props.model ?? stored.model,
+          props.persistAsDefault === undefined
+            ? undefined
+            : { persistAsDefault: props.persistAsDefault },
+        )
+      }
     >
       Pick the model
     </button>
@@ -228,4 +294,124 @@ it("keeps a queued edit's model pick in its own draft", async () => {
   );
   expect(store.getComposerDraft(threadRef)).toBeNull();
   expect(setModelSelection).not.toHaveBeenCalled();
+});
+
+it("updates the project default (not global or sticky) when switching models in a project draft", async () => {
+  const { setModelSelection, updateSettings } = setup();
+  const projectId = ProjectId.make("project-1");
+  const thread = cursorThread("thread-new-draft");
+  const draftTarget = DraftId.make("draft-new");
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <Picker
+        thread={thread}
+        runtime={null}
+        model="auto-smart"
+        draftTarget={draftTarget}
+        activeProjectId={projectId}
+        isLocalDraftThread
+      />
+    </AppAtomRegistryProvider>,
+  );
+  await page.getByRole("button", { name: "Pick the model" }).click();
+
+  await vi.waitFor(() =>
+    expect(updateSettings).toHaveBeenCalledWith({
+      environmentId,
+      input: {
+        patch: {
+          projectSettingsOverrides: {
+            [projectId]: { defaultModelSelection: createModelSelection(cursor, "auto-smart") },
+          },
+        },
+      },
+    }),
+  );
+  expect(useComposerDraftStore.getState().stickyActiveProvider).toBeNull();
+  expect(useComposerDraftStore.getState().stickyModelSelectionByProvider).toEqual({});
+  expect(setModelSelection).not.toHaveBeenCalled();
+});
+
+it("updates the task group default (not project or global) when switching models in a task-group draft", async () => {
+  const { setModelSelection, updateSettings } = setup();
+  const projectId = ProjectId.make("project-1");
+  const taskGroupId = TaskGroupId.make("group-1");
+  const thread = cursorThread("thread-group-draft");
+  const draftTarget = DraftId.make("draft-group");
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <Picker
+        thread={thread}
+        runtime={null}
+        model="auto-smart"
+        draftTarget={draftTarget}
+        activeProjectId={projectId}
+        activeTaskGroupId={taskGroupId}
+        isLocalDraftThread
+      />
+    </AppAtomRegistryProvider>,
+  );
+  await page.getByRole("button", { name: "Pick the model" }).click();
+
+  await vi.waitFor(() =>
+    expect(updateSettings).toHaveBeenCalledWith({
+      environmentId,
+      input: {
+        patch: {
+          taskGroupDefaultModels: {
+            [taskGroupId]: createModelSelection(cursor, "auto-smart"),
+          },
+        },
+      },
+    }),
+  );
+  expect(useComposerDraftStore.getState().stickyActiveProvider).toBeNull();
+  expect(setModelSelection).not.toHaveBeenCalled();
+});
+
+it("keeps model switches inside a started thread local to that thread", async () => {
+  const { setModelSelection, updateSettings } = setup();
+  setModelSelection.mockResolvedValue(AsyncResult.success(undefined));
+  const thread = cursorThread("thread-started-local");
+  appAtomRegistry.set(shellAtom(thread.id), thread);
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <Picker
+        thread={thread}
+        runtime={null}
+        model="auto-smart"
+        activeProjectId={ProjectId.make("project-1")}
+        isLocalDraftThread={false}
+      />
+    </AppAtomRegistryProvider>,
+  );
+  await page.getByRole("button", { name: "Pick the model" }).click();
+
+  await vi.waitFor(() => expect(setModelSelection).toHaveBeenCalledOnce());
+  expect(updateSettings).not.toHaveBeenCalled();
+  expect(useComposerDraftStore.getState().stickyActiveProvider).toBeNull();
+  expect(useComposerDraftStore.getState().stickyModelSelectionByProvider).toEqual({});
+});
+
+it("skips updating the project default when persistAsDefault is false", async () => {
+  const { updateSettings } = setup();
+  const thread = cursorThread("thread-fallback-dismiss");
+  const draftTarget = DraftId.make("draft-fallback");
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <Picker
+        thread={thread}
+        runtime={null}
+        model="auto-smart"
+        draftTarget={draftTarget}
+        activeProjectId={ProjectId.make("project-1")}
+        isLocalDraftThread
+        persistAsDefault={false}
+      />
+    </AppAtomRegistryProvider>,
+  );
+  await page.getByRole("button", { name: "Pick the model" }).click();
+
+  expect(useComposerDraftStore.getState().stickyActiveProvider).toBeNull();
+  expect(updateSettings).not.toHaveBeenCalled();
 });

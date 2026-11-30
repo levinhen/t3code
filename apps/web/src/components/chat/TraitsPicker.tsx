@@ -98,12 +98,15 @@ type TraitsPersistence =
   | {
       threadRef?: ScopedThreadRef;
       draftId?: DraftId;
+      /** Whether option changes also update sticky new-thread preferences. */
+      persistSticky?: boolean | undefined;
       /** Runs after a change is written to the draft. */
-      onDraftModelOptionsChange?: () => void;
+      onDraftModelOptionsChange?: ((nextOptions: ProviderOptions | undefined) => void) | undefined;
       onModelOptionsChange?: never;
     }
   | {
       threadRef?: undefined;
+      persistSticky?: never;
       onDraftModelOptionsChange?: never;
       onModelOptionsChange: (nextOptions: ProviderOptions | undefined) => void;
     };
@@ -336,12 +339,13 @@ export function useTraitsSelection({
     if (!threadTarget) {
       return;
     }
+    const persistSticky = persistence.persistSticky ?? persistence.threadRef === undefined;
     setProviderModelOptions(threadTarget, provider, nextOptions, {
       ...(instanceId ? { instanceId } : {}),
       model,
-      persistSticky: true,
+      persistSticky,
     });
-    persistence.onDraftModelOptionsChange?.();
+    persistence.onDraftModelOptionsChange?.(nextOptions);
   };
   const selected = getTraitsSectionVisibility({
     provider,

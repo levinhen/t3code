@@ -7,6 +7,7 @@ import {
   SecretProviderKind,
   ServerSettings,
   ServerSettingsPatch,
+  TaskGroupId,
   UsageLimitSourceId,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -678,6 +679,34 @@ describe("serverSettings helpers", () => {
 
     const removed = applyServerSettingsPatch(added, { usageLimitSources: { [hubA]: null } });
     expect(Object.keys(removed.usageLimitSources)).toEqual([hubB]);
+  });
+
+  it("upserts and removes taskGroupDefaultModels per entry without altering other groups or global default", () => {
+    const groupA = TaskGroupId.make("group-a");
+    const groupB = TaskGroupId.make("group-b");
+    const codex = ProviderInstanceId.make("codex");
+    const claude = ProviderInstanceId.make("claudeAgent");
+    const globalModel = createModelSelection(codex, "gpt-5.4");
+    const groupAModel = createModelSelection(claude, "claude-sonnet-4-6");
+    const groupBModel = createModelSelection(codex, "gpt-5.5");
+    const initial = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultModelSelection: globalModel,
+      taskGroupDefaultModels: { [groupA]: groupAModel },
+    });
+
+    const added = applyServerSettingsPatch(initial, {
+      taskGroupDefaultModels: { [groupB]: groupBModel },
+    });
+    expect(added.defaultModelSelection).toEqual(globalModel);
+    expect(added.taskGroupDefaultModels).toEqual({
+      [groupA]: groupAModel,
+      [groupB]: groupBModel,
+    });
+
+    const removed = applyServerSettingsPatch(added, {
+      taskGroupDefaultModels: { [groupA]: null },
+    });
+    expect(removed.taskGroupDefaultModels).toEqual({ [groupB]: groupBModel });
   });
 
   it("upserts and removes secretProviders per entry so concurrent edits cannot clobber", () => {

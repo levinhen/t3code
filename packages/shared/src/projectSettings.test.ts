@@ -3,12 +3,16 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  TaskGroupId,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "./model.ts";
 import {
   clearProjectSettingsOverrides,
   hasProjectSettingsOverrides,
+  planDefaultModelSelectionPatch,
+  resolveNewThreadDefaultModelSelection,
   resolveNewThreadEnvMode,
   resolveProjectSettings,
   resolveSendEnvMode,
@@ -458,4 +462,294 @@ it("keeps project speech vocabulary on its originating project and clears it to 
     projectSettingsOverrides: { [projectId]: cleared },
   });
   expect(resolveProjectSettings(restored, projectId).settings.speechProjectCustomWords).toEqual([]);
+});
+
+describe("resolveNewThreadDefaultModelSelection", () => {
+  const codex = ProviderInstanceId.make("codex");
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const groupId = TaskGroupId.make("group-a");
+  const otherGroupId = TaskGroupId.make("group-b");
+
+  it("prefers task group default, then project override, then global default", () => {
+    const globalModel = createModelSelection(codex, "gpt-5.4");
+    const projectModel = createModelSelection(codex, "gpt-5.4-mini");
+    const groupModel = createModelSelection(claude, "claude-sonnet-4-6");
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultModelSelection: globalModel,
+      projectSettingsOverrides: { [projectId]: { defaultModelSelection: projectModel } },
+      taskGroupDefaultModels: { [groupId]: groupModel },
+    });
+
+    expect(resolveNewThreadDefaultModelSelection(settings, projectId, null, groupId)).toEqual(
+      groupModel,
+    );
+    expect(resolveNewThreadDefaultModelSelection(settings, otherProjectId, null, groupId)).toEqual(
+      groupModel,
+    );
+    expect(resolveNewThreadDefaultModelSelection(settings, projectId, null, otherGroupId)).toEqual(
+      projectModel,
+    );
+    expect(resolveNewThreadDefaultModelSelection(settings, projectId, null, null)).toEqual(
+      projectModel,
+    );
+    expect(resolveNewThreadDefaultModelSelection(settings, otherProjectId, null, null)).toEqual(
+      globalModel,
+    );
+  });
+
+  it("falls back when a task group default uses a disabled provider or hidden non-custom model", () => {
+    const projectModel = createModelSelection(codex, "gpt-5.4");
+    const disabledProviderSettings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      projectSettingsOverrides: {
+        [projectId]: {
+          defaultModelSelection: projectModel,
+          providerInstances: { [claude]: { enabled: false } },
+        },
+      },
+      taskGroupDefaultModels: {
+        [groupId]: createModelSelection(claude, "claude-sonnet-4-6"),
+      },
+    });
+    expect(
+      resolveNewThreadDefaultModelSelection(disabledProviderSettings, projectId, null, groupId),
+    ).toEqual(projectModel);
+
+    const hiddenModelSettings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultModelSelection: projectModel,
+      providerModelPreferences: { [codex]: { hiddenModels: ["gpt-5.4-mini"], modelOrder: [] } },
+      taskGroupDefaultModels: {
+        [groupId]: createModelSelection(codex, "gpt-5.4-mini"),
+      },
+    });
+    expect(
+      resolveNewThreadDefaultModelSelection(hiddenModelSettings, projectId, null, groupId),
+    ).toEqual(projectModel);
+  });
+});
+
+describe("planDefaultModelSelectionPatch", () => {
+  const codex = ProviderInstanceId.make("codex");
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const groupId = TaskGroupId.make("group-a");
+  const makeProvider = (input: {
+    instanceId: ProviderInstanceId;
+    driver: string;
+    enabled?: boolean;
+    availability?: ServerProvider["availability"];
+    models: ReadonlyArray<string>;
+  }): ServerProvider => ({
+    instanceId: input.instanceId,
+    driver: ProviderDriverKind.make(input.driver),
+    enabled: input.enabled ?? true,
+    installed: true,
+    version: null,
+    status: "ready",
+    ...(input.availability ? { availability: input.availability } : {}),
+    auth: { status: "authenticated" },
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    models: input.models.map((slug, index) => ({
+      slug,
+      name: slug,
+      isCustom: false,
+      ...(index === 0 ? { isDefault: true } : {}),
+      capabilities: {},
+    })),
+    slashCommands: [],
+    skills: [],
+  });
+  const providers = [
+    makeProvider({ instanceId: codex, driver: "codex", models: ["gpt-5.4", "gpt-5.4-mini"] }),
+    makeProvider({ instanceId: claude, driver: "claudeAgent", models: ["claude-sonnet-4-6"] }),
+  ];
+
+  it("writes the project override without modifying the global environment default", () => {
+    const pick = createModelSelection(claude, "claude-sonnet-4-6", [
+      { id: "effort", value: "high" },
+    ]);
+    const initial = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultModelSelection: createModelSelection(codex, "gpt-5.4"),
+      projectSettingsOverrides: {
+        [projectId]: { defaultAutoPull: true },
+      },
+    });
+    expect(
+      planDefaultModelSelectionPatch({
+        settings: initial,
+        providers,
+        projectId,
+        selection: pick,
+        canWriteSettings: true,
+      }),
+    ).toEqual({
+      projectSettingsOverrides: {
+        [projectId]: {
+          defaultAutoPull: true,
+          defaultModelSelection: pick,
+        },
+      },
+    });
+  });
+
+  it("writes only the task group default when a task group is active", () => {
+    const initial = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultModelSelection: createModelSelection(codex, "gpt-5.4"),
+      projectSettingsOverrides: {
+        [projectId]: {
+          defaultAutoPull: true,
+          defaultModelSelection: createModelSelection(codex, "gpt-5.4-mini"),
+        },
+      },
+    });
+    const pick = createModelSelection(claude, "claude-sonnet-4-6");
+    expect(
+      planDefaultModelSelectionPatch({
+        settings: initial,
+        providers,
+        projectId,
+        taskGroupId: groupId,
+        selection: pick,
+        canWriteSettings: true,
+      }),
+    ).toEqual({
+      taskGroupDefaultModels: {
+        [groupId]: pick,
+      },
+    });
+  });
+
+  it("skips writes when unscoped, unchanged, read-only, managed-locked, unavailable, or hidden", () => {
+    const saved = createModelSelection(codex, "gpt-5.4");
+    const withSaved = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultModelSelection: saved,
+    });
+    expect(
+      planDefaultModelSelectionPatch({
+        settings: DEFAULT_SERVER_SETTINGS,
+        providers,
+        projectId: null,
+        taskGroupId: null,
+        selection: saved,
+        canWriteSettings: true,
+      }),
+    ).toBeNull();
+    expect(
+      planDefaultModelSelectionPatch({
+        settings: withSaved,
+        providers,
+        projectId,
+        selection: saved,
+        canWriteSettings: true,
+      }),
+    ).toBeNull();
+    expect(
+      planDefaultModelSelectionPatch({
+        settings: DEFAULT_SERVER_SETTINGS,
+        providers,
+        projectId,
+        selection: saved,
+        canWriteSettings: false,
+      }),
+    ).toBeNull();
+    expect(
+      planDefaultModelSelectionPatch({
+        settings: DEFAULT_SERVER_SETTINGS,
+        providers,
+        projectId,
+        selection: saved,
+        managedPolicy: { organization: "Acme", lockedSettings: ["defaultModelSelection"] },
+        canWriteSettings: true,
+      }),
+    ).toBeNull();
+    expect(
+      planDefaultModelSelectionPatch({
+        settings: DEFAULT_SERVER_SETTINGS,
+        providers,
+        projectId,
+        selection: createModelSelection(codex, "missing-model"),
+        canWriteSettings: true,
+      }),
+    ).toBeNull();
+    const withHidden = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      providerModelPreferences: { [codex]: { hiddenModels: ["gpt-5.4-mini"], modelOrder: [] } },
+    });
+    expect(
+      planDefaultModelSelectionPatch({
+        settings: withHidden,
+        providers,
+        projectId,
+        selection: createModelSelection(codex, "gpt-5.4-mini"),
+        canWriteSettings: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("still sends a revert back to the stored model when another pick is in flight", () => {
+    const stored = createModelSelection(codex, "gpt-5.4");
+    const inFlight = createModelSelection(claude, "claude-sonnet-4-6");
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultModelSelection: stored,
+    });
+    expect(
+      planDefaultModelSelectionPatch({
+        settings,
+        providers,
+        projectId,
+        selection: stored,
+        pendingSelection: inFlight,
+        canWriteSettings: true,
+      }),
+    ).toEqual({
+      projectSettingsOverrides: {
+        [projectId]: { defaultModelSelection: stored },
+      },
+    });
+    expect(
+      planDefaultModelSelectionPatch({
+        settings,
+        providers,
+        projectId,
+        taskGroupId: groupId,
+        selection: stored,
+        pendingSelection: inFlight,
+        canWriteSettings: true,
+      }),
+    ).toEqual({
+      taskGroupDefaultModels: { [groupId]: stored },
+    });
+    expect(
+      planDefaultModelSelectionPatch({
+        settings,
+        providers,
+        projectId,
+        selection: inFlight,
+        pendingSelection: inFlight,
+        canWriteSettings: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("accepts configured custom models even when omitted from the provider catalog", () => {
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      providerInstances: {
+        [codex]: {
+          driver: ProviderDriverKind.make("codex"),
+          config: { customModels: ["my-custom-codex"] },
+        },
+      },
+    });
+    const pick = createModelSelection(codex, "my-custom-codex");
+    expect(
+      planDefaultModelSelectionPatch({
+        settings,
+        providers,
+        projectId,
+        selection: pick,
+        canWriteSettings: true,
+      }),
+    ).toEqual({
+      projectSettingsOverrides: {
+        [projectId]: { defaultModelSelection: pick },
+      },
+    });
+  });
 });

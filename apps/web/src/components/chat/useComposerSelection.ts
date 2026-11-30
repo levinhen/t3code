@@ -5,11 +5,14 @@ import type { Dispatch } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
+import { usePersistDraftDefaultModel } from "./usePersistDraftDefaultModel";
 import {
   type EnvironmentId,
   type ModelSelection,
+  type ProjectId,
   ProviderInstanceId,
   type ServerProvider,
+  type TaskGroupId,
   type ThreadId,
   RuntimeMode,
 } from "@t3tools/contracts";
@@ -37,6 +40,8 @@ import {
 } from "../ChatView.logic";
 interface ComposerSelectionInput {
   readonly environmentId: EnvironmentId;
+  readonly activeProjectId: ProjectId | null;
+  readonly activeTaskGroupId: TaskGroupId | null;
   readonly composerDraftTarget: ComposerThreadTarget;
   readonly draftThread: DraftSessionState | null;
   readonly activeThread: EnvironmentThreadShell | undefined;
@@ -68,6 +73,8 @@ interface ComposerSelectionInput {
 export function useComposerSelection(input: ComposerSelectionInput) {
   const {
     environmentId,
+    activeProjectId,
+    activeTaskGroupId,
     composerDraftTarget,
     draftThread,
     activeThread,
@@ -87,13 +94,11 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   } = input;
   const messages = useMessages();
   const navigate = useNavigate();
-  const setStickyComposerModelSelection = useComposerDraftStore(
-    (store) => store.setStickyModelSelection,
-  );
   const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const applyThreadModelPick = useApplyThreadModelPick();
+  const persistDraftDefaultModel = usePersistDraftDefaultModel();
 
   const handleRuntimeModeChange = (mode: RuntimeMode) => {
     if (mode === runtimeMode) return;
@@ -134,7 +139,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   const onProviderModelSelect = (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: { focusComposer?: boolean; persistAsDefault?: boolean },
   ) => {
     if (!activeThread) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
@@ -235,8 +240,18 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       explicit: true,
       replaceOptions: true,
     });
-    setStickyComposerModelSelection(nextModelSelection);
-    if (!isLocalDraftThread) applyThreadModelPick(composerDraftTarget);
+    if (isLocalDraftThread) {
+      if (options?.persistAsDefault !== false) {
+        persistDraftDefaultModel({
+          environmentId,
+          projectId: activeProjectId,
+          taskGroupId: activeTaskGroupId,
+          selection: nextModelSelection,
+        });
+      }
+    } else {
+      applyThreadModelPick(composerDraftTarget);
+    }
     if (options?.focusComposer !== false) scheduleComposerFocus();
   };
   const onProviderModelSelectStable = useStableCallback(onProviderModelSelect);

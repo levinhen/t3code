@@ -127,7 +127,10 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import {
+  resolveNewThreadDefaultModelSelection,
+  resolveProjectSettings,
+} from "@t3tools/shared/projectSettings";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveThreadReferenceCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
@@ -837,11 +840,12 @@ export default function ChatView(props: ChatViewProps) {
   }
   const nowMinute = useNowMinute();
   const draftDefaultModelSelection = draftThread
-    ? resolveProjectSettings(
+    ? resolveNewThreadDefaultModelSelection(
         settings,
         fallbackDraftProject?.id ?? null,
         fallbackDraftProject ?? undefined,
-      ).settings.defaultModelSelection
+        draftThread.taskGroupId ?? null,
+      )
     : null;
   const draftModelResolution = draftThread
     ? resolveNewThreadModelSelection({
@@ -1224,7 +1228,14 @@ export default function ChatView(props: ChatViewProps) {
   const activeProjectDefaultModelSelection =
     !isServerThread && draftFallback
       ? draftFallback.selection
-      : activeProjectSettings.settings.defaultModelSelection;
+      : !isServerThread
+        ? resolveNewThreadDefaultModelSelection(
+            settings,
+            activeProject?.id ?? null,
+            activeProject ?? undefined,
+            draftThread?.taskGroupId ?? null,
+          )
+        : activeProjectSettings.settings.defaultModelSelection;
   const handleNewThreadInActiveProject = () => {
     startNewThreadForProject(activeProjectRef, handleNewThread);
   };
@@ -2794,7 +2805,9 @@ export default function ChatView(props: ChatViewProps) {
                 resetsAt: fallback.resetsAt,
                 timestampFormat,
                 onUseDefault: () =>
-                  onProviderModelSelectStable(defaultSelection.instanceId, defaultSelection.model),
+                  onProviderModelSelectStable(defaultSelection.instanceId, defaultSelection.model, {
+                    persistAsDefault: false,
+                  }),
                 onDismiss: () => setDismissedFallbackWindow(fallbackWindow),
               },
               messages,
@@ -3071,6 +3084,8 @@ export default function ChatView(props: ChatViewProps) {
     openProviderSetupStable,
   } = useComposerSelection({
     environmentId,
+    activeProjectId: activeProject?.id ?? null,
+    activeTaskGroupId: isLocalDraftThread ? (draftThread?.taskGroupId ?? null) : null,
     composerDraftTarget,
     draftThread,
     activeThread,
@@ -3929,6 +3944,9 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 activeThreadModelSelection={activeThread?.modelSelection}
                                 activeProjectId={activeProject?.id ?? null}
+                                activeTaskGroupId={
+                                  isLocalDraftThread ? (draftThread?.taskGroupId ?? null) : null
+                                }
                                 projectName={activeProject?.title}
                                 compactThreadUnavailable={compactThreadUnavailable}
                                 compactDisabled={compactDisabled}

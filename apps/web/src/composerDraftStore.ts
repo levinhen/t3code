@@ -648,6 +648,7 @@ interface ComposerDraftStoreState {
   finalizePromotedDraftThread: (threadRef: ComposerThreadTarget) => void;
   clearDraftThread: (threadRef: ComposerThreadTarget) => void;
   setStickyModelSelection: (modelSelection: ModelSelection | null | undefined) => void;
+  clearStickyModelSelection: () => void;
   setPrompt: (threadRef: ComposerThreadTarget, prompt: string) => void;
   setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
   setModelSelection: (
@@ -659,6 +660,7 @@ interface ComposerDraftStoreState {
       replaceOptions?: boolean;
     },
   ) => void;
+  clearModelSelection: (threadRef: ComposerThreadTarget) => void;
   /** Lets the thread's model show again once the server accepted this exact pick. */
   releaseModelSelection: (threadRef: ScopedThreadRef, modelSelection: ModelSelection) => void;
   applyStickyState: (threadRef: ComposerThreadTarget) => void;
@@ -3299,6 +3301,20 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             };
           });
         },
+        clearStickyModelSelection: () => {
+          set((state) => {
+            if (
+              state.stickyActiveProvider === null &&
+              Object.keys(state.stickyModelSelectionByProvider).length === 0
+            ) {
+              return state;
+            }
+            return {
+              stickyModelSelectionByProvider: {},
+              stickyActiveProvider: null,
+            };
+          });
+        },
         applyStickyState: (threadRef) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
           if (threadKey.length === 0) {
@@ -3427,6 +3443,36 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               modelSelectionByProvider: nextMap,
               activeProvider: nextActiveProvider,
               ...(opts?.explicit === true ? { modelSelectionExplicit: true as const } : {}),
+            };
+            const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
+            if (shouldRemoveDraft(nextDraft)) {
+              delete nextDraftsByThreadKey[threadKey];
+            } else {
+              nextDraftsByThreadKey[threadKey] = nextDraft;
+            }
+            return { draftsByThreadKey: nextDraftsByThreadKey };
+          });
+        },
+        clearModelSelection: (threadRef) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
+          if (threadKey.length === 0) {
+            return;
+          }
+          set((state) => {
+            const existing = state.draftsByThreadKey[threadKey];
+            if (
+              !existing ||
+              (existing.activeProvider === null &&
+                Object.keys(existing.modelSelectionByProvider).length === 0 &&
+                existing.modelSelectionExplicit === undefined)
+            ) {
+              return state;
+            }
+            const { modelSelectionExplicit: _explicit, ...retained } = existing;
+            const nextDraft: ComposerThreadDraftState = {
+              ...retained,
+              activeProvider: null,
+              modelSelectionByProvider: {},
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(nextDraft)) {
