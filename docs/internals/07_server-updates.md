@@ -45,8 +45,8 @@ backend.
 
 ## Handing running turns to the next server (macOS)
 
-A requested hot swap (`scripts/fork-desktop-install.sh --hot`) keeps ACP agents, Codex app-servers,
-and Claude Code CLIs running across a server restart instead of relying on restart continuation
+A requested hot swap (every `scripts/fork-desktop-install.sh` over a running Fork app) keeps ACP
+agents, Codex app-servers, and Claude Code CLIs running across a server restart instead of relying on restart continuation
 alone. On macOS they run under a detached
 [provider keeper](../../apps/server/src/providerKeeper/ProviderKeeper.ts) instead of as server
 children. The usual recovery path still runs: the next server starts its restart continuation, and

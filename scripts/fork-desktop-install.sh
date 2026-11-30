@@ -1,17 +1,16 @@
 #!/bin/bash
 # Builds this checkout's desktop app and installs it as "T3 Code (Fork)" beside the official app.
 # Both apps use ~/.t3/userdata and the same Electron profile, so only one can run at a time:
-# quit one before opening the other.
-#   --hot  quit the running Fork app itself, hand its running ACP, Codex, and Claude turns to the
-#          new build, and open the new build (see docs/internals/07_server-updates.md). Without it,
-#          the script waits for you to quit the app, and running turns restart cold.
+# quit one before opening the other. If the Fork app is running, the script quits it after the
+# build, hands its running ACP, Codex, and Claude turns to the new build, and reopens it (see
+# docs/internals/07_server-updates.md).
 set -euo pipefail
 
-hot=0
 for arg in "$@"; do
   case "$arg" in
-    --hot) hot=1 ;;
-    *) echo "usage: $0 [--hot]" >&2; exit 64 ;;
+    # Accepted from when the handover was opt-in.
+    --hot) ;;
+    *) echo "usage: $0" >&2; exit 64 ;;
   esac
 done
 
@@ -64,7 +63,7 @@ running() {
 }
 reopen=0
 hot_swap_marker="$HOME/.t3/userdata/provider-keeper/hot-swap"
-if [ "$hot" = 1 ] && running; then
+if running; then
   # The quitting server reads this request and leaves its running agent turns to the next server.
   # A request it never read must not hand over a later, unrelated quit.
   trap 'rm -f "$hot_swap_marker"' EXIT
@@ -75,12 +74,7 @@ if [ "$hot" = 1 ] && running; then
   reopen=1
 fi
 while running; do
-  if [ "$hot" = 1 ]; then
-    sleep 0.5
-  else
-    echo "Built. Quit $app_name to finish installing..."
-    sleep 3
-  fi
+  sleep 0.5
 done
 
 # The fork applies newer migrations to the shared database; keep a copy from before this build.
