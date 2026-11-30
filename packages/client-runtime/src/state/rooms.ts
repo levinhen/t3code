@@ -46,7 +46,7 @@ function upsertBy<A>(
 }
 
 /** Messages by seq; a later copy of a seq replaces the earlier one. */
-export function mergeRoomMessages(
+function mergeRoomMessages(
   current: ReadonlyArray<RoomMessage>,
   incoming: ReadonlyArray<RoomMessage>,
 ): ReadonlyArray<RoomMessage> {

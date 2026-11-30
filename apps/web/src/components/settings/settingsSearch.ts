@@ -579,6 +579,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta workflow durable runs automation steps schedule webhook folder")],
   },
   {
+    id: "rooms-beta",
+    title: msg("Rooms"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [msg("beta room group chat task group agents talk to each other mention")],
+  },
+  {
     id: "prompt-suggestions-beta",
     title: msg("Suggest next prompt"),
     to: "/settings/labs",

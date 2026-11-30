@@ -10,6 +10,7 @@ import {
   type ScheduledTaskId,
   type ServerProviderSkill,
   ThreadId,
+  roomDeliveryIdOfMessage,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
@@ -457,6 +458,12 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
+/** A room delivery's room, from the header the server's digest opens with (roomDigest.ts). */
+function roomDeliveryTitle(message: { readonly id: string; readonly text: string }): string | null {
+  if (roomDeliveryIdOfMessage(message.id) === null) return null;
+  return /^\[T3 Code room "(.+?)"\. You are @/u.exec(message.text)?.[1] ?? "";
+}
+
 function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
@@ -495,13 +502,16 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   );
   const userMessage = resolveUserMessagePresentation(row.message);
   // Messages from other agents fold to one line so the user's own messages stay easy to find.
-  const folded = userMessage.attribution === "agent";
+  const roomTitle = roomDeliveryTitle(row.message);
+  const folded = userMessage.attribution === "agent" || roomTitle !== null;
   const [expanded, setExpanded] = useState(false);
   const revealFoldRef = findRevealRef(() => setExpanded(true));
   const senderShell = useQuietThreadShell(folded ? senderRef : null);
   const senderTitle = senderShell?.title.trim() || row.message.linkedSender?.title.trim();
   const senderLabel =
-    senderTitle || gt("Agent", { $context: "sender of a message from another agent" });
+    roomTitle !== null
+      ? gt("Room: {title}", { title: roomTitle })
+      : senderTitle || gt("Agent", { $context: "sender of a message from another agent" });
   // Only an environment this client is connected to can open the sender's thread there.
   const linkedSenderEnvironment = useEnvironment(row.message.linkedSender?.environmentId ?? null);
   const canOpenSender =
@@ -964,7 +974,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           <FoldedMessageHeader
             icon={MessagesSquareIcon}
             label={senderLabel}
-            fitLabel={!senderTitle}
+            fitLabel={!senderTitle && roomTitle === null}
             summary={foldSummary}
             expanded={expanded}
             onToggle={() => setExpanded((value) => !value)}

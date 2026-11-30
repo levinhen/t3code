@@ -1,6 +1,5 @@
 import {
   type OrchestrationV2Run,
-  type OrchestrationV2ThreadShell,
   type RoomDelivery,
   type RoomMember,
   type RoomMessage,
@@ -196,24 +195,23 @@ export type RoomMemberStatus =
   | "failed"
   | "waiting-for-writer";
 
-/** What the roster shows for a member, from its thread shell and the room's deliveries. */
+/** What the roster shows for a member, from its thread's runtime and the room's deliveries. */
 export function roomMemberStatus(input: {
-  readonly shell: Pick<
-    OrchestrationV2ThreadShell,
-    "activeRunId" | "status" | "pendingRuntimeRequest" | "lastError"
-  > | null;
+  /** The thread's run status, or "idle"; null when its shell is not loaded. */
+  readonly status: OrchestrationV2Run["status"] | "idle" | null;
+  readonly activeRunId: RunId | null;
+  readonly pendingApproval: boolean;
+  readonly pendingQuestion: boolean;
   readonly activeRunForRoom: boolean;
   readonly hasPendingWake: boolean;
   readonly blockedByWriter: boolean;
 }): RoomMemberStatus {
-  const { shell } = input;
-  if (shell === null) return "idle";
-  if (shell.pendingRuntimeRequest !== null) {
-    return shell.pendingRuntimeRequest.kind === "user_input" ? "asking" : "needs-approval";
-  }
-  if (shell.activeRunId !== null) return input.activeRunForRoom ? "working" : "working-private";
-  if (shell.status === "queued") return "queued";
+  if (input.status === null) return "idle";
+  if (input.pendingQuestion) return "asking";
+  if (input.pendingApproval) return "needs-approval";
+  if (input.activeRunId !== null) return input.activeRunForRoom ? "working" : "working-private";
+  if (input.status === "queued") return "queued";
   if (input.hasPendingWake && input.blockedByWriter) return "waiting-for-writer";
-  if (shell.status === "failed") return "failed";
+  if (input.status === "failed") return "failed";
   return "idle";
 }

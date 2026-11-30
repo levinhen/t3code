@@ -28,7 +28,7 @@ export const ROOM_WIRE_TEXT_MAX_BYTES = 16 * 1024;
 /** Messages a subscription opens with, and the most one history page holds. */
 export const ROOM_PAGE_MESSAGES = 50;
 export const ROOM_DEFAULT_BUDGET_PER_BATCH = 8;
-export const ROOM_MAX_BUDGET_PER_BATCH = 100;
+const ROOM_MAX_BUDGET_PER_BATCH = 100;
 
 export const ROOM_HANDLE_PATTERN = /^[a-z0-9][a-z0-9-]{0,23}$/u;
 /** Words a mention resolves to on its own, so no member may take them. */

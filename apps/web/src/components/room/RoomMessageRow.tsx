@@ -1,0 +1,165 @@
+import type { RoomRequestRecipient } from "@t3tools/client-runtime/state/room-timeline";
+import { type EnvironmentId, type RoomMessage, ThreadId } from "@t3tools/contracts";
+import { T, useGT, useMessages, Var } from "gt-react";
+import { CornerUpLeftIcon } from "lucide-react";
+
+import { useClientSettings } from "~/hooks/useSettings";
+import { cn } from "~/lib/utils";
+import { formatShortTimestamp } from "~/timestampFormat";
+import ChatMarkdown from "../ChatMarkdown";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { roomRequestStateLabel, roomSystemText } from "./room.logic";
+
+const STATE_BADGE = {
+  waiting: "secondary",
+  held: "warning",
+  blocked: "warning",
+  delivering: "info",
+  working: "info",
+  replied: "success",
+  ended: "warning",
+  dropped: "secondary",
+} as const;
+
+export function RoomMessageRow(props: {
+  readonly environmentId: EnvironmentId;
+  readonly message: RoomMessage;
+  readonly replyTarget: RoomMessage | undefined;
+  readonly recipients: ReadonlyArray<RoomRequestRecipient>;
+  readonly canOperate: boolean;
+  readonly onReadWhole: (seq: number) => void;
+  readonly onReply: (message: RoomMessage) => void;
+  readonly onWake: (threadId: ThreadId, seq: number, type: "wake-blocked" | "wake-again") => void;
+}) {
+  const { message } = props;
+  const gt = useGT();
+  const m = useMessages();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  if (message.author.type === "system") {
+    const args = message.systemArgs ?? {};
+    const blockedThread = message.systemKind === "wake-blocked" ? args.threadId : undefined;
+    return (
+      <div
+        className="flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground"
+        data-room-seq={message.seq}
+      >
+        <span>{roomSystemText(message, m)}</span>
+        {blockedThread !== undefined && args.seq !== undefined && props.canOperate ? (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() =>
+              props.onWake(ThreadId.make(blockedThread), Number(args.seq), "wake-blocked")
+            }
+          >
+            <T>
+              Wake @<Var>{args.target}</Var> as me
+            </T>
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
+  const fromUser = message.author.type === "user";
+  const author = message.author.type === "agent" ? `@${message.author.handle}` : gt("You");
+  const audience =
+    message.kind !== "request"
+      ? null
+      : message.mentions === "all" || message.mentions.length === 0
+        ? fromUser
+          ? gt("everyone")
+          : null
+        : message.mentions.map((handle) => `@${handle}`).join(", ");
+  return (
+    <div
+      className={cn("group/room-message flex flex-col gap-1", fromUser && "items-end")}
+      data-room-seq={message.seq}
+    >
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="font-medium text-foreground">{author}</span>
+        {message.author.type === "agent" && message.author.model !== null ? (
+          <span>{message.author.model}</span>
+        ) : null}
+        {message.kind === "request" ? (
+          <Badge variant="info">
+            {audience === null ? gt("Request") : gt("Request → {audience}", { audience })}
+          </Badge>
+        ) : (
+          <Badge variant="secondary">
+            <T context="a room message that wakes no one">Notify</T>
+          </Badge>
+        )}
+        <span className="tabular-nums">#{message.seq}</span>
+        <span>{formatShortTimestamp(message.createdAt, timestampFormat)}</span>
+        {props.canOperate ? (
+          <span className="opacity-0 group-hover/room-message:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={gt("Reply to #{seq}", { seq: message.seq })}
+              onClick={() => props.onReply(message)}
+            >
+              <CornerUpLeftIcon aria-hidden />
+            </Button>
+          </span>
+        ) : null}
+      </div>
+      <div
+        className={cn(
+          "max-w-[85%] rounded-xl border px-3 py-2 text-sm",
+          fromUser ? "bg-secondary" : "bg-card",
+        )}
+      >
+        {props.replyTarget !== undefined ? (
+          <div className="mb-1.5 border-s-2 ps-2 text-xs text-muted-foreground">
+            <span className="font-medium">
+              {gt("Reply to #{seq}", { seq: props.replyTarget.seq })}
+            </span>{" "}
+            <span className="line-clamp-1">{props.replyTarget.text}</span>
+          </div>
+        ) : null}
+        <ChatMarkdown
+          text={message.text}
+          cwd={undefined}
+          environmentId={props.environmentId}
+          lineBreaks
+        />
+        {message.truncated === true ? (
+          <Button size="xs" variant="link" onClick={() => props.onReadWhole(message.seq)}>
+            <T>Show all</T>
+          </Button>
+        ) : null}
+      </div>
+      {props.recipients.length > 0 ? (
+        <div className="flex max-w-[85%] flex-wrap items-center gap-1.5 text-xs">
+          {props.recipients.map((recipient) => (
+            <span key={recipient.threadId} className="inline-flex items-center gap-1">
+              <Badge variant={STATE_BADGE[recipient.state]}>
+                {`@${recipient.handle}`} · {roomRequestStateLabel(recipient.state, m)}
+              </Badge>
+              {props.canOperate && recipient.state === "blocked" ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => props.onWake(recipient.threadId, message.seq, "wake-blocked")}
+                >
+                  <T>Wake as me</T>
+                </Button>
+              ) : null}
+              {props.canOperate && recipient.state === "ended" ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => props.onWake(recipient.threadId, message.seq, "wake-again")}
+                >
+                  <T>Wake again</T>
+                </Button>
+              ) : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}

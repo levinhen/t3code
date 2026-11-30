@@ -7,10 +7,12 @@ import {
   EllipsisIcon,
   FolderIcon,
   LayersIcon,
+  MessagesSquareIcon,
   PinIcon,
   SquarePenIcon,
   Undo2Icon,
 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   memo,
@@ -243,6 +245,24 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
             aria-hidden
             className={cn("absolute inset-y-1 left-0 w-0.5 rounded-full opacity-70", colors.accent)}
           />
+          {group.room != null && !collapsed ? (
+            <Link
+              to="/room/$environmentId/$taskGroupId"
+              params={{ environmentId: group.environmentId, taskGroupId: group.id }}
+              data-testid="sidebar-room-link"
+              className="flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[status=active]:bg-sidebar-row-active data-[status=active]:font-medium"
+            >
+              <MessagesSquareIcon aria-hidden className="size-3.5 shrink-0" />
+              <span className="min-w-0 truncate">
+                <T>Room chat</T>
+              </span>
+              {group.room.status === "closed" ? (
+                <span className="ms-auto shrink-0 text-xs text-sidebar-muted-foreground">
+                  <T context="a room chat that is read-only now">closed</T>
+                </span>
+              ) : null}
+            </Link>
+          ) : null}
           {hasMembers ? (
             <ul role="presentation" className="flex flex-col gap-px">
               {props.memberRows}

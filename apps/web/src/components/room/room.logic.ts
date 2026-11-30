@@ -1,0 +1,122 @@
+import type {
+  RoomMemberStatus,
+  RoomRequestState,
+} from "@t3tools/client-runtime/state/room-timeline";
+import type { RoomMessage } from "@t3tools/contracts";
+import { msg } from "gt-react";
+
+import { m, type MessageResolver } from "~/i18n/messages";
+
+/** The `@handle` being typed just before the caret, or null when the caret is not in one. */
+export function mentionQueryAt(
+  text: string,
+  caret: number,
+): { readonly start: number; readonly query: string } | null {
+  const before = text.slice(0, caret);
+  const match = /(^|\s)@([a-z0-9-]*)$/u.exec(before);
+  if (match === null) return null;
+  return { start: caret - match[2]!.length - 1, query: match[2]! };
+}
+
+/** Replaces the `@query` before the caret with `@handle `. */
+export function applyMention(
+  text: string,
+  caret: number,
+  handle: string,
+): { readonly text: string; readonly caret: number } | null {
+  const token = mentionQueryAt(text, caret);
+  if (token === null) return null;
+  const inserted = `@${handle} `;
+  return {
+    text: `${text.slice(0, token.start)}${inserted}${text.slice(caret)}`,
+    caret: token.start + inserted.length,
+  };
+}
+
+/** A system message in the reader's language; `text` is the server's English fallback. */
+export function roomSystemText(message: RoomMessage, resolve: MessageResolver = m): string {
+  const args = message.systemArgs ?? {};
+  const handle = args.handle ?? "";
+  switch (message.systemKind) {
+    case "member-joined":
+      return resolve(msg("@{handle} joined the room.", { handle }));
+    case "member-left":
+      return resolve(msg("@{handle} left the room.", { handle }));
+    case "paused":
+      return resolve(msg("You paused the room."));
+    case "resumed":
+      return resolve(msg("You resumed the room."));
+    case "stopped":
+      return resolve(msg("You stopped the room's work."));
+    case "budget-reached":
+      return resolve(
+        msg(
+          "{count, plural, one {Members woke each other {count} time since your last message.} other {Members woke each other {count} times since your last message.}} Continue to let them go on.",
+          { count: Number(args.used ?? 0) },
+        ),
+      );
+    case "wake-blocked":
+      return resolve(
+        msg(
+          "@{sender} has fewer permissions than @{target}, so its #{seq} waits for you to wake @{target}.",
+          { sender: args.sender ?? "", target: args.target ?? "", seq: args.seq ?? "" },
+        ),
+      );
+    case "closed":
+      return resolve(msg("You closed the room."));
+    case "reopened":
+      return resolve(msg("You reopened the room."));
+    case undefined:
+      return message.text;
+  }
+}
+
+const REQUEST_STATE_LABEL = {
+  waiting: msg("waiting", { $context: "a room member has not started on a request yet" }),
+  held: msg("held by the budget"),
+  blocked: msg("needs you to wake it"),
+  delivering: msg("on its way", { $context: "a room request being delivered to a member" }),
+  working: msg("working on it"),
+  replied: msg("replied"),
+  ended: msg("ended without replying"),
+  dropped: msg("dropped", { $context: "a room request a member will no longer get" }),
+} satisfies Record<RoomRequestState, ReturnType<typeof msg>>;
+
+export function roomRequestStateLabel(state: RoomRequestState, resolve: MessageResolver = m) {
+  return resolve(REQUEST_STATE_LABEL[state]);
+}
+
+const MEMBER_STATUS_LABEL = {
+  idle: msg("Idle", { $context: "room member status" }),
+  working: msg("Working for the room"),
+  "working-private": msg("In a private turn"),
+  queued: msg("Queued", { $context: "room member status" }),
+  "needs-approval": msg("Needs approval"),
+  asking: msg("Asking a question"),
+  failed: msg("Failed", { $context: "room member status" }),
+  "waiting-for-writer": msg("Waiting for another writer"),
+} satisfies Record<RoomMemberStatus, ReturnType<typeof msg>>;
+
+export function roomMemberStatusLabel(status: RoomMemberStatus, resolve: MessageResolver = m) {
+  return resolve(MEMBER_STATUS_LABEL[status]);
+}
+
+/** Whom a request from the user wakes, as the composer says it before sending. */
+export function composerAudience(
+  input: {
+    readonly mentions: ReadonlyArray<string>;
+    readonly notifyOnly: boolean;
+    readonly memberCount: number;
+  },
+  resolve: MessageResolver = m,
+): string {
+  if (input.notifyOnly) return resolve(msg("Notify only: wakes no one"));
+  if (input.mentions.length > 0) {
+    return resolve(
+      msg("Wakes {handles}", { handles: input.mentions.map((handle) => `@${handle}`).join(", ") }),
+    );
+  }
+  return input.memberCount === 0
+    ? resolve(msg("No members yet"))
+    : resolve(msg("Wakes every member"));
+}

@@ -1,0 +1,436 @@
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  type AtomCommandResult,
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
+  buildRoomTimeline,
+  roomMemberStatus,
+  type RoomMemberRuns,
+} from "@t3tools/client-runtime/state/room-timeline";
+import { mergeRoomHistory, type RoomViewState } from "@t3tools/client-runtime/state/rooms";
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  type RoomControlAction,
+  type RoomHistoryResult,
+  type RoomMentions,
+  RoomMessageId,
+  type RoomPostKind,
+  type TaskGroupId,
+  type ThreadId,
+  roomRunOwner,
+} from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
+import { PauseIcon, PlayIcon, SquareIcon, UsersIcon, XIcon } from "lucide-react";
+import { AsyncResult } from "effect/reactivity";
+import { useState } from "react";
+
+import { isElectron } from "~/env";
+import { m } from "~/i18n/messages";
+import { randomUUID } from "~/lib/utils";
+import { useEnvironmentScope } from "../../state/session";
+import { useThreadShells } from "../../state/entities";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import {
+  roomEnvironment,
+  useRoom,
+  useRoomEnvironmentIds,
+  useRoomMemberThreads,
+} from "../../state/rooms";
+import { useTaskGroups } from "../../state/taskGroups";
+import { threadEnvironment } from "../../state/threads";
+import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { SidebarInset } from "../ui/sidebar";
+import { Spinner } from "../ui/spinner";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { RoomComposer, type RoomComposerReply } from "./RoomComposer";
+import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
+import { RoomTimeline } from "./RoomTimeline";
+
+/** A room: its messages and its members' runs on one timeline, the roster beside it. */
+export function RoomView(props: {
+  readonly environmentId: EnvironmentId;
+  readonly roomId: TaskGroupId;
+}) {
+  const { environmentId, roomId } = props;
+  const gt = useGT();
+  const result = useRoom(environmentId, roomId);
+  const group = useTaskGroups().find(
+    (candidate) => candidate.environmentId === environmentId && candidate.id === roomId,
+  );
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const roomsEnabled = useRoomEnvironmentIds().includes(environmentId);
+  const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
+  const title = group?.title ?? gt("Room");
+
+  const room = AsyncResult.isSuccess(result) ? result.value : null;
+  return (
+    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
+      {room === null ? (
+        <div className="flex min-h-0 flex-1 flex-col bg-background">
+          <WorkspacePageHeader electron={isElectron} reserveNativeControls className="border-b">
+            <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
+          </WorkspacePageHeader>
+          <div className="flex flex-1 items-center justify-center p-6">
+            {AsyncResult.isFailure(result) ? (
+              <Alert variant="info" className="max-w-md">
+                <AlertTitle>
+                  <T>Room chat is off for this task group</T>
+                </AlertTitle>
+                <AlertDescription>
+                  {roomsEnabled ? (
+                    <T>Turn it on to let its threads talk to each other and to you in one place.</T>
+                  ) : (
+                    <T>Turn on Rooms in Settings → Labs on this server first.</T>
+                  )}
+                </AlertDescription>
+                {roomsEnabled && canOperate ? (
+                  <Button
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => void openRoom({ environmentId, input: { roomId } })}
+                  >
+                    <T>Turn on room chat</T>
+                  </Button>
+                ) : null}
+              </Alert>
+            ) : (
+              <Spinner />
+            )}
+          </div>
+        </div>
+      ) : (
+        <LoadedRoomView
+          environmentId={environmentId}
+          roomId={roomId}
+          title={title}
+          room={room}
+          canOperate={canOperate}
+        />
+      )}
+    </SidebarInset>
+  );
+}
+
+function LoadedRoomView(props: {
+  readonly environmentId: EnvironmentId;
+  readonly roomId: TaskGroupId;
+  readonly title: string;
+  readonly room: RoomViewState;
+  readonly canOperate: boolean;
+}) {
+  const { environmentId, roomId, canOperate } = props;
+  const gt = useGT();
+  const [older, setOlder] = useState<ReadonlyArray<RoomHistoryResult>>([]);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [reply, setReply] = useState<RoomComposerReply | null>(null);
+  const [rosterOpen, setRosterOpen] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const room = older.reduce(mergeRoomHistory, props.room);
+  const { state } = room;
+  const shells = useThreadShells();
+  const memberThreads = useRoomMemberThreads(
+    environmentId,
+    room.members.map((member) => member.threadId),
+  );
+  const post = useOrchestrationCommand(roomEnvironment.post, { reportFailure: true });
+  const control = useOrchestrationCommand(roomEnvironment.control, { reportFailure: true });
+  const updateMember = useOrchestrationCommand(roomEnvironment.updateMember, {
+    reportFailure: true,
+  });
+  const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
+  const closeRoom = useOrchestrationCommand(roomEnvironment.close, { reportFailure: true });
+  const setTaskGroup = useOrchestrationCommand(threadEnvironment.setTaskGroup, {
+    reportFailure: true,
+  });
+  const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
+    reportFailure: true,
+  });
+  const loadHistory = useAtomCommand(roomEnvironment.history);
+  const loadMessage = useAtomCommand(roomEnvironment.getMessage);
+
+  const shellOf = (threadId: ThreadId) =>
+    shells.find((shell) => shell.environmentId === environmentId && shell.id === threadId) ?? null;
+  const projectionOf = (threadId: ThreadId) =>
+    memberThreads.find((entry) => entry.threadId === threadId)?.projection ?? null;
+  const deliveries = room.deliveries.map((delivery) => ({ ...delivery, roomId }));
+  const memberRuns: ReadonlyArray<RoomMemberRuns> = room.members.flatMap((member) => {
+    const projection = projectionOf(member.threadId);
+    return projection === null
+      ? []
+      : [
+          {
+            threadId: member.threadId,
+            handle: member.handle,
+            runs: projection.runs,
+            joinedAt: member.joinedAt,
+          },
+        ];
+  });
+  const timeline = buildRoomTimeline({ room, memberRuns });
+  const pendingWakeThreads = new Set(
+    room.wakes
+      .filter((wake) => wake.status === "reserved" && wake.deliveryId === null)
+      .map((wake) => wake.threadId),
+  );
+  const checkoutOf = (shell: NonNullable<ReturnType<typeof shellOf>>) =>
+    shell.worktreePath ?? `project:${shell.projectId}`;
+  const activeRunOf = (shell: ReturnType<typeof shellOf>) => shell?.runtime?.activeRunId ?? null;
+  const busyWriterCheckouts = new Set(
+    room.members.flatMap((member) => {
+      const shell = shellOf(member.threadId);
+      return shell !== null && shell.interactionMode !== "plan" && activeRunOf(shell) !== null
+        ? [checkoutOf(shell)]
+        : [];
+    }),
+  );
+  const roster: ReadonlyArray<RoomRosterMember> = room.members.map((member) => {
+    const shell = shellOf(member.threadId);
+    const projection = projectionOf(member.threadId);
+    const activeRunId = activeRunOf(shell);
+    return {
+      member,
+      shell,
+      status: roomMemberStatus({
+        status: shell === null ? null : (shell.runtime?.status ?? "idle"),
+        activeRunId,
+        pendingApproval: shell?.hasPendingApprovals === true,
+        pendingQuestion: shell?.hasPendingUserInput === true,
+        activeRunForRoom:
+          activeRunId !== null &&
+          projection !== null &&
+          roomRunOwner(projection.runs, deliveries, activeRunId)?.roomId === roomId,
+        hasPendingWake: pendingWakeThreads.has(member.threadId),
+        blockedByWriter:
+          shell !== null &&
+          activeRunId === null &&
+          shell.interactionMode !== "plan" &&
+          busyWriterCheckouts.has(checkoutOf(shell)),
+      }),
+    };
+  });
+
+  const reportFailure = (result: AtomCommandResult<unknown, unknown>, fallback: string) => {
+    if (result._tag !== "Failure") {
+      setError(null);
+      return;
+    }
+    if (isAtomCommandInterrupted(result)) return;
+    setError(thrownErrorMessage(squashAtomCommandFailure(result), m) ?? fallback);
+  };
+  const runControl = async (action: RoomControlAction) => {
+    const result = await control({
+      environmentId,
+      input: { roomId, operationId: randomUUID(), expectedVersion: state.version, action },
+    });
+    reportFailure(result, gt("The room could not be changed. Try again."));
+  };
+  const send = async (input: {
+    readonly text: string;
+    readonly kind: RoomPostKind;
+    readonly mentions: RoomMentions;
+    readonly replyTo: number | null;
+  }) => {
+    const result = await post({
+      environmentId,
+      input: {
+        roomId,
+        messageId: RoomMessageId.make(randomUUID()),
+        text: input.text,
+        kind: input.kind,
+        mentions: input.mentions,
+        ...(input.replyTo === null ? {} : { replyTo: input.replyTo }),
+      },
+    });
+    reportFailure(result, gt("The message was not sent. Try again."));
+    if (result._tag === "Success") setReply(null);
+    return result._tag === "Success";
+  };
+  const loadEarlier = async () => {
+    const first = room.messages[0]?.seq;
+    if (first === undefined || loadingEarlier) return;
+    setLoadingEarlier(true);
+    const result = await loadHistory({ environmentId, input: { roomId, beforeSeq: first } });
+    setLoadingEarlier(false);
+    if (result._tag === "Success") setOlder((current) => [...current, result.value]);
+  };
+  const readWhole = async (seq: number) => {
+    const result = await loadMessage({ environmentId, input: { roomId, seq } });
+    if (result._tag !== "Success") return;
+    setOlder((current) => [
+      ...current,
+      { messages: [result.value], wakes: [], deliveries: [], hasEarlier: room.hasEarlier },
+    ]);
+  };
+  const wake = (threadId: ThreadId, seq: number, type: "wake-blocked" | "wake-again") =>
+    void updateMember({
+      environmentId,
+      input: { roomId, threadId, action: { type, seq } },
+    }).then((result) => reportFailure(result, gt("The member could not be woken. Try again.")));
+
+  const open = state.status === "open";
+  const batch = state.batch;
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+        <WorkspacePageHeader electron={isElectron} reserveNativeControls className="border-b">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <h1 className="min-w-0 truncate text-sm font-medium">{props.title}</h1>
+            {open ? null : (
+              <Badge variant="secondary">
+                <T>Closed</T>
+              </Badge>
+            )}
+            {open && state.pausedAt !== null ? (
+              <Badge variant="warning">
+                {state.pauseReason === "budget" ? gt("Paused at budget") : gt("Paused")}
+              </Badge>
+            ) : null}
+            {open && batch !== null ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={<span className="shrink-0 text-xs tabular-nums text-muted-foreground" />}
+                >
+                  {gt("{used}/{granted} wakes", { used: batch.used, granted: batch.granted })}
+                </TooltipTrigger>
+                <TooltipPopup>
+                  <T>Times members woke each other since your last request</T>
+                </TooltipPopup>
+              </Tooltip>
+            ) : null}
+          </div>
+          {canOperate && open ? (
+            <div className="flex shrink-0 items-center gap-1">
+              {state.pausedAt === null ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => void runControl({ type: "pause" })}
+                >
+                  <PauseIcon aria-hidden />
+                  <T>Pause</T>
+                </Button>
+              ) : (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => void runControl({ type: "resume" })}
+                >
+                  <PlayIcon aria-hidden />
+                  <T>Continue</T>
+                </Button>
+              )}
+              <Button size="xs" variant="ghost" onClick={() => void runControl({ type: "stop" })}>
+                <SquareIcon aria-hidden />
+                <T>Stop room work</T>
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() =>
+                  void closeRoom({ environmentId, input: { roomId } }).then((result) =>
+                    reportFailure(result, gt("The room could not be closed. Try again.")),
+                  )
+                }
+              >
+                <XIcon aria-hidden />
+                <T>Close room</T>
+              </Button>
+            </div>
+          ) : null}
+          {canOperate && !open ? (
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => void openRoom({ environmentId, input: { roomId } })}
+            >
+              <T>Reopen room</T>
+            </Button>
+          ) : null}
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-pressed={rosterOpen}
+            aria-label={gt("Members")}
+            onClick={() => setRosterOpen((current) => !current)}
+          >
+            <UsersIcon aria-hidden />
+          </Button>
+        </WorkspacePageHeader>
+        {error === null ? null : (
+          <div className="border-b px-4 py-2">
+            <Alert variant="error">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          </div>
+        )}
+        <RoomTimeline
+          environmentId={environmentId}
+          room={room}
+          entries={timeline}
+          projectionOf={projectionOf}
+          canOperate={canOperate && open}
+          hasEarlier={room.hasEarlier}
+          loadingEarlier={loadingEarlier}
+          onLoadEarlier={() => void loadEarlier()}
+          onReadWhole={(seq) => void readWhole(seq)}
+          onReply={(message) =>
+            setReply({
+              seq: message.seq,
+              author:
+                message.author.type === "agent"
+                  ? `@${message.author.handle}`
+                  : message.author.type === "user"
+                    ? gt("you")
+                    : gt("system"),
+              mention: message.author.type === "agent" ? message.author.handle : null,
+            })
+          }
+          onWake={wake}
+        />
+        <RoomComposer
+          members={room.members}
+          state={state}
+          disabled={!canOperate || !open}
+          reply={reply}
+          onCancelReply={() => setReply(null)}
+          onContinue={() => void runControl({ type: "resume" })}
+          onSend={send}
+        />
+      </div>
+      {rosterOpen ? (
+        <RoomRoster
+          environmentId={environmentId}
+          roomId={roomId}
+          members={roster}
+          canOperate={canOperate && open}
+          onRename={(threadId, handle) =>
+            void updateMember({
+              environmentId,
+              input: { roomId, threadId, action: { type: "rename", handle } },
+            }).then((result) => reportFailure(result, gt("That handle could not be used.")))
+          }
+          onMute={(threadId, muted) =>
+            void updateMember({
+              environmentId,
+              input: { roomId, threadId, action: { type: muted ? "mute" : "unmute" } },
+            })
+          }
+          onRemove={(threadId) =>
+            void setTaskGroup({ environmentId, input: { threadId, taskGroupId: null } })
+          }
+          onAdd={(threadId) =>
+            void setTaskGroup({ environmentId, input: { threadId, taskGroupId: roomId } })
+          }
+          onStop={(threadId) => void interruptTurn({ environmentId, input: { threadId } })}
+        />
+      ) : null}
+    </div>
+  );
+}

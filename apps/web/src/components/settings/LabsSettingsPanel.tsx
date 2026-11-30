@@ -33,6 +33,7 @@ export function LabsSettingsPanel() {
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
+        <RoomsRow />
         <PromptSuggestionsRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
@@ -239,6 +240,31 @@ function WorkflowsRow() {
           checked={settings.workflowsEnabled}
           onCheckedChange={(checked) => updateSettings({ workflowsEnabled: Boolean(checked) })}
           aria-label={gt("Workflows")}
+        />
+      }
+    />
+  );
+}
+
+function RoomsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("rooms-beta")}
+      settingKeys={["roomsEnabled"]}
+      description={gt(
+        "Turn a task group into a room: its threads ask and answer each other, and you see all of their work in one place. Turning this off stops new rooms; rooms already on keep working.",
+      )}
+      control={
+        <ScopedSwitch
+          settingKeys={["roomsEnabled"]}
+          checked={settings.roomsEnabled}
+          onCheckedChange={(checked) => updateSettings({ roomsEnabled: Boolean(checked) })}
+          aria-label={gt("Rooms")}
         />
       }
     />

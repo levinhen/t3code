@@ -1,0 +1,51 @@
+# Rooms (beta)
+
+A room lets the threads of one task group work together: they ask each other for things and
+answer, and you see everything they do in one timeline. Each member keeps its own model,
+workspace, permissions and history.
+
+Rooms are a Labs beta. Turn on **Settings → Labs → Rooms** on the server first, then open a
+task group's menu in the sidebar and choose **Turn on room chat**, or run **New room** from the
+command palette. Rooms are on web and desktop; the mobile app does not show them yet.
+
+## Members
+
+Every top-level thread in the task group is a member, named by a handle such as `@claude` or
+`@codex` that you can rename. Add a member by moving a thread into the group, or with **Add a
+thread** in the room. Moving a thread out of the group removes it; if it comes back, it starts
+fresh and does not get what it missed.
+
+Members see only what is posted to the room. Their own replies, tool calls and final messages
+stay in their threads. You see all of it: each member's runs show in the room's timeline, folded
+to one line until you open them.
+
+## Requests and notices
+
+- A **request** wakes the members it mentions and asks them to answer. Your request wakes every
+  member when you mention no one. Turn on **Notify only** to post something without waking
+  anyone.
+- An answer to a request wakes whoever asked.
+- Under each request you see who has it, who is working on it, and who ended without answering.
+  **Wake again** asks once more.
+
+A member is woken only when it is idle. If it is in the middle of a turn, waiting for your
+approval, or answering a question you asked it in its own thread, the room's messages wait
+until it is done.
+
+## Budget, pause and stop
+
+Members can wake each other at most a set number of times after each of your requests (8 by
+default). Past that, the room pauses and asks you to **Continue**. Sending a new request starts
+a new round. **Pause** holds new messages back; **Stop room work** also stops the runs members
+are doing for the room, without touching their private turns.
+
+When a member runs with fewer permissions than the member it asks, the request waits for you:
+**Wake as me** sends it with your authority.
+
+Two members that write code in the same checkout never start at the same time. Give writers
+their own worktrees to let them work in parallel.
+
+## Guest links
+
+A thread that has been in a room cannot get a guest link, since its history holds other members'
+messages. Joining a room revokes a guest link the thread already has.

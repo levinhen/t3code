@@ -132,6 +132,7 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import { useRoomPaletteItems } from "./room/useRoomPaletteItems";
 import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "../lib/triageTarget";
 import { useNewProject } from "../hooks/useNewProject";
@@ -517,6 +518,9 @@ function OpenCommandPaletteDialog(props: {
         : null;
   const openPanelPullRequestUrl = useOpenPanelPullRequestUrl(referenceThreadRef);
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
+  const roomItems = useRoomPaletteItems({
+    preferredEnvironmentId: activeThread?.environmentId ?? primaryEnvironmentId,
+  });
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
@@ -1774,6 +1778,8 @@ function OpenCommandPaletteDialog(props: {
       );
     },
   });
+
+  actionItems.push(...roomItems);
 
   if (workflowsReachable) {
     actionItems.push({

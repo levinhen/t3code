@@ -135,6 +135,7 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { roomEnvironment, useRoomEnvironmentIds } from "../state/rooms";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
@@ -1090,6 +1091,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     taskGroupEnvironment.regenerateTaskGroupTitle,
     { reportFailure: true },
   );
+  const roomEnvironmentIds = useRoomEnvironmentIds();
+  const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
   const {
     taskGroups,
     taskGroupByKey,
@@ -1590,6 +1593,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   icon: "message-square-plus",
                   disabled: taskGroupProjectRef(group, taskGroupMembers(groupKey)) === null,
                 },
+                ...(group.room != null
+                  ? [{ id: "room-view", label: gt("Open room chat"), icon: "message-square" }]
+                  : roomEnvironmentIds.includes(group.environmentId)
+                    ? [{ id: "room-open", label: gt("Turn on room chat"), icon: "message-square" }]
+                    : []),
                 {
                   id: "rename",
                   label: gt("Rename task group"),
@@ -1628,7 +1636,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             canOperate
               ? items
               : items.map((item) =>
-                  item.id === "new-thread" ? item : { ...item, disabled: true },
+                  item.id === "new-thread" || item.id === "room-view"
+                    ? item
+                    : { ...item, disabled: true },
                 ),
             position,
             source,
@@ -1646,9 +1656,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           if (color !== undefined && color !== group.color) update({ color });
           return;
         }
+        const showRoom = () =>
+          void router.navigate({
+            to: "/room/$environmentId/$taskGroupId",
+            params: { environmentId: group.environmentId, taskGroupId: group.id },
+          });
         switch (action) {
           case "new-thread":
             startThreadInTaskGroup(group);
+            return;
+          case "room-view":
+            showRoom();
+            return;
+          case "room-open":
+            void openRoom({ environmentId: group.environmentId, input: { roomId: group.id } }).then(
+              (result) => {
+                if (result._tag === "Success") showRoom();
+              },
+            );
             return;
           case "rename":
             setRenamingTaskGroupKey(groupKey);
