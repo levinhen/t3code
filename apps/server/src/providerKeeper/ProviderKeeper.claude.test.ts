@@ -69,6 +69,7 @@ const makeTurnInput = (input: {
   readonly cwd: string;
   readonly model?: string;
   readonly restartContinuationOfRunId?: RunId;
+  readonly continueInFlight?: true;
 }): ProviderAdapter.ProviderAdapterV2TurnInput => {
   const now = DateTime.nowUnsafe();
   const modelSelection = {
@@ -110,6 +111,7 @@ const makeTurnInput = (input: {
     ...(input.restartContinuationOfRunId === undefined
       ? {}
       : { restartContinuationOfRunId: input.restartContinuationOfRunId }),
+    ...(input.continueInFlight === undefined ? {} : { continueInFlight: input.continueInFlight }),
     attemptId: input.attemptId,
     rootNodeId: NodeId.make(`node:${input.runId}`),
     providerThread: {
@@ -307,15 +309,17 @@ describe("ProviderKeeper with Claude", () => {
         callStopHook: true,
       });
       // Restart continuation relaunches with `--resume` instead of `--session-id` and joins the turn.
+      // A continuation that tells the agent about cancelled background work reaches the adapter
+      // without restartContinuationOfRunId, and must join all the same.
       yield* next.session
         .startTurn(
           makeTurnInput({
             runId: RunId.make("run:2"),
             attemptId: RunAttemptId.make("attempt:2"),
             providerTurnOrdinal: 2,
-            text: "Continue where you left off.",
+            text: "Note: the T3 server restarted. Continue where you left off.",
             cwd: baseDir,
-            restartContinuationOfRunId: RunId.make("run:1"),
+            continueInFlight: true,
           }),
         )
         .pipe(Effect.provideService(ProcessKeeper.ProcessKeeper, next.keeper.processKeeper));
@@ -399,6 +403,7 @@ describe("ProviderKeeper with Claude", () => {
             text: "Continue where you left off.",
             cwd: baseDir,
             restartContinuationOfRunId: RunId.make("run:1"),
+            continueInFlight: true,
           }),
         )
         .pipe(Effect.provideService(ProcessKeeper.ProcessKeeper, next.keeper.processKeeper));
@@ -494,6 +499,7 @@ describe("ProviderKeeper with Claude", () => {
             cwd: baseDir,
             model: "claude-sonnet-4-5-20250929",
             restartContinuationOfRunId: RunId.make("run:1"),
+            continueInFlight: true,
           }),
         )
         .pipe(Effect.provideService(ProcessKeeper.ProcessKeeper, next.keeper.processKeeper));

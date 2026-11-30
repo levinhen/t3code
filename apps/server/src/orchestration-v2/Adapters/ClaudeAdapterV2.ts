@@ -14030,7 +14030,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // prompt uuid so the adapter correlates the live turn's frames instead of dropping them.
             let joinedInFlight = false;
             let joinedPromptUuid: string | undefined;
-            if (turnInput.restartContinuationOfRunId !== undefined) {
+            if (turnInput.continueInFlight === true) {
               const keeper = yield* Effect.serviceOption(ProcessKeeper.ProcessKeeper);
               if (Option.isSome(keeper)) {
                 const inFlightUuid =

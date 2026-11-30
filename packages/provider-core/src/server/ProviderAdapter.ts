@@ -595,6 +595,12 @@ export interface ProviderAdapterV2TurnInput {
   readonly nativeThreadHasTurns?: boolean;
   readonly providerTurnOrdinal: number;
   readonly restartContinuationOfRunId?: RunId;
+  /**
+   * A restart continuation: the agent may still be running the earlier run's turn under the
+   * provider keeper, and joining it beats starting another. Unlike restartContinuationOfRunId, it
+   * survives a continuation that is sent as a prompt (one about cancelled background work).
+   */
+  readonly continueInFlight?: true;
   readonly resume?: true;
   readonly attemptId: RunAttemptId;
   readonly rootNodeId: NodeId;

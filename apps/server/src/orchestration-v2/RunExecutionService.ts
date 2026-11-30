@@ -2289,6 +2289,7 @@ export const layer: Layer.Layer<
             ? {}
             : {
                 restartContinuationOfRunId: input.run.restartContinuationOfRunId,
+                continueInFlight: true as const,
               }),
           attemptId: input.attemptId,
           rootNodeId: input.rootNode.id,

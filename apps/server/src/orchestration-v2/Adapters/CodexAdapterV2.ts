@@ -7898,7 +7898,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return next;
             });
             // A restart continuation joins the turn an earlier server left running, if any.
-            if (turnInput.restartContinuationOfRunId !== undefined) {
+            if (turnInput.continueInFlight === true) {
               const keeper = yield* Effect.serviceOption(ProcessKeeper.ProcessKeeper);
               if (Option.isSome(keeper)) yield* keeper.value.continueInFlightPrompt(threadId);
             }
