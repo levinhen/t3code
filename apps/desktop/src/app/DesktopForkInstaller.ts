@@ -167,8 +167,8 @@ export const watchInstallRequests = Effect.gen(function* () {
   ) {
     const version = request.version ?? "the new build";
     yield* logInfo("installing a fork build warm", { id: request.id });
-    // Backs up the database, clones the new app.asar for assets, and swaps the bundle. This process
-    // and the old backend keep running from the files they already opened.
+    // Backs up the database, moves the new build's web assets into place, and swaps the bundle.
+    // This process and the old backend keep running from the files they already opened.
     const swapped = yield* Effect.callback<boolean>((resume) => {
       const child = spawnHelper([request.helper, "swap", request.bundle, request.id], {
         detached: false,
@@ -188,11 +188,15 @@ export const watchInstallRequests = Effect.gen(function* () {
     yield* backend.stop();
     yield* backend.start;
     if (yield* backend.waitForReady(BACKEND_READY_TIMEOUT)) {
-      // Electron caches each archive it opened by path, so this process sees the new build's
-      // assets only through the clone the swap step made at a path it never opened.
-      yield* electronProtocol.addAssetDirectory(
-        NodePath.join(directory, `app-${request.id}.asar`, "apps/server/dist/client"),
+      // Electron keeps every archive it read open, by path, until it exits: it would keep serving
+      // the replaced app.asar, and a copy of the new one would hold its disk space. The install
+      // script extracted the new build's assets as plain files instead, which can be deleted.
+      const unserved = yield* electronProtocol.addAssetDirectory(
+        NodePath.join(directory, `app-${request.id}`),
       );
+      yield* Effect.sync(() => {
+        for (const assets of unserved) NodeFS.rmSync(assets, { recursive: true, force: true });
+      });
       const replaced = yield* desktopWindow.replaceMain({
         url,
         ready: (window) =>
@@ -263,10 +267,11 @@ export const watchInstallRequests = Effect.gen(function* () {
   yield* Effect.acquireRelease(
     Effect.sync(() => {
       NodeFS.mkdirSync(directory, { recursive: true, mode: 0o700 });
-      // Requests and asset clones are for an earlier run of the app.
+      // Requests and extracted assets are for an earlier run of the app; builds before extraction
+      // left whole app.asar clones.
       for (const name of NodeFS.readdirSync(directory)) {
-        if (name === "request.json" || /^app-[\w-]+\.asar$/.test(name)) {
-          NodeFS.rmSync(NodePath.join(directory, name), { force: true });
+        if (name === "request.json" || /^app-[\w-]+(\.asar)?$/.test(name)) {
+          NodeFS.rmSync(NodePath.join(directory, name), { recursive: true, force: true });
         }
       }
       const watcher = NodeFS.watch(directory, { persistent: false }, consumeRequest);

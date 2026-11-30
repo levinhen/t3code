@@ -114,10 +114,29 @@ swap() {
   version="$(bundle_version "$bundle")"
   echo "$(date '+%F %T') swapping in $version under the running app ($id)"
   backup_database "$version"
-  # The running app reads the new build's assets from this clone: Electron caches each archive
-  # by path, so it would keep reading the replaced app.asar through the installed path.
-  cp -c "$bundle/Contents/Resources/app.asar" "$deploy_dir/app-$id.asar"
+  # The running app serves the new build's assets from here.
+  mv "$(dirname "$bundle")/client" "$deploy_dir/app-$id"
   swap_bundle "$bundle"
+}
+
+extract_client() {
+  # $1 bundle, $2 destination: the web client inside the bundle's app.asar, as plain files.
+  (cd "$repo/scripts" && node --input-type=module -e '
+    import * as asar from "@electron/asar";
+    import * as fs from "node:fs";
+    import * as path from "node:path";
+    const [archive, destination] = process.argv.slice(1);
+    const prefix = "apps/server/dist/client/";
+    for (const entry of asar.listPackage(archive, { isPack: false })) {
+      const name = entry.slice(1);
+      if (!name.startsWith(prefix)) continue;
+      const stat = asar.statFile(archive, name, false);
+      if ("files" in stat || "link" in stat) continue;
+      const target = path.join(destination, name.slice(prefix.length));
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, asar.extractFile(archive, name));
+    }
+  ' "$1/Contents/Resources/app.asar" "$2")
 }
 
 case "${1:-}" in
@@ -205,6 +224,8 @@ if [ -z "$app_pid" ]; then
 fi
 if [ "$(app_file_field pid)" = "$app_pid" ]; then
   echo "Built $build_version. $app_name installs it and hands its running turns over..."
+  # Served by an app that installs the build without quitting.
+  extract_client "$staged" "$out/staged/client"
   request="$deploy_dir/request.json"
   printf '{"id":%s,"helper":%s,"bundle":%s,"version":%s,"shell":%s}\n' "$(json_string "$id")" \
     "$(json_string "$repo/scripts/fork-desktop-install.sh")" "$(json_string "$staged")" \

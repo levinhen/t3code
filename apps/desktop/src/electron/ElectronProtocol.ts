@@ -65,9 +65,10 @@ export class ElectronProtocol extends Context.Service<
     ) => Effect.Effect<void, ElectronProtocolRegistrationError, Scope.Scope>;
     /**
      * Serves assets from `directory` first. A window that still shows the previous assets keeps
-     * loading its code-split chunks, which the new directory lacks, from the earlier ones.
+     * loading its code-split chunks, which the new directory lacks, from the earlier ones. Returns
+     * the added directories it no longer serves.
      */
-    readonly addAssetDirectory: (directory: string) => Effect.Effect<void>;
+    readonly addAssetDirectory: (directory: string) => Effect.Effect<ReadonlyArray<string>>;
   }
 >()("@t3tools/desktop/electron/ElectronProtocol") {}
 
@@ -317,7 +318,10 @@ export const make = Effect.gen(function* () {
     registerDesktopProtocol,
     // The previous build's directory stays for the window that still shows it.
     addAssetDirectory: Effect.fn("ElectronProtocol.addAssetDirectory")(function* (directory) {
-      yield* Ref.update(addedAssetDirectories, (added) => [directory, ...added].slice(0, 2));
+      return yield* Ref.modify(addedAssetDirectories, (added) => {
+        const next = [directory, ...added];
+        return [next.slice(2), next.slice(0, 2)];
+      });
     }),
   });
 });

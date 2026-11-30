@@ -84,12 +84,18 @@ describe("ElectronProtocol", () => {
         assetDirectory: older,
         clerkFrontendApiHostname: undefined,
       });
-      yield* protocol.addAssetDirectory(newer);
+      assert.deepEqual(yield* protocol.addAssetDirectory(newer), []);
       const text = (pathname: string) =>
         Effect.promise(async () => (await handler!(new Request(`t3code://app${pathname}`))).text());
 
       assert.equal(yield* text("/thread"), "<html>new</html>");
       assert.equal(yield* text("/old-chunk.js"), "old");
+
+      // Only the newest build and the one before it stay served; older ones can be deleted.
+      const newest = yield* fileSystem.makeTempDirectoryScoped();
+      const latest = yield* fileSystem.makeTempDirectoryScoped();
+      assert.deepEqual(yield* protocol.addAssetDirectory(newest), []);
+      assert.deepEqual(yield* protocol.addAssetDirectory(latest), [newer]);
     }).pipe(Effect.provide(Layer.merge(layerProtocol, NodeServices.layer))),
   );
 
