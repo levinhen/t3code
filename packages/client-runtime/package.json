@@ -335,6 +335,14 @@
       "types": "./src/state/taskGroups.ts",
       "default": "./src/state/taskGroups.ts"
     },
+    "./state/rooms": {
+      "types": "./src/state/rooms.ts",
+      "default": "./src/state/rooms.ts"
+    },
+    "./state/room-timeline": {
+      "types": "./src/state/roomTimeline.ts",
+      "default": "./src/state/roomTimeline.ts"
+    },
     "./state/provider-instance-display": {
       "types": "./src/state/providerInstanceDisplay.ts",
       "default": "./src/state/providerInstanceDisplay.ts"

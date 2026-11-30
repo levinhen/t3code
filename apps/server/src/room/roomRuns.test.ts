@@ -1,62 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import {
-  MessageId,
   ProjectId,
   ProviderInstanceId,
   ProviderThreadId,
-  RoomDeliveryId,
   RunId,
-  TaskGroupId,
   ThreadId,
 } from "@t3tools/contracts";
 
-import { isMemberIdle, needsReprime, roomRunOwner, writerBlocking } from "./roomRuns.ts";
-import { checkoutKeyOf } from "./roomRuns.ts";
-
-const thread = ThreadId.make("thread-a");
-const delivery = (id: string, roomId: string) => ({
-  id: RoomDeliveryId.make(id),
-  roomId: TaskGroupId.make(roomId),
-  threadId: thread,
-  generation: 1,
-  messageId: MessageId.make(`message:room:${id}`),
-});
-const run = (id: string, userMessageId: string, fields: object = {}) => ({
-  id: RunId.make(id),
-  userMessageId: MessageId.make(userMessageId),
-  ...fields,
-});
-
-describe("roomRunOwner", () => {
-  const runs = [
-    run("r1", "message:room:d1"),
-    run("r2", "continue-r1", { restartContinuationOfRunId: RunId.make("r1") }),
-    run("r3", "continue-r2", { usageLimitContinuationOfRunId: RunId.make("r2") }),
-    run("r4", "user-typed"),
-    run("r5", "manual", { manualContinuationOfRunId: RunId.make("r1") }),
-    run("r6", "message:room:d2"),
-  ];
-  const deliveries = [delivery("d1", "room-a"), delivery("d2", "room-b")];
-
-  it("follows automatic continuations back to the delivery that started them", () => {
-    expect(roomRunOwner(runs, deliveries, RunId.make("r3"))).toEqual({
-      roomId: "room-a",
-      threadId: thread,
-      generation: 1,
-      deliveryId: "d1",
-    });
-  });
-
-  it("keeps a run with the room that sent it after the member moves rooms", () => {
-    expect(roomRunOwner(runs, deliveries, RunId.make("r6"))?.roomId).toBe("room-b");
-  });
-
-  it("gives private turns and manual continuations no room", () => {
-    expect(roomRunOwner(runs, deliveries, RunId.make("r4"))).toBeNull();
-    expect(roomRunOwner(runs, deliveries, RunId.make("r5"))).toBeNull();
-  });
-});
+import { checkoutKeyOf, isMemberIdle, needsReprime, writerBlocking } from "./roomRuns.ts";
 
 describe("isMemberIdle", () => {
   it.each([

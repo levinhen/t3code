@@ -1,61 +1,9 @@
 import type {
-  MessageId,
   OrchestrationV2Run,
   OrchestrationV2ThreadShell,
-  RoomDeliveryId,
-  RoomId,
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
-
-export interface RunOwnerDelivery {
-  readonly id: RoomDeliveryId;
-  readonly roomId: RoomId;
-  readonly threadId: ThreadId;
-  readonly generation: number;
-  readonly messageId: MessageId;
-}
-
-export interface RoomRunOwner {
-  readonly roomId: RoomId;
-  readonly threadId: ThreadId;
-  readonly generation: number;
-  readonly deliveryId: RoomDeliveryId;
-}
-
-type OwnedRun = Pick<
-  OrchestrationV2Run,
-  "id" | "userMessageId" | "restartContinuationOfRunId" | "usageLimitContinuationOfRunId"
->;
-
-/**
- * The room and member generation a run works for: the run a delivery's message started, or an
- * automatic continuation of one (a restart or a usage-limit resume). A manual continuation or a
- * delegated task's wake is someone else's turn, so it belongs to no room.
- */
-export function roomRunOwner(
-  runs: ReadonlyArray<OwnedRun>,
-  deliveries: ReadonlyArray<RunOwnerDelivery>,
-  runId: RunId,
-): RoomRunOwner | null {
-  const byId = new Map(runs.map((run) => [run.id, run] as const));
-  const byMessage = new Map(deliveries.map((delivery) => [delivery.messageId, delivery] as const));
-  let run = byId.get(runId);
-  for (let hops = 0; run !== undefined && hops <= runs.length; hops++) {
-    const delivery = byMessage.get(run.userMessageId);
-    if (delivery !== undefined) {
-      return {
-        roomId: delivery.roomId,
-        threadId: delivery.threadId,
-        generation: delivery.generation,
-        deliveryId: delivery.id,
-      };
-    }
-    const previous = run.restartContinuationOfRunId ?? run.usageLimitContinuationOfRunId;
-    run = previous === undefined ? undefined : byId.get(previous);
-  }
-  return null;
-}
 
 const LIVE_STATUSES: ReadonlySet<OrchestrationV2ThreadShell["status"]> = new Set([
   "queued",

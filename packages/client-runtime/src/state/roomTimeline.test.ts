@@ -1,0 +1,220 @@
+import { describe, expect, it } from "@effect/vitest";
+import {
+  MessageId,
+  type OrchestrationV2Run,
+  ProviderInstanceId,
+  type RoomDelivery,
+  RoomDeliveryId,
+  type RoomMessage,
+  RoomMessageId,
+  type RoomState,
+  type RoomWake,
+  RunId,
+  TaskGroupId,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+
+import { buildRoomTimeline, roomRequestRecipients } from "./roomTimeline.ts";
+import { reduceRoomStream, type RoomViewState } from "./rooms.ts";
+
+const roomId = TaskGroupId.make("room");
+const codex = ThreadId.make("thread-codex");
+const claude = ThreadId.make("thread-claude");
+const at = (minute: number) => `2026-11-30T00:${String(minute).padStart(2, "0")}:00.000Z`;
+
+const message = (seq: number, fields: Partial<RoomMessage> = {}): RoomMessage => ({
+  id: RoomMessageId.make(`m${seq}`),
+  roomId,
+  seq,
+  author: { type: "user" },
+  kind: "notify",
+  replyTo: null,
+  mentions: [],
+  text: `message ${seq}`,
+  sourceRunId: null,
+  batchSeq: 1,
+  createdAt: at(seq),
+  ...fields,
+});
+const state: RoomState = {
+  roomId,
+  status: "open",
+  version: 1,
+  lastSeq: 10,
+  pausedAt: null,
+  pauseReason: null,
+  goalSeq: 1,
+  budgetPerBatch: 8,
+  batch: null,
+};
+const members = [
+  {
+    threadId: codex,
+    generation: 1,
+    handle: "codex",
+    mutedAt: null,
+    joinedSeq: 0,
+    deliveredSeq: 0,
+    joinedAt: at(0),
+  },
+  {
+    threadId: claude,
+    generation: 1,
+    handle: "claude",
+    mutedAt: null,
+    joinedSeq: 0,
+    deliveredSeq: 0,
+    joinedAt: at(0),
+  },
+];
+const wake = (seq: number, threadId: ThreadId, fields: Partial<RoomWake> = {}): RoomWake => ({
+  seq,
+  threadId,
+  generation: 1,
+  status: "reserved",
+  reason: null,
+  deliveryId: null,
+  batchSeq: 1,
+  ...fields,
+});
+const delivery = (id: string, status: RoomDelivery["status"]): RoomDelivery => ({
+  id: RoomDeliveryId.make(id),
+  threadId: codex,
+  generation: 1,
+  status,
+  messageId: MessageId.make(`message:room:${id}`),
+  fromSeq: 1,
+  throughSeq: 3,
+  createdAt: at(3),
+  updatedAt: at(3),
+});
+const view = (fields: Partial<RoomViewState>): RoomViewState => ({
+  state,
+  members,
+  messages: [],
+  wakes: [],
+  deliveries: [],
+  hasEarlier: false,
+  ...fields,
+});
+
+describe("reduceRoomStream", () => {
+  it("keeps older pages across a reconnect's snapshot and upserts what streams after it", () => {
+    const loaded = view({ messages: [message(1), message(2), message(3)], hasEarlier: false });
+    const reconnected = reduceRoomStream(loaded, {
+      type: "snapshot",
+      snapshot: {
+        state,
+        members,
+        wakes: [wake(3, codex)],
+        deliveries: [],
+        messages: [message(3, { text: "fresh" }), message(4)],
+        hasEarlier: true,
+      },
+    })!;
+    expect(reconnected.messages.map((m) => [m.seq, m.text])).toEqual([
+      [1, "message 1"],
+      [2, "message 2"],
+      [3, "fresh"],
+      [4, "message 4"],
+    ]);
+    expect(reconnected.hasEarlier).toBe(false);
+    const updated = reduceRoomStream(reconnected, {
+      type: "wakes",
+      wakes: [wake(3, codex, { status: "delivered" })],
+    })!;
+    expect(updated.wakes).toEqual([wake(3, codex, { status: "delivered" })]);
+    expect(reduceRoomStream(null, { type: "message", message: message(5) })).toBeNull();
+  });
+});
+
+describe("roomRequestRecipients", () => {
+  it("follows each woken member from waiting to an answer or an unanswered end", () => {
+    const request = message(3, { kind: "request", mentions: ["codex", "claude"] });
+    const room = view({
+      messages: [request],
+      wakes: [
+        wake(3, codex, { status: "delivered", deliveryId: RoomDeliveryId.make("d1") }),
+        wake(3, claude, { status: "blocked" }),
+      ],
+      deliveries: [delivery("d1", "finished")],
+    });
+    expect(roomRequestRecipients(request, room)).toEqual([
+      { threadId: codex, handle: "codex", state: "ended" },
+      { threadId: claude, handle: "claude", state: "blocked" },
+    ]);
+    const answered = {
+      ...room,
+      messages: [
+        request,
+        message(4, {
+          author: { type: "agent", threadId: codex, generation: 1, handle: "codex", model: null },
+          replyTo: 3,
+        }),
+      ],
+    };
+    expect(roomRequestRecipients(request, answered)[0]?.state).toBe("replied");
+    const working = { ...room, deliveries: [delivery("d1", "consumed")] };
+    expect(roomRequestRecipients(request, working)[0]?.state).toBe("working");
+  });
+});
+
+describe("buildRoomTimeline", () => {
+  const run = (id: string, minute: number, userMessageId: string): OrchestrationV2Run => {
+    const instance = ProviderInstanceId.make("codex");
+    return {
+      id: RunId.make(id),
+      threadId: codex,
+      ordinal: minute,
+      providerInstanceId: instance,
+      modelSelection: { instanceId: instance, model: "gpt" },
+      providerThreadId: null,
+      userMessageId: MessageId.make(userMessageId),
+      rootNodeId: null,
+      activeAttemptId: null,
+      status: "completed",
+      requestedAt: DateTime.makeUnsafe(at(minute)),
+      startedAt: DateTime.makeUnsafe(at(minute)),
+      completedAt: DateTime.makeUnsafe(at(minute + 1)),
+      checkpointId: null,
+      contextHandoffId: null,
+    };
+  };
+
+  it("places each run where it started, tells room runs from private ones, and links its posts", () => {
+    const room = view({
+      messages: [
+        message(2),
+        message(5, {
+          author: { type: "agent", threadId: codex, generation: 1, handle: "codex", model: null },
+          sourceRunId: RunId.make("r-room"),
+        }),
+        message(8),
+      ],
+      deliveries: [delivery("d1", "finished")],
+    });
+    const timeline = buildRoomTimeline({
+      room,
+      memberRuns: [
+        {
+          threadId: codex,
+          handle: "codex",
+          joinedAt: at(1),
+          runs: [
+            run("r-before", 0, "user:old"),
+            run("r-room", 3, "message:room:d1"),
+            run("r-private", 6, "user:private"),
+          ],
+        },
+      ],
+    });
+    expect(
+      timeline.map((entry) =>
+        entry.type === "message"
+          ? `#${entry.message.seq}`
+          : `${entry.run.id}${entry.forRoom ? "" : " (private)"}${entry.posted.length > 0 ? ` → #${entry.posted.join(",")}` : ""}`,
+      ),
+    ).toEqual(["#2", "r-room → #5", "#5", "r-private (private)", "#8"]);
+  });
+});

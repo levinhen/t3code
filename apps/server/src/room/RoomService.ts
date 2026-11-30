@@ -31,6 +31,7 @@ import {
   TaskGroupId,
   type ThreadId,
   isRoomError,
+  roomRunOwner,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -45,7 +46,6 @@ import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as RoomStore from "./RoomStore.ts";
 import * as RoomThreads from "./RoomThreads.ts";
-import { roomRunOwner } from "./roomRuns.ts";
 
 export interface MemberPostInput {
   readonly threadId: ThreadId;

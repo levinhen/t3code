@@ -15,6 +15,7 @@ import {
   TaskGroupError,
   TaskGroupId,
   ThreadId,
+  roomRunOwner,
 } from "@t3tools/contracts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
@@ -42,7 +43,6 @@ import * as RoomDeliveryWorker from "./RoomDeliveryWorker.ts";
 import * as RoomService from "./RoomService.ts";
 import * as RoomStore from "./RoomStore.ts";
 import * as RoomThreads from "./RoomThreads.ts";
-import { roomRunOwner } from "./roomRuns.ts";
 
 const driver = ProviderDriverKind.make("claudeAgent");
 const instanceId = ProviderInstanceId.make("claudeAgent");

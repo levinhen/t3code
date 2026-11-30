@@ -1,0 +1,219 @@
+import {
+  type OrchestrationV2Run,
+  type OrchestrationV2ThreadShell,
+  type RoomDelivery,
+  type RoomMember,
+  type RoomMessage,
+  type RoomWake,
+  type RunId,
+  type ThreadId,
+  roomRunOwner,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+
+import type { RoomViewState } from "./rooms.ts";
+
+/**
+ * Where one member stands on one request: waiting for it to be free, held by the budget, waiting
+ * for the user's permission, on its way, being worked on, answered, or ended without an answer.
+ */
+export type RoomRequestState =
+  | "waiting"
+  | "held"
+  | "blocked"
+  | "delivering"
+  | "working"
+  | "replied"
+  | "ended"
+  | "dropped";
+
+export interface RoomRequestRecipient {
+  readonly threadId: ThreadId;
+  readonly handle: string;
+  readonly state: RoomRequestState;
+}
+
+const handleOf = (members: ReadonlyArray<RoomMember>, threadId: ThreadId, fallback: string) =>
+  members.find((member) => member.threadId === threadId)?.handle ?? fallback;
+
+/** Who a request woke, and how far each got, from its wakes, deliveries and the replies. */
+export function roomRequestRecipients(
+  message: RoomMessage,
+  room: Pick<RoomViewState, "members" | "messages" | "wakes" | "deliveries">,
+): ReadonlyArray<RoomRequestRecipient> {
+  const wakes = room.wakes.filter((wake) => wake.seq === message.seq);
+  if (wakes.length === 0) return [];
+  const latest = new Map<ThreadId, RoomWake>();
+  for (const wake of wakes) {
+    const previous = latest.get(wake.threadId);
+    if (previous === undefined || wake.generation > previous.generation) {
+      latest.set(wake.threadId, wake);
+    }
+  }
+  const deliveries = new Map(room.deliveries.map((delivery) => [delivery.id, delivery] as const));
+  return [...latest.values()].map((wake) => {
+    const replied = room.messages.some(
+      (candidate) =>
+        candidate.replyTo === message.seq &&
+        candidate.author.type === "agent" &&
+        candidate.author.threadId === wake.threadId,
+    );
+    const delivery = wake.deliveryId === null ? undefined : deliveries.get(wake.deliveryId);
+    return {
+      threadId: wake.threadId,
+      handle: handleOf(room.members, wake.threadId, "member"),
+      state: replied ? "replied" : wakeState(wake, delivery),
+    };
+  });
+}
+
+function wakeState(wake: RoomWake, delivery: RoomDelivery | undefined): RoomRequestState {
+  switch (wake.status) {
+    case "held":
+      return "held";
+    case "blocked":
+      return "blocked";
+    case "released":
+      return "dropped";
+    case "reserved":
+    case "delivered":
+      switch (delivery?.status) {
+        case undefined:
+        case "cancelled":
+          return wake.status === "delivered" ? "ended" : "waiting";
+        case "claimed":
+        case "sent":
+          return "delivering";
+        case "consumed":
+          return "working";
+        case "finished":
+          return "ended";
+        case "dropped":
+          return "dropped";
+      }
+  }
+}
+
+export interface RoomMemberRuns {
+  readonly threadId: ThreadId;
+  readonly handle: string;
+  readonly runs: ReadonlyArray<OrchestrationV2Run>;
+  /** Runs that started before this are the thread's own history, not the room's. */
+  readonly joinedAt: string;
+}
+
+export type RoomTimelineEntry =
+  | {
+      readonly type: "message";
+      readonly key: string;
+      readonly at: number;
+      readonly message: RoomMessage;
+      readonly recipients: ReadonlyArray<RoomRequestRecipient>;
+    }
+  | {
+      readonly type: "run";
+      readonly key: string;
+      readonly at: number;
+      readonly threadId: ThreadId;
+      readonly handle: string;
+      readonly run: OrchestrationV2Run;
+      /** False for a private turn the user started in the member's own thread. */
+      readonly forRoom: boolean;
+      /** Room messages this run posted. */
+      readonly posted: ReadonlyArray<number>;
+    };
+
+const runStartedAt = (run: OrchestrationV2Run) =>
+  DateTime.toEpochMillis(run.workStartedAt ?? run.startedAt ?? run.requestedAt);
+
+/**
+ * The room's timeline: its messages by seq, and each member's runs as blocks placed where they
+ * started. Messages hold their seq order even when clocks disagree; runs slot in between.
+ */
+export function buildRoomTimeline(input: {
+  readonly room: RoomViewState;
+  readonly memberRuns: ReadonlyArray<RoomMemberRuns>;
+}): ReadonlyArray<RoomTimelineEntry> {
+  const { room } = input;
+  const messages: Array<RoomTimelineEntry> = room.messages.map((message) => ({
+    type: "message",
+    key: `message:${message.seq}`,
+    at: Date.parse(message.createdAt),
+    message,
+    recipients: message.kind === "request" ? roomRequestRecipients(message, room) : [],
+  }));
+  const postedBy = new Map<RunId, Array<number>>();
+  for (const message of room.messages) {
+    if (message.sourceRunId === null) continue;
+    postedBy.set(message.sourceRunId, [...(postedBy.get(message.sourceRunId) ?? []), message.seq]);
+  }
+  const deliveries = room.deliveries.map((delivery) => ({
+    ...delivery,
+    roomId: room.state.roomId,
+  }));
+  const runs: Array<RoomTimelineEntry> = input.memberRuns.flatMap((member) => {
+    const joinedAt = Date.parse(member.joinedAt);
+    return member.runs.flatMap((run): Array<RoomTimelineEntry> => {
+      if (run.startedAt === null && run.workStartedAt === undefined) return [];
+      const at = runStartedAt(run);
+      if (at < joinedAt) return [];
+      return [
+        {
+          type: "run",
+          key: `run:${member.threadId}:${run.id}`,
+          at,
+          threadId: member.threadId,
+          handle: member.handle,
+          run,
+          forRoom: roomRunOwner(member.runs, deliveries, run.id)?.roomId === room.state.roomId,
+          posted: postedBy.get(run.id) ?? [],
+        },
+      ];
+    });
+  });
+  // Messages keep seq order; each run goes before the first message newer than its start.
+  const sortedRuns = [...runs].sort((left, right) => left.at - right.at);
+  const timeline: Array<RoomTimelineEntry> = [];
+  let next = 0;
+  for (const message of messages) {
+    while (next < sortedRuns.length && sortedRuns[next]!.at < message.at) {
+      timeline.push(sortedRuns[next]!);
+      next++;
+    }
+    timeline.push(message);
+  }
+  timeline.push(...sortedRuns.slice(next));
+  return timeline;
+}
+
+export type RoomMemberStatus =
+  | "idle"
+  | "working"
+  | "working-private"
+  | "queued"
+  | "needs-approval"
+  | "asking"
+  | "failed"
+  | "waiting-for-writer";
+
+/** What the roster shows for a member, from its thread shell and the room's deliveries. */
+export function roomMemberStatus(input: {
+  readonly shell: Pick<
+    OrchestrationV2ThreadShell,
+    "activeRunId" | "status" | "pendingRuntimeRequest" | "lastError"
+  > | null;
+  readonly activeRunForRoom: boolean;
+  readonly hasPendingWake: boolean;
+  readonly blockedByWriter: boolean;
+}): RoomMemberStatus {
+  const { shell } = input;
+  if (shell === null) return "idle";
+  if (shell.pendingRuntimeRequest !== null) {
+    return shell.pendingRuntimeRequest.kind === "user_input" ? "asking" : "needs-approval";
+  }
+  if (shell.activeRunId !== null) return input.activeRunForRoom ? "working" : "working-private";
+  if (shell.status === "queued") return "queued";
+  if (input.hasPendingWake && input.blockedByWriter) return "waiting-for-writer";
+  if (shell.status === "failed") return "failed";
+  return "idle";
+}
