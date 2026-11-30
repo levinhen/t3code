@@ -61,7 +61,10 @@ the agent, the continuation starts cold as before.
   old app bundle. Keep the keeper protocol additive or bump its version, which is part of the socket
   name. A bump makes that update a cold restart, and the new server must first stop what the old
   keeper holds, or the held agent and the restarted one would both run the turn. Installers must
-  replace the bundle with new files and never rewrite them in place.
+  replace the bundle with new files and never rewrite them in place. They also must not wait for
+  every process running the bundle's binary to exit before opening the new app: the keeper and
+  helpers of held agents (such as `acp-mcp-bridge`) run that binary too and stay up until the next
+  server adopts them.
 - Only agents whose every running turn the next server continues are held (the threads
   `prepareForShutdown` recorded). One Codex app-server serves every thread of an instance, so a
   running subagent or a thread that is not continued keeps the whole app-server on the cold path. A

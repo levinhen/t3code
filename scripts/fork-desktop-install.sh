@@ -2,8 +2,9 @@
 # Builds this checkout's desktop app and installs it as "T3 Code (Fork)" beside the official app.
 # Both apps use ~/.t3/userdata and the same Electron profile, so only one can run at a time:
 # quit one before opening the other.
-#   --hot  quit the running Fork app itself, hand its running agent turns to the new build, and
-#          open the new build (see docs/internals/07_server-updates.md).
+#   --hot  quit the running Fork app itself, hand its running ACP, Codex, and Claude turns to the
+#          new build, and open the new build (see docs/internals/07_server-updates.md). Without it,
+#          the script waits for you to quit the app, and running turns restart cold.
 set -euo pipefail
 
 hot=0
@@ -56,13 +57,20 @@ plist="$staged/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $app_name" "$plist"
 bash "$repo/scripts/fork-sign.sh" "$staged"
 
-running() { pgrep -qf '/Applications/T3 Code \(Fork\)\.app/Contents/MacOS/'; }
+# Only the app and its backend count. The provider keeper and kept agents' helpers run the same
+# binary and stay up until the reopened app adopts them, so waiting on them stalls a hot swap.
+running() {
+  pgrep -qf '^/Applications/T3 Code \(Fork\)\.app/Contents/MacOS/[^/]+($| .*/apps/server/dist/bin\.mjs --bootstrap-fd)'
+}
 reopen=0
 hot_swap_marker="$HOME/.t3/userdata/provider-keeper/hot-swap"
 if [ "$hot" = 1 ] && running; then
   # The quitting server reads this request and leaves its running agent turns to the next server.
+  # A request it never read must not hand over a later, unrelated quit.
+  trap 'rm -f "$hot_swap_marker"' EXIT
   mkdir -p -m 700 "$(dirname "$hot_swap_marker")"
   echo "$(( $(date +%s) * 1000 + 120000 ))" > "$hot_swap_marker"
+  echo "Built. Quitting $app_name and handing its running turns to the new build..."
   osascript -e "tell application id \"$bundle_id\" to quit"
   reopen=1
 fi
@@ -74,8 +82,6 @@ while running; do
     sleep 3
   fi
 done
-# A request the quitting server never read must not hand over a later, unrelated quit.
-rm -f "$hot_swap_marker"
 
 # The fork applies newer migrations to the shared database; keep a copy from before this build.
 db="$HOME/.t3/userdata/statev2.sqlite"
