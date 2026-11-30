@@ -26,7 +26,7 @@ import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopHomeOwner from "../backend/DesktopHomeOwner.ts";
 import * as DesktopLocalEnvironmentAuth from "../backend/DesktopLocalEnvironmentAuth.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
-import * as DesktopForkDeploy from "./DesktopForkDeploy.ts";
+import * as DesktopForkInstaller from "./DesktopForkInstaller.ts";
 import * as DesktopLegacyLocalStorage from "./DesktopLegacyLocalStorage.ts";
 import * as DesktopLifecycle from "./DesktopLifecycle.ts";
 import * as DesktopLinuxUrlHandler from "./DesktopLinuxUrlHandler.ts";
@@ -323,7 +323,7 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
   }
 
   yield* snapShot.initialize;
-  yield* DesktopForkDeploy.watchInstallRequests.pipe(
+  yield* DesktopForkInstaller.watchInstallRequests.pipe(
     Effect.catchCause((cause) => logStartupError("fork install requests unavailable", { cause })),
   );
   // Only the user's own login shell PATH shows every t3 a new terminal runs; a fresh install has

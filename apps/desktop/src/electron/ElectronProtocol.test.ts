@@ -66,6 +66,33 @@ describe("ElectronProtocol", () => {
     }).pipe(Effect.provide(Layer.merge(layerProtocol, NodeServices.layer))),
   );
 
+  it.effect("serves a newer build's client first and the older one's chunks after it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const older = yield* fileSystem.makeTempDirectoryScoped();
+      const newer = yield* fileSystem.makeTempDirectoryScoped();
+      yield* fileSystem.writeFileString(`${older}/index.html`, "<html>old</html>");
+      yield* fileSystem.writeFileString(`${older}/old-chunk.js`, "old");
+      yield* fileSystem.writeFileString(`${newer}/index.html`, "<html>new</html>");
+      let handler: ((request: Request) => Promise<Response>) | undefined;
+      handleMock.mockImplementation((_scheme, nextHandler) => {
+        handler = nextHandler;
+      });
+      const protocol = yield* ElectronProtocol.ElectronProtocol;
+      yield* protocol.registerDesktopProtocol({
+        scheme: "t3code",
+        assetDirectory: older,
+        clerkFrontendApiHostname: undefined,
+      });
+      yield* protocol.addAssetDirectory(newer);
+      const text = (pathname: string) =>
+        Effect.promise(async () => (await handler!(new Request(`t3code://app${pathname}`))).text());
+
+      assert.equal(yield* text("/thread"), "<html>new</html>");
+      assert.equal(yield* text("/old-chunk.js"), "old");
+    }).pipe(Effect.provide(Layer.merge(layerProtocol, NodeServices.layer))),
+  );
+
   it.effect("proxies the stable renderer origin to the current app server", () =>
     Effect.gen(function* () {
       let handler: ((request: Request) => Promise<Response>) | undefined;

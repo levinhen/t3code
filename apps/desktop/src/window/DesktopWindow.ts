@@ -1,5 +1,6 @@
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -130,6 +131,11 @@ export class DesktopWindow extends Context.Service<
     readonly createMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
+    /** Opens `url` in a new main window and drops the old one once `ready` is true. */
+    readonly replaceMain: (input: {
+      readonly url: string;
+      readonly ready: (window: Electron.BrowserWindow) => Effect.Effect<boolean>;
+    }) => Effect.Effect<boolean, DesktopWindowError>;
     readonly activate: Effect.Effect<void, DesktopWindowError>;
     readonly createMainIfBackendReady: Effect.Effect<void, DesktopWindowError>;
     readonly showConnectingSplash: Effect.Effect<void>;
@@ -445,10 +451,11 @@ export const make = Effect.gen(function* () {
     yield* previewManager.reapplyZoom();
   });
 
-  const createWindow = Effect.fn("desktop.window.createWindow")(function* (): Effect.fn.Return<
-    Option.Option<Electron.BrowserWindow>,
-    DesktopWindowError
-  > {
+  const createWindow = Effect.fn("desktop.window.createWindow")(function* (options?: {
+    readonly url?: string;
+    /** Replaces the first-paint trigger of the first reveal. */
+    readonly revealTrigger?: RevealSubscription;
+  }): Effect.fn.Return<Option.Option<Electron.BrowserWindow>, DesktopWindowError> {
     if (yield* Ref.get(desktopState.quitting)) return Option.none();
     yield* previewManager.getBrowserSession();
     const applicationUrl = getDesktopUrl(environment.isDevelopment);
@@ -1018,8 +1025,10 @@ export const make = Effect.gen(function* () {
       );
     });
 
-    const revealSubscribers: RevealSubscription[] = [(fire) => window.once("ready-to-show", fire)];
-    if (environment.platform === "linux") {
+    const revealSubscribers: RevealSubscription[] = options?.revealTrigger
+      ? [options.revealTrigger]
+      : [(fire) => window.once("ready-to-show", fire)];
+    if (environment.platform === "linux" && !options?.revealTrigger) {
       revealSubscribers.push((fire) => window.webContents.once("did-finish-load", fire));
     }
     let rendererReady = false;
@@ -1061,12 +1070,13 @@ export const make = Effect.gen(function* () {
       },
     );
     loadApplication(
-      Option.getOrUndefined(
-        yield* DesktopForkDeploy.takeRestoreUrl(
-          environment.stateDir,
-          getDesktopOrigin(environment.isDevelopment),
+      options?.url ??
+        Option.getOrUndefined(
+          yield* DesktopForkDeploy.takeRestoreUrl(
+            environment.stateDir,
+            getDesktopOrigin(environment.isDevelopment),
+          ),
         ),
-      ),
     );
     if (environment.isDevelopment) {
       window.webContents.openDevTools({ mode: "detach" });
@@ -1103,6 +1113,45 @@ export const make = Effect.gen(function* () {
     }
     return yield* createMain;
   }).pipe(mainWindowMutex.withPermits(1), Effect.withSpan("desktop.window.ensureMain"));
+
+  // Make-before-break: the new window stays hidden until `ready` says its renderer is up, so
+  // the old one stays on screen until then. When it never is, the old window stays the main one.
+  const replaceMain = Effect.fn("desktop.window.replaceMain")(
+    function* (input: {
+      readonly url: string;
+      readonly ready: (window: Electron.BrowserWindow) => Effect.Effect<boolean>;
+    }) {
+      const current = yield* electronWindow.main;
+      if (Option.isNone(current) || current.value.isDestroyed()) return false;
+      const previous = current.value;
+      const revealAllowed = yield* Deferred.make<void>();
+      const created = yield* createWindow({
+        url: input.url,
+        revealTrigger: (fire) => {
+          runFork(Deferred.await(revealAllowed).pipe(Effect.andThen(Effect.sync(fire))));
+        },
+      });
+      if (Option.isNone(created)) return false;
+      const next = created.value;
+      if (!previous.isFullScreen() && !previous.isMaximized()) {
+        next.setBounds(previous.getBounds());
+      }
+      if (!(yield* input.ready(next)) || next.isDestroyed()) {
+        if (!next.isDestroyed()) next.destroy();
+        yield* electronWindow.setMain(previous);
+        return false;
+      }
+      yield* Effect.callback<void>((resume) => {
+        next.once("show", () => resume(Effect.void));
+        runFork(Deferred.succeed(revealAllowed, undefined));
+      }).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+      // destroy() rather than close(): a beforeunload handler in the old page must not keep it.
+      previous.destroy();
+      yield* logWindowInfo("main window replaced");
+      return true;
+    },
+    (effect) => mainWindowMutex.withPermits(1)(effect),
+  );
 
   const requireWindow = (window: Option.Option<Electron.BrowserWindow>) =>
     Option.match(window, {
@@ -1208,6 +1257,7 @@ export const make = Effect.gen(function* () {
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
     revealOrCreateMain,
+    replaceMain,
     prepareCaptureReveal: Effect.gen(function* () {
       const existingWindow = yield* currentMainWindow;
       if (Option.isSome(existingWindow) && !pendingMainReveals.has(existingWindow.value)) {

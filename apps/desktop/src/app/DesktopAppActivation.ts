@@ -21,6 +21,8 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import type * as Electron from "electron";
 
@@ -289,6 +291,8 @@ export class DesktopAppActivation extends Context.Service<
     readonly start: Effect.Effect<void, DesktopAppActivationStartError, Scope.Scope>;
     readonly setRendererReady: (ready: boolean) => Effect.Effect<void>;
     readonly complete: (response: DesktopAppActivationResponse) => Effect.Effect<void>;
+    /** Waits until that renderer is connected and has loaded its environment's projects. */
+    readonly awaitRendererReady: (webContentsId: number) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/app/DesktopAppActivation") {}
 
@@ -311,6 +315,7 @@ export const make = Effect.gen(function* () {
   });
   let registeredWebContents: Electron.WebContents | null = null;
   let detachRendererListeners: (() => void) | null = null;
+  const readyWebContentsId = yield* SubscriptionRef.make<number | null>(null);
 
   const broker = new DesktopAppActivationBroker({
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
@@ -357,6 +362,7 @@ export const make = Effect.gen(function* () {
     setRendererReady: Effect.fn("DesktopAppActivation.setRendererReady")(function* (ready) {
       if (!ready) {
         clearRegisteredRenderer();
+        yield* SubscriptionRef.set(readyWebContentsId, null);
         return;
       }
       const main = yield* electronWindow.main;
@@ -384,11 +390,20 @@ export const make = Effect.gen(function* () {
       broker.registerRenderer((request) => {
         webContents.send(DESKTOP_APP_ACTIVATION_REQUEST_CHANNEL, request);
       });
+      yield* SubscriptionRef.set(readyWebContentsId, webContents.id);
     }),
     // The IPC handler owns the activation-completion span.
     complete: Effect.fnUntraced(function* (response) {
       return yield* Effect.sync(() => broker.complete(response));
     }),
+    awaitRendererReady: Effect.fn("DesktopAppActivation.awaitRendererReady")(
+      function* (webContentsId) {
+        yield* SubscriptionRef.changes(readyWebContentsId).pipe(
+          Stream.filter((id) => id === webContentsId),
+          Stream.runHead,
+        );
+      },
+    ),
   });
 });
 

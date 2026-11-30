@@ -63,6 +63,11 @@ export class ElectronProtocol extends Context.Service<
     readonly registerDesktopProtocol: (
       input: DesktopProtocolRegistrationInput,
     ) => Effect.Effect<void, ElectronProtocolRegistrationError, Scope.Scope>;
+    /**
+     * Serves assets from `directory` first. A window that still shows the previous assets keeps
+     * loading its code-split chunks, which the new directory lacks, from the earlier ones.
+     */
+    readonly addAssetDirectory: (directory: string) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/electron/ElectronProtocol") {}
 
@@ -241,9 +246,23 @@ const serveDesktopAsset = Effect.fn("desktop.protocol.serveAsset")(function* (
   });
 });
 
+const serveFirstDesktopAsset = Effect.fn("desktop.protocol.serveFirstAsset")(function* (
+  request: Request,
+  assetDirectories: ReadonlyArray<string>,
+) {
+  let response = new Response(null, { status: 404 });
+  for (const assetDirectory of assetDirectories) {
+    response = yield* serveDesktopAsset(request, assetDirectory);
+    if (response.status !== 404) return response;
+  }
+  return response;
+});
+
 /** @public */
 export const make = Effect.gen(function* () {
   const registered = yield* Ref.make(false);
+  // Newest first; the registered directory always comes last.
+  const addedAssetDirectories = yield* Ref.make<ReadonlyArray<string>>([]);
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const runPromise = Effect.runPromiseWith(context);
 
@@ -258,8 +277,15 @@ export const make = Effect.gen(function* () {
           try: () => {
             Electron.protocol.handle(input.scheme, async (request) => {
               if ("assetDirectory" in input) {
+                const assetDirectory = input.assetDirectory;
                 return withContentSecurityPolicy(
-                  await runPromise(serveDesktopAsset(request, input.assetDirectory)),
+                  await runPromise(
+                    Ref.get(addedAssetDirectories).pipe(
+                      Effect.flatMap((added) =>
+                        serveFirstDesktopAsset(request, [...added, assetDirectory]),
+                      ),
+                    ),
+                  ),
                   contentSecurityPolicy,
                 );
               }
@@ -287,7 +313,13 @@ export const make = Effect.gen(function* () {
     },
   );
 
-  return ElectronProtocol.of({ registerDesktopProtocol });
+  return ElectronProtocol.of({
+    registerDesktopProtocol,
+    // The previous build's directory stays for the window that still shows it.
+    addAssetDirectory: Effect.fn("ElectronProtocol.addAssetDirectory")(function* (directory) {
+      yield* Ref.update(addedAssetDirectories, (added) => [directory, ...added].slice(0, 2));
+    }),
+  });
 });
 
 export const layer = Layer.effect(ElectronProtocol, make);

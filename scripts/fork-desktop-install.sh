@@ -1,10 +1,12 @@
 #!/bin/bash
 # Builds this checkout's desktop app and installs it as "T3 Code (Fork)" beside the official app.
 # Both apps use ~/.t3/userdata and the same Electron profile, so only one can run at a time.
-# A running Fork app installs the build itself: it hands its running ACP, Codex, and Claude turns
-# to the new build, quits, and runs this script's `apply` step, which replaces the bundle and
-# reopens the app on the page it showed (see docs/internals/07_server-updates.md). The script
-# returns once the new build has started.
+# A running Fork app installs the build itself and hands its running ACP, Codex, and Claude turns
+# to the new build (see docs/internals/07_server-updates.md). When the build keeps the app's
+# desktop shell (Electron and the main process), the app runs this script's `swap` step, restarts
+# its backend, and replaces its window without quitting. Otherwise it quits and runs the `apply`
+# step, which replaces the bundle and reopens the app on the page it showed. The script returns
+# once the new build is running.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,6 +25,7 @@ app_process='^/Applications/T3 Code \(Fork\)\.app/Contents/MacOS/[^/]+'
 running() { pgrep -qf "$app_process(\$| .*/apps/server/dist/bin\.mjs --bootstrap-fd)"; }
 app_file_field() { sed -n "s/.*\"$1\":\"\{0,1\}\([^\",}]*\).*/\1/p" "$deploy_dir/app.json" 2>/dev/null || true; }
 json_string() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
+bundle_version() { /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Info.plist"; }
 
 finish() {
   # $1 request id, $2 ok|error, $3 message, read by the script that asked for the install.
@@ -51,13 +54,36 @@ backup_database() {
   mv "$tmp" "$backup_dir/statev2-before-fork-$1.sqlite"
 }
 
-apply() {
-  # $1 staged bundle, $2 request id, $3 pid of the app to wait for (0: not running, don't reopen).
-  local bundle="$1" id="$2" pid="$3" version replaced="$out/replaced" waited=0
+swap_bundle() {
+  # $1 staged bundle. Renames are atomic, so a refused move leaves the installed app whole. Moving
+  # the old bundle aside instead of rewriting it lets processes of the old build, such as the
+  # provider keeper holding agents, keep running from the files they opened.
+  local replaced="$out/replaced"
+  rm -rf "$replaced"
+  mkdir -p "$replaced"
+  if [ -e "$dest" ] && ! mv "$dest" "$replaced/"; then
+    echo "Could not move the installed $app_name aside."
+    return 1
+  fi
+  if ! mv "$1" "$dest"; then
+    mv "$replaced/${app_name}.app" "$dest" || true
+    echo "Could not move the new build into /Applications."
+    return 1
+  fi
+  rm -rf "$replaced" || true
+}
+
+prepare_step() {
   export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
   mkdir -p -m 700 "$deploy_dir"
   find "$deploy_dir" -name 'result-*' -mtime +1 -delete
-  version="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$bundle/Contents/Info.plist")"
+}
+
+apply() {
+  # $1 staged bundle, $2 request id, $3 pid of the app to wait for (0: not running, don't reopen).
+  local bundle="$1" id="$2" pid="$3" version message waited=0
+  prepare_step
+  version="$(bundle_version "$bundle")"
   echo "$(date '+%F %T') installing $version ($id)"
   if [ "$pid" != 0 ]; then
     while kill -0 "$pid" 2>/dev/null || running; do
@@ -72,31 +98,33 @@ apply() {
   # A request the quitting server never read must not hand over a later, unrelated quit.
   rm -f "$hot_swap_marker"
   backup_database "$version"
-  # Renames are atomic, so a refused move leaves the installed app whole. Moving the old bundle
-  # aside instead of rewriting it lets processes of the old build, such as the provider keeper
-  # holding agents, keep running from the files they opened.
-  rm -rf "$replaced"
-  mkdir -p "$replaced"
-  if [ -e "$dest" ] && ! mv "$dest" "$replaced/"; then
+  if ! message="$(swap_bundle "$bundle")"; then
     [ "$pid" = 0 ] || open "$dest"
-    finish "$id" error "Could not move the installed $app_name aside."
+    finish "$id" error "$message"
     return 1
   fi
-  if ! mv "$bundle" "$dest"; then
-    mv "$replaced/${app_name}.app" "$dest" || true
-    [ "$pid" = 0 ] || open "$dest"
-    finish "$id" error "Could not move the new build into /Applications."
-    return 1
-  fi
-  rm -rf "$replaced" || true
   [ "$pid" = 0 ] || open "$dest"
   finish "$id" ok "Installed $version."
 }
 
+swap() {
+  # $1 staged bundle, $2 request id. The running app reports the result once its new window is up.
+  local bundle="$1" id="$2" version
+  prepare_step
+  version="$(bundle_version "$bundle")"
+  echo "$(date '+%F %T') swapping in $version under the running app ($id)"
+  backup_database "$version"
+  # The running app reads the new build's assets from this clone: Electron caches each archive
+  # by path, so it would keep reading the replaced app.asar through the installed path.
+  cp -c "$bundle/Contents/Resources/app.asar" "$deploy_dir/app-$id.asar"
+  swap_bundle "$bundle"
+}
+
 case "${1:-}" in
-  apply)
+  apply | swap)
+    step="$1"
     shift
-    apply "$@"
+    "$step" "$@"
     exit
     ;;
   # Accepted from when the handover was opt-in.
@@ -131,6 +159,19 @@ rm -rf "$out"
 (cd "$repo" && T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR=$reuse_monitor node scripts/build-desktop-artifact.ts \
   --platform mac --target dir --arch arm64 --build-version "$build_version" --output-dir "$out")
 built="$(ls -d "$out"/mac-arm64/*.app | head -1)"
+# What a running app keeps across a warm install: Electron and the desktop main process bundle,
+# with the build version a bundled package.json compiles into it masked.
+shell="$(
+  {
+    /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" \
+      "$built/Contents/Frameworks/Electron Framework.framework/Resources/Info.plist"
+    cd "$repo/apps/desktop/dist-electron"
+    find . -type f ! -name '*.map' | LC_ALL=C sort | while read -r file; do
+      echo "$file"
+      sed -E 's/[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]{8}\.[0-9]{4}/@BUILD_VERSION@/g' "$file"
+    done
+  } | shasum -a 256 | cut -c1-16
+)"
 
 # Replacing or re-signing a running app breaks it, so prepare the new bundle beside the build and
 # swap it in once the app has quit.
@@ -145,6 +186,8 @@ plist="$staged/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $app_name" "$plist"
 # scripts/fork-deploy.sh skips commits the installed build already contains.
 /usr/libexec/PlistBuddy -c "Add :T3ForkCommit string $commit" "$plist"
+# A running app with the same shell installs this build without quitting.
+/usr/libexec/PlistBuddy -c "Add :T3ForkShell string $shell" "$plist"
 bash "$repo/scripts/fork-sign.sh" "$staged"
 
 id="$(date +%Y%m%d%H%M%S)-$$"
@@ -161,10 +204,11 @@ if [ -z "$app_pid" ]; then
   exit 1
 fi
 if [ "$(app_file_field pid)" = "$app_pid" ]; then
-  echo "Built $build_version. $app_name installs it: it hands its running turns over, quits, and reopens."
+  echo "Built $build_version. $app_name installs it and hands its running turns over..."
   request="$deploy_dir/request.json"
-  printf '{"id":%s,"helper":%s,"bundle":%s}\n' "$(json_string "$id")" \
-    "$(json_string "$repo/scripts/fork-desktop-install.sh")" "$(json_string "$staged")" >"$request.pending"
+  printf '{"id":%s,"helper":%s,"bundle":%s,"version":%s,"shell":%s}\n' "$(json_string "$id")" \
+    "$(json_string "$repo/scripts/fork-desktop-install.sh")" "$(json_string "$staged")" \
+    "$(json_string "$build_version")" "$(json_string "$shell")" >"$request.pending"
   mv "$request.pending" "$request"
   for _ in $(seq 20); do
     [ -e "$request" ] || break
@@ -203,10 +247,10 @@ read -r status message <"$result"
 rm -f "$result"
 echo "$message"
 [ "$status" = ok ] || exit 1
+# A warm install keeps the app's process; a restart brings a new one. Either reports the version.
 for _ in $(seq 240); do
   pid="$(app_file_field pid)"
-  if [ "$(app_file_field version)" = "$build_version" ] && [ "$pid" != "$app_pid" ] &&
-    kill -0 "$pid" 2>/dev/null; then
+  if [ "$(app_file_field version)" = "$build_version" ] && kill -0 "$pid" 2>/dev/null; then
     echo "$app_name $build_version is running."
     exit 0
   fi
