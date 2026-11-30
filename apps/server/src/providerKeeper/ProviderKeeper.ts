@@ -11,7 +11,11 @@ import * as NodeStringDecoder from "node:string_decoder";
 import * as NodeURL from "node:url";
 
 import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner";
-import { holdProcessGroup, releaseProcessGroup } from "@t3tools/provider-core/server/processGroup";
+import {
+  holdProcessGroup,
+  releaseProcessGroup,
+  signalProcessGroup,
+} from "@t3tools/provider-core/server/processGroup";
 import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
@@ -47,6 +51,8 @@ const MCP_CREDENTIALS_FILE = "mcp-credentials.json";
 const CONNECT_ATTEMPTS = 100;
 const CONNECT_RETRY_MS = 50;
 const REQUEST_TIMEOUT_MS = 10_000;
+/** As long as the keeper gives an agent it stops. */
+const STOP_GRACE_MS = 2_000;
 // macOS sun_path holds 104 bytes; deep worktree state dirs would not fit.
 const MAX_SOCKET_PATH = 100;
 
@@ -161,7 +167,6 @@ class KeeperConnection {
       resolve({ t: "error", rid: -1, error: { message: "The provider keeper is gone." } });
     }
     this.waiting.clear();
-    // The keeper's pipes were the only link to its children; they die with it.
     for (const child of this.children.values()) child.onKeeperLost();
   }
 }
@@ -465,6 +470,18 @@ class KeptChild
 
   onKeeperLost() {
     if (this.held) return;
+    // Its stdio went with the keeper, so an agent left running would work on unobserved, beside
+    // the one this server starts for the same thread.
+    const pid = this.pid;
+    if (!this.exited && pid !== undefined) {
+      const signal = (name: NodeJS.Signals) => {
+        try {
+          signalProcessGroup(pid, name);
+        } catch {}
+      };
+      signal("SIGTERM");
+      setTimeout(() => signal("SIGKILL"), STOP_GRACE_MS).unref();
+    }
     this.endOutput("stdout");
     this.endOutput("stderr");
     this.onExit(null, "SIGKILL");

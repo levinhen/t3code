@@ -230,4 +230,42 @@ describe("ProviderKeeper", () => {
       Effect.provideService(HostProcess.Platform, "darwin"),
     );
   });
+
+  it.live("ends an agent whose keeper died", () => {
+    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
+    return Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
+      );
+      // No keeper listens yet, so the server starts a real one it can lose.
+      const server = yield* ProviderKeeper.make();
+      const spawn = yield* server.processKeeper.prepareChildSpawner!({ protocol: "claude" });
+
+      // The agent holds the only write end of a FIFO, so the reader ends exactly when it dies.
+      const fifo = NodePath.join(baseDir, "agent.fifo");
+      NodeChildProcess.execFileSync("mkfifo", [fifo]);
+      const reader = NodeFS.createReadStream(fifo);
+      reader.on("data", () => {});
+      const agentGone = new Promise<void>((resolve) => reader.once("end", () => resolve()));
+      const agent = spawn!({
+        command: "/bin/sh",
+        args: ["-c", 'exec 3>"$0"; exec sleep 600', fifo],
+      });
+      yield* Effect.promise(
+        () => new Promise<void>((resolve) => agent.once("spawn", () => resolve())),
+      );
+      const keeperPid = Number(
+        NodeChildProcess.execFileSync("ps", ["-o", "ppid=", "-p", String(agent.pid)], {
+          encoding: "utf8",
+        }).trim(),
+      );
+
+      process.kill(keeperPid, "SIGKILL");
+      yield* Effect.promise(() => agentGone);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layer(baseDir)),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
+  });
 });
