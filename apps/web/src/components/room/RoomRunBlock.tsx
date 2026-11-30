@@ -153,6 +153,9 @@ export function RoomRunBlock(props: {
           </p>
         ) : (
           <div className="flex h-96 flex-col border-t bg-background" data-chat-canvas>
+            <p className="border-b px-3 py-1 text-xs text-muted-foreground">
+              <T>Only you see this run; other members see only room messages.</T>
+            </p>
             <ReadOnlyThreadTimeline
               threadKey={`room-run-${entry.run.id}`}
               projection={runProjection(projection, entry)}
@@ -168,9 +171,6 @@ export function RoomRunBlock(props: {
           </div>
         )
       ) : null}
-      <span className="sr-only">
-        <T>Only you see this run; other members see only room messages.</T>
-      </span>
     </div>
   );
 }
