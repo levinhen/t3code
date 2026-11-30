@@ -107,6 +107,9 @@ import {
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
+import { RoomToolkit } from "./toolkits/room/tools.ts";
+import * as RoomHandlers from "./toolkits/room/handlers.ts";
+import * as RoomService from "../room/RoomService.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { MCP_HTTP_PATH } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
@@ -305,6 +308,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
+  const rooms = yield* Effect.serviceOption(RoomService.RoomService);
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
   // `notifications/events/terminated`, which cutting the body here would lose.
@@ -381,6 +385,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       limited.thread === undefined
         ? undefined
         : yield* Cache.get(forgeOfThread, limited.thread.threadId);
+    const room =
+      limited.thread !== undefined &&
+      Option.isSome(rooms) &&
+      rooms.value.isMember(limited.thread.threadId);
     return {
       ...limited,
       linkedEnvironments,
@@ -388,6 +396,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       workflows,
       origin,
       ...(forge === undefined ? {} : { forge }),
+      ...(room ? { room } : {}),
     };
   });
   // Untraced: a span here would wrap the tool call; the HTTP server span already covers it.
@@ -1418,6 +1427,23 @@ const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandle
 
 export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
+/** Room tools, and a fresh tool list for clients whenever a room's membership changes. */
+const layerRoomToolkit = Layer.merge(
+  toolkitRegistration(RoomToolkit, RoomHandlers.layer),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const rooms = yield* Effect.serviceOption(RoomService.RoomService);
+      const server = yield* McpServer.McpServer;
+      if (Option.isNone(rooms)) return;
+      yield* Effect.forkScoped(
+        Stream.runForEach(rooms.value.membershipChanges, () =>
+          server.notifications["notifications/tools/list_changed"]({}).pipe(Effect.ignore),
+        ),
+      );
+    }),
+  ),
+);
+
 const layerWorktreeToolkitRegistration = toolkitRegistration(
   WorktreeToolkit,
   WorktreeHandlers.layer,
@@ -1524,6 +1550,7 @@ export const layerTools = Layer.mergeAll(
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
+  layerRoomToolkit,
 );
 
 const layerToolExposure = Layer.effect(

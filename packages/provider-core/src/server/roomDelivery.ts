@@ -50,3 +50,23 @@ export const escapeRoomText = (text: string) =>
     /<\/(user_request|t3_code_instructions|t3_code_orchestration_instructions)>/giu,
     "<\\/$1>",
   );
+
+export type RoomWakeOutcome = "queued" | "waits-until-idle" | "held-by-budget" | "needs-user";
+
+const outcomeText: Record<RoomWakeOutcome, (handle: string) => string> = {
+  queued: (handle) => `@${handle} gets it now`,
+  "waits-until-idle": (handle) => `@${handle} gets it when its current turn ends`,
+  "held-by-budget": (handle) =>
+    `@${handle} is held: the room used its wake budget, so the user has to continue the room`,
+  "needs-user": (handle) =>
+    `@${handle} runs with more permissions than you, so it waits for the user to wake it`,
+};
+
+/** What `room_post` tells the poster happened to each member it woke. */
+export const roomPostedLine = (
+  seq: number,
+  woken: ReadonlyArray<{ readonly handle: string; readonly outcome: RoomWakeOutcome }>,
+) =>
+  woken.length === 0
+    ? `Posted #${seq}. It wakes no one.`
+    : `Posted #${seq}. ${woken.map(({ handle, outcome }) => outcomeText[outcome](handle)).join("; ")}.`;

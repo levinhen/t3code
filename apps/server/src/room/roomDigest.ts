@@ -78,8 +78,14 @@ function tagOf(message: RoomMessage): string {
   return `[${parts.join(", ")}]`;
 }
 
+/** One message as a member reads it: `#41 @claude [request → @codex]: text`. */
+export function roomMessageLine(message: RoomMessage, you: ThreadId, maxChars: number): string {
+  return digestLine(message, you, maxChars);
+}
+
 function digestLine(message: RoomMessage, you: ThreadId, maxChars: number): string {
-  return `#${message.seq} ${authorLabel(message, you)} ${tagOf(message)}: ${escapeRoomText(clip(message.text, maxChars, message.seq))}`;
+  const tag = message.kind === "system" ? "" : ` ${tagOf(message)}`;
+  return `#${message.seq} ${authorLabel(message, you)}${tag}: ${escapeRoomText(clip(message.text, maxChars, message.seq))}`;
 }
 
 function pointerLine(message: RoomMessage, you: ThreadId): string {

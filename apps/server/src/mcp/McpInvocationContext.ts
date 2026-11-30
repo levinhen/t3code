@@ -164,6 +164,8 @@ export interface McpInvocationScope {
   readonly origin?: string | undefined;
   /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
   readonly forge?: boolean;
+  /** True while the calling thread is a member of an open room; `/mcp` reads it per request. */
+  readonly room?: boolean;
 }
 
 /**
@@ -251,6 +253,13 @@ export const hiddenWithoutForge = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.forge !== false;
+};
+
+/** `McpSchema.EnabledWhen` for room tools: only a member of an open room has a room to talk to. */
+export const hiddenUnlessRoomMember = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && scope.room === true;
 };
 
 export type McpCapabilityError<C extends McpCapability> = C extends "preview"

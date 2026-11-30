@@ -110,6 +110,8 @@ export class RoomService extends Context.Service<
       roomId: RoomId,
       parts: { readonly state?: boolean; readonly members?: boolean },
     ) => Effect.Effect<void>;
+    /** Emits whenever some room's members change, so clients can relist room tools. */
+    readonly membershipChanges: Stream.Stream<void>;
   }
 >()("t3/room/RoomService") {}
 
@@ -736,6 +738,11 @@ const make = Effect.gen(function* () {
     requestWork,
     publish,
     publishRoom,
+    membershipChanges: Stream.fromPubSub(events).pipe(
+      Stream.filter((event) => event.item.type === "members"),
+      Stream.debounce("200 millis"),
+      Stream.as(undefined),
+    ),
   });
 });
 

@@ -32,6 +32,10 @@ Cases are JSON lines in `cases/`, one file per area. The case schema in `run.ts`
 
 Check that the case builds with `--dry-run --case <id>`. Then run it on the text before your fix, where it must fail, and on the text after, where it must pass.
 
+## Room cases
+
+`cases/rooms.ndjson` covers agents that are members of a T3 room: answering a request with `room_post` and `replyTo`, asking another member instead of delegating, staying quiet after a thanks, reading folded messages with `room_read`, and two controls (helpers of its own, a private turn). With `setup.room`, T3 lists the room tools and the turn starts from the delivery T3's own `buildRoomDigest` writes from the case's `messages` and `triggers`; leave `triggers` out for a private turn that starts from `prompt`. `room_post` and `room_read` answer from the same messages. The cases come from the rooms design (group-chat plan §12), not from field transcripts yet.
+
 ## Device manager cases
 
 `cases/device-manager.ndjson` ports nine mechanisms from the [device-routing investigation described in #25661](https://github.com/pingdotgg/t3code/pull/25661) and adds seven cases from t3dotgg’s 2026-10-26 fleet device investigation. All prompts, files, hosts and prior turns are authored Acme data; the fleet cases cite finding ids without carrying source transcripts or identifiers.
