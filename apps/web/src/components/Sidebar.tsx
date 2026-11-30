@@ -2413,7 +2413,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
     items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
-    if (hasTaskGroupRegion) items.push({ kind: "marker", marker: "task-groups" });
+    if (taskGroupBlocks.length > 0) items.push({ kind: "marker", marker: "task-groups" });
     const activeRows = rowsOf(activeThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
     items.push(...activeRows);
@@ -4551,15 +4551,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     />
                                   );
                                 })}
-                                <SidebarArchivedTaskGroups
-                                  groups={archivedTaskGroups}
-                                  expanded={archivedTaskGroupsExpanded}
-                                  onToggle={() =>
-                                    setArchivedTaskGroupsExpanded((expanded) => !expanded)
-                                  }
-                                  onRestore={restoreTaskGroup}
-                                  onContextMenu={handleTaskGroupContextMenu}
-                                />
                               </SidebarTaskGroupRegion>,
                             );
                             break;
@@ -4703,6 +4694,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         </button>
                       </li>
                     ) : null}
+                    <SidebarArchivedTaskGroups
+                      groups={archivedTaskGroups}
+                      expanded={archivedTaskGroupsExpanded}
+                      onToggle={() => setArchivedTaskGroupsExpanded((expanded) => !expanded)}
+                      onRestore={restoreTaskGroup}
+                      onContextMenu={handleTaskGroupContextMenu}
+                    />
                   </ul>
                 </SortableContext>
               </DndContext>

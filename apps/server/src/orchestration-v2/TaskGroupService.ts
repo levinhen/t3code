@@ -139,10 +139,11 @@ const make = Effect.gen(function* () {
 
   const update = Effect.fn("TaskGroupService.update")(function* (input: TaskGroupUpdateInput) {
     const { taskGroupId } = input;
-    const { taskGroup, members } = yield* events
+    const { taskGroup, members, reopenedFrom } = yield* events
       .commitTaskGroupChange(
         Effect.gen(function* () {
           const current = yield* requireGroup(taskGroupId);
+          const reopenedFrom = input.archived === false ? current.archivedAt : null;
           const now = DateTime.formatIso(yield* DateTime.now);
           const taskGroup: OrchestrationTaskGroupShell = {
             ...current,
@@ -171,11 +172,11 @@ const make = Effect.gen(function* () {
             updatedAt: now,
           };
           const members =
-            input.archived === true && input.settleMemberThreads === true
+            (input.archived === true && input.settleMemberThreads === true) || reopenedFrom !== null
               ? yield* taskGroups.listMemberIds(taskGroupId)
               : [];
           return {
-            result: { taskGroup, members },
+            result: { taskGroup, members, reopenedFrom },
             event: {
               ...eventFields(taskGroupId, now, yield* randomUuidV4, null),
               type: "task_group.updated",
@@ -217,6 +218,32 @@ const make = Effect.gen(function* () {
               commandId: CommandId.make(`server:task-group-settle:${yield* randomUuidV4}`),
               threadId,
               expectedArchivedTaskGroup,
+            });
+          }).pipe(Effect.ignore({ log: true })),
+        { concurrency: 4, discard: true },
+      );
+    }
+    // Restoring undoes the completion: members it settled come back; ones settled before stay.
+    if (reopenedFrom !== null && members.length > 0) {
+      yield* Effect.forEach(
+        members,
+        (threadId) =>
+          Effect.gen(function* () {
+            const shell = yield* threads.getThreadShell(threadId);
+            if (
+              shell === null ||
+              shell.archivedAt !== null ||
+              shell.taskGroupId !== taskGroupId ||
+              shell.settledOverride !== "settled" ||
+              shell.settledAt === null ||
+              DateTime.formatIso(shell.settledAt) < reopenedFrom
+            )
+              return;
+            yield* threads.dispatch({
+              type: "thread.unsettle",
+              commandId: CommandId.make(`server:task-group-unsettle:${yield* randomUuidV4}`),
+              threadId,
+              reason: "user",
             });
           }).pipe(Effect.ignore({ log: true })),
         { concurrency: 4, discard: true },

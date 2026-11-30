@@ -18,6 +18,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
@@ -253,6 +254,32 @@ it.effect("settles an archived group member after its current run completes", ()
     });
     yield* Fiber.join(settled);
     assert.equal((yield* orchestrator.getThreadShell(threadId))?.settledOverride, "settled");
+  }).pipe(Effect.provide(makeHarness(() => Effect.die("Named groups do not need a provider")))),
+);
+
+it.effect("restoring a completed group brings back only the members its completion settled", () =>
+  Effect.gen(function* () {
+    const groups = yield* TaskGroupService.TaskGroupService;
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const earlierId = ThreadId.make("settled-before-completion");
+    const openId = ThreadId.make("open-at-completion");
+    const { taskGroup } = yield* groups.create({ title: "Export repairs" });
+    yield* orchestrator.dispatch(createThread(earlierId, taskGroup.id));
+    yield* orchestrator.dispatch(createThread(openId, taskGroup.id));
+    yield* orchestrator.dispatch({
+      type: "thread.settle",
+      commandId: CommandId.make("settle-earlier"),
+      threadId: earlierId,
+    });
+    yield* TestClock.adjust("1 minute");
+
+    yield* groups.update({ taskGroupId: taskGroup.id, archived: true, settleMemberThreads: true });
+    assert.equal((yield* orchestrator.getThreadShell(openId))?.settledOverride, "settled");
+    yield* TestClock.adjust("1 minute");
+
+    yield* groups.update({ taskGroupId: taskGroup.id, archived: false });
+    assert.equal((yield* orchestrator.getThreadShell(openId))?.settledOverride, "active");
+    assert.equal((yield* orchestrator.getThreadShell(earlierId))?.settledOverride, "settled");
   }).pipe(Effect.provide(makeHarness(() => Effect.die("Named groups do not need a provider")))),
 );
 

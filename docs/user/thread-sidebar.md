@@ -182,7 +182,8 @@ uses. Any other new thread joins no group.
 
 Settled threads fold into the group's own **Settled** list. Snoozed threads wait in **Snoozed**
 and return to their group when they wake. **Complete task group** settles its threads and moves
-the group to **Completed tasks**, where **Restore task group** brings it back. **Ungroup threads**
+the group to **Completed tasks**, below **Settled**. **Restore task group** brings it back with
+the threads that completing it settled. **Ungroup threads**
 removes the group and keeps every thread. Turn on **Settings → Labs → Task group folders** to
 split each group by project. A group belongs to one machine, so threads on other machines can't
 join it, and the mobile app lists grouped threads without their groups.

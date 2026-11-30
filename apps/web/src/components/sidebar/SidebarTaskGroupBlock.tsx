@@ -313,7 +313,7 @@ export function SidebarTaskGroupFolderHeader(props: {
   );
 }
 
-/** Completed groups fold under the live ones; each can come back or be dissolved. */
+/** Completed groups fold beneath the Settled shelf; each can come back or be dissolved. */
 export function SidebarArchivedTaskGroups(props: {
   readonly groups: readonly { readonly key: string; readonly group: EnvironmentTaskGroupShell }[];
   readonly expanded: boolean;
@@ -324,7 +324,7 @@ export function SidebarArchivedTaskGroups(props: {
   const gt = useGT();
   if (props.groups.length === 0) return null;
   return (
-    <li className="list-none">
+    <li className="mx-0.5 list-none">
       <CollapsibleSectionHeader
         data-sidebar-row="task-groups:archived"
         data-testid="sidebar-archived-task-groups-toggle"
