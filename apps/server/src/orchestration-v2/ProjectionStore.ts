@@ -87,6 +87,7 @@ import {
   NodeId,
   ProjectId,
   ProviderInstanceId,
+  THREAD_SHELL_RUN_COUNT_CAP,
 } from "@t3tools/contracts";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
 import {
@@ -1336,6 +1337,11 @@ type ShellItemCountRow = {
   readonly runless_item_count: number;
 };
 
+type ShellRunCountRow = {
+  readonly thread_id: string;
+  readonly run_count: number;
+};
+
 const encodeTimelineSources = Schema.encodeEffect(
   Schema.fromJsonString(
     Schema.Array(Schema.Struct({ threadId: Schema.String, id: Schema.NullOr(Schema.String) })),
@@ -2022,6 +2028,13 @@ export function threadShellFromProjection(
     ),
     itemCount: activeLocalTurnItems(projection).length,
     visibleItemCount: projection.visibleTurnItems.length,
+    runCount: Math.min(
+      runs.filter(
+        (run) =>
+          run.status !== "rolled_back" && !(run.status === "cancelled" && run.startedAt === null),
+      ).length,
+      THREAD_SHELL_RUN_COUNT_CAP,
+    ),
     createdAt: projection.thread.createdAt,
     updatedAt: projection.thread.updatedAt,
     archivedAt: projection.thread.archivedAt,
@@ -2146,6 +2159,7 @@ type ShellThreadState = {
   readonly goal: OrchestrationV2ThreadShell["goal"];
   readonly itemCount: number;
   readonly runlessItemCount: number;
+  readonly runCount: number;
   readonly updatedAt: OrchestrationV2ThreadProjection["updatedAt"];
   readonly runsById: ReadonlyMap<RunId, ShellRun>;
   readonly itemCountByRunId: ReadonlyMap<RunId, number>;
@@ -2329,6 +2343,7 @@ function shellFromState(input: {
     goal: input.state.goal,
     itemCount: input.state.itemCount,
     visibleItemCount: input.visibleItemCount,
+    runCount: input.state.runCount,
     createdAt: input.state.thread.createdAt,
     updatedAt: input.state.updatedAt,
     archivedAt: input.state.thread.archivedAt,
@@ -8789,6 +8804,29 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         WHERE totals.thread_id IN (SELECT value FROM json_each(${encodeIdList(threadIds)}))
       `;
 
+    // Mirrors the runCount filter in threadShellFromProjection.
+    const selectShellRunCounts = (threadIds: ReadonlyArray<ThreadId>) =>
+      sql<ShellRunCountRow>`
+        SELECT ids.value AS thread_id, (
+          SELECT COUNT(*) FROM (
+            SELECT 1
+            FROM orchestration_v2_projection_runs r
+              INDEXED BY orchestration_v2_projection_runs_thread_status_idx
+            WHERE r.thread_id = ids.value
+              AND r.status <> 'rolled_back'
+              AND NOT (
+                r.status = 'cancelled' AND json_extract(r.payload_json, '$.startedAt') IS NULL
+              )
+              AND NOT ${isSilentShellRun("r")}
+            LIMIT ${THREAD_SHELL_RUN_COUNT_CAP}
+          )
+        ) AS run_count
+        FROM json_each(${encodeIdList(threadIds)}) ids
+      `;
+
+    const shellRunCountMap = (rows: ReadonlyArray<ShellRunCountRow>) =>
+      new Map(rows.map((row) => [ThreadId.make(row.thread_id), row.run_count] as const));
+
     const selectShellProviderThreadRows = (threadIds?: ReadonlyArray<ThreadId>) =>
       threadIds === undefined
         ? sql<PayloadRow & { readonly thread_id: string }>`
@@ -9139,6 +9177,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           ThreadId,
           { readonly itemCount: number; readonly runlessItemCount: number }
         >;
+        readonly runCountsByThreadId: ReadonlyMap<ThreadId, number>;
         readonly providerThreadsByThreadId: ReadonlyMap<
           ThreadId,
           ReadonlyArray<OrchestrationV2ThreadProjection["providerThreads"][number]>
@@ -9153,6 +9192,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           runsByThreadId,
           itemCountsByThreadId,
           shellItemCountsByThreadId,
+          runCountsByThreadId,
           providerThreadsByThreadId,
           pendingTurnItemsByThreadId,
         } = input;
@@ -9315,6 +9355,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           ),
           itemCount: shellItemCountsByThreadId.get(thread.id)?.itemCount ?? 0,
           runlessItemCount: shellItemCountsByThreadId.get(thread.id)?.runlessItemCount ?? 0,
+          runCount: runCountsByThreadId.get(thread.id) ?? 0,
           updatedAt: thread.updatedAt,
           runsById: runsByThreadId.get(ThreadId.make(row.thread_id)) ?? new Map(),
           itemCountByRunId: itemCountsByThreadId.get(ThreadId.make(row.thread_id)) ?? new Map(),
@@ -9367,6 +9408,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         runRows,
         itemCountRows,
         shellItemCountRows,
+        runCountRows,
         sequenceRows,
         providerThreadRows,
         pendingTurnItemRows,
@@ -9374,6 +9416,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         readForThreadIds(selectShellRunRows, forkSourceIds),
         readForThreadIds(selectShellRunItemCounts, forkSourceIds),
         readForThreadIds(selectShellItemCounts),
+        readForThreadIds(selectShellRunCounts, [...targetThreadIds]),
         sql<{ readonly snapshot_sequence: number | null }>`
         SELECT MAX(sequence) AS snapshot_sequence
         FROM orchestration_events
@@ -9398,6 +9441,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         runRows,
         itemCountRows,
         shellItemCountRows,
+        runCountRows,
         sequenceRows,
         providerThreadRows,
         pendingTurnItemRows,
@@ -9410,6 +9454,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       runRows,
       itemCountRows,
       shellItemCountRows,
+      runCountRows,
       sequenceRows,
       providerThreadRows,
       pendingTurnItemRows,
@@ -9419,6 +9464,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         itemCountRows,
       });
       const shellItemCountsByThreadId = shellItemCountMap(shellItemCountRows);
+      const runCountsByThreadId = shellRunCountMap(runCountRows);
       const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
         yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
       const states = yield* Effect.forEach(threadRows, (row) =>
@@ -9427,6 +9473,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           runsByThreadId,
           itemCountsByThreadId,
           shellItemCountsByThreadId,
+          runCountsByThreadId,
           providerThreadsByThreadId,
           pendingTurnItemsByThreadId,
         }),
@@ -9533,6 +9580,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             runsByThreadId: new Map(),
             itemCountsByThreadId: new Map(),
             shellItemCountsByThreadId: new Map(),
+            runCountsByThreadId: new Map(),
             providerThreadsByThreadId,
             pendingTurnItemsByThreadId,
           }).pipe(
@@ -9942,6 +9990,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               runRows,
               itemCountRows,
               shellItemCountRows,
+              runCountRows,
               providerThreadRows,
               pendingTurnItemRows,
             ] = yield* Effect.all([
@@ -9952,6 +10001,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 ? Effect.succeed([] as ReadonlyArray<ShellRunItemCountRow>)
                 : selectShellRunItemCounts(forkSourceIds),
               selectShellItemCounts(threadIds),
+              selectShellRunCounts([threadId]),
               selectShellProviderThreadRows(threadIds),
               selectShellPendingTurnItemRows(
                 threadIds,
@@ -9967,6 +10017,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               itemCountRows,
             });
             const shellItemCountsByThreadId = shellItemCountMap(shellItemCountRows);
+            const runCountsByThreadId = shellRunCountMap(runCountRows);
             const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
               yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
 
@@ -9976,6 +10027,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 runsByThreadId,
                 itemCountsByThreadId,
                 shellItemCountsByThreadId,
+                runCountsByThreadId,
                 providerThreadsByThreadId,
                 pendingTurnItemsByThreadId,
               }),

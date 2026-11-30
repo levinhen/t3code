@@ -980,6 +980,13 @@ export function shouldRecedeSidebarThread(input: {
   return false;
 }
 
+/** Threads this short are usually a quick question, so their row offers delete beside Settle. */
+const QUICK_DELETE_MAX_RUNS = 2;
+
+export function canQuickDeleteThread(thread: Pick<SidebarThreadSummary, "runCount">): boolean {
+  return thread.runCount !== undefined && thread.runCount <= QUICK_DELETE_MAX_RUNS;
+}
+
 type SidebarThreadStatusInput = Pick<
   SidebarThreadSummary,
   | "hasPendingApprovals"

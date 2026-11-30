@@ -2422,6 +2422,9 @@ export const OrchestrationV2LatestVisibleMessageSummary = Schema.Struct({
 export type OrchestrationV2LatestVisibleMessageSummary =
   typeof OrchestrationV2LatestVisibleMessageSummary.Type;
 
+/** Shell run counts stop here, so reading one seeks a few rows instead of a thread's whole history. */
+export const THREAD_SHELL_RUN_COUNT_CAP = 3;
+
 export const OrchestrationV2ThreadShell = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -2480,6 +2483,11 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   goal: Schema.optional(Schema.NullOr(OrchestrationV2ProviderGoal)),
   itemCount: NonNegativeInt,
   visibleItemCount: NonNegativeInt,
+  /**
+   * The thread's own runs, leaving out rolled-back runs, runs cancelled before they started and
+   * T3 Code's idle compactions, counted up to THREAD_SHELL_RUN_COUNT_CAP. Absent from older servers.
+   */
+  runCount: Schema.optional(NonNegativeInt),
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
   archivedAt: Schema.NullOr(Schema.DateTimeUtc),

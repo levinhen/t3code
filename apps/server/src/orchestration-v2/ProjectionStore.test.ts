@@ -8354,6 +8354,61 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     }),
   );
 
+  it.effect("counts a thread's runs up to the cap alike in SQL and projection shells", () =>
+    Effect.gen(function* () {
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const threadId = yield* addRolledBackRecoveryCandidate("shell-run-count");
+      const runCounts = Effect.gen(function* () {
+        const snapshotShell = (yield* projectionStore.getShellSnapshot()).threads.find(
+          (thread) => thread.id === threadId,
+        );
+        const threadShell = yield* projectionStore.getThreadShell(threadId);
+        const memoryShell = ProjectionStore.threadShellFromProjection(
+          yield* projectionStore.getThreadProjection(threadId),
+        );
+        return [snapshotShell, threadShell, memoryShell].map((shell) => shell?.runCount);
+      });
+
+      // The helper's only run was rolled back.
+      assert.deepStrictEqual(yield* runCounts, [0, 0, 0]);
+      for (const [ordinal, expected] of [
+        [2, 1],
+        [3, 2],
+        [4, 3],
+        [5, 3],
+      ] as const) {
+        const runId = RunId.make(`run:shell-run-count:${ordinal}`);
+        yield* projectionStore.apply({
+          id: EventId.make(`event:shell-run-count:run-${ordinal}`),
+          type: "run.created",
+          threadId,
+          runId,
+          driver,
+          occurredAt: now,
+          payload: {
+            id: runId,
+            threadId,
+            ordinal,
+            providerInstanceId,
+            modelSelection,
+            providerThreadId: null,
+            userMessageId: MessageId.make(`message:shell-run-count:${ordinal}`),
+            rootNodeId: null,
+            activeAttemptId: null,
+            status: "completed",
+            requestedAt: now,
+            startedAt: now,
+            completedAt: now,
+            checkpointId: null,
+            contextHandoffId: null,
+          },
+        });
+        assert.deepStrictEqual(yield* runCounts, [expected, expected, expected], `run ${ordinal}`);
+      }
+    }),
+  );
+
   it.effect.each([
     ["T3 Code's idle compaction", "agent", "server", undefined, true, "/compact"],
     ["compacting on return", "user", "web", "onReturn", true, "/compact"],
@@ -8459,6 +8514,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             activityRunStatus: shell?.activityRunStatus ?? null,
             activeRunId: shell?.activeRunId ?? null,
             latestUserMessageAt: shell?.latestUserMessageAt != null,
+            runCount: shell?.runCount,
           }));
         });
         const visible = {
@@ -8466,12 +8522,14 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           activityRunStatus: "running" as const,
           activeRunId: runId,
           latestUserMessageAt: true,
+          runCount: 1,
         };
         const hidden = {
           latestRunId: null,
           activityRunStatus: null,
           activeRunId: null,
           latestUserMessageAt: false,
+          runCount: 0,
         };
         assert.deepStrictEqual(yield* presented, [
           silent ? hidden : visible,
