@@ -16,6 +16,7 @@ import { type DesktopSnapShotEvent, DEFAULT_CLIENT_SETTINGS } from "@t3tools/con
 import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopClerk from "../app/DesktopClerk.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopForkDeploy from "../app/DesktopForkDeploy.ts";
 import * as DesktopPrimaryPaste from "../app/DesktopPrimaryPaste.ts";
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
@@ -898,11 +899,11 @@ export const make = Effect.gen(function* () {
       developmentLoadRetryFiber = undefined;
       runFork(Fiber.interrupt(retryFiber));
     };
-    const loadApplication = () => {
+    const loadApplication = (url = applicationUrl) => {
       if (window.isDestroyed()) {
         return;
       }
-      void window.loadURL(applicationUrl).catch(() => undefined);
+      void window.loadURL(url).catch(() => undefined);
     };
     const scheduleDevelopmentLoadRetry = () => {
       if (developmentLoadRetryFiber !== undefined || window.isDestroyed()) {
@@ -1059,7 +1060,14 @@ export const make = Effect.gen(function* () {
         isDevelopment: environment.isDevelopment,
       },
     );
-    loadApplication();
+    loadApplication(
+      Option.getOrUndefined(
+        yield* DesktopForkDeploy.takeRestoreUrl(
+          environment.stateDir,
+          getDesktopOrigin(environment.isDevelopment),
+        ),
+      ),
+    );
     if (environment.isDevelopment) {
       window.webContents.openDevTools({ mode: "detach" });
     }
