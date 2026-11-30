@@ -36,6 +36,31 @@ const testCloner = Effect.gen(function* () {
   );
 });
 
+// Stands in for Git LFS: `clean` stores a file and writes its pointer, `smudge` writes it back,
+// or leaves the pointer when the object is missing.
+const fakeGitLfs = String.raw`#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const objects = path.join(__dirname, "..", "lfs-objects");
+const input = fs.readFileSync(0);
+const pointer = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\noid sha256:([0-9a-f]{64})\n/;
+const oid = pointer.exec(input.toString("latin1"))?.[1];
+if (process.argv[2] === "smudge") {
+  const object = oid && path.join(objects, oid);
+  process.stdout.write(object && fs.existsSync(object) ? fs.readFileSync(object) : input);
+} else if (oid) {
+  process.stdout.write(input);
+} else {
+  const hash = crypto.createHash("sha256").update(input).digest("hex");
+  fs.mkdirSync(objects, { recursive: true });
+  fs.writeFileSync(path.join(objects, hash), input);
+  process.stdout.write(
+    "version https://git-lfs.github.com/spec/v1\noid sha256:" + hash + "\nsize " + input.length + "\n",
+  );
+}
+`;
+
 const sh = (cwd: string, args: ReadonlyArray<string>) =>
   NodeChildProcess.execFileSync("git", args, {
     cwd,
@@ -53,9 +78,15 @@ const setup = Effect.gen(function* () {
   sh(repo, ["config", "user.email", "test@test.com"]);
   sh(repo, ["config", "filter.probe.smudge", "cat"]);
   sh(repo, ["config", "filter.probe.clean", "cat"]);
+  const gitLfs = NodePath.join(root, "bin", "git-lfs");
+  NodeFS.mkdirSync(NodePath.dirname(gitLfs));
+  NodeFS.writeFileSync(gitLfs, fakeGitLfs, { mode: 0o755 });
+  sh(repo, ["config", "filter.lfs.clean", `${gitLfs} clean -- %f`]);
+  sh(repo, ["config", "filter.lfs.smudge", `${gitLfs} smudge -- %f`]);
+  sh(repo, ["config", "filter.lfs.required", "true"]);
   NodeFS.writeFileSync(
     NodePath.join(repo, ".gitattributes"),
-    "*.bat text eol=crlf\n*.gen filter=probe\n",
+    "*.bat text eol=crlf\n*.gen filter=probe\n*.bin filter=lfs diff=lfs merge=lfs -text\n",
   );
   NodeFS.writeFileSync(NodePath.join(repo, "README.md"), "# test\n");
   NodeFS.writeFileSync(NodePath.join(repo, "run.bat"), "echo hi\r\n");
@@ -250,14 +281,80 @@ describe.skipIf(!symlinksSupported)("worktree checkout cache", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.effect("does not cache checkouts whose attributes name a filter", () =>
+  it.effect.each([
+    { name: "another filter", file: "asset.gen", driver: undefined },
+    { name: "an lfs filter whose driver is not Git LFS", file: "asset.bin", driver: "cat" },
+  ])("does not cache checkouts whose attributes name $name", ({ file, driver }) =>
     Effect.gen(function* () {
       const fixture = yield* setup;
-      NodeFS.writeFileSync(NodePath.join(fixture.repo, ".gitattributes"), "*.bin filter=lfs\n");
-      NodeFS.writeFileSync(NodePath.join(fixture.repo, "asset.bin"), "pointer\n");
+      if (driver !== undefined) {
+        sh(fixture.repo, ["config", "filter.lfs.clean", driver]);
+        sh(fixture.repo, ["config", "filter.lfs.smudge", driver]);
+      }
+      NodeFS.writeFileSync(NodePath.join(fixture.repo, file), "generated\n");
       sh(fixture.repo, ["add", "-A"]);
-      sh(fixture.repo, ["commit", "-qm", "lfs"]);
+      sh(fixture.repo, ["commit", "-qm", "filtered file"]);
       yield* fixture.build(yield* fixture.create("stock", "main", false));
+      yield* fixture.create("next");
+      assert.isTrue(fixture.checkedOutWithGit("next"));
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  const commitLfsFile = (repo: string, contents: string) => {
+    NodeFS.writeFileSync(NodePath.join(repo, "asset.bin"), contents);
+    sh(repo, ["add", "-A"]);
+    sh(repo, ["commit", "-qm", "lfs file"]);
+    assert.match(sh(repo, ["cat-file", "-p", "HEAD:asset.bin"]), /^version https:\/\/git-lfs/);
+  };
+
+  it.effect("clones Git LFS files with their contents", () =>
+    Effect.gen(function* () {
+      const fixture = yield* setup;
+      commitLfsFile(fixture.repo, "large payload\n");
+      const stock = yield* fixture.create("stock", "main", false);
+      yield* fixture.build(stock);
+
+      const fast = yield* fixture.create("fast");
+      assert.isFalse(fixture.checkedOutWithGit("fast"));
+      assert.equal(
+        NodeFS.readFileSync(NodePath.join(fast, "asset.bin"), "utf8"),
+        "large payload\n",
+      );
+      assert.deepStrictEqual(snapshot(fast), snapshot(stock));
+      assert.equal(sh(fast, ["status", "--porcelain"]), "");
+      assert.isTrue(indexMatchesFiles(fast));
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("moves a cached checkout across a changed Git LFS file", () =>
+    Effect.gen(function* () {
+      const fixture = yield* setup;
+      commitLfsFile(fixture.repo, "first payload\n");
+      yield* fixture.build(yield* fixture.create("base", "main", false));
+      commitLfsFile(fixture.repo, "second payload\n");
+
+      const fast = yield* fixture.create("fast");
+      assert.isFalse(fixture.checkedOutWithGit("fast"));
+      assert.equal(
+        NodeFS.readFileSync(NodePath.join(fast, "asset.bin"), "utf8"),
+        "second payload\n",
+      );
+      const stock = yield* fixture.create("stock", "main", false);
+      assert.deepStrictEqual(snapshot(fast), snapshot(stock));
+      assert.equal(sh(fast, ["status", "--porcelain"]), "");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("does not cache a checkout where Git LFS left a pointer", () =>
+    Effect.gen(function* () {
+      const fixture = yield* setup;
+      commitLfsFile(fixture.repo, "large payload\n");
+      NodeFS.rmSync(NodePath.join(fixture.root, "lfs-objects"), { recursive: true });
+      const error = yield* Effect.flip(
+        fixture.build(yield* fixture.create("stock", "main", false)),
+      );
+      assert.include(error.message, "pointer");
+
       yield* fixture.create("next");
       assert.isTrue(fixture.checkedOutWithGit("next"));
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
@@ -326,6 +423,14 @@ describe.skipIf(!symlinksSupported)("worktree checkout cache", () => {
         NodeFS.writeFileSync(NodePath.join(fixture.repo, "asset.gen"), "generated\n");
         sh(fixture.repo, ["add", "-A"]);
         sh(fixture.repo, ["commit", "-qm", "generated asset"]);
+      },
+    },
+    {
+      // Beside cloned LFS files with their contents, that pointer is a mix no checkout writes.
+      name: "Git LFS leaves a pointer in the move",
+      change: (fixture: { cacheDir: string; repo: string; root: string }) => {
+        commitLfsFile(fixture.repo, "large payload\n");
+        NodeFS.rmSync(NodePath.join(fixture.root, "lfs-objects"), { recursive: true });
       },
     },
   ])("checks out with Git when $name", ({ change }) =>

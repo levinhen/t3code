@@ -230,9 +230,10 @@ about twice as fast as writing every file and makes the first `git status` in it
 Turning it off deletes the cache.
 
 The first worktree of a repository uses Git's normal checkout and fills the cache. It needs Git 2.42
-or newer. Git's normal checkout is also used for worktrees on a different drive from the T3 home
-directory, sparse checkouts, repositories whose attributes use filters such as Git LFS, and
-repositories whose checkout settings changed.
+or newer. Git LFS files are cloned with the rest once Git LFS has downloaded them. Git's normal
+checkout is also used for worktrees on a different drive from the T3 home directory, sparse
+checkouts, repositories whose attributes use other filters, and repositories whose checkout
+settings changed.
 
 ## Storage cleanup
 

@@ -51,16 +51,28 @@ const CACHE_INDEX_CONFIG = [
   "checkout.workers=0",
 ].flatMap((setting) => ["-c", setting]);
 
+// What Git LFS writes in place of an object it could not, or was told not to, download.
+const LFS_POINTER = "version https://git-lfs.github.com/spec/v1\n";
+const LFS_POINTER_MAX_BYTES = 1024;
+// What `git lfs install` configures; any other driver for `filter=lfs` could write anything.
+const GIT_LFS_DRIVER = /^(?:\S*\/)?git-lfs(?:\.exe)? (?:filter-process|smudge -- %f)$/;
+
 // How a case- and normalization-insensitive volume such as default APFS compares names.
 const foldCase = (file: string) => file.normalize("NFC").toLowerCase();
 
-// `check-attr --all -z` output: any `filter` attribute counts, as `unset` can also name a driver.
-function namesFilter(output: string): boolean {
+/**
+ * The files Git LFS writes, from `check-attr --all -z` output, or null when another filter applies.
+ * Any other `filter` attribute counts, as `unset` can also name a driver.
+ */
+function lfsFiles(output: string, gitLfs: boolean): Array<string> | null {
   const fields = output.split("\0");
+  const files: Array<string> = [];
   for (let index = 1; index < fields.length; index += 3) {
-    if (fields[index] === "filter") return true;
+    if (fields[index] !== "filter") continue;
+    if (!gitLfs || fields[index + 1] !== "lfs") return null;
+    files.push(fields[index - 1]!);
   }
-  return false;
+  return files;
 }
 
 /** Every folder that holds one of `paths`, including the root as "". */
@@ -230,7 +242,14 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
     );
     const hash = NodeCrypto.createHash("sha256").update(config);
     for (const contents of attributes) hash.update("\0").update(contents);
-    return hash.digest("hex").slice(0, 16);
+    // Git runs `process` when it is set and `smudge` otherwise.
+    const lfsDriver =
+      pairs.findLast(([key]) => key === "filter.lfs.process")?.[1] ??
+      pairs.findLast(([key]) => key === "filter.lfs.smudge")?.[1];
+    return {
+      hash: hash.digest("hex").slice(0, 16),
+      gitLfs: lfsDriver !== undefined && GIT_LFS_DRIVER.test(lfsDriver),
+    };
   });
 
   const listEntries = Effect.fn("WorktreeCheckoutCache.listEntries")(function* (bucket: string) {
@@ -429,11 +448,15 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
     return { count, attributes, added, deleted, written };
   });
 
-  // A smudge filter's output can depend on the environment and the network, as with Git LFS.
-  const usesFilter = Effect.fn("WorktreeCheckoutCache.usesFilter")(function* (
+  /**
+   * The tree's Git LFS files, or null when another filter applies. A smudge filter's output can
+   * depend on the environment and the network; Git LFS writes the object, or else a pointer.
+   */
+  const treeLfsFiles = Effect.fn("WorktreeCheckoutCache.treeLfsFiles")(function* (
     cwd: string,
     bucket: string,
     tree: string,
+    gitLfs: boolean,
   ) {
     // An index of the tree lets `check-attr` read its `.gitattributes` on any Git version.
     const index = path.join(bucket, `.attributes-${NodeCrypto.randomUUID()}`);
@@ -449,23 +472,27 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
         ...(stdin === undefined ? {} : { stdin }),
       }).pipe(Effect.map((result) => (result.exitCode === 0 ? result.stdout : null)));
     return yield* Effect.gen(function* () {
-      if ((yield* run([...CACHE_INDEX_CONFIG, "read-tree", tree])) === null) return true;
+      if ((yield* run([...CACHE_INDEX_CONFIG, "read-tree", tree])) === null) return null;
       const files = yield* run(["ls-files", "-z"]);
-      if (files === null) return true;
+      if (files === null) return null;
       const output = yield* run(["check-attr", "--cached", "--all", "-z", "--stdin"], files);
-      return output === null || namesFilter(output);
+      return output === null ? null : lfsFiles(output, gitLfs);
     }).pipe(
-      Effect.orElseSucceed(() => true),
+      Effect.orElseSucceed(() => null),
       Effect.ensuring(fileSystem.remove(index).pipe(Effect.ignore)),
     );
   });
 
-  // Attributes come from the cloned `.gitattributes` files, which the move leaves unchanged.
-  const writesWithFilter = Effect.fn("WorktreeCheckoutCache.writesWithFilter")(function* (
+  /**
+   * The Git LFS files among `files`, or null when another filter applies. Attributes come from
+   * the cloned `.gitattributes` files, which the move leaves unchanged.
+   */
+  const writtenLfsFiles = Effect.fn("WorktreeCheckoutCache.writtenLfsFiles")(function* (
     cwd: string,
     files: ReadonlyArray<string>,
+    gitLfs: boolean,
   ) {
-    if (files.length === 0) return false;
+    if (files.length === 0) return [];
     const output = yield* execute({
       operation: "WorktreeCheckoutCache.git.filters",
       cwd,
@@ -477,7 +504,27 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
       Effect.map((result) => (result.exitCode === 0 ? result.stdout : null)),
       Effect.orElseSucceed(() => null),
     );
-    return output === null || namesFilter(output);
+    return output === null ? null : lfsFiles(output, gitLfs);
+  });
+
+  // Pointers are small, so only files under the size limit are read.
+  const leftLfsPointer = Effect.fn("WorktreeCheckoutCache.leftLfsPointer")(function* (
+    root: string,
+    files: ReadonlyArray<string>,
+  ) {
+    return yield* Effect.tryPromise({
+      try: async () => {
+        for (const file of files) {
+          const stat = await NodeFSP.lstat(`${root}/${file}`).catch(() => undefined);
+          if (!stat?.isFile() || stat.size >= LFS_POINTER_MAX_BYTES) continue;
+          const contents = await NodeFSP.readFile(`${root}/${file}`, "latin1");
+          if (contents.startsWith(LFS_POINTER)) return true;
+        }
+        return false;
+      },
+      catch: (cause) =>
+        new WorktreeCheckoutCacheError({ detail: `could not read LFS files in ${root}: ${cause}` }),
+    });
   });
 
   // Renamed first so nothing clones a half-deleted checkout; deleting a large one takes seconds.
@@ -536,7 +583,7 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
       if (target === null || (yield* fileSystem.exists(target.indexHook))) return null;
       const worktreeFingerprint = yield* fingerprint(worktreePath, target.commonDir);
       if (worktreeFingerprint === null) return null;
-      const compatible = entries.filter((entry) => entry.fingerprint === worktreeFingerprint);
+      const compatible = entries.filter((entry) => entry.fingerprint === worktreeFingerprint.hash);
       let base = compatible.find((entry) => entry.tree === target.tree);
       let changes: Effect.Success<ReturnType<typeof changedPaths>> = null;
       for (const entry of base === undefined ? compatible : []) {
@@ -597,7 +644,13 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
         }
       }
       // A smudge filter run here would see the cached index, not the one Git builds from scratch.
-      if (yield* writesWithFilter(worktreePath, changes.written)) return null;
+      // Git LFS reads only the pointer it is given.
+      const writtenLfs = yield* writtenLfsFiles(
+        worktreePath,
+        changes.written,
+        worktreeFingerprint.gitLfs,
+      );
+      if (writtenLfs === null) return null;
       // Hooks off: a hook the move adds runs with Git's checkout environment there, so its
       // presence afterwards means the caller falls back to that checkout.
       const moved = yield* git("update", worktreePath, [
@@ -612,6 +665,8 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
         target.tree,
       ]);
       if (moved === null || (yield* fileSystem.exists(target.indexHook))) return null;
+      // Next to cloned LFS files with their contents, a pointer is a mix no checkout writes.
+      if (yield* leftLfsPointer(worktreePath, writtenLfs)) return null;
       return target;
     });
     const rollback = (
@@ -708,10 +763,10 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
     if (target === null) return;
     const entryFingerprint = yield* fingerprint(worktreePath, target.commonDir);
     if (entryFingerprint === null) return;
-    const entryName = `${target.tree}-${entryFingerprint}`;
+    const entryName = `${target.tree}-${entryFingerprint.hash}`;
     yield* fileSystem.makeDirectory(target.bucket, { recursive: true });
     const entries = yield* listEntries(target.bucket);
-    const compatible = entries.filter((entry) => entry.fingerprint === entryFingerprint);
+    const compatible = entries.filter((entry) => entry.fingerprint === entryFingerprint.hash);
     if (compatible.some((entry) => entry.tree === target.tree)) return;
     // Skip when a cached checkout is close enough to move forward cheaply.
     let base: CacheEntry | undefined;
@@ -721,7 +776,13 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
       if (changes.count < REBUILD_AFTER_CHANGED_FILES) return;
       base ??= entry;
     }
-    if (yield* usesFilter(worktreePath, target.bucket, target.tree)) return;
+    const lfs = yield* treeLfsFiles(
+      worktreePath,
+      target.bucket,
+      target.tree,
+      entryFingerprint.gitLfs,
+    );
+    if (lfs === null) return;
 
     for (const name of yield* fileSystem.readDirectory(target.bucket)) {
       if (!ENTRY_NAME.test(name)) {
@@ -767,6 +828,12 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
         if ((yield* withIndex(["read-tree", "--reset", "-u", target.tree])) === null) {
           return yield* new WorktreeCheckoutCacheError({ detail: "git read-tree failed" });
         }
+      }
+      // Every worktree cloned from this would keep the pointer, even once Git LFS has the object.
+      if (yield* leftLfsPointer(stagingFiles, lfs)) {
+        return yield* new WorktreeCheckoutCacheError({
+          detail: "Git LFS left a pointer in place of a file",
+        });
       }
       // Record the files' own stat data; Git leaves racily written entries for a later re-read.
       const recorded = yield* restate({
