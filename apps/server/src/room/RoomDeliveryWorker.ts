@@ -208,6 +208,34 @@ const make = Effect.gen(function* () {
     );
 
   /**
+   * After a member's turn completed, wakes it once more for each member's request the turn read
+   * but did not answer. The store skips wakes already reminded, answered, paused or out of budget.
+   */
+  const remindUnanswered = Effect.fn("RoomDeliveryWorker.remindUnanswered")(function* (
+    delivery: RoomStore.StoredDelivery,
+  ) {
+    const delivered = (yield* store.memberWakes(delivery, ["delivered"])).filter(
+      (wake) => wake.deliveryId === delivery.id,
+    );
+    const reminded: Array<RoomStore.StoredWake> = [];
+    for (const wake of delivered) {
+      const again = yield* store.remind({
+        roomId: delivery.roomId,
+        seq: wake.seq,
+        threadId: wake.threadId,
+        generation: wake.generation,
+        now: yield* now,
+      });
+      if (again !== null) reminded.push(again);
+    }
+    if (reminded.length === 0) return;
+    yield* rooms.publish(delivery.roomId, [
+      { type: "wakes", wakes: reminded.map(RoomStore.publicWake) },
+    ]);
+    yield* rooms.publishRoom(delivery.roomId, { state: true });
+  });
+
+  /**
    * A steer counts once the run it joined ends, as the orchestrator judges unread steers: read, its
    * wakes are delivered; not, they go back for the next delivery and no new turn starts for it.
    */
@@ -221,7 +249,8 @@ const make = Effect.gen(function* () {
     const state = yield* threads.steerState(delivery.threadId, runId, delivery.messageId);
     if (state === "read") {
       const consumed = yield* move(delivery, ["sent"], "consumed");
-      if (consumed !== null) yield* move(consumed, ["consumed"], "finished");
+      const finished = consumed === null ? null : yield* move(consumed, ["consumed"], "finished");
+      if (finished !== null && run?.status === "completed") yield* remindUnanswered(finished);
     } else {
       yield* move(delivery, ["sent"], "cancelled");
     }
@@ -268,7 +297,16 @@ const make = Effect.gen(function* () {
       ...(taken.run === null ? {} : { runIds: [taken.run.id] }),
     });
     if (taken.run === null || !stillWorking(taken.run, shell, runs)) {
-      yield* move(delivery, ["consumed"], "finished");
+      const finished = yield* move(delivery, ["consumed"], "finished");
+      const taker = taken.run;
+      const last =
+        taker === null
+          ? undefined
+          : runs
+              .filter((run) => continuesRun(runs, run.id, taker.id))
+              .toSorted((left, right) => left.ordinal - right.ordinal)
+              .at(-1);
+      if (finished !== null && last?.status === "completed") yield* remindUnanswered(finished);
       yield* rooms.requestWork;
     }
   });

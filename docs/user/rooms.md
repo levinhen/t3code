@@ -31,6 +31,8 @@ posted to the room, not each other's replies to you or their work.
 - Under each of your messages you see how each member's turn went: working, done, interrupted or
   failed. **Wake again** asks a member once more after its turn was interrupted or failed.
 - Under a member's request you see who has it, who answered and who ended without answering.
+  When a member's turn ends without answering another member's request, T3 wakes it once more to
+  answer; that reminder counts against the wake budget.
 
 A member already working for the room gets new room messages in that same turn, when its
 provider can take a message mid-turn without stopping its tools. If the turn ends before the

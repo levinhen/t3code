@@ -7438,6 +7438,7 @@
   "d83cace50e3e192e": "Request",
   "6b3afa0777363f4b": "Request → {audience}",
   "817220c2031d70d1": "Reply to #{seq}",
+  "631268042590ae16": "再通知済み",
   "ba8d7fc0886fce9b": [
     "Wake @",
     {

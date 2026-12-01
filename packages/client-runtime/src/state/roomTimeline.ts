@@ -38,6 +38,8 @@ export interface RoomRequestRecipient {
   readonly state: RoomRequestState;
   /** Still in the room, so it can be woken again. */
   readonly member: boolean;
+  /** T3 woke it once more because its turn ended without answering. */
+  readonly reminded: boolean;
 }
 
 /** A member's handle, or the last one a departed member went by in the loaded messages. */
@@ -94,6 +96,7 @@ export function roomRequestRecipients(
             ? "replied"
             : wakeState(wake, delivery),
       member: room.members.some((member) => member.threadId === wake.threadId),
+      reminded: wake.reason === "reminder",
     };
   });
 }

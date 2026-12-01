@@ -461,6 +461,17 @@ export class RoomStore extends Context.Service<
       readonly reason: string;
       readonly now: string;
     }) => Effect.Effect<StoredWake | null, RoomStoreError>;
+    /**
+     * Wakes a member once more for another member's request its finished turn left unanswered.
+     * Only once per wake, only while the room runs, and only from the request's own budget.
+     */
+    readonly remind: (input: {
+      readonly roomId: RoomId;
+      readonly seq: number;
+      readonly threadId: ThreadId;
+      readonly generation: number;
+      readonly now: string;
+    }) => Effect.Effect<StoredWake | null, RoomStoreError>;
     readonly setWakeStatus: (input: {
       readonly roomId: RoomId;
       readonly seq: number;
@@ -1231,6 +1242,53 @@ const make = Effect.gen(function* () {
         AND generation = ${generation}
     `.pipe(Effect.map((rows) => (rows[0] === undefined ? null : toWake(rows[0]))));
 
+  const remind = Effect.fn("RoomStore.remind")(function* (input: {
+    readonly roomId: RoomId;
+    readonly seq: number;
+    readonly threadId: ThreadId;
+    readonly generation: number;
+    readonly now: string;
+  }) {
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const [eligible] = yield* sql<{ readonly batch_seq: number | null }>`
+          SELECT w.batch_seq FROM fork_room_wakes w
+          JOIN fork_room_messages q ON q.task_group_id = w.task_group_id AND q.seq = w.seq
+          JOIN fork_room_members m ON m.task_group_id = w.task_group_id
+            AND m.thread_id = w.thread_id AND m.generation = w.generation AND m.left_at IS NULL
+          JOIN fork_room_state s ON s.task_group_id = w.task_group_id
+          WHERE w.task_group_id = ${input.roomId} AND w.seq = ${input.seq}
+            AND w.thread_id = ${input.threadId} AND w.generation = ${input.generation}
+            AND w.status = 'delivered' AND w.nudged_at IS NULL
+            AND q.author_kind = 'agent' AND q.kind = 'request'
+            AND s.status = 'open' AND s.paused_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM fork_room_messages r
+              WHERE r.task_group_id = w.task_group_id AND r.reply_to_seq = w.seq
+                AND r.author_kind = 'agent' AND r.author_thread_id = w.thread_id
+                AND r.author_generation = w.generation
+            )
+        `;
+        if (eligible === undefined || eligible.batch_seq === null) return null;
+        const spent = yield* sql<{ readonly used: number }>`
+          UPDATE fork_room_batches SET used = used + 1
+          WHERE task_group_id = ${input.roomId} AND batch_seq = ${eligible.batch_seq}
+            AND used < granted
+          RETURNING used
+        `;
+        if (spent.length === 0) return null;
+        yield* sql`
+          UPDATE fork_room_wakes
+          SET status = 'reserved', delivery_id = NULL, reason = 'reminder',
+            nudged_at = ${input.now}, updated_at = ${input.now}
+          WHERE task_group_id = ${input.roomId} AND seq = ${input.seq}
+            AND thread_id = ${input.threadId} AND generation = ${input.generation}
+        `;
+        return yield* readWake(input.roomId, input.seq, input.threadId, input.generation);
+      }),
+    );
+  }, storeError("remind"));
+
   const rewake = Effect.fn("RoomStore.rewake")(function* (input: {
     readonly roomId: RoomId;
     readonly threadId: ThreadId;
@@ -1548,6 +1606,7 @@ const make = Effect.gen(function* () {
     rename,
     setMuted,
     rewake,
+    remind,
     setWakeStatus,
     listWakes,
     memberWakes,

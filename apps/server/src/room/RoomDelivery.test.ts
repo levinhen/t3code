@@ -629,3 +629,141 @@ describe("inviting a model", () => {
     }).pipe(Effect.provide(layerFor(fake)));
   });
 });
+
+describe("room reminders", () => {
+  it.effect(
+    "a member's request its turn ended without answering wakes it once more, and only once",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Auth refactor");
+      const claude = fake.addThread("thread-claude", {
+        taskGroupId: room,
+        model: "claude-opus-5-5",
+        worktreePath: "/w/claude",
+      });
+      const codex = fake.addThread("thread-codex", { taskGroupId: room, worktreePath: "/w/codex" });
+      return Effect.gen(function* () {
+        const { rooms, store } = yield* services;
+        yield* rooms.open({ roomId: room });
+        // The user's own message is answered in a final message, so it is never reminded.
+        yield* userAsks(["claude"], "Split session.ts, then get it reviewed.");
+        yield* settle;
+        fake.finish(claude);
+        yield* settle;
+        expect(fake.deliveries(claude)).toHaveLength(1);
+
+        const request = yield* memberPosts(claude, {
+          kind: "request",
+          mentions: ["codex"],
+          text: "Is clock skew handled in expiry.ts on feat/session?",
+        });
+        yield* settle;
+        const usedBefore = (yield* store.getState(room))!.batch!.used;
+        fake.finish(codex);
+        yield* settle;
+        expect(fake.deliveries(codex)).toHaveLength(2);
+        const reminder = fake.deliveries(codex)[1]!.text;
+        expect(reminder).toContain(`Woken by @claude's request #${request.message.seq}.`);
+        expect(reminder).toContain(
+          `Answer #${request.message.seq} with room_post(replyTo:${request.message.seq}).`,
+        );
+        expect((yield* store.getState(room))!.batch!.used).toBe(usedBefore + 1);
+
+        // Unanswered again: no second reminder.
+        fake.finish(codex);
+        yield* settle;
+        yield* settle;
+        expect(fake.deliveries(codex)).toHaveLength(2);
+        const [wake] = (yield* store.listWakes({ roomId: room })).filter(
+          (candidate) => candidate.seq === request.message.seq && candidate.threadId === codex,
+        );
+        expect(wake).toMatchObject({ status: "delivered", reason: "reminder" });
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
+
+  it.effect("no reminder after a reply, a stopped turn, or a spent budget", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Auth refactor");
+    const claude = fake.addThread("thread-claude", {
+      taskGroupId: room,
+      model: "claude-opus-5-5",
+      worktreePath: "/w/claude",
+    });
+    const codex = fake.addThread("thread-codex", { taskGroupId: room, worktreePath: "/w/codex" });
+    return Effect.gen(function* () {
+      const { rooms, store } = yield* services;
+      yield* rooms.open({ roomId: room });
+      yield* userAsks(["claude"], "Get the expiry logic reviewed.");
+      yield* settle;
+      fake.finish(claude);
+      yield* settle;
+
+      // Answered before its turn ended.
+      const answered = yield* memberPosts(claude, {
+        kind: "request",
+        mentions: ["codex"],
+        text: "Is clock skew handled?",
+      });
+      yield* settle;
+      yield* memberPosts(codex, {
+        kind: "notify",
+        replyTo: answered.message.seq,
+        text: "Yes, 30s.",
+      });
+      fake.finish(codex);
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(1);
+      fake.finish(claude);
+      yield* settle;
+
+      // Stopped by the user.
+      yield* memberPosts(claude, {
+        kind: "request",
+        mentions: ["codex"],
+        text: "And the renew window?",
+      });
+      yield* settle;
+      const state = (yield* store.getState(room))!;
+      const stopped = yield* rooms.control({
+        roomId: room,
+        operationId: "stop",
+        expectedVersion: state.version,
+        action: { type: "stop" },
+      });
+      yield* settle;
+      yield* rooms.control({
+        roomId: room,
+        operationId: "resume",
+        expectedVersion: stopped.version,
+        action: { type: "resume" },
+      });
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(2);
+
+      // Out of budget.
+      const spent = (yield* store.getState(room))!;
+      yield* rooms.control({
+        roomId: room,
+        operationId: "budget",
+        expectedVersion: spent.version,
+        action: { type: "set-budget", budgetPerBatch: 1 },
+      });
+      yield* userAsks(["claude"], "One more round.");
+      yield* settle;
+      fake.finish(claude);
+      yield* settle;
+      yield* memberPosts(claude, {
+        kind: "request",
+        mentions: ["codex"],
+        text: "Last check: the logout path?",
+      });
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(3);
+      fake.finish(codex);
+      yield* settle;
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(3);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+});

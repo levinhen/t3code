@@ -180,8 +180,8 @@ describe("roomRequestRecipients", () => {
       deliveries: [delivery("d1", "finished")],
     });
     expect(roomRequestRecipients(request, room)).toEqual([
-      { threadId: codex, handle: "codex", state: "ended", member: true },
-      { threadId: claude, handle: "claude", state: "blocked", member: true },
+      { threadId: codex, handle: "codex", state: "ended", member: true, reminded: false },
+      { threadId: claude, handle: "claude", state: "blocked", member: true, reminded: false },
     ]);
     const answered = {
       ...room,
@@ -271,7 +271,7 @@ describe("roomRequestRecipients", () => {
       wakes: [wake(3, codex, { status: "released" })],
     });
     expect(roomRequestRecipients(request, room)).toEqual([
-      { threadId: codex, handle: "codex", state: "dropped", member: false },
+      { threadId: codex, handle: "codex", state: "dropped", member: false, reminded: false },
     ]);
   });
 });

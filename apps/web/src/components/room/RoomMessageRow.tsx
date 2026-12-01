@@ -163,6 +163,12 @@ export function RoomMessageRow(props: {
                 {(recipient.state === "waiting"
                   ? props.waitingLabelOf(recipient.threadId)
                   : null) ?? roomRequestStateLabel(recipient.state, m)}
+                {recipient.reminded ? (
+                  <span className="opacity-70">
+                    {" · "}
+                    {gt("reminded", { $context: "T3 woke a room member again to answer" })}
+                  </span>
+                ) : null}
               </Badge>
               {props.canOperate && recipient.member && recipient.state === "blocked" ? (
                 <Button
