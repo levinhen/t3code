@@ -1,5 +1,6 @@
 import {
   type ChatAttachment,
+  ChatAttachmentId,
   CommandId,
   isCompactionCommandMessage,
   type MessageId,
@@ -21,6 +22,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { createDeterministicAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as AttachmentClaims from "../orchestration-v2/AttachmentClaims.ts";
 import * as TaskGroupService from "../orchestration-v2/TaskGroupService.ts";
@@ -162,6 +164,51 @@ export class RoomThreads extends Context.Service<
   }
 >()("t3/room/RoomThreads") {}
 
+/**
+ * Copies the room's files into one member thread's own attachment ids. Deleting a thread deletes
+ * the files its messages hold, so members must never share the room's copy. Ids come from the
+ * delivery message, so sending it again reuses the same copies.
+ */
+export const copyRoomAttachments = Effect.fn("RoomThreads.copyRoomAttachments")(function* (input: {
+  readonly threadId: ThreadId;
+  readonly messageId: MessageId;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
+}) {
+  if (input.attachments.length === 0) return [];
+  const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const copies = yield* Effect.forEach(input.attachments, (attachment, index) =>
+    Effect.gen(function* () {
+      const id = createDeterministicAttachmentId(
+        input.threadId,
+        `${input.messageId}:${index}:${attachment.id}`,
+      );
+      if (id === null) return null;
+      const copy: ChatAttachment = { ...attachment, id: ChatAttachmentId.make(id) };
+      const from = resolveAttachmentPath({ attachmentsDir, attachment });
+      const to = resolveAttachmentPath({ attachmentsDir, attachment: copy });
+      if (from === null || to === null) return null;
+      if (!(yield* fileSystem.exists(to))) {
+        yield* fileSystem.copyFile(from, to);
+        // Files keep their extracted text beside them; agents read it instead of the bytes.
+        if (yield* fileSystem.exists(`${from}.txt`)) {
+          yield* fileSystem.copyFile(`${from}.txt`, `${to}.txt`);
+        }
+      }
+      return copy;
+    }).pipe(
+      // A file the room lost goes without; the member still gets the message.
+      Effect.catchCause((cause) =>
+        Effect.logWarning("room.attachment-copy-failed", {
+          attachmentId: attachment.id,
+          cause,
+        }).pipe(Effect.as(null)),
+      ),
+    ),
+  );
+  return copies.filter((copy): copy is ChatAttachment => copy !== null);
+});
+
 const MEMBERSHIP_EVENTS: ReadonlySet<string> = new Set([
   "thread.created",
   "thread.task-group.updated",
@@ -234,6 +281,10 @@ const make = Effect.gen(function* () {
       return records.messages.some(isCompactionCommandMessage);
     }),
     send: Effect.fn("RoomThreads.send")(function* (input) {
+      const attachments = yield* copyRoomAttachments(input).pipe(
+        Effect.provideContext(attachmentContext),
+        Effect.mapError(failed("send", input.threadId)),
+      );
       yield* threads
         .sendToThread({
           projectId: input.projectId,
@@ -241,7 +292,7 @@ const make = Effect.gen(function* () {
           threadId: input.threadId,
           messageId: input.messageId,
           text: input.text,
-          attachments: input.attachments,
+          attachments,
           mode: "queue",
           createdBy: "agent",
           creationSource: "server",
@@ -320,6 +371,10 @@ const make = Effect.gen(function* () {
       };
     }),
     steer: Effect.fn("RoomThreads.steer")(function* (input) {
+      const attachments = yield* copyRoomAttachments(input).pipe(
+        Effect.provideContext(attachmentContext),
+        Effect.mapError(failed("steer", input.threadId, true)),
+      );
       yield* threads
         .dispatch({
           type: "message.dispatch",
@@ -327,7 +382,7 @@ const make = Effect.gen(function* () {
           threadId: input.threadId,
           messageId: input.messageId,
           text: input.text,
-          attachments: input.attachments,
+          attachments,
           dispatchMode: { type: "steer_active", targetRunId: input.runId },
           steerOnly: true,
           createdBy: "agent",
