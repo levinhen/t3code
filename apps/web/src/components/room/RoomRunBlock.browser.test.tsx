@@ -83,6 +83,7 @@ it("counts the files a run changed once its checkpoint lands", async () => {
       projection={projection}
       speaker={speaker}
       renderPost={() => null}
+      onMention={() => {}}
     />
   );
   await using screen = await render(block(before));

@@ -54,6 +54,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { RoomBudget } from "./RoomBudget";
 import { RoomComposer, type RoomComposerHandle, type RoomComposerReply } from "./RoomComposer";
 import { type RoomSpeaker, roomSpeakerLabel, roomSpeakerModelName } from "./room.logic";
+import { RoomMemberRequests } from "./RoomMemberRequests";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
 
 import { RoomTimeline } from "./RoomTimeline";
@@ -458,6 +459,19 @@ function LoadedRoomView(props: {
             })
           }
           onWake={wake}
+        />
+        <RoomMemberRequests
+          environmentId={environmentId}
+          canOperate={canOperate}
+          members={room.members.map((member) => {
+            const shell = shellOf(member.threadId);
+            return {
+              threadId: member.threadId,
+              name: speakerOf(member.threadId, member.handle, null).name,
+              pendingApproval: shell?.hasPendingApprovals === true,
+              pendingQuestion: shell?.hasPendingUserInput === true,
+            };
+          })}
         />
         <RoomComposer
           ref={composerRef}

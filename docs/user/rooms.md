@@ -37,6 +37,10 @@ member reads one, it arrives at the start of the member's next turn instead. A m
 something you started in its own thread, waiting for your approval, or answering a question gets
 the room's messages only once it is done.
 
+When a member waits for your approval or asks you a question, it shows above the room's message
+box, so you can answer without leaving the room. Questions that need a written answer or a file
+are answered in the member's own thread.
+
 ## Budget, pause and stop
 
 Members can wake each other at most a set number of times after each of your messages (8 by

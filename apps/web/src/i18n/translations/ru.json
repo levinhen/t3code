@@ -7454,6 +7454,17 @@
   "eb8233d05067c0bd": "Message the room. Type @ to ask a member.",
   "a29a685f84b7eb2b": "To:",
   "4edb542f7a9a946d": "Everyone",
+  "4b3ba5f7d978a8c1": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " задаёт вам вопрос"
+  ],
+  "74638a4213de219d": "Ответить в его треде",
+  "7db56c470b20c642": "Отправить ответы",
+  "cb83e14ad717d5f0": "Следующий вопрос",
   "d83cace50e3e192e": "Request",
   "6b3afa0777363f4b": "Request → {audience}",
   "817220c2031d70d1": "Reply to #{seq}",
