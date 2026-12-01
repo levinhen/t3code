@@ -3,11 +3,16 @@ import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { type RoomSpeaker, roomSpeakerLabel, roomTitlePrefix } from "./room.logic";
+import {
+  type RoomModelCandidate,
+  type RoomSpeaker,
+  roomSpeakerLabel,
+  roomTitlePrefix,
+} from "./room.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 export function RoomAvatar(props: {
-  readonly speaker: RoomSpeaker;
+  readonly speaker: Pick<RoomSpeaker, "handle" | "provider">;
   readonly size?: "xs" | "sm";
   readonly className?: string;
 }) {
@@ -51,6 +56,17 @@ export function RoomSpeakerChip(props: { readonly speaker: RoomSpeaker }) {
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <RoomAvatar speaker={props.speaker} size="sm" />
       <span className="truncate">{roomSpeakerLabel(props.speaker)}</span>
+    </span>
+  );
+}
+
+/** A model a mention can bring in, named like the member it would become. */
+export function RoomModelChip(props: { readonly candidate: RoomModelCandidate }) {
+  const { candidate } = props;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <RoomAvatar speaker={{ handle: candidate.name, provider: candidate.provider }} size="sm" />
+      <span className="truncate">{candidate.name}</span>
     </span>
   );
 }

@@ -28,10 +28,14 @@ import { PauseIcon, PlayIcon, SquareIcon, UsersIcon, XIcon } from "lucide-react"
 import { AsyncResult } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
+import { useComposerDraftStore } from "~/composerDraftStore";
 import { isElectron } from "~/env";
+import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { m } from "~/i18n/messages";
 import { randomUUID } from "~/lib/utils";
-import { deriveProviderInstanceEntries } from "~/providerInstances";
+import { getAppModelOptionsForInstance } from "~/modelSelection";
+import { deriveProviderInstanceEntries, providerInstanceEntriesFor } from "~/providerInstances";
+import { matchComposerModelItems } from "../chat/composerModelMentions";
 import { useEnvironmentProviders } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { useThreadShells } from "../../state/entities";
@@ -53,7 +57,14 @@ import { Spinner } from "../ui/spinner";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { RoomBudget } from "./RoomBudget";
 import { RoomComposer, type RoomComposerHandle, type RoomComposerReply } from "./RoomComposer";
-import { type RoomSpeaker, roomSpeakerLabel, roomSpeakerModelName } from "./room.logic";
+import {
+  type RoomComposerInvite,
+  type RoomModelCandidate,
+  type RoomSpeaker,
+  roomInviteTitle,
+  roomSpeakerLabel,
+  roomSpeakerModelName,
+} from "./room.logic";
 import { RoomMemberPane } from "./RoomMemberPane";
 import { RoomMemberRequests } from "./RoomMemberRequests";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
@@ -166,9 +177,10 @@ function LoadedRoomView(props: {
   const loadHistory = useAtomCommand(roomEnvironment.history);
   const loadMessage = useAtomCommand(roomEnvironment.getMessage);
 
-  const providers = deriveProviderInstanceEntries(
-    useEnvironmentProviders().get(environmentId) ?? [],
-  );
+  const serverProviders = useEnvironmentProviders().get(environmentId) ?? [];
+  const providers = deriveProviderInstanceEntries(serverProviders);
+  const settings = useEnvironmentSettings(environmentId);
+  const stickyOptions = useComposerDraftStore((store) => store.stickyOptionsByModelByProvider);
   const shellOf = (threadId: ThreadId) =>
     shells.find((shell) => shell.environmentId === environmentId && shell.id === threadId) ?? null;
   const speakerOf = (
@@ -206,6 +218,34 @@ function LoadedRoomView(props: {
   const timeline = buildRoomTimeline({ room, memberRuns });
   const activeRunOf = (shell: ReturnType<typeof shellOf>) => shell?.runtime?.activeRunId ?? null;
   const speakers = room.members.map((member) => speakerOf(member.threadId, member.handle, null));
+  // Invited members work in the first member's project, so only its providers can be offered.
+  const inviteProjectId =
+    room.members.map((member) => shellOf(member.threadId)).find((shell) => shell !== null)
+      ?.projectId ?? null;
+  const findModels = (query: string): ReadonlyArray<RoomModelCandidate> => {
+    if (inviteProjectId === null) return [];
+    const entries = providerInstanceEntriesFor(serverProviders, settings, inviteProjectId);
+    const modelOptionsByInstance = new Map(
+      entries.map((entry) => [entry.instanceId, getAppModelOptionsForInstance(settings, entry)]),
+    );
+    return matchComposerModelItems({ instanceEntries: entries, modelOptionsByInstance, query }).map(
+      (item) => {
+        const options = stickyOptions[item.instanceId]?.[item.model] ?? [];
+        const selection: ModelSelection = {
+          instanceId: item.instanceId,
+          model: item.model,
+          ...(options.length === 0 ? {} : { options }),
+        };
+        const provider = entries.find((entry) => entry.instanceId === item.instanceId);
+        return {
+          key: item.id,
+          selection,
+          name: roomSpeakerModelName(selection, provider),
+          provider,
+        };
+      },
+    );
+  };
   /** Why a woken member has not started yet, for the request it waits on. */
   const waitingLabelOf = (threadId: ThreadId) =>
     activeRunOf(shellOf(threadId)) === null ? null : gt("waits for its current turn to end");
@@ -258,6 +298,7 @@ function LoadedRoomView(props: {
     readonly mentions: RoomMentions;
     readonly replyTo: number | null;
     readonly attachments: ReadonlyArray<ChatAttachment>;
+    readonly invites: ReadonlyArray<RoomComposerInvite>;
   }) => {
     const result = await post({
       environmentId,
@@ -268,6 +309,16 @@ function LoadedRoomView(props: {
         mentions: input.mentions,
         ...(input.replyTo === null ? {} : { replyTo: input.replyTo }),
         ...(input.attachments.length === 0 ? {} : { attachments: input.attachments }),
+        ...(input.invites.length === 0
+          ? {}
+          : {
+              invites: input.invites.map((invite) => ({
+                threadId: invite.speaker.threadId,
+                modelSelection: invite.selection,
+                handle: invite.speaker.handle,
+                title: roomInviteTitle(input.text, props.title),
+              })),
+            }),
       },
     });
     reportFailure(result, gt("The message was not sent. Try again."));
@@ -445,6 +496,7 @@ function LoadedRoomView(props: {
           ref={composerRef}
           environmentId={environmentId}
           speakers={speakers}
+          findModels={findModels}
           state={state}
           disabled={!canOperate || !open}
           reply={reply}

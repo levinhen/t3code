@@ -2,8 +2,10 @@ import {
   type ChatAttachment,
   ChatAttachmentId,
   type EnvironmentId,
+  ROOM_MAX_INVITES,
   type RoomMentions,
   type RoomState,
+  ThreadId,
 } from "@t3tools/contracts";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, type Editor, useEditor } from "@tiptap/react";
@@ -13,6 +15,7 @@ import {
   ChevronDownIcon,
   PaperclipIcon,
   PauseCircleIcon,
+  PlusIcon,
   SendHorizontalIcon,
   XIcon,
 } from "lucide-react";
@@ -40,7 +43,10 @@ import {
   composerAudience,
   matchesMentionQuery,
   mentionQueryAt,
+  type RoomComposerInvite,
+  type RoomModelCandidate,
   type RoomSpeaker,
+  roomInviteFor,
   roomSpeakerLabel,
   typedMentions,
 } from "./room.logic";
@@ -50,7 +56,7 @@ import {
   RoomMentionSpeakersContext,
 } from "./RoomMentionNode";
 import { RoomDraftFiles } from "./RoomAttachments";
-import { RoomAvatar, RoomSpeakerChip } from "./RoomSpeaker";
+import { RoomAvatar, RoomModelChip, RoomSpeakerChip } from "./RoomSpeaker";
 
 type DraftFile = ComposerImageAttachment | ComposerFileAttachment;
 
@@ -147,6 +153,12 @@ function readDraft(editor: Editor): RoomDraft {
 
 const unique = (values: ReadonlyArray<string>) => [...new Set(values)];
 
+type Suggestion =
+  | { readonly type: "member"; readonly speaker: RoomSpeaker }
+  | { readonly type: "model"; readonly candidate: RoomModelCandidate };
+
+const MAX_SUGGESTIONS = 8;
+
 /** Puts a mention chip and a space over `range`, or at the caret. */
 function insertMention(
   view: EditorView,
@@ -168,6 +180,7 @@ function clearDraft(view: EditorView) {
 /**
  * Writes to the room. A mention is a chip that names the member and sends its handle; the line
  * above says whom the message wakes and opens a picker, so the members need not all be listed.
+ * Mentioning a model the room lacks brings it in as a new member when the message is sent.
  */
 export function RoomComposer({
   ref,
@@ -177,6 +190,8 @@ export function RoomComposer({
   readonly environmentId: EnvironmentId;
   /** The room's members, by the names the room shows them under. */
   readonly speakers: ReadonlyArray<RoomSpeaker>;
+  /** Models a mention can bring in as new members, best first; none while the room cannot take them. */
+  readonly findModels: (query: string) => ReadonlyArray<RoomModelCandidate>;
   readonly state: RoomState;
   readonly disabled: boolean;
   readonly reply: RoomComposerReply | null;
@@ -187,6 +202,7 @@ export function RoomComposer({
     readonly mentions: RoomMentions;
     readonly replyTo: number | null;
     readonly attachments: ReadonlyArray<ChatAttachment>;
+    readonly invites: ReadonlyArray<RoomComposerInvite>;
   }) => Promise<boolean>;
 }) {
   const gt = useGT();
@@ -196,6 +212,8 @@ export function RoomComposer({
   const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
   /** Members the user took off this message, even though the text or the reply mentions them. */
   const [excluded, setExcluded] = useState<ReadonlyArray<string>>([]);
+  /** Models picked from the `@` list; each one counts only while its chip is in the text. */
+  const [invites, setInvites] = useState<ReadonlyArray<RoomComposerInvite>>([]);
   const [active, setActive] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
@@ -211,12 +229,25 @@ export function RoomComposer({
     ...typedMentions(draft.text, handles),
     ...(props.reply?.mention == null ? [] : [props.reply.mention]),
   ]).filter((handle) => handles.includes(handle) && !excluded.includes(handle));
-  const recipients = props.speakers.filter((speaker) => mentions.includes(speaker.handle));
+  const liveInvites = invites.filter((invite) => draft.chips.includes(invite.speaker.handle));
+  const sentInvites = liveInvites.filter((invite) => !excluded.includes(invite.speaker.handle));
+  const recipients = [
+    ...props.speakers.filter((speaker) => mentions.includes(speaker.handle)),
+    ...sentInvites.map((invite) => invite.speaker),
+  ];
   const query = draft.query !== null && draft.query.from !== dismissedAt ? draft.query : null;
-  const suggestions =
+  const suggestions: ReadonlyArray<Suggestion> =
     query === null
       ? []
-      : props.speakers.filter((speaker) => matchesMentionQuery(speaker, query.query)).slice(0, 6);
+      : [
+          ...props.speakers
+            .filter((speaker) => matchesMentionQuery(speaker, query.query))
+            .slice(0, 6)
+            .map((speaker) => ({ type: "member" as const, speaker })),
+          ...(liveInvites.length < ROOM_MAX_INVITES ? props.findModels(query.query) : []).map(
+            (candidate) => ({ type: "model" as const, candidate }),
+          ),
+        ].slice(0, MAX_SUGGESTIONS);
   const highlighted = suggestions[Math.min(active, suggestions.length - 1)];
 
   const include = (handle: string) => {
@@ -235,6 +266,23 @@ export function RoomComposer({
     insertMention(view, handle, range);
     setExcluded((current) => current.filter((value) => value !== handle));
     setActive(0);
+  };
+  const pick = (
+    view: EditorView,
+    suggestion: Suggestion,
+    range: { readonly from: number; readonly to: number },
+  ) => {
+    if (suggestion.type === "member") {
+      insertChip(view, suggestion.speaker.handle, range);
+      return;
+    }
+    const invite = roomInviteFor(
+      suggestion.candidate,
+      [...handles, ...liveInvites.map((entry) => entry.speaker.handle)],
+      ThreadId.make(randomUUID()),
+    );
+    setInvites([...liveInvites, invite]);
+    insertChip(view, invite.speaker.handle, range);
   };
   const addFiles = (list: ReadonlyArray<File>) => {
     const added = list.filter((file) => file.size > 0).map(draftFileOf);
@@ -257,15 +305,17 @@ export function RoomComposer({
     setSending(true);
     const sent = await props.onSend({
       text,
-      mentions,
+      mentions: [...mentions, ...sentInvites.map((invite) => invite.speaker.handle)],
       replyTo: props.reply?.seq ?? null,
       attachments: uploaded,
+      invites: sentInvites,
     });
     setSending(false);
     if (!sent) return;
     clearDraft(view);
     setPicked([]);
     setExcluded([]);
+    setInvites([]);
     // The room keeps its own copies, so the uploads can go.
     for (const file of files) dropFile(file);
     setFiles([]);
@@ -285,7 +335,7 @@ export function RoomComposer({
         return true;
       }
       if (event.key === "Tab" || event.key === "Enter") {
-        insertChip(view, highlighted.handle, query);
+        pick(view, highlighted, query);
         return true;
       }
       if (event.key === "Escape") {
@@ -400,7 +450,7 @@ export function RoomComposer({
                 checked={recipients.length === 0}
                 onCheckedChange={() => {
                   setPicked([]);
-                  setExcluded(handles);
+                  setExcluded([...handles, ...liveInvites.map((invite) => invite.speaker.handle)]);
                 }}
               >
                 <T>Everyone</T>
@@ -434,6 +484,9 @@ export function RoomComposer({
               key={speaker.threadId}
               className="inline-flex max-w-64 min-w-0 items-center gap-0.5 rounded-full bg-secondary ps-0.5 text-secondary-foreground"
             >
+              {handles.includes(speaker.handle) ? null : (
+                <PlusIcon aria-hidden className="ms-1 size-3 shrink-0 text-muted-foreground" />
+              )}
               <RoomSpeakerChip speaker={speaker} />
               <Button
                 size="icon-xs"
@@ -459,23 +512,40 @@ export function RoomComposer({
               aria-label={gt("Members")}
               className="absolute bottom-full left-0 z-10 mb-1 flex max-w-full min-w-40 flex-col rounded-md border bg-popover p-1 shadow-md"
             >
-              {suggestions.map((speaker) => (
+              {suggestions.map((suggestion) => (
                 <Button
-                  key={speaker.threadId}
+                  key={
+                    suggestion.type === "member"
+                      ? suggestion.speaker.threadId
+                      : suggestion.candidate.key
+                  }
                   size="xs"
-                  variant={speaker === highlighted ? "secondary" : "ghost"}
+                  variant={suggestion === highlighted ? "secondary" : "ghost"}
                   className="justify-start"
                   role="option"
-                  aria-selected={speaker === highlighted}
+                  aria-selected={suggestion === highlighted}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
-                    if (editor !== null && query !== null) {
-                      insertChip(editor.view, speaker.handle, query);
-                    }
+                    if (editor !== null && query !== null) pick(editor.view, suggestion, query);
                   }}
                 >
-                  <RoomSpeakerChip speaker={speaker} />
-                  <span className="shrink-0 text-muted-foreground">{`@${speaker.handle}`}</span>
+                  {suggestion.type === "member" ? (
+                    <>
+                      <RoomSpeakerChip speaker={suggestion.speaker} />
+                      <span className="shrink-0 text-muted-foreground">
+                        {`@${suggestion.speaker.handle}`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <RoomModelChip candidate={suggestion.candidate} />
+                      <span className="shrink-0 text-muted-foreground">
+                        <T context="a model the room does not have yet; mentioning it adds one">
+                          new member
+                        </T>
+                      </span>
+                    </>
+                  )}
                 </Button>
               ))}
             </div>
@@ -490,10 +560,12 @@ export function RoomComposer({
               <span className="pointer-events-none absolute start-3 top-1.5 text-muted-foreground">
                 {props.disabled
                   ? gt("This room is read-only.")
-                  : gt("Message the room. Type @ to ask a member.")}
+                  : gt("Message the room. Type @ to ask a member or add a model.")}
               </span>
             ) : null}
-            <RoomMentionSpeakersContext value={props.speakers}>
+            <RoomMentionSpeakersContext
+              value={[...props.speakers, ...invites.map((invite) => invite.speaker)]}
+            >
               <EditorContent editor={editor} />
             </RoomMentionSpeakersContext>
           </div>

@@ -4,7 +4,14 @@ import type {
   RoomRequestState,
 } from "@t3tools/client-runtime/state/room-timeline";
 import { readSelectedEffortValue } from "@t3tools/client-runtime/state/thread-execution";
-import type { ModelSelection, RoomMessage, ThreadId } from "@t3tools/contracts";
+import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
+import {
+  freeRoomHandle,
+  type ModelSelection,
+  type RoomMessage,
+  roomHandleFor,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { DEFAULT_VARIANT_CHOICE_ID, getProviderOptionCurrentValue } from "@t3tools/shared/model";
 import { msg } from "gt-react";
 
@@ -20,6 +27,50 @@ export interface RoomSpeaker {
   readonly name: string;
   readonly title: string | null;
   readonly provider: ProviderInstanceEntry | undefined;
+}
+
+/** A model the user can bring into the room by mentioning it. */
+export interface RoomModelCandidate {
+  readonly key: string;
+  /** With the options the user last picked for this model. */
+  readonly selection: ModelSelection;
+  /** Model and effort, as the room names members. */
+  readonly name: string;
+  readonly provider: ProviderInstanceEntry | undefined;
+}
+
+/** A model mentioned in the composer, which joins as a new member when the message goes out. */
+export interface RoomComposerInvite {
+  readonly speaker: RoomSpeaker;
+  readonly selection: ModelSelection;
+}
+
+/** The member a picked model becomes, under the first handle no member or other invite holds. */
+export function roomInviteFor(
+  candidate: RoomModelCandidate,
+  takenHandles: ReadonlyArray<string>,
+  threadId: ThreadId,
+): RoomComposerInvite {
+  const handle = freeRoomHandle(
+    roomHandleFor({
+      model: candidate.selection.model,
+      providerInstanceId: candidate.selection.instanceId,
+    }),
+    new Set(takenHandles),
+  );
+  return {
+    selection: candidate.selection,
+    speaker: { threadId, handle, name: candidate.name, title: null, provider: candidate.provider },
+  };
+}
+
+/** An invited member's thread title: the message that invites it, without its mentions. */
+export function roomInviteTitle(text: string, roomTitle: string): string {
+  return deriveThreadTitleSeed({
+    text: text.replace(/(^|\s)@[a-z0-9-]+(?![a-z0-9-])/gu, "$1"),
+    attachments: [],
+    fallbackLabels: [roomTitle],
+  });
 }
 
 /** A member in a line of text, such as "Opus 5.5 xh (实现群聊…)". */

@@ -297,7 +297,7 @@ export type RoomHistoryResult = typeof RoomHistoryResult.Type;
 export const RoomGetMessageInput = Schema.Struct({ roomId: RoomId, seq: PositiveInt });
 export type RoomGetMessageInput = typeof RoomGetMessageInput.Type;
 
-const ROOM_MAX_INVITES = 4;
+export const ROOM_MAX_INVITES = 4;
 
 /** A model the user's message brings in: it joins as a new member thread, then the message wakes it. */
 export const RoomInvite = Schema.Struct({

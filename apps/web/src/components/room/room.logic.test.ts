@@ -1,9 +1,11 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   composerAudience,
   mentionQueryAt,
+  roomInviteFor,
+  roomInviteTitle,
   roomSpeakerModelName,
   roomTitlePrefix,
   typedMentions,
@@ -75,4 +77,28 @@ it("cuts a thread title to its first few characters, counting CJK as wide", () =
   expect(roomTitlePrefix("实现群聊（Room）Phase 2")).toBe("实现群聊（Room）…");
   expect(roomTitlePrefix("Room member Alpha")).toBe("Room member Alph…");
   expect(roomTitlePrefix("Fix the build")).toBe("Fix the build");
+});
+
+describe("room invites", () => {
+  const candidate = (instanceId: string, model: string) => ({
+    key: `model:${instanceId}:${model}`,
+    selection: { instanceId: ProviderInstanceId.make(instanceId), model },
+    name: model,
+    provider: undefined,
+  });
+
+  it("names a new member after its model, past the handles members and other invites hold", () => {
+    const thread = ThreadId.make("thread-new");
+    expect(
+      roomInviteFor(candidate("claudeAgent", "claude-opus-5-5"), [], thread).speaker.handle,
+    ).toBe("claude");
+    expect(
+      roomInviteFor(candidate("codex", "gpt-6.2-sol"), ["codex", "codex-2"], thread).speaker.handle,
+    ).toBe("codex-3");
+  });
+
+  it("titles the new thread after the message, without its mentions", () => {
+    expect(roomInviteTitle("@codex-2 review the diff", "Auth")).toBe("review the diff");
+    expect(roomInviteTitle("@codex-2", "Auth")).toBe("Auth");
+  });
 });

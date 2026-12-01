@@ -15,6 +15,11 @@ Every top-level thread in the task group is a member, named by a handle such as 
 thread** in the room. Moving a thread out of the group removes it; if it comes back, it starts
 fresh and does not get what it missed.
 
+To bring in a model the room doesn't have, type `@` and part of its name, such as `@sol`, and
+pick it. When you send, it joins as a new member and your message wakes it. It works in the same
+checkout as the room's first member, with that member's permissions, and sees the room only from
+the moment it joins.
+
 A member answers you the way it would in its own thread: its final message is its reply to you,
 and it shows in full in the room's timeline. The work before it, such as tool calls, folds to one
 line until you open it. **Show beside** opens a member's whole thread next to the room. Members

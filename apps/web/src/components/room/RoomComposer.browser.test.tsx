@@ -1,4 +1,10 @@
-import { EnvironmentId, ThreadId, TaskGroupId, type RoomState } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderInstanceId,
+  ThreadId,
+  TaskGroupId,
+  type RoomState,
+} from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -41,7 +47,7 @@ vi.mock("~/lib/attachmentUploadQueue", async (importOriginal) => {
       })),
   };
 });
-import type { RoomSpeaker } from "./room.logic";
+import type { RoomModelCandidate, RoomSpeaker } from "./room.logic";
 import { RoomComposer, type RoomComposerHandle } from "./RoomComposer";
 
 const member = (handle: string, name = handle, title: string | null = null): RoomSpeaker => ({
@@ -71,6 +77,7 @@ const composer = (fields: Partial<Parameters<typeof RoomComposer>[0]> = {}) => (
   <RoomComposer
     environmentId={EnvironmentId.make("environment-test")}
     speakers={[opus, gpt]}
+    findModels={() => []}
     state={state()}
     disabled={false}
     reply={null}
@@ -101,6 +108,7 @@ it("picks a member with @ as a chip that names it and sends its handle", async (
     mentions: ["codex"],
     replyTo: null,
     attachments: [],
+    invites: [],
   });
   await expect.element(input).toHaveTextContent("");
 });
@@ -120,6 +128,7 @@ it("finds a member by its thread title", async () => {
     mentions: ["claude"],
     replyTo: null,
     attachments: [],
+    invites: [],
   });
 });
 
@@ -137,6 +146,7 @@ it("a handle typed out in full asks that member", async () => {
     mentions: ["beta"],
     replyTo: null,
     attachments: [],
+    invites: [],
   });
 });
 
@@ -157,6 +167,7 @@ it("a reply asks the member it answers until the user takes it off", async () =>
     mentions: [],
     replyTo: 2,
     attachments: [],
+    invites: [],
   });
 });
 
@@ -221,6 +232,57 @@ it("sends the files attached to a message", async () => {
         sizeBytes: 5,
       },
     ],
+    invites: [],
   });
   await expect.element(screen.getByText("notes.txt")).not.toBeInTheDocument();
+});
+
+const sol: RoomModelCandidate = {
+  key: "model:codex:gpt-6.2-sol",
+  selection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.2-sol" },
+  name: "GPT-6.2 Sol xh",
+  provider: undefined,
+};
+
+it("brings in a model the room lacks, under a handle no member holds", async () => {
+  const onSend = vi.fn(async () => true);
+  await using screen = await render(
+    composer({ onSend, findModels: (query) => (query.length >= 2 ? [sol] : []) }),
+  );
+  const input = screen.getByRole("textbox", { name: "Message the room" });
+  await userEvent.click(input);
+  await userEvent.keyboard("@sol");
+  await expect
+    .element(page.getByRole("option", { name: "GPT-6.2 Sol xh new member" }))
+    .toBeVisible();
+  await userEvent.keyboard("{Tab}");
+  await expect.element(input.getByText("GPT-6.2 Sol xh")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Remove GPT-6.2 Sol xh" })).toBeVisible();
+  await userEvent.keyboard("review the diff{Enter}");
+  expect(onSend).toHaveBeenCalledWith({
+    text: "@codex-2 review the diff",
+    mentions: ["codex-2"],
+    replyTo: null,
+    attachments: [],
+    invites: [
+      {
+        selection: sol.selection,
+        speaker: expect.objectContaining({ handle: "codex-2", name: "GPT-6.2 Sol xh" }),
+      },
+    ],
+  });
+});
+
+it("drops a model whose chip the user deleted", async () => {
+  const onSend = vi.fn(async () => true);
+  await using screen = await render(composer({ onSend, findModels: () => [sol] }));
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.keyboard("@sol{Tab}{Backspace}{Backspace}never mind{Enter}");
+  expect(onSend).toHaveBeenCalledWith({
+    text: "never mind",
+    mentions: [],
+    replyTo: null,
+    attachments: [],
+    invites: [],
+  });
 });
