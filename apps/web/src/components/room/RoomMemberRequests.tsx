@@ -121,7 +121,7 @@ function MemberQuestion(props: {
     setResponding(false);
   };
   return (
-    <section className="flex flex-col gap-1">
+    <section className="flex flex-col gap-1 rounded-lg border bg-background p-2">
       <p className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
         <span className="min-w-0 truncate">
           <T>
