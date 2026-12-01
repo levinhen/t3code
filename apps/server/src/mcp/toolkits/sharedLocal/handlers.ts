@@ -69,7 +69,11 @@ const run = Effect.fn("SharedLocalTools.run")(function* (
 ) {
   const caller = yield* loadCaller();
   yield* assertLiveCaller(caller);
-  if (caller.caller === undefined || callerLinkOrigin(caller) !== undefined) {
+  if (
+    caller.caller === undefined ||
+    caller.scope.sharedLocal !== true ||
+    callerLinkOrigin(caller) !== undefined
+  ) {
     return yield* denied("Shared tools are available only to an active local project thread.");
   }
   if (mode === "action") {
@@ -127,7 +131,11 @@ const run = Effect.fn("SharedLocalTools.run")(function* (
     const fresh = yield* loadCaller();
     yield* assertLiveCaller(fresh);
     yield* assertFullAccess(fresh, "Shared actions require a full-access/default thread.");
-    if (fresh.caller === undefined || callerLinkOrigin(fresh) !== undefined) {
+    if (
+      fresh.caller === undefined ||
+      fresh.scope.sharedLocal !== true ||
+      callerLinkOrigin(fresh) !== undefined
+    ) {
       return yield* denied("Shared tools are available only to an active local project thread.");
     }
   }

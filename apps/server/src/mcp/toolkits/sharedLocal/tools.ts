@@ -30,7 +30,7 @@ const Catalog = Tool.make("t3_shared_tools", {
 })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessSharedLocalProject);
 
 const parameters = {
   operation: Schema.String,
@@ -45,7 +45,7 @@ const Query = Tool.make("t3_shared_query", {
 })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessSharedLocalProject);
 
 const Action = Tool.make("t3_shared_action", {
   ...common,
@@ -55,6 +55,6 @@ const Action = Tool.make("t3_shared_action", {
 })
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessSharedLocalProject);
 
 export const SharedLocalToolkit = Toolkit.make(Catalog, Query, Action);

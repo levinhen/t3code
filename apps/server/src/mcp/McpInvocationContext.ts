@@ -166,6 +166,8 @@ export interface McpInvocationScope {
   readonly forge?: boolean;
   /** True while the calling thread is a member of an open room; `/mcp` reads it per request. */
   readonly room?: boolean;
+  /** True only for threads in a host-configured shared-tool project. */
+  readonly sharedLocal?: boolean;
 }
 
 /**
@@ -260,6 +262,13 @@ export const hiddenUnlessRoomMember = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.thread !== undefined && scope.room === true;
+};
+
+/** Shared host tools are absent from discovery outside explicitly enabled projects. */
+export const hiddenUnlessSharedLocalProject = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && scope.sharedLocal === true;
 };
 
 export type McpCapabilityError<C extends McpCapability> = C extends "preview"

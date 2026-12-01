@@ -41,6 +41,7 @@ import * as MilestoneEvents from "../milestones/MilestoneEvents.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as PullRequestWatchService from "../pullRequest/PullRequestWatchService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -351,6 +352,50 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.orElseSucceed(() => undefined),
           ),
   });
+  // Match the host's registry by canonical project root, never by a caller-supplied path.
+  const projects = yield* Effect.serviceOption(ProjectService.ProjectService);
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const home = yield* HostProcess.HomeDirectory;
+  const registryPath = path.join(home, ".t3", "shared", "mcp", "registry.json");
+  const sharedLocalRoots = yield* fs.readFileString(registryPath).pipe(
+    Effect.flatMap((raw) => Effect.try(() => JSON.parse(raw) as unknown)),
+    Effect.map(
+      Schema.decodeUnknownOption(Schema.Struct({ projects: Schema.Array(Schema.String) })),
+    ),
+    Effect.map((decoded) => (Option.isSome(decoded) ? decoded.value.projects : [])),
+    Effect.flatMap((roots) =>
+      Effect.forEach(roots, (root) => fs.realPath(root).pipe(Effect.option)),
+    ),
+    Effect.map(
+      (roots) => new Set(roots.flatMap((root) => (Option.isSome(root) ? [root.value] : []))),
+    ),
+    Effect.orElseSucceed(() => new Set<string>()),
+  );
+  const sharedLocalOfThread = yield* Cache.make({
+    capacity: 1_000,
+    timeToLive: Duration.seconds(30),
+    lookup: (threadId: ThreadId): Effect.Effect<boolean> =>
+      sharedLocalRoots.size === 0 || Option.isNone(projects) || Option.isNone(projections)
+        ? Effect.succeed(false)
+        : projections.value.getThreadShell(threadId).pipe(
+            Effect.flatMap((thread) =>
+              thread === null || thread.linkOrigin !== undefined
+                ? Effect.succeed(Option.none())
+                : projects.value.getById(thread.projectId),
+            ),
+            Effect.flatMap(
+              Option.match({
+                onNone: () => Effect.succeed(false),
+                onSome: (project) =>
+                  fs
+                    .realPath(project.workspaceRoot)
+                    .pipe(Effect.map((root) => sharedLocalRoots.has(root))),
+              }),
+            ),
+            Effect.catchCause(() => Effect.succeed(false)),
+          ),
+  });
   const authenticateRequest = Effect.fn("McpHttpServer.authenticateRequest")(function* (
     request: HttpServerRequest.HttpServerRequest,
   ) {
@@ -388,6 +433,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       limited.thread === undefined
         ? undefined
         : yield* Cache.get(forgeOfThread, limited.thread.threadId);
+    const sharedLocal =
+      limited.thread === undefined
+        ? false
+        : yield* Cache.get(sharedLocalOfThread, limited.thread.threadId);
     const room =
       limited.thread !== undefined &&
       Option.isSome(rooms) &&
@@ -400,6 +449,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(room ? { room } : {}),
+      ...(sharedLocal ? { sharedLocal } : {}),
     };
   });
   // Untraced: a span here would wrap the tool call; the HTTP server span already covers it.
