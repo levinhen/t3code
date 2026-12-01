@@ -101,16 +101,11 @@ export function roomMemberStatusLabel(status: RoomMemberStatus, resolve: Message
   return resolve(MEMBER_STATUS_LABEL[status]);
 }
 
-/** Whom a request from the user wakes, as the composer says it before sending. */
+/** Whom the user's message wakes, as the composer says it before sending. */
 export function composerAudience(
-  input: {
-    readonly mentions: ReadonlyArray<string>;
-    readonly notifyOnly: boolean;
-    readonly memberCount: number;
-  },
+  input: { readonly mentions: ReadonlyArray<string>; readonly memberCount: number },
   resolve: MessageResolver = m,
 ): string {
-  if (input.notifyOnly) return resolve(msg("Notify only: wakes no one"));
   if (input.mentions.length > 0) {
     return resolve(
       msg("Wakes {handles}", { handles: input.mentions.map((handle) => `@${handle}`).join(", ") }),

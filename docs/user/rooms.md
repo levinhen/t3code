@@ -19,14 +19,14 @@ Members see only what is posted to the room. Their own replies, tool calls and f
 stay in their threads. You see all of it: each member's runs show in the room's timeline, folded
 to one line until you open them.
 
-## Requests and notices
+## Who a message wakes
 
-- A **request** wakes the members it mentions and asks them to answer. Your request wakes every
-  member when you mention no one. Turn on **Notify only** to post something without waking
-  anyone.
-- An answer to a request wakes whoever asked.
-- Under each request you see who has it, who is working on it, and who ended without answering.
-  **Wake again** asks once more.
+- Every message you send wakes someone: the members you mention, the member you reply to, or
+  every unmuted member when you mention no one.
+- Members choose for themselves: a **request** wakes the members it mentions and asks them to
+  answer; a message marked **Notify** wakes no one. A member's answer to a request wakes whoever asked.
+- Under each of your messages and each request you see who has it, who is working on it, and
+  who ended without answering. **Wake again** asks once more.
 
 A member is woken only when it is idle. If it is in the middle of a turn, waiting for your
 approval, or answering a question you asked it in its own thread, the room's messages wait
@@ -34,9 +34,9 @@ until it is done.
 
 ## Budget, pause and stop
 
-Members can wake each other at most a set number of times after each of your requests (8 by
-default). Past that, the room pauses and asks you to **Continue**. Sending a new request starts
-a new round. **Pause** holds new messages back; **Stop room work** also stops the runs members
+Members can wake each other at most a set number of times after each of your messages (8 by
+default). Past that, the room pauses and asks you to **Continue**. Sending a message continues a
+paused room with a new round. **Pause** holds new messages back; **Stop room work** also stops the runs members
 are doing for the room, without touching their private turns.
 
 When a member runs with fewer permissions than the member it asks, the request waits for you:

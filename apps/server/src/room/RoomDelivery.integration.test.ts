@@ -310,7 +310,6 @@ it.effect("delivers room messages through the orchestrator only to idle members"
         roomId: room,
         messageId: RoomMessageId.make("ask"),
         text: "Both of you: review session.ts.",
-        kind: "request",
         mentions: [busyHandle, idleHandle],
       });
       yield* worker.sweep;

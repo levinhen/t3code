@@ -27,6 +27,7 @@ export interface WakeReplyTarget {
 
 export interface WakePost {
   readonly author: WakeAuthor;
+  /** A member's choice; the user's posts always wake someone, so theirs is ignored. */
   readonly kind: RoomPostKind;
   readonly mentions: RoomMentions;
   readonly replyTo: WakeReplyTarget | null;
@@ -39,9 +40,9 @@ export type WakeRecipientsResult =
 const authorThreadId = (author: WakeAuthor) => (author.type === "agent" ? author.threadId : null);
 
 /**
- * Who a post wakes. A request wakes the members it mentions; `all`, and a user's request that
- * mentions no one, wake every unmuted member but the author. A reply to a request also wakes the
- * request's author once. A notify wakes no one else. Mentions in the text never count.
+ * Who a post wakes. A member's request wakes whom it mentions, its reply to a request wakes the
+ * asker, and its notify wakes no one else. The user's post wakes whom it mentions, else the member
+ * it replies to, else every unmuted member. Mentions in the text never count.
  */
 export function wakeRecipients(
   post: WakePost,
@@ -79,9 +80,17 @@ export function wakeRecipients(
     };
   }
 
+  const fromUser = post.author.type === "user";
+  const { replyTo } = post;
+  // The user answering a member asks that member, whatever kind of message it answers.
+  const requester =
+    replyTo !== null && (fromUser || replyTo.kind === "request")
+      ? others.find((member) => member.threadId === replyTo.authorThreadId)
+      : undefined;
   const recipients = new Map<ThreadId, WakeMember>();
-  if (post.kind === "request") {
-    const broadcast = post.mentions === "all" || (post.author.type === "user" && !mentionsSomeone);
+  if (fromUser || post.kind === "request") {
+    const broadcast =
+      post.mentions === "all" || (fromUser && !mentionsSomeone && requester === undefined);
     if (broadcast) {
       for (const member of others) if (!member.muted) recipients.set(member.threadId, member);
     } else {
@@ -90,11 +99,7 @@ export function wakeRecipients(
       }
     }
   }
-  const requester = post.replyTo?.kind === "request" ? post.replyTo.authorThreadId : null;
-  if (requester !== null && requester !== self) {
-    const member = members.find((candidate) => candidate.threadId === requester);
-    if (member !== undefined) recipients.set(member.threadId, member);
-  }
+  if (requester !== undefined) recipients.set(requester.threadId, requester);
   return { type: "ok", recipients: [...recipients.values()] };
 }
 

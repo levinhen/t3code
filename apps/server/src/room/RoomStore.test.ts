@@ -30,11 +30,11 @@ const setup = Effect.gen(function* () {
   return { store, claudeGen: a!.member.generation, codexGen: b!.member.generation };
 });
 
-const userPost = (id: string, kind: "notify" | "request", mentions: RoomMentions = []) => ({
+const userPost = (id: string, mentions: RoomMentions = []) => ({
   roomId,
   messageId: RoomMessageId.make(id),
   author: { type: "user" } as const,
-  kind,
+  kind: "request" as const,
   mentions,
   replyTo: null,
   text: `user ${id}`,
@@ -68,7 +68,7 @@ const agentPost = (
 it.effect("a user request opens a batch, becomes the goal and wakes every member", () =>
   Effect.gen(function* () {
     const { store } = yield* setup;
-    const { message, wakes } = yield* store.post(userPost("u1", "request"));
+    const { message, wakes } = yield* store.post(userPost("u1"));
     const state = (yield* store.getState(roomId))!;
     assert.strictEqual(state.goalSeq, message.seq);
     assert.deepStrictEqual(state.batch, { seq: message.seq, granted: 8, used: 0 });
@@ -85,13 +85,11 @@ it.effect("a user request opens a batch, becomes the goal and wakes every member
 it.effect("a retry posts once and a changed retry is refused", () =>
   Effect.gen(function* () {
     const { store } = yield* setup;
-    const first = yield* store.post(userPost("same", "notify"));
-    const again = yield* store.post(userPost("same", "notify"));
+    const first = yield* store.post(userPost("same"));
+    const again = yield* store.post(userPost("same"));
     assert.isTrue(again.replayed);
     assert.strictEqual(again.message.seq, first.message.seq);
-    const changed = yield* store
-      .post({ ...userPost("same", "notify"), text: "different" })
-      .pipe(Effect.flip);
+    const changed = yield* store.post({ ...userPost("same"), text: "different" }).pipe(Effect.flip);
     assert.strictEqual(changed._tag === "RoomError" && changed.reason, "conflict");
   }).pipe(Effect.provide(layer)),
 );
@@ -99,7 +97,7 @@ it.effect("a retry posts once and a changed retry is refused", () =>
 it.effect("member wakes spend the batch, hold past it, and continue after resume", () =>
   Effect.gen(function* () {
     const { store } = yield* setup;
-    const open = yield* store.post(userPost("u1", "request", ["claude"]));
+    const open = yield* store.post(userPost("u1", ["claude"]));
     yield* store.control({
       roomId,
       operationId: "budget",
@@ -108,7 +106,7 @@ it.effect("member wakes spend the batch, hold past it, and continue after resume
       now,
     });
     // set-budget applies to batches opened after it.
-    const batch = yield* store.post(userPost("u2", "request", ["claude"]));
+    const batch = yield* store.post(userPost("u2", ["claude"]));
     const r1 = yield* store.post(agentPost("a1", claude, "claude", { mentions: ["codex"] }));
     const r2 = yield* store.post(agentPost("a2", codex, "codex", { mentions: ["claude"] }));
     const r3 = yield* store.post(agentPost("a3", claude, "claude", { mentions: ["codex"] }));
@@ -147,6 +145,30 @@ it.effect("member wakes spend the batch, hold past it, and continue after resume
   }).pipe(Effect.provide(layer)),
 );
 
+it.effect("the user answering a notice in a paused room wakes its author in a new round", () =>
+  Effect.gen(function* () {
+    const { store } = yield* setup;
+    const goal = yield* store.post(userPost("u1", ["claude"]));
+    const notice = yield* store.post(agentPost("a1", claude, "claude", { kind: "notify" }));
+    yield* store.control({
+      roomId,
+      operationId: "pause",
+      expectedVersion: (yield* store.getState(roomId))!.version,
+      action: { type: "pause" },
+      now,
+    });
+    const reply = yield* store.post({ ...userPost("u2"), replyTo: notice.message.seq });
+    assert.deepStrictEqual(
+      reply.wakes.map((wake) => wake.threadId),
+      [claude],
+    );
+    const state = (yield* store.getState(roomId))!;
+    assert.strictEqual(state.pausedAt, null);
+    assert.strictEqual(state.goalSeq, goal.message.seq);
+    assert.deepStrictEqual(state.batch, { seq: reply.message.seq, granted: 8, used: 0 });
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("a control command from a stale view is refused and a retry replays", () =>
   Effect.gen(function* () {
     const { store } = yield* setup;
@@ -170,7 +192,7 @@ it.effect("a control command from a stale view is refused and a retry replays", 
 it.effect("one delivery at a time per member; a cancelled one hands its wakes back", () =>
   Effect.gen(function* () {
     const { store, codexGen } = yield* setup;
-    const posted = yield* store.post(userPost("u1", "request", ["codex"]));
+    const posted = yield* store.post(userPost("u1", ["codex"]));
     const member = { roomId, threadId: codex, generation: codexGen };
     assert.deepStrictEqual(yield* store.pendingMembers(), [member]);
     const version = (yield* store.getState(roomId))!.version;
@@ -215,7 +237,7 @@ it.effect("one delivery at a time per member; a cancelled one hands its wakes ba
 it.effect("a claim fails once the room changed under it", () =>
   Effect.gen(function* () {
     const { store, codexGen } = yield* setup;
-    const posted = yield* store.post(userPost("u1", "request", ["codex"]));
+    const posted = yield* store.post(userPost("u1", ["codex"]));
     const version = (yield* store.getState(roomId))!.version;
     yield* store.control({
       roomId,
@@ -243,7 +265,7 @@ it.effect("a claim fails once the room changed under it", () =>
 it.effect("leaving releases a member's wakes and joining again starts a new generation", () =>
   Effect.gen(function* () {
     const { store } = yield* setup;
-    const batch = yield* store.post(userPost("u1", "request", ["claude"]));
+    const batch = yield* store.post(userPost("u1", ["claude"]));
     yield* store.post(agentPost("a1", claude, "claude", { mentions: ["codex"] }));
     const left = yield* store.leave({ roomId, threadId: codex, now });
     assert.strictEqual(left?.notice?.systemKind, "member-left");

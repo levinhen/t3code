@@ -46,7 +46,7 @@ const services = Effect.gen(function* () {
 
 const userAsks = (mentions: ReadonlyArray<string>, text = "Please look at session.ts.") =>
   Effect.flatMap(RoomService.RoomService, (rooms) =>
-    rooms.post({ roomId: room, messageId: nextId(), text, kind: "request", mentions }),
+    rooms.post({ roomId: room, messageId: nextId(), text, mentions }),
   );
 
 const memberPosts = (
@@ -507,7 +507,6 @@ describe("room deliveries", () => {
           roomId: room,
           messageId: nextId(),
           text: index === 0 ? long : `note ${index}`,
-          kind: "notify",
           mentions: [],
         });
       }

@@ -1,14 +1,12 @@
-import type { RoomMember, RoomMentions, RoomPostKind, RoomState } from "@t3tools/contracts";
+import type { RoomMember, RoomMentions, RoomState } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { PauseCircleIcon, SendHorizontalIcon, XIcon } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { composerRequiresModifier } from "~/composer-logic";
 import { useClientSettings } from "~/hooks/useSettings";
-import { cn } from "~/lib/utils";
 import { ComposerBanner } from "../chat/ComposerBanner";
 import { Button } from "../ui/button";
-import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { applyMention, composerAudience, mentionQueryAt } from "./room.logic";
 
@@ -19,7 +17,7 @@ export interface RoomComposerReply {
   readonly mention: string | null;
 }
 
-/** Writes to the room: text, whom it asks, whether it only informs, and what it answers. */
+/** Writes to the room: text, whom it asks, and what it answers. */
 export function RoomComposer(props: {
   readonly members: ReadonlyArray<RoomMember>;
   readonly state: RoomState;
@@ -29,7 +27,6 @@ export function RoomComposer(props: {
   readonly onContinue: () => void;
   readonly onSend: (input: {
     readonly text: string;
-    readonly kind: RoomPostKind;
     readonly mentions: RoomMentions;
     readonly replyTo: number | null;
   }) => Promise<boolean>;
@@ -41,7 +38,6 @@ export function RoomComposer(props: {
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
   const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
-  const [notifyOnly, setNotifyOnly] = useState(false);
   const [sending, setSending] = useState(false);
   const handles = props.members.map((member) => member.handle);
   const mentions = [
@@ -74,7 +70,6 @@ export function RoomComposer(props: {
     setSending(true);
     const sent = await props.onSend({
       text: trimmed,
-      kind: notifyOnly ? "notify" : "request",
       mentions,
       replyTo: props.reply?.seq ?? null,
     });
@@ -83,7 +78,6 @@ export function RoomComposer(props: {
     setText("");
     setCaret(0);
     setPicked([]);
-    setNotifyOnly(false);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -111,9 +105,9 @@ export function RoomComposer(props: {
               <ComposerBanner.Content>
                 {props.state.pauseReason === "budget"
                   ? gt(
-                      "Members used this round's wakes. Continue, or send a request to start a new round.",
+                      "Members used this round's wakes. Continue, or send a message to start a new round.",
                     )
-                  : gt("The room is paused. Continue, or send a request to start a new round.")}
+                  : gt("The room is paused. Continue, or send a message to start a new round.")}
               </ComposerBanner.Content>
               {props.disabled ? null : (
                 <ComposerBanner.Actions>
@@ -155,17 +149,15 @@ export function RoomComposer(props: {
                 size="xs"
                 variant={on ? "secondary" : "ghost-muted"}
                 aria-pressed={on}
-                disabled={props.disabled || notifyOnly}
+                disabled={props.disabled}
                 onClick={() => toggle(member.handle)}
               >
                 {`@${member.handle}`}
               </Button>
             );
           })}
-          <span
-            className={cn("ms-auto text-muted-foreground", notifyOnly && "text-warning-foreground")}
-          >
-            {composerAudience({ mentions, notifyOnly, memberCount: props.members.length }, m)}
+          <span className="ms-auto text-muted-foreground">
+            {composerAudience({ mentions, memberCount: props.members.length }, m)}
           </span>
         </div>
         <div className="relative">
@@ -208,23 +200,14 @@ export function RoomComposer(props: {
             onKeyDown={onKeyDown}
           />
         </div>
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Switch
-              checked={notifyOnly}
-              disabled={props.disabled}
-              onCheckedChange={(checked) => setNotifyOnly(Boolean(checked))}
-            />
-            <T>Notify only</T>
-          </label>
+        <div className="flex justify-end">
           <Button
             size="sm"
-            className="ms-auto"
             disabled={props.disabled || sending || text.trim().length === 0}
             onClick={() => void submit()}
           >
             <SendHorizontalIcon aria-hidden />
-            {notifyOnly ? <T>Post</T> : <T>Send request</T>}
+            <T>Send</T>
           </Button>
         </div>
       </div>

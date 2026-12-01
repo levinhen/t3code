@@ -64,13 +64,11 @@ export function RoomMessageRow(props: {
   const fromUser = message.author.type === "user";
   const author = message.author.type === "agent" ? `@${message.author.handle}` : gt("You");
   const audience =
-    message.kind !== "request"
-      ? null
-      : message.mentions === "all" || message.mentions.length === 0
-        ? fromUser
-          ? gt("everyone")
-          : null
-        : message.mentions.map((handle) => `@${handle}`).join(", ");
+    message.mentions === "all"
+      ? gt("everyone")
+      : message.mentions.length > 0
+        ? message.mentions.map((handle) => `@${handle}`).join(", ")
+        : null;
   return (
     <div
       className={cn("group/room-message flex flex-col gap-1", fromUser && "items-end")}
@@ -81,7 +79,9 @@ export function RoomMessageRow(props: {
         {message.author.type === "agent" && message.author.model !== null ? (
           <span>{message.author.model}</span>
         ) : null}
-        {message.kind === "request" ? (
+        {fromUser ? (
+          <span>{`→ ${audience ?? gt("everyone")}`}</span>
+        ) : message.kind === "request" ? (
           <Badge variant="info">
             {audience === null ? gt("Request") : gt("Request → {audience}", { audience })}
           </Badge>

@@ -17,7 +17,6 @@ import {
   type RoomHistoryResult,
   type RoomMentions,
   RoomMessageId,
-  type RoomPostKind,
   type TaskGroupId,
   type ThreadId,
   roomRunOwner,
@@ -233,7 +232,6 @@ function LoadedRoomView(props: {
   };
   const send = async (input: {
     readonly text: string;
-    readonly kind: RoomPostKind;
     readonly mentions: RoomMentions;
     readonly replyTo: number | null;
   }) => {
@@ -243,7 +241,6 @@ function LoadedRoomView(props: {
         roomId,
         messageId: RoomMessageId.make(randomUUID()),
         text: input.text,
-        kind: input.kind,
         mentions: input.mentions,
         ...(input.replyTo === null ? {} : { replyTo: input.replyTo }),
       },

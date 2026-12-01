@@ -82,6 +82,7 @@ export interface RoomPostRecord {
   readonly roomId: RoomId;
   readonly messageId: RoomMessageId;
   readonly author: RoomPostAuthor;
+  /** A member's choice; ignored for the user, whose posts are requests. */
   readonly kind: RoomPostKind;
   readonly mentions: RoomMentions;
   readonly replyTo: number | null;
@@ -754,7 +755,10 @@ const make = Effect.gen(function* () {
       ORDER BY thread_id
     `.pipe(Effect.map((rows) => rows.map((row) => publicWake(toWake(row)))));
 
-  const post = Effect.fn("RoomStore.post")(function* (record: RoomPostRecord) {
+  const post = Effect.fn("RoomStore.post")(function* (posted: RoomPostRecord) {
+    // The user's posts have no kind of their own; they are stored as requests.
+    const record: RoomPostRecord =
+      posted.author.type === "user" ? { ...posted, kind: "request" } : posted;
     const requestHash = postKey(record);
     const invalid = (problem: string) =>
       new RoomError({ roomId: record.roomId, reason: "invalid", problem });
@@ -835,7 +839,8 @@ const make = Effect.gen(function* () {
         if (recipients.type === "invalid") return yield* invalid(recipients.problem);
 
         // Writers hold the database, so the next seq is the state's last one plus one.
-        const opensBatch = author.type === "user" && record.kind === "request";
+        // Every user post asks for work, so it starts a new round of member wakes.
+        const opensBatch = author.type === "user";
         const batchSeq = opensBatch
           ? state.last_seq + 1
           : postBatchSeq({ author: wakeAuthor, replyTo }, state.batch_seq ?? 0);
@@ -867,7 +872,7 @@ const make = Effect.gen(function* () {
             yield* bumpVersion(record.roomId, record.now);
           }
         }
-        if (author.type === "user" && record.kind === "request" && state.goal_seq === null) {
+        if (author.type === "user" && state.goal_seq === null) {
           yield* sql`
             UPDATE fork_room_state SET goal_seq = ${message.seq} WHERE task_group_id = ${record.roomId}
           `;

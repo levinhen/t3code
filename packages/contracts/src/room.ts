@@ -45,7 +45,10 @@ export type RoomHandle = typeof RoomHandle.Type;
 export const RoomStatus = Schema.Literals(["open", "closed"]);
 export type RoomStatus = typeof RoomStatus.Type;
 
-/** `notify` wakes no one; `request` wakes the members it mentions and expects their reply. */
+/**
+ * What a member's post is: `notify` wakes no one; `request` wakes the members it mentions and
+ * expects their reply. The user's posts have no kind; they always wake someone.
+ */
 export const RoomPostKind = Schema.Literals(["notify", "request"]);
 export type RoomPostKind = typeof RoomPostKind.Type;
 export const RoomMessageKind = Schema.Literals(["notify", "request", "system"]);
@@ -253,7 +256,7 @@ export const RoomPostInput = Schema.Struct({
   /** Chosen by the client, so a retry posts once and a changed retry is refused. */
   messageId: RoomMessageId,
   text: TrimmedNonEmptyString,
-  kind: RoomPostKind,
+  /** Who it asks. With no one, it asks the author of the member message it replies to, else every unmuted member. */
   mentions: RoomMentions,
   replyTo: Schema.optionalKey(PositiveInt),
 });

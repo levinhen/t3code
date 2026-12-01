@@ -34,9 +34,29 @@ describe("wakeRecipients", () => {
       expected: ["gemini"],
     },
     {
-      name: "a user's notify wakes no one",
+      name: "a user's reply to a member's notify wakes only that member",
+      post: {
+        author: { type: "user" },
+        kind: "request",
+        mentions: [],
+        replyTo: { seq: 5, kind: "notify", authorThreadId: codex, batchSeq: 1 },
+      },
+      expected: ["codex"],
+    },
+    {
+      name: "a user's reply to a member who left wakes every unmuted member",
+      post: {
+        author: { type: "user" },
+        kind: "request",
+        mentions: [],
+        replyTo: request(5, ThreadId.make("thread-gone")),
+      },
+      expected: ["claude", "codex"],
+    },
+    {
+      name: "a user's post wakes even if a caller marks it notify",
       post: { author: { type: "user" }, kind: "notify", mentions: ["codex"], replyTo: null },
-      expected: [],
+      expected: ["codex"],
     },
     {
       name: "@all from a member wakes the other unmuted members",

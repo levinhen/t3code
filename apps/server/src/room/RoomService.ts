@@ -380,7 +380,7 @@ const make = Effect.gen(function* () {
         roomId: input.roomId,
         messageId: input.messageId,
         author: { type: "user" },
-        kind: input.kind,
+        kind: "request",
         mentions: input.mentions,
         replyTo: input.replyTo ?? null,
         text: input.text,

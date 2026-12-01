@@ -29,7 +29,7 @@ const state = (fields: Partial<RoomState> = {}): RoomState => ({
   ...fields,
 });
 
-it("picks a member with @, then sends a request that mentions it", async () => {
+it("picks a member with @, then sends a message that mentions it", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(
     <RoomComposer
@@ -51,17 +51,16 @@ it("picks a member with @, then sends a request that mentions it", async () => {
   await userEvent.keyboard("{Enter}");
   expect(onSend).toHaveBeenCalledWith({
     text: "please review, @codex",
-    kind: "request",
     mentions: ["codex"],
     replyTo: null,
   });
 });
 
-it("posts a notify that wakes no one, as a reply", async () => {
+it("a reply asks the member it answers", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(
     <RoomComposer
-      members={[member("claude")]}
+      members={[member("claude"), member("codex")]}
       state={state()}
       disabled={false}
       reply={{ seq: 2, author: "@claude", mention: "claude" }}
@@ -70,13 +69,12 @@ it("posts a notify that wakes no one, as a reply", async () => {
       onSend={onSend}
     />,
   );
-  await userEvent.click(screen.getByRole("switch"));
-  await expect.element(screen.getByText("Notify only: wakes no one")).toBeVisible();
+  await expect.element(screen.getByText("Wakes @claude")).toBeVisible();
+  await expect.element(screen.getByRole("switch")).not.toBeInTheDocument();
   await userEvent.type(screen.getByRole("textbox", { name: "Message the room" }), "thanks");
-  await userEvent.click(screen.getByRole("button", { name: "Post" }));
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(onSend).toHaveBeenCalledWith({
     text: "thanks",
-    kind: "notify",
     mentions: ["claude"],
     replyTo: 2,
   });

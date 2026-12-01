@@ -21,13 +21,7 @@ it("replaces the typed handle and keeps the rest", () => {
 });
 
 it("says whom a message wakes before it is sent", () => {
-  expect(composerAudience({ mentions: [], notifyOnly: false, memberCount: 2 })).toBe(
-    "Wakes every member",
-  );
-  expect(composerAudience({ mentions: ["codex"], notifyOnly: false, memberCount: 2 })).toBe(
-    "Wakes @codex",
-  );
-  expect(composerAudience({ mentions: ["codex"], notifyOnly: true, memberCount: 2 })).toBe(
-    "Notify only: wakes no one",
-  );
+  expect(composerAudience({ mentions: [], memberCount: 2 })).toBe("Wakes every member");
+  expect(composerAudience({ mentions: ["codex"], memberCount: 2 })).toBe("Wakes @codex");
+  expect(composerAudience({ mentions: [], memberCount: 0 })).toBe("No members yet");
 });
