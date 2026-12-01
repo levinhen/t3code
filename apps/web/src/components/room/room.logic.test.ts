@@ -16,6 +16,7 @@ describe("mentionQueryAt", () => {
     ["ask @", 5, { start: 4, query: "" }],
     ["email me@host", 13, null],
     ["@codex done", 11, null],
+    ["ask @实现", 7, { start: 4, query: "实现" }],
   ] as const)("%s at %i", (text, caret, expected) => {
     expect(mentionQueryAt(text, caret)).toEqual(expected);
   });
@@ -36,9 +37,11 @@ it("counts a member's handle typed out in full, but not a partial one or an emai
 });
 
 it("says whom a message wakes before it is sent", () => {
-  expect(composerAudience({ mentions: [], memberCount: 2 })).toBe("Wakes every member");
-  expect(composerAudience({ mentions: ["codex"], memberCount: 2 })).toBe("Wakes @codex");
-  expect(composerAudience({ mentions: [], memberCount: 0 })).toBe("No members yet");
+  expect(composerAudience({ names: [], memberCount: 2 })).toBe("Wakes every member");
+  expect(composerAudience({ names: ["Opus 5.5 xh (Fix)"], memberCount: 2 })).toBe(
+    "Wakes Opus 5.5 xh (Fix)",
+  );
+  expect(composerAudience({ names: [], memberCount: 0 })).toBe("No members yet");
 });
 
 it("names a member by its model and abbreviated effort, the default effort when none is picked", () => {

@@ -16,7 +16,8 @@ import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { RoomMessageRow } from "./RoomMessageRow";
 import { RoomRunBlock } from "./RoomRunBlock";
-import { type RoomSpeaker, RoomSpeakerGroup } from "./RoomSpeaker";
+import { type RoomSpeaker, roomSpeakerLabel } from "./room.logic";
+import { RoomSpeakerGroup } from "./RoomSpeaker";
 
 /**
  * The room's messages with its members' runs between them, as a chat: the user's messages on the
@@ -34,6 +35,8 @@ export function RoomTimeline(props: {
     handle: string,
     selection: ModelSelection | null,
   ) => RoomSpeaker;
+  /** The members now, which name the handles that messages mention. */
+  readonly speakers: ReadonlyArray<RoomSpeaker>;
   readonly canOperate: boolean;
   readonly hasEarlier: boolean;
   readonly loadingEarlier: boolean;
@@ -46,6 +49,10 @@ export function RoomTimeline(props: {
   const handles = new Map<string, string>(
     props.room.members.map((member) => [member.threadId, member.handle]),
   );
+  const nameOf = (handle: string) => {
+    const speaker = props.speakers.find((candidate) => candidate.handle === handle);
+    return speaker === undefined ? `@${handle}` : roomSpeakerLabel(speaker);
+  };
   const renderMessage = (entry: RoomTimelineMessage) => (
     <RoomMessageRow
       key={entry.key}
@@ -54,6 +61,7 @@ export function RoomTimeline(props: {
       replyTarget={entry.message.replyTo === null ? undefined : bySeq.get(entry.message.replyTo)}
       recipients={entry.recipients}
       currentHandle={handles.get(entry.message.systemArgs?.threadId ?? "")}
+      nameOf={nameOf}
       canOperate={props.canOperate}
       onReadWhole={props.onReadWhole}
       onReply={props.onReply}

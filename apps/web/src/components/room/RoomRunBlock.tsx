@@ -21,7 +21,8 @@ import { MESSAGE_HEADING_LEVEL } from "../chat/TimelineRowParts";
 import type { TurnItemSource } from "../chat/timelineRowContext";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { type RoomSpeaker, RoomSpeakerGroup } from "./RoomSpeaker";
+import type { RoomSpeaker } from "./room.logic";
+import { RoomSpeakerGroup } from "./RoomSpeaker";
 
 type RunEntry = Extract<RoomTimelineEntry, { readonly type: "run" }>;
 

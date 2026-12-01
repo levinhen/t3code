@@ -4,7 +4,7 @@ import type {
   RoomRequestState,
 } from "@t3tools/client-runtime/state/room-timeline";
 import { readSelectedEffortValue } from "@t3tools/client-runtime/state/thread-execution";
-import type { ModelSelection, RoomMessage } from "@t3tools/contracts";
+import type { ModelSelection, RoomMessage, ThreadId } from "@t3tools/contracts";
 import { DEFAULT_VARIANT_CHOICE_ID, getProviderOptionCurrentValue } from "@t3tools/shared/model";
 import { msg } from "gt-react";
 
@@ -12,13 +12,43 @@ import { m, type MessageResolver } from "~/i18n/messages";
 import type { ProviderInstanceEntry } from "~/providerInstances";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 
-/** The `@handle` being typed just before the caret, or null when the caret is not in one. */
+/** Who speaks in the room: a member by its model, effort and thread, not by its handle. */
+export interface RoomSpeaker {
+  readonly threadId: ThreadId;
+  readonly handle: string;
+  /** Model and effort, such as "Opus 5.5 xh"; the handle when the model is unknown. */
+  readonly name: string;
+  readonly title: string | null;
+  readonly provider: ProviderInstanceEntry | undefined;
+}
+
+/** A member in a line of text, such as "Opus 5.5 xh (实现群聊…)". */
+export function roomSpeakerLabel(speaker: RoomSpeaker): string {
+  return speaker.title === null
+    ? speaker.name
+    : `${speaker.name} (${roomTitlePrefix(speaker.title)})`;
+}
+
+/** Whether what follows a typed `@` finds the member: by handle, model or thread title. */
+export function matchesMentionQuery(speaker: RoomSpeaker, query: string): boolean {
+  const lower = query.toLowerCase();
+  return (
+    speaker.handle.startsWith(lower) ||
+    speaker.name.toLowerCase().includes(lower) ||
+    (speaker.title?.toLowerCase().includes(lower) ?? false)
+  );
+}
+
+/**
+ * The `@` mention being typed just before the caret, or null when the caret is not in one. The
+ * query may be a model or a title, not only a handle, so it takes any text up to a space.
+ */
 export function mentionQueryAt(
   text: string,
   caret: number,
 ): { readonly start: number; readonly query: string } | null {
   const before = text.slice(0, caret);
-  const match = /(^|\s)@([a-z0-9-]*)$/u.exec(before);
+  const match = /(^|\s)@([^\s@]*)$/u.exec(before);
   if (match === null) return null;
   return { start: caret - match[2]!.length - 1, query: match[2]! };
 }
@@ -124,15 +154,13 @@ export function roomMemberStatusLabel(status: RoomMemberStatus, resolve: Message
   return resolve(MEMBER_STATUS_LABEL[status]);
 }
 
-/** Whom the user's message wakes, as the composer says it before sending. */
+/** Whom the user's message wakes, as the composer says it before sending, by the members' names. */
 export function composerAudience(
-  input: { readonly mentions: ReadonlyArray<string>; readonly memberCount: number },
+  input: { readonly names: ReadonlyArray<string>; readonly memberCount: number },
   resolve: MessageResolver = m,
 ): string {
-  if (input.mentions.length > 0) {
-    return resolve(
-      msg("Wakes {handles}", { handles: input.mentions.map((handle) => `@${handle}`).join(", ") }),
-    );
+  if (input.names.length > 0) {
+    return resolve(msg("Wakes {handles}", { handles: input.names.join(", ") }));
   }
   return input.memberCount === 0
     ? resolve(msg("No members yet"))

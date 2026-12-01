@@ -21,8 +21,8 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { AddRoomMemberDialog } from "./AddRoomMemberDialog";
-import { roomMemberStatusLabel } from "./room.logic";
-import { RoomAvatar, type RoomSpeaker } from "./RoomSpeaker";
+import { roomMemberStatusLabel, type RoomSpeaker } from "./room.logic";
+import { RoomAvatar } from "./RoomSpeaker";
 
 export interface RoomRosterMember {
   readonly member: RoomMember;
@@ -182,7 +182,7 @@ function RosterRow(props: {
               />
             </form>
           ) : (
-            <span className="min-w-0 truncate text-sm font-medium">{`@${member.handle}`}</span>
+            <span className="min-w-0 truncate text-sm font-medium">{speaker.name}</span>
           )}
           {member.mutedAt === null ? null : (
             <Badge variant="secondary">
@@ -229,13 +229,16 @@ function RosterRow(props: {
           ) : null}
         </div>
         <div className="flex min-w-0 flex-col text-xs text-muted-foreground">
-          {shell === null ? null : (
-            <span className="truncate">
-              {speaker.name}
-              {workspace === null ? null : ` · ${workspace}`}
-              {` · ${shell.interactionMode === "plan" ? gt("read-only") : gt("writer")}`}
-            </span>
+          {speaker.title === null ? null : (
+            <span className="truncate text-foreground">{speaker.title}</span>
           )}
+          <span className="truncate">
+            {`@${member.handle}`}
+            {workspace === null ? null : ` · ${workspace}`}
+            {shell === null
+              ? null
+              : ` · ${shell.interactionMode === "plan" ? gt("read-only") : gt("writer")}`}
+          </span>
           <span className="flex items-center gap-2">
             {roomMemberStatusLabel(status, m)}
             <Link

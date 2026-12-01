@@ -1,34 +1,33 @@
-import type { ThreadId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
-import type { ProviderInstanceEntry } from "~/providerInstances";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { roomTitlePrefix } from "./room.logic";
+import { type RoomSpeaker, roomSpeakerLabel, roomTitlePrefix } from "./room.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
-/** Who speaks in the room: a member by its model, effort and thread, not by its handle. */
-export interface RoomSpeaker {
-  readonly threadId: ThreadId;
-  readonly handle: string;
-  /** Model and effort, such as "Opus 5.5 xh"; the handle when the model is unknown. */
-  readonly name: string;
-  readonly title: string | null;
-  readonly provider: ProviderInstanceEntry | undefined;
-}
-
-export function RoomAvatar(props: { readonly speaker: RoomSpeaker; readonly className?: string }) {
+export function RoomAvatar(props: {
+  readonly speaker: RoomSpeaker;
+  readonly size?: "sm";
+  readonly className?: string;
+}) {
   const { provider } = props.speaker;
+  const small = props.size === "sm";
   return (
     <span
       aria-hidden
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-full border bg-card",
+        "flex shrink-0 items-center justify-center rounded-full border bg-card",
+        small ? "size-5" : "size-8",
         props.className,
       )}
     >
       {provider === undefined ? (
-        <span className="text-xs font-semibold text-muted-foreground uppercase">
+        <span
+          className={cn(
+            "font-semibold text-muted-foreground uppercase",
+            small ? "text-3xs" : "text-xs",
+          )}
+        >
           {props.speaker.handle.slice(0, 1)}
         </span>
       ) : (
@@ -38,9 +37,19 @@ export function RoomAvatar(props: { readonly speaker: RoomSpeaker; readonly clas
           accentColor={provider.accentColor}
           acpRegistryAgentId={provider.acpRegistryAgentId}
           acpRegistryIconUrl={provider.acpRegistryIconUrl}
-          iconClassName="size-4.5"
+          iconClassName={small ? "size-3" : "size-4.5"}
         />
       )}
+    </span>
+  );
+}
+
+/** A member where a line names it, such as the composer's recipients: avatar and name. */
+export function RoomSpeakerChip(props: { readonly speaker: RoomSpeaker }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <RoomAvatar speaker={props.speaker} size="sm" />
+      <span className="truncate">{roomSpeakerLabel(props.speaker)}</span>
     </span>
   );
 }

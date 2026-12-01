@@ -1,4 +1,4 @@
-import type { RoomMember, RoomMentions, RoomState } from "@t3tools/contracts";
+import type { RoomMentions, RoomState } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { PauseCircleIcon, SendHorizontalIcon, XIcon } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
@@ -8,7 +8,17 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { ComposerBanner } from "../chat/ComposerBanner";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
-import { applyMention, composerAudience, mentionQueryAt, typedMentions } from "./room.logic";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import {
+  applyMention,
+  composerAudience,
+  matchesMentionQuery,
+  mentionQueryAt,
+  type RoomSpeaker,
+  roomSpeakerLabel,
+  typedMentions,
+} from "./room.logic";
+import { RoomSpeakerChip } from "./RoomSpeaker";
 
 export interface RoomComposerReply {
   readonly seq: number;
@@ -19,7 +29,8 @@ export interface RoomComposerReply {
 
 /** Writes to the room: text, whom it asks, and what it answers. */
 export function RoomComposer(props: {
-  readonly members: ReadonlyArray<RoomMember>;
+  /** The room's members, by the names the room shows them under. */
+  readonly speakers: ReadonlyArray<RoomSpeaker>;
   readonly state: RoomState;
   readonly disabled: boolean;
   readonly reply: RoomComposerReply | null;
@@ -39,7 +50,7 @@ export function RoomComposer(props: {
   const [caret, setCaret] = useState(0);
   const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
   const [sending, setSending] = useState(false);
-  const handles = props.members.map((member) => member.handle);
+  const handles = props.speakers.map((speaker) => speaker.handle);
   const mentions = [
     ...new Set([
       ...picked.filter((handle) => handles.includes(handle)),
@@ -51,7 +62,9 @@ export function RoomComposer(props: {
   ];
   const query = mentionQueryAt(text, caret);
   const suggestions =
-    query === null ? [] : handles.filter((handle) => handle.startsWith(query.query)).slice(0, 6);
+    query === null
+      ? []
+      : props.speakers.filter((speaker) => matchesMentionQuery(speaker, query.query)).slice(0, 6);
 
   const toggle = (handle: string) =>
     setPicked((current) =>
@@ -84,7 +97,7 @@ export function RoomComposer(props: {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (suggestions.length > 0 && (event.key === "Tab" || event.key === "Enter")) {
       event.preventDefault();
-      pickSuggestion(suggestions[0]!);
+      pickSuggestion(suggestions[0]!.handle);
       return;
     }
     if (event.key !== "Enter" || event.shiftKey || event.altKey) return;
@@ -142,23 +155,42 @@ export function RoomComposer(props: {
           <span className="text-muted-foreground">
             <T context="the room members a message asks">To:</T>
           </span>
-          {props.members.map((member) => {
-            const on = mentions.includes(member.handle);
+          {props.speakers.map((speaker) => {
+            const on = mentions.includes(speaker.handle);
             return (
-              <Button
-                key={member.threadId}
-                size="xs"
-                variant={on ? "secondary" : "ghost-muted"}
-                aria-pressed={on}
-                disabled={props.disabled}
-                onClick={() => toggle(member.handle)}
-              >
-                {`@${member.handle}`}
-              </Button>
+              <Tooltip key={speaker.threadId}>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      size="xs"
+                      variant={on ? "secondary" : "ghost-muted"}
+                      className="max-w-64"
+                      aria-pressed={on}
+                      disabled={props.disabled}
+                      onClick={() => toggle(speaker.handle)}
+                    />
+                  }
+                >
+                  <RoomSpeakerChip speaker={speaker} />
+                </TooltipTrigger>
+                <TooltipPopup>
+                  {speaker.title === null
+                    ? `@${speaker.handle}`
+                    : `@${speaker.handle} · ${speaker.title}`}
+                </TooltipPopup>
+              </Tooltip>
             );
           })}
           <span className="ms-auto text-muted-foreground">
-            {composerAudience({ mentions, memberCount: props.members.length }, m)}
+            {composerAudience(
+              {
+                names: props.speakers
+                  .filter((speaker) => mentions.includes(speaker.handle))
+                  .map(roomSpeakerLabel),
+                memberCount: props.speakers.length,
+              },
+              m,
+            )}
           </span>
         </div>
         <div className="relative">
@@ -166,19 +198,21 @@ export function RoomComposer(props: {
             <div
               role="listbox"
               aria-label={gt("Members")}
-              className="absolute bottom-full left-0 z-10 mb-1 flex min-w-40 flex-col rounded-md border bg-popover p-1 shadow-md"
+              className="absolute bottom-full left-0 z-10 mb-1 flex max-w-full min-w-40 flex-col rounded-md border bg-popover p-1 shadow-md"
             >
-              {suggestions.map((handle) => (
+              {suggestions.map((speaker) => (
                 <Button
-                  key={handle}
+                  key={speaker.threadId}
                   size="xs"
                   variant="ghost"
+                  className="justify-start"
                   role="option"
                   aria-selected={false}
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => pickSuggestion(handle)}
+                  onClick={() => pickSuggestion(speaker.handle)}
                 >
-                  {`@${handle}`}
+                  <RoomSpeakerChip speaker={speaker} />
+                  <span className="shrink-0 text-muted-foreground">{`@${speaker.handle}`}</span>
                 </Button>
               ))}
             </div>

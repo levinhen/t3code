@@ -52,9 +52,9 @@ import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { RoomComposer, type RoomComposerReply } from "./RoomComposer";
-import { roomSpeakerModelName } from "./room.logic";
+import { type RoomSpeaker, roomSpeakerLabel, roomSpeakerModelName } from "./room.logic";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
-import type { RoomSpeaker } from "./RoomSpeaker";
+
 import { RoomTimeline } from "./RoomTimeline";
 
 /** A room: its messages and its members' runs on one timeline, the roster beside it. */
@@ -213,14 +213,15 @@ function LoadedRoomView(props: {
         : [];
     }),
   );
-  const roster: ReadonlyArray<RoomRosterMember> = room.members.map((member) => {
+  const speakers = room.members.map((member) => speakerOf(member.threadId, member.handle, null));
+  const roster: ReadonlyArray<RoomRosterMember> = room.members.map((member, index) => {
     const shell = shellOf(member.threadId);
     const projection = projectionOf(member.threadId);
     const activeRunId = activeRunOf(shell);
     return {
       member,
       shell,
-      speaker: speakerOf(member.threadId, member.handle, null),
+      speaker: speakers[index]!,
       status: roomMemberStatus({
         status: shell === null ? null : (shell.runtime?.status ?? "idle"),
         activeRunId,
@@ -398,6 +399,7 @@ function LoadedRoomView(props: {
           entries={timeline}
           projectionOf={projectionOf}
           speakerOf={speakerOf}
+          speakers={speakers}
           canOperate={canOperate && open}
           hasEarlier={room.hasEarlier}
           loadingEarlier={loadingEarlier}
@@ -408,7 +410,9 @@ function LoadedRoomView(props: {
               seq: message.seq,
               author:
                 message.author.type === "agent"
-                  ? `@${message.author.handle}`
+                  ? roomSpeakerLabel(
+                      speakerOf(message.author.threadId, message.author.handle, null),
+                    )
                   : message.author.type === "user"
                     ? gt("you")
                     : gt("system"),
@@ -418,7 +422,7 @@ function LoadedRoomView(props: {
           onWake={wake}
         />
         <RoomComposer
-          members={room.members}
+          speakers={speakers}
           state={state}
           disabled={!canOperate || !open}
           reply={reply}
