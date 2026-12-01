@@ -31,7 +31,9 @@ const TOOL_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 const ignore = () => {};
-const noAttachmentUrls = () => new Map<string, string>();
+// One shared map: the timeline re-derives (and re-renders) whenever this map's identity changes.
+const NO_ATTACHMENT_URLS: ReadonlyMap<string, string> = new Map();
+const noAttachmentUrls = () => NO_ATTACHMENT_URLS;
 const turnItemSources = new Map<EnvironmentId, TurnItemSource>();
 /** One per environment, so the expanded timeline keeps a stable source between renders. */
 function turnItemSourceFor(environmentId: EnvironmentId): TurnItemSource {
