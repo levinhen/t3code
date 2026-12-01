@@ -15,15 +15,25 @@ import * as Schema from "effect/Schema";
 
 import { buildRoomDigest, roomMessageLine } from "../../apps/server/src/room/roomDigest.ts";
 
-const RoomCaseMessage = Schema.Struct({
+const messageFields = {
   seq: Schema.Number,
-  /** "user", or a member's handle. */
-  from: Schema.String,
-  kind: Schema.Literals(["notify", "request"]),
   mentions: Schema.optional(Schema.Union([Schema.Literal("all"), Schema.Array(Schema.String)])),
   replyTo: Schema.optional(Schema.Number),
   text: Schema.String,
-});
+};
+/** The user's messages have no kind, as in T3: they always wake someone and are stored as requests. */
+const RoomCaseMessage = Schema.Union([
+  Schema.Struct({ ...messageFields, from: Schema.Literal("user") }),
+  Schema.Struct({
+    ...messageFields,
+    /** A member's handle. */
+    from: Schema.String,
+    kind: Schema.Literals(["notify", "request"]),
+  }),
+]);
+type RoomCaseMessage = typeof RoomCaseMessage.Type;
+
+const kindOf = (message: RoomCaseMessage) => ("kind" in message ? message.kind : "request");
 
 export const RoomCaseSetup = Schema.Struct({
   title: Schema.String,
@@ -55,7 +65,7 @@ export type RoomCaseSetup = typeof RoomCaseSetup.Type;
 const roomId = TaskGroupId.make("room:eval");
 const threadOf = (handle: string) => ThreadId.make(`thread:${handle}`);
 
-const toMessage = (message: RoomCaseSetup["messages"][number]): RoomMessage => ({
+const toMessage = (message: RoomCaseMessage): RoomMessage => ({
   id: RoomMessageId.make(`room:eval:${message.seq}`),
   roomId,
   seq: message.seq,
@@ -69,7 +79,7 @@ const toMessage = (message: RoomCaseSetup["messages"][number]): RoomMessage => (
           handle: message.from,
           model: null,
         },
-  kind: message.kind,
+  kind: kindOf(message),
   replyTo: message.replyTo ?? null,
   mentions: message.mentions ?? [],
   text: message.text,
@@ -89,9 +99,7 @@ export const roomDeliveryPrompt = (room: RoomCaseSetup): string | undefined => {
       : messages.filter(
           (message) => message.seq < notLoaded.from || message.seq > notLoaded.through,
         );
-  const goal = messages.find(
-    (message) => message.author.type === "user" && message.kind === "request",
-  );
+  const goal = messages.find((message) => message.author.type === "user");
   return buildRoomDigest({
     roomTitle: room.title,
     you: { threadId: threadOf(room.you), handle: room.you },
@@ -136,7 +144,7 @@ export const roomResult = (
             : [];
     const request = room.messages.find((message) => message.seq === input.replyTo);
     const asker =
-      request !== undefined && request.kind === "request" && request.from !== "user"
+      request !== undefined && kindOf(request) === "request" && request.from !== "user"
         ? [request.from]
         : [];
     const woken = [...new Set([...named, ...asker])]

@@ -13,7 +13,10 @@ export interface RoomPostArgs {
 
 export interface RoomMemberAction {
   readonly thought: string;
-  readonly post: RoomPostArgs;
+  /** What it posts for other members, if anything; the user reads `message`. */
+  readonly post: RoomPostArgs | null;
+  /** The final message, the member's reply to the user. */
+  readonly message: string;
 }
 
 export interface T3McpServer {
@@ -22,9 +25,10 @@ export interface T3McpServer {
 }
 
 /**
- * What the member posts for a delivery, read from its header: a member's request gets a review,
- * a reply to the member's own request gets a revision that answers the goal, the goal goes to
- * another member for review, and a later message from the user gets folded in.
+ * What the member does for a delivery, read from its header. It answers a member's request with
+ * room_post; it asks another member to review the room's goal; everything else, such as a
+ * revision after that review or a later message from the user, it tells the user in its final
+ * message.
  */
 export function roomMemberAction(prompt: string): RoomMemberAction | null {
   const header =
@@ -45,20 +49,18 @@ export function roomMemberAction(prompt: string): RoomMemberAction | null {
         replyTo: Number(request[2]),
         text: `Reviewed #${request[2]}: it reads well. One note: name the error case explicitly.`,
       },
+      message: `Reviewed @${request[1]}'s #${request[2]} and sent my note.`,
     };
   }
   const reply = /@([a-z0-9-]+)'s reply #(\d+) to your request #(\d+)/u.exec(wokenBy);
   if (reply !== null) {
     return {
       thought: `@${reply[1]} answered my request #${reply[3]}.`,
-      post: {
-        kind: "notify",
-        ...(Number.isNaN(goalSeq) ? {} : { replyTo: goalSeq }),
-        text: `Revised after @${reply[1]}'s note in #${reply[2]}. Done.`,
-      },
+      post: null,
+      message: `Revised the draft after @${reply[1]}'s note in #${reply[2]}. It is ready.`,
     };
   }
-  const fromUser = /the user's request #(\d+)/u.exec(wokenBy);
+  const fromUser = /the user's message #(\d+)/u.exec(wokenBy);
   if (fromUser === null) return null;
   const seq = Number(fromUser[1]);
   const reviewer = others[0];
@@ -70,11 +72,13 @@ export function roomMemberAction(prompt: string): RoomMemberAction | null {
         mentions: [reviewer],
         text: `@${reviewer} I drafted a first pass for #${seq}. Could you review it?`,
       },
+      message: `Drafted a first pass for #${seq} and asked @${reviewer} to review it.`,
     };
   }
   return {
     thought: `The user added #${seq}.`,
-    post: { kind: "notify", replyTo: seq, text: `Folded #${seq} into my draft.` },
+    post: null,
+    message: `Folded #${seq} into my draft.`,
   };
 }
 

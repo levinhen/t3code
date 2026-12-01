@@ -264,7 +264,7 @@ describe("room deliveries", () => {
         fake.finish(codex);
         yield* settle;
         const first = fake.deliveries(codex)[0]!.text;
-        expect(first).toContain(`Woken by the user's request #${user.message.seq}.`);
+        expect(first).toContain(`Woken by the user's message #${user.message.seq}.`);
         expect(first).not.toContain(`Answer #${low.message.seq}`);
         const snapshot = yield* rooms.history({ roomId: room, beforeSeq: 100 });
         expect(snapshot.messages.at(-1)?.systemKind).toBe("wake-blocked");

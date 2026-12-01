@@ -59,17 +59,20 @@ function authorLabel(message: RoomMessage, you: ThreadId): string {
   }
 }
 
+const audienceOf = (mentions: RoomMessage["mentions"]) =>
+  mentions === "all" ? "all" : mentions.map((handle) => `@${handle}`).join(", ");
+
+// The user's messages are not requests to members: a member answers them in its final message.
 function tagOf(message: RoomMessage): string {
   const parts: Array<string> = [];
-  if (message.kind === "request") {
-    const to =
-      message.mentions === "all"
-        ? "all"
-        : message.mentions.length === 0
-          ? message.author.type === "user"
-            ? "all"
-            : null
-          : message.mentions.map((handle) => `@${handle}`).join(", ");
+  if (message.author.type === "user") {
+    if (message.mentions === "all" || message.mentions.length > 0) {
+      parts.push(`to ${audienceOf(message.mentions)}`);
+    } else if (message.replyTo === null) {
+      parts.push("to all");
+    }
+  } else if (message.kind === "request") {
+    const to = message.mentions.length === 0 ? null : audienceOf(message.mentions);
     parts.push(to === null ? "request" : `request → ${to}`);
   } else {
     parts.push(message.kind);
@@ -114,25 +117,21 @@ function isReplyToYou(trigger: RoomMessage, input: DigestInput, bySeq: Map<numbe
     : null;
 }
 
-function mentionsYou(trigger: RoomMessage, input: DigestInput) {
+/** A member's request that asks you, which you answer with room_post. */
+function asksYou(trigger: RoomMessage, input: DigestInput) {
   return (
+    trigger.author.type === "agent" &&
     trigger.kind === "request" &&
-    (trigger.mentions === "all" ||
-      trigger.mentions.includes(input.you.handle) ||
-      (trigger.author.type === "user" && trigger.mentions.length === 0))
+    (trigger.mentions === "all" || trigger.mentions.includes(input.you.handle))
   );
 }
 
 function wokenBy(input: DigestInput, bySeq: Map<number, RoomMessage>): string {
   const parts = input.triggers.map((trigger) => {
-    const who =
-      trigger.author.type === "user"
-        ? "the user's"
-        : trigger.author.type === "agent"
-          ? `@${trigger.author.handle}'s`
-          : "a";
+    if (trigger.author.type !== "agent") return `the user's message #${trigger.seq}`;
+    const who = `@${trigger.author.handle}'s`;
     const repliesTo = isReplyToYou(trigger, input, bySeq);
-    return repliesTo !== null && !mentionsYou(trigger, input)
+    return repliesTo !== null && !asksYou(trigger, input)
       ? `${who} reply #${trigger.seq} to your request #${repliesTo}`
       : `${who} request #${trigger.seq}`;
   });
@@ -162,11 +161,11 @@ export function buildRoomDigest(input: DigestInput): string {
       : `Room goal (#${input.goal.seq} ${authorLabel(input.goal, you)}): ${escapeRoomText(clip(input.goal.text, GOAL_MAX_CHARS, input.goal.seq))}`;
 
   const requestSeqs = input.triggers
-    .filter((trigger) => mentionsYou(trigger, input))
+    .filter((trigger) => asksYou(trigger, input))
     .map((trigger) => trigger.seq);
   const replies = input.triggers.flatMap((trigger) => {
     const request = isReplyToYou(trigger, input, bySeq);
-    return request === null || mentionsYou(trigger, input) ? [] : [{ seq: trigger.seq, request }];
+    return request === null || asksYou(trigger, input) ? [] : [{ seq: trigger.seq, request }];
   });
   const footer = [
     ...(requestSeqs.length > 0 ? [roomAnswerRequestLine(requestSeqs)] : []),

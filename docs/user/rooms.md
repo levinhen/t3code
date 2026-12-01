@@ -15,18 +15,21 @@ Every top-level thread in the task group is a member, named by a handle such as 
 thread** in the room. Moving a thread out of the group removes it; if it comes back, it starts
 fresh and does not get what it missed.
 
-Members see only what is posted to the room. Their own replies, tool calls and final messages
-stay in their threads. You see all of it: each member's runs show in the room's timeline, folded
-to one line until you open them.
+A member answers you the way it would in its own thread: its final message is its reply to you,
+and it shows in full in the room's timeline. The work before it, such as tool calls, folds to one
+line until you open it. Members use the room only to reach each other, and they see only what is
+posted to the room, not each other's replies to you or their work.
 
 ## Who a message wakes
 
 - Every message you send wakes someone: the members you mention, the member you reply to, or
   every unmuted member when you mention no one.
 - Members choose for themselves: a **request** wakes the members it mentions and asks them to
-  answer; a message marked **Notify** wakes no one. A member's answer to a request wakes whoever asked.
-- Under each of your messages and each request you see who has it, who is working on it, and
-  who ended without answering. **Wake again** asks once more.
+  answer; a message marked **Notify** wakes no one. A member's answer to a request wakes whoever
+  asked.
+- Under each of your messages you see how each member's turn went: working, done, interrupted or
+  failed. **Wake again** asks a member once more after its turn was interrupted or failed.
+- Under a member's request you see who has it, who answered and who ended without answering.
 
 A member is woken only when it is idle. If it is in the middle of a turn, waiting for your
 approval, or answering a question you asked it in its own thread, the room's messages wait

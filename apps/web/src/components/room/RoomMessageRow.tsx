@@ -19,8 +19,18 @@ const STATE_BADGE = {
   working: "info",
   replied: "success",
   ended: "warning",
+  done: "success",
+  interrupted: "warning",
+  failed: "error",
   dropped: "secondary",
 } as const;
+
+/** Ended without the answer the message wanted, so the user can ask again. */
+const WAKE_AGAIN_STATES: ReadonlySet<RoomRequestRecipient["state"]> = new Set([
+  "ended",
+  "interrupted",
+  "failed",
+]);
 
 export function RoomMessageRow(props: {
   readonly environmentId: EnvironmentId;
@@ -149,7 +159,7 @@ export function RoomMessageRow(props: {
                   <T>Wake as me</T>
                 </Button>
               ) : null}
-              {props.canOperate && recipient.member && recipient.state === "ended" ? (
+              {props.canOperate && recipient.member && WAKE_AGAIN_STATES.has(recipient.state) ? (
                 <Button
                   size="xs"
                   variant="ghost"

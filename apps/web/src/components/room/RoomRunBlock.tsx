@@ -4,6 +4,7 @@ import {
   type OrchestrationV2ThreadProjection,
   roomDeliveryIdOfMessage,
 } from "@t3tools/contracts";
+import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
@@ -11,7 +12,9 @@ import { useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { orchestrationEnvironment } from "../../state/orchestration";
+import ChatMarkdown from "../ChatMarkdown";
 import { ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
+import { MESSAGE_HEADING_LEVEL } from "../chat/TimelineRowParts";
 import type { TurnItemSource } from "../chat/timelineRowContext";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -40,25 +43,36 @@ function turnItemSourceFor(environmentId: EnvironmentId): TurnItemSource {
   return source;
 }
 
-/** The part of a member's thread one run made, without the room message that started it. */
+type ProjectedItem = OrchestrationV2ThreadProjection["visibleTurnItems"][number];
+
+/**
+ * The part of a member's thread one run made, without the room message that started it or the
+ * final message the block already shows.
+ */
 function runProjection(
   projection: OrchestrationV2ThreadProjection,
   entry: RunEntry,
+  shown: ProjectedItem | undefined,
 ): OrchestrationV2ThreadProjection {
   return {
     ...projection,
     runs: projection.runs.filter((run) => run.id === entry.run.id),
     visibleTurnItems: projection.visibleTurnItems.filter(
-      ({ item }) =>
-        item.runId === entry.run.id &&
-        !(item.type === "user_message" && roomDeliveryIdOfMessage(item.messageId) !== null),
+      (projected) =>
+        projected !== shown &&
+        projected.item.runId === entry.run.id &&
+        !(
+          projected.item.type === "user_message" &&
+          roomDeliveryIdOfMessage(projected.item.messageId) !== null
+        ),
     ),
   };
 }
 
 /**
- * One member's run, folded to a line by default. Opened, it shows the run as the member's thread
- * does. Only the user sees it: members see each other only through room messages.
+ * One member's run. Its final message is the member's reply to the user and shows in full; the
+ * work before it folds to a line that opens as the member's thread shows it. Only the user sees a
+ * run: members see each other only through room messages.
  */
 export function RoomRunBlock(props: {
   readonly environmentId: EnvironmentId;
@@ -72,16 +86,18 @@ export function RoomRunBlock(props: {
     ({ item }) => item.runId === entry.run.id,
   );
   const toolCount = items.filter(({ item }) => TOOL_TYPES.has(item.type)).length;
-  const latestText = items
-    .flatMap(({ item }) =>
-      item.type === "assistant_message" && item.text.length > 0 ? [item.text] : [],
-    )
+  const latest = items
+    .filter(({ item }) => item.type === "assistant_message" && item.text.length > 0)
     .at(-1);
+  const latestText = latest?.item.type === "assistant_message" ? latest.item.text : undefined;
   const running =
     entry.run.status === "running" ||
     entry.run.status === "starting" ||
     entry.run.status === "preparing" ||
     entry.run.status === "waiting";
+  // While the run works its latest text is progress, not yet its reply.
+  const reply = running ? undefined : latest;
+  const replyText = running ? undefined : latestText;
   const statusLabel = running
     ? gt("working", { $context: "a room member's run in progress" })
     : entry.run.status === "completed"
@@ -92,85 +108,97 @@ export function RoomRunBlock(props: {
           ? gt("failed", { $context: "a room member's run" })
           : entry.run.status;
   return (
-    <div
-      className={cn(
-        "rounded-lg border border-dashed bg-muted/30 text-xs text-muted-foreground",
-        running && "border-info/40",
-      )}
-      data-room-run={entry.run.id}
-    >
-      <div className="flex min-w-0 items-center gap-1.5 px-2 py-1.5">
-        <Button
-          size="icon-xs"
-          variant="ghost-muted"
-          aria-expanded={expanded}
-          aria-label={expanded ? gt("Hide this run") : gt("Show this run")}
-          onClick={() => setExpanded((current) => !current)}
-        >
-          <ChevronRightIcon
-            aria-hidden
-            className={cn(
-              "transition-transform motion-reduce:transition-none",
-              expanded && "rotate-90",
-            )}
-          />
-        </Button>
-        <span className="font-medium text-foreground">{`@${entry.handle}`}</span>
-        <span>· {statusLabel}</span>
-        {toolCount > 0 ? (
-          <span>
-            · {gt("{count, plural, =1 {1 step} other {{count} steps}}", { count: toolCount })}
-          </span>
-        ) : null}
-        {entry.forRoom ? null : (
-          <Badge variant="secondary">
-            <T context="a member's run the user started in its own thread">Private</T>
-          </Badge>
+    <div className="flex flex-col gap-1" data-room-run={entry.run.id}>
+      <div
+        className={cn(
+          "rounded-lg border border-dashed bg-muted/30 text-xs text-muted-foreground",
+          running && "border-info/40",
         )}
-        {entry.posted.map((seq) => (
-          <span key={seq} className="shrink-0">
-            {gt("→ posted #{seq}", { seq })}
-          </span>
-        ))}
-        <span className="ms-auto shrink-0">
-          <Link
-            to="/$environmentId/$threadId"
-            params={{ environmentId: props.environmentId, threadId: entry.threadId }}
-            className="inline-flex items-center gap-1 hover:text-foreground"
+      >
+        <div className="flex min-w-0 items-center gap-1.5 px-2 py-1.5">
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-expanded={expanded}
+            aria-label={expanded ? gt("Hide this run") : gt("Show this run")}
+            onClick={() => setExpanded((current) => !current)}
           >
-            <T>Open thread</T>
-            <ExternalLinkIcon aria-hidden className="size-3" />
-          </Link>
-        </span>
-      </div>
-      {!expanded && latestText !== undefined ? (
-        <p className="line-clamp-2 px-8 pb-2">{latestText}</p>
-      ) : null}
-      {expanded ? (
-        projection === null ? (
-          <p className="px-8 pb-2">
-            <T>This run's thread is not loaded. Open the thread to see it.</T>
-          </p>
-        ) : (
-          <div className="flex h-96 flex-col border-t bg-background" data-chat-canvas>
-            <p className="border-b px-3 py-1 text-xs text-muted-foreground">
-              <T>Only you see this run; other members see only room messages.</T>
-            </p>
-            <ReadOnlyThreadTimeline
-              threadKey={`room-run-${entry.run.id}`}
-              projection={runProjection(projection, entry)}
-              historyControls={undefined}
-              turnItemSource={turnItemSourceFor(props.environmentId)}
-              attachmentUrls={noAttachmentUrls}
-              onImageExpand={ignore}
-              onFileOpen={ignore}
-              renderHtmlRender={() => null}
+            <ChevronRightIcon
+              aria-hidden
+              className={cn(
+                "transition-transform motion-reduce:transition-none",
+                expanded && "rotate-90",
+              )}
+            />
+          </Button>
+          <span className="font-medium text-foreground">{`@${entry.handle}`}</span>
+          <span>· {statusLabel}</span>
+          {toolCount > 0 ? (
+            <span>
+              · {gt("{count, plural, =1 {1 step} other {{count} steps}}", { count: toolCount })}
+            </span>
+          ) : null}
+          {entry.forRoom ? null : (
+            <Badge variant="secondary">
+              <T context="a member's run the user started in its own thread">Private</T>
+            </Badge>
+          )}
+          {entry.posted.map((seq) => (
+            <span key={seq} className="shrink-0">
+              {gt("→ posted #{seq}", { seq })}
+            </span>
+          ))}
+          <span className="ms-auto shrink-0">
+            <Link
+              to="/$environmentId/$threadId"
+              params={{ environmentId: props.environmentId, threadId: entry.threadId }}
+              className="inline-flex items-center gap-1 hover:text-foreground"
             >
-              {() => null}
-            </ReadOnlyThreadTimeline>
-          </div>
-        )
-      ) : null}
+              <T>Open thread</T>
+              <ExternalLinkIcon aria-hidden className="size-3" />
+            </Link>
+          </span>
+        </div>
+        {!expanded && running && latestText !== undefined ? (
+          <p className="line-clamp-2 px-8 pb-2">{latestText}</p>
+        ) : null}
+        {expanded ? (
+          projection === null ? (
+            <p className="px-8 pb-2">
+              <T>This run's thread is not loaded. Open the thread to see it.</T>
+            </p>
+          ) : (
+            <div className="flex h-96 flex-col border-t bg-background" data-chat-canvas>
+              <p className="border-b px-3 py-1 text-xs text-muted-foreground">
+                <T>Only you see this run; other members see only room messages.</T>
+              </p>
+              <ReadOnlyThreadTimeline
+                threadKey={`room-run-${entry.run.id}`}
+                projection={runProjection(projection, entry, reply)}
+                historyControls={undefined}
+                turnItemSource={turnItemSourceFor(props.environmentId)}
+                attachmentUrls={noAttachmentUrls}
+                onImageExpand={ignore}
+                onFileOpen={ignore}
+                renderHtmlRender={() => null}
+              >
+                {() => null}
+              </ReadOnlyThreadTimeline>
+            </div>
+          )
+        ) : null}
+      </div>
+      {replyText === undefined ? null : (
+        <div className="max-w-[85%] rounded-xl border bg-card px-3 py-2 text-sm">
+          <ChatMarkdown
+            text={replyText}
+            cwd={undefined}
+            environmentId={props.environmentId}
+            lineBreaks={shouldPreserveAssistantLineBreaks(replyText)}
+            headingLevelOffset={MESSAGE_HEADING_LEVEL}
+          />
+        </div>
+      )}
     </div>
   );
 }

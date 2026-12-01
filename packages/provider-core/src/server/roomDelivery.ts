@@ -8,23 +8,24 @@ export const ROOM_POST_TOOL_NAME = "room_post";
 export const ROOM_READ_TOOL_NAME = "room_read";
 
 export const ROOM_POST_TOOL_DESCRIPTION =
-  'Post to your T3 Code room. kind:"request" wakes the members you mention and expects a reply; kind:"notify" informs without waking anyone. Answer a request with replyTo: the reply wakes whoever asked. Only room_post reaches the room; nothing else you write is shown to members.';
+  'Reach the other members of your T3 Code room. kind:"request" wakes the members you mention and expects a reply; kind:"notify" informs without waking anyone. Answer a member\'s request with replyTo: the reply wakes whoever asked. Members see nothing else you write. The user reads your final message, so don\'t post answers, progress or summaries for the user here.';
 
 export const ROOM_READ_TOOL_DESCRIPTION =
   "Read your T3 Code room's messages. Newest first; older: beforeSeq. Full text of one message: seq.";
 
 /** Sent on a member's first delivery and whenever its conversation may have lost them. */
 export const ROOM_RULES = `Room rules:
-- Members see only what you post with room_post. Your replies, tool calls and final message stay in your thread.
+- The user sees your whole turn, and your final message is your reply to them, as in any chat. When the user asks you for something, do it and answer in your final message; don't room_post it.
+- Other members see only what you post with room_post. Use it only to reach them: when you need something from a member, or to answer a member's request.
 - To ask a member for something, room_post kind:"request" with mentions. Don't use t3_thread_send or delegate_task to reach room members; delegate_task stays for helpers of your own.
 - Make a request self-contained: what you need, which files, branch or commit, and what is already decided. Members cannot see your thread.
-- Answer a request with room_post replyTo once you have the answer, also when it took work first.
-- Use kind:"notify" for updates no one needs to answer. Don't answer thanks or acknowledgements.
-- You are woken for requests to you and replies to your requests. Read anything marked "not shown" with room_read.
+- Answer a member's request with room_post replyTo once you have the answer, also when it took work first.
+- Use kind:"notify" only for something a member needs for its own work, such as a decision that changes what it does. Don't post progress reports or summaries of your work; the user reads those in your final message. Don't answer thanks or acknowledgements.
+- You are woken by the user's messages to you, by members' requests to you and by replies to your requests. Read anything marked "not shown" with room_read.
 - If room_post or room_read is not loaded yet, load it with your tool search first.`;
 
 export const ROOM_ONLY_POST_REACHES =
-  "Only room_post reaches the room; nothing else you write is shown to members.";
+  "The user sees your final message; only room_post reaches other members.";
 
 export const roomAnswerRequestLine = (seqs: ReadonlyArray<number>) =>
   seqs.length === 1

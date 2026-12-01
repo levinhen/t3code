@@ -94,6 +94,9 @@ const REQUEST_STATE_LABEL = {
   working: msg("working on it"),
   replied: msg("replied"),
   ended: msg("ended without replying"),
+  done: msg("done", { $context: "a room member finished the turn your message started" }),
+  interrupted: msg("interrupted", { $context: "a room member's turn was stopped" }),
+  failed: msg("failed", { $context: "a room member's turn" }),
   dropped: msg("dropped", { $context: "a room request a member will no longer get" }),
 } satisfies Record<RoomRequestState, ReturnType<typeof msg>>;
 

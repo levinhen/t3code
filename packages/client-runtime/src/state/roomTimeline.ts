@@ -15,6 +15,10 @@ import type { RoomViewState } from "./rooms.ts";
  * Where one member stands on one request: waiting for it to be free, held by the budget, waiting
  * for the user's permission, on its way, being worked on, answered, or ended without an answer.
  */
+/**
+ * How far a woken member got. A member's request ends `replied` or `ended`; the user's message is
+ * answered in the member's run, so it ends `done`, `interrupted` or `failed` with that run.
+ */
 export type RoomRequestState =
   | "waiting"
   | "held"
@@ -23,6 +27,9 @@ export type RoomRequestState =
   | "working"
   | "replied"
   | "ended"
+  | "done"
+  | "interrupted"
+  | "failed"
   | "dropped";
 
 export interface RoomRequestRecipient {
@@ -49,10 +56,14 @@ function handleOf(room: Pick<RoomViewState, "members" | "messages">, threadId: T
   return "member";
 }
 
-/** Who a request woke, and how far each got, from its wakes, deliveries and the replies. */
+/**
+ * Who a message woke, and how far each got: for a member's request, from its wakes, deliveries and
+ * the replies; for the user's message, from the run each delivery started.
+ */
 export function roomRequestRecipients(
   message: RoomMessage,
   room: Pick<RoomViewState, "members" | "messages" | "wakes" | "deliveries">,
+  memberRuns: ReadonlyArray<Pick<RoomMemberRuns, "threadId" | "runs">> = [],
 ): ReadonlyArray<RoomRequestRecipient> {
   const wakes = room.wakes.filter((wake) => wake.seq === message.seq);
   if (wakes.length === 0) return [];
@@ -72,13 +83,55 @@ export function roomRequestRecipients(
         candidate.author.threadId === wake.threadId,
     );
     const delivery = wake.deliveryId === null ? undefined : deliveries.get(wake.deliveryId);
+    const runs = memberRuns.find((member) => member.threadId === wake.threadId)?.runs ?? [];
     return {
       threadId: wake.threadId,
       handle: handleOf(room, wake.threadId),
-      state: replied ? "replied" : wakeState(wake, delivery),
+      state:
+        message.author.type === "user"
+          ? userMessageState(wake, delivery, runs)
+          : replied
+            ? "replied"
+            : wakeState(wake, delivery),
       member: room.members.some((member) => member.threadId === wake.threadId),
     };
   });
+}
+
+/** The user's message is done when the run its delivery started, or a continuation of it, is. */
+function userMessageState(
+  wake: RoomWake,
+  delivery: RoomDelivery | undefined,
+  runs: ReadonlyArray<OrchestrationV2Run>,
+): RoomRequestState {
+  const state = wakeState(wake, delivery);
+  if (state !== "working" && state !== "ended") return state;
+  let run = runs.find((candidate) => candidate.userMessageId === delivery?.messageId);
+  for (let hops = 0; run !== undefined && hops < runs.length; hops++) {
+    const current = run;
+    const next = runs.find(
+      (candidate) =>
+        (candidate.restartContinuationOfRunId ?? candidate.usageLimitContinuationOfRunId) ===
+        current.id,
+    );
+    if (next === undefined) break;
+    run = next;
+  }
+  switch (run?.status) {
+    case undefined:
+      // The run is not loaded; the delivery still says whether it ended.
+      return state === "ended" ? "done" : "working";
+    case "completed":
+      return "done";
+    case "failed":
+      return "failed";
+    case "interrupted":
+    case "cancelled":
+    case "rolled_back":
+      return "interrupted";
+    default:
+      return "working";
+  }
 }
 
 function wakeState(wake: RoomWake, delivery: RoomDelivery | undefined): RoomRequestState {
@@ -154,7 +207,8 @@ export function buildRoomTimeline(input: {
     key: `message:${message.seq}`,
     at: Date.parse(message.createdAt),
     message,
-    recipients: message.kind === "request" ? roomRequestRecipients(message, room) : [],
+    recipients:
+      message.kind === "request" ? roomRequestRecipients(message, room, input.memberRuns) : [],
   }));
   const postedBy = new Map<RunId, Array<number>>();
   for (const message of room.messages) {

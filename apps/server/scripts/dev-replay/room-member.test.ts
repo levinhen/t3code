@@ -61,8 +61,9 @@ const digest = (
 };
 
 describe("roomMemberAction", () => {
-  it("passes the goal to another member, reviews a request and revises after the reply", () => {
-    expect(roomMemberAction(digest("claude", [goal]))?.post).toEqual({
+  it("asks another member about the goal, answers a request, and tells the user the revision", () => {
+    const toAlpha = roomMemberAction(digest("claude", [goal]));
+    expect(toAlpha?.post).toEqual({
       kind: "request",
       mentions: ["codex"],
       text: "@codex I drafted a first pass for #1. Could you review it?",
@@ -73,19 +74,17 @@ describe("roomMemberAction", () => {
       replyTo: 2,
     });
     const reply = message(3, "codex", { kind: "notify", replyTo: 2 });
-    expect(roomMemberAction(digest("claude", [reply], [ask]))?.post).toEqual({
-      kind: "notify",
-      replyTo: 1,
-      text: "Revised after @codex's note in #3. Done.",
+    expect(roomMemberAction(digest("claude", [reply], [ask]))).toMatchObject({
+      post: null,
+      message: "Revised the draft after @codex's note in #3. It is ready.",
     });
   });
 
-  it("folds in a later message from the user", () => {
+  it("answers a later message from the user in its final message", () => {
     const interjection = message(4, "user", { mentions: ["codex"] });
-    expect(roomMemberAction(digest("codex", [interjection]))?.post).toEqual({
-      kind: "notify",
-      replyTo: 4,
-      text: "Folded #4 into my draft.",
+    expect(roomMemberAction(digest("codex", [interjection]))).toMatchObject({
+      post: null,
+      message: "Folded #4 into my draft.",
     });
   });
 

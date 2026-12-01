@@ -318,37 +318,39 @@ function runAgent(): void {
     }
     await streamText(sessionId, "agent_thought_chunk", action.thought, signal);
     if (signal.aborted) return;
-    const toolCallId = NodeCrypto.randomUUID();
-    update(sessionId, {
-      sessionUpdate: "tool_call",
-      toolCallId,
-      kind: "other",
-      title: "room_post",
-      status: "pending",
-      rawInput: action.post,
-    });
-    let output: string;
-    let failed: boolean;
-    try {
-      const result = (await callT3Tool(session.t3Mcp, "room_post", action.post)) as
-        | { isError?: boolean; structuredContent?: unknown; content?: unknown }
-        | undefined;
-      failed = result?.isError === true;
-      output = JSON.stringify(result?.structuredContent ?? result?.content ?? null);
-    } catch (error) {
-      failed = true;
-      output = String(error);
+    let failure: string | undefined;
+    if (action.post !== null) {
+      const toolCallId = NodeCrypto.randomUUID();
+      update(sessionId, {
+        sessionUpdate: "tool_call",
+        toolCallId,
+        kind: "other",
+        title: "room_post",
+        status: "pending",
+        rawInput: action.post,
+      });
+      let output: string;
+      try {
+        const result = (await callT3Tool(session.t3Mcp, "room_post", action.post)) as
+          | { isError?: boolean; structuredContent?: unknown; content?: unknown }
+          | undefined;
+        output = JSON.stringify(result?.structuredContent ?? result?.content ?? null);
+        if (result?.isError === true) failure = output;
+      } catch (error) {
+        output = String(error);
+        failure = output;
+      }
+      update(sessionId, {
+        sessionUpdate: "tool_call_update",
+        toolCallId,
+        status: failure === undefined ? "completed" : "failed",
+        content: [{ type: "content", content: { type: "text", text: output } }],
+      });
     }
-    update(sessionId, {
-      sessionUpdate: "tool_call_update",
-      toolCallId,
-      status: failed ? "failed" : "completed",
-      content: [{ type: "content", content: { type: "text", text: output } }],
-    });
     await streamText(
       sessionId,
       "agent_message_chunk",
-      failed ? `room_post failed: ${output}` : `Posted to the room: ${action.post.text}`,
+      failure === undefined ? action.message : `room_post failed: ${failure}`,
       signal,
     );
   };

@@ -89,11 +89,11 @@ describe("buildRoomDigest", () => {
         "Room goal (#1 user): Refactor session handling.",
         [
           "Unread since your last turn:",
-          "#3 user [request → @claude]: Split session.ts?",
-          "#4 user [notify]: message 4",
+          "#3 user [to @claude]: Split session.ts?",
+          "#4 user [to all]: message 4",
           "#5 @claude [request → @codex, reply to #3]: Split into 3 files on feat/session. Please review expiry.ts.",
         ].join("\n"),
-        "Answer #5 with room_post(replyTo:5). Only room_post reaches the room; nothing else you write is shown to members.",
+        "Answer #5 with room_post(replyTo:5). The user sees your final message; only room_post reaches other members.",
       ].join("\n\n"),
     );
   });
@@ -114,7 +114,7 @@ describe("buildRoomDigest", () => {
     });
     expect(digest.length).toBeLessThanOrEqual(DIGEST_MAX_CHARS);
     expect(digest).toMatch(/^#2–#\d+ not shown \(\d+ messages\)\. room_read to fetch\.$/mu);
-    expect(digest).toContain("#31 user [notify]");
+    expect(digest).toContain("#31 user [to all]");
     expect(digest).toContain("#40 @claude [request → @codex]: Review it.");
   });
 
@@ -124,9 +124,25 @@ describe("buildRoomDigest", () => {
     );
     const digest = buildRoomDigest({ ...base, triggers, visible: [goal, ...triggers] });
     expect(digest.length).toBeLessThanOrEqual(DIGEST_MAX_CHARS);
-    expect(digest).toContain("#2 user [request → all]: (long; room_read seq:2)");
-    expect(digest).toContain("#9 user [request → all]: yyy");
+    expect(digest).toContain("#2 user [to all]: (long; room_read seq:2)");
+    expect(digest).toContain("#9 user [to all]: yyy");
     expect(digest).toContain("(cut; room_read seq:9 for all of it)");
+  });
+
+  it("leaves the user's message to the member's final message, not to room_post", () => {
+    const asked = message(2, "user", { kind: "request", mentions: ["codex"], text: "Add a test." });
+    const digest = buildRoomDigest({
+      ...base,
+      deliveredSeq: 1,
+      triggers: [asked],
+      visible: [goal, asked],
+    });
+    expect(digest).toContain("Woken by the user's message #2.");
+    expect(digest).toContain("#2 user [to @codex]: Add a test.");
+    expect(digest).not.toContain("Answer #2");
+    expect(
+      digest.endsWith("The user sees your final message; only room_post reaches other members."),
+    ).toBe(true);
   });
 
   it("says a reply answers the member's own request", () => {

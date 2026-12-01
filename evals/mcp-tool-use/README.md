@@ -34,7 +34,7 @@ Check that the case builds with `--dry-run --case <id>`. Then run it on the text
 
 ## Room cases
 
-`cases/rooms.ndjson` covers agents that are members of a T3 room: answering a request with `room_post` and `replyTo`, asking another member instead of delegating, staying quiet after a thanks, reading folded messages with `room_read`, and two controls (helpers of its own, a private turn). With `setup.room`, T3 lists the room tools and the turn starts from the delivery T3's own `buildRoomDigest` writes from the case's `messages` and `triggers`; leave `triggers` out for a private turn that starts from `prompt`. `room_post` and `room_read` answer from the same messages. The cases come from the rooms design (group-chat plan §12), not from field transcripts yet.
+`cases/rooms.ndjson` covers agents that are members of a T3 room: answering a member's request with `room_post` and `replyTo` without asking the asker anything new, asking another member instead of delegating, staying quiet after a thanks, reading folded messages with `room_read`, and three controls (helpers of its own, a private turn, and a task from the user that involves no other member). The user reads a member's final message, so no case expects a `room_post` reply to the user. With `setup.room`, T3 lists the room tools and the turn starts from the delivery T3's own `buildRoomDigest` writes from the case's `messages` and `triggers`; leave `triggers` out for a private turn that starts from `prompt`. `room_post` and `room_read` answer from the same messages. The cases come from the rooms design (group-chat plan §12), not from field transcripts yet.
 
 ## Device manager cases
 

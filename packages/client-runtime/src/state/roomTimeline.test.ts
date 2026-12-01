@@ -21,6 +21,7 @@ import { reduceRoomStream, type RoomViewState } from "./rooms.ts";
 const roomId = TaskGroupId.make("room");
 const codex = ThreadId.make("thread-codex");
 const claude = ThreadId.make("thread-claude");
+const gemini = ThreadId.make("thread-gemini");
 const at = (minute: number) => `2026-11-30T00:${String(minute).padStart(2, "0")}:00.000Z`;
 
 const message = (seq: number, fields: Partial<RoomMessage> = {}): RoomMessage => ({
@@ -99,6 +100,32 @@ const view = (fields: Partial<RoomViewState>): RoomViewState => ({
   ...fields,
 });
 
+const run = (
+  id: string,
+  minute: number,
+  userMessageId: string,
+  status: OrchestrationV2Run["status"] = "completed",
+): OrchestrationV2Run => {
+  const instance = ProviderInstanceId.make("codex");
+  return {
+    id: RunId.make(id),
+    threadId: codex,
+    ordinal: minute,
+    providerInstanceId: instance,
+    modelSelection: { instanceId: instance, model: "gpt" },
+    providerThreadId: null,
+    userMessageId: MessageId.make(userMessageId),
+    rootNodeId: null,
+    activeAttemptId: null,
+    status,
+    requestedAt: DateTime.makeUnsafe(at(minute)),
+    startedAt: DateTime.makeUnsafe(at(minute)),
+    completedAt: DateTime.makeUnsafe(at(minute + 1)),
+    checkpointId: null,
+    contextHandoffId: null,
+  };
+};
+
 describe("reduceRoomStream", () => {
   it("keeps older pages across a reconnect's snapshot and upserts what streams after it", () => {
     const loaded = view({ messages: [message(1), message(2), message(3)], hasEarlier: false });
@@ -131,7 +158,11 @@ describe("reduceRoomStream", () => {
 
 describe("roomRequestRecipients", () => {
   it("follows each woken member from waiting to an answer or an unanswered end", () => {
-    const request = message(3, { kind: "request", mentions: ["codex", "claude"] });
+    const request = message(3, {
+      author: { type: "agent", threadId: gemini, generation: 1, handle: "gemini", model: null },
+      kind: "request",
+      mentions: ["codex", "claude"],
+    });
     const room = view({
       messages: [request],
       wakes: [
@@ -159,6 +190,44 @@ describe("roomRequestRecipients", () => {
     expect(roomRequestRecipients(request, working)[0]?.state).toBe("working");
   });
 
+  it("follows the user's message through the run it started, never as replied or ended", () => {
+    const asked = message(3, { kind: "request", mentions: ["codex"] });
+    const delivered = wake(3, codex, {
+      status: "delivered",
+      deliveryId: RoomDeliveryId.make("d1"),
+    });
+    const room = view({
+      messages: [
+        asked,
+        message(4, {
+          author: { type: "agent", threadId: codex, generation: 1, handle: "codex", model: null },
+          replyTo: 3,
+        }),
+      ],
+      wakes: [delivered],
+      deliveries: [delivery("d1", "finished")],
+    });
+    const stateWith = (status: OrchestrationV2Run["status"]) =>
+      roomRequestRecipients(asked, room, [
+        { threadId: codex, runs: [run("r1", 3, "message:room:d1", status)] },
+      ])[0]?.state;
+    expect(stateWith("completed")).toBe("done");
+    expect(stateWith("interrupted")).toBe("interrupted");
+    expect(stateWith("failed")).toBe("failed");
+    expect(stateWith("running")).toBe("working");
+    // A restart continues the run; its outcome is the message's.
+    const restarted = {
+      ...run("r2", 4, "user:restart", "completed"),
+      restartContinuationOfRunId: RunId.make("r1"),
+    };
+    expect(
+      roomRequestRecipients(asked, room, [
+        { threadId: codex, runs: [run("r1", 3, "message:room:d1", "interrupted"), restarted] },
+      ])[0]?.state,
+    ).toBe("done");
+    expect(roomRequestRecipients(asked, room)[0]?.state).toBe("done");
+  });
+
   it("names a member that left by the handle it last went by", () => {
     const request = message(3, { kind: "request", mentions: ["codex"] });
     const room = view({
@@ -180,27 +249,6 @@ describe("roomRequestRecipients", () => {
 });
 
 describe("buildRoomTimeline", () => {
-  const run = (id: string, minute: number, userMessageId: string): OrchestrationV2Run => {
-    const instance = ProviderInstanceId.make("codex");
-    return {
-      id: RunId.make(id),
-      threadId: codex,
-      ordinal: minute,
-      providerInstanceId: instance,
-      modelSelection: { instanceId: instance, model: "gpt" },
-      providerThreadId: null,
-      userMessageId: MessageId.make(userMessageId),
-      rootNodeId: null,
-      activeAttemptId: null,
-      status: "completed",
-      requestedAt: DateTime.makeUnsafe(at(minute)),
-      startedAt: DateTime.makeUnsafe(at(minute)),
-      completedAt: DateTime.makeUnsafe(at(minute + 1)),
-      checkpointId: null,
-      contextHandoffId: null,
-    };
-  };
-
   it("places each run where it started, tells room runs from private ones, and links its posts", () => {
     const room = view({
       messages: [
