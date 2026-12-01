@@ -37,6 +37,8 @@ export function RoomTimeline(props: {
   ) => RoomSpeaker;
   /** The members now, which name the handles that messages mention. */
   readonly speakers: ReadonlyArray<RoomSpeaker>;
+  /** Why a woken member has not started yet, or null when nothing holds it. */
+  readonly waitingLabelOf: (threadId: ThreadId) => string | null;
   /** Mentions a member in the composer; absent when the user cannot post. */
   readonly onMention: ((handle: string) => void) | undefined;
   readonly canOperate: boolean;
@@ -70,6 +72,7 @@ export function RoomTimeline(props: {
       recipients={entry.recipients}
       currentHandle={handles.get(entry.message.systemArgs?.threadId ?? "")}
       nameOf={nameOf}
+      waitingLabelOf={props.waitingLabelOf}
       canOperate={props.canOperate}
       onReadWhole={props.onReadWhole}
       onReply={props.onReply}

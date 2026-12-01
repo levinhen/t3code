@@ -7479,6 +7479,8 @@
   "dcc777fc1bee54a4": "Load earlier messages",
   "fe5d5741bf163943": "Ask the room something. Your message wakes the members you mention, or every member when you mention no one.",
   "fdfedc3ae3a80450": "Room",
+  "d4c8aa3221d5484c": "waits for its current turn to end",
+  "914eaeaae9d6a87d": "waits for {name} to finish in the same checkout",
   "46b8f16d83fa2531": "The room could not be changed. Try again.",
   "bb7014b678e67c17": "The message was not sent. Try again.",
   "5c16b91ca8e2f370": "The member could not be woken. Try again.",

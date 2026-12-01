@@ -472,6 +472,21 @@ describe("room deliveries", () => {
     },
   );
 
+  it.effect("a writer does not wait for a turn the user started in another writer's thread", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Room");
+    const gemini = fake.addThread("thread-gemini", { taskGroupId: room, model: "gemini-4" });
+    const codex = fake.addThread("thread-codex", { taskGroupId: room });
+    return Effect.gen(function* () {
+      const { rooms } = yield* services;
+      yield* rooms.open({ roomId: room });
+      fake.userTurn(gemini, "private work in the shared checkout");
+      yield* userAsks(["codex"]);
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(1);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+
   it.effect(
     "joining revokes a guest link, and room history keeps blocking new ones after leaving",
     () => {

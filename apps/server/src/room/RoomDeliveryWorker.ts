@@ -397,11 +397,18 @@ const make = Effect.gen(function* () {
         const shell = yield* threads.getShell(member.threadId);
         if (shell !== null && shell.deletedAt === null) shells.set(member.threadId, shell);
       }
+      const unfinished = yield* store.listDeliveries({
+        roomId,
+        statuses: ["claimed", "sent", "consumed"],
+      });
       const inFlight = new Set(
-        (yield* store.listDeliveries({ roomId, statuses: ["claimed", "sent"] })).map(
-          (delivery) => delivery.threadId,
-        ),
+        unfinished
+          .filter((delivery) => delivery.status !== "consumed")
+          .map((delivery) => delivery.threadId),
       );
+      // Writers take turns only at the room's own work: a turn the user started in a member's
+      // thread is theirs to run alongside, as it would be outside the room.
+      const doingRoomWork = new Set(unfinished.map((delivery) => delivery.threadId));
       const checkout = (member: RoomStore.CurrentMember): CheckoutMember | null => {
         const shell = shells.get(member.threadId);
         if (shell === undefined) return null;
@@ -410,7 +417,7 @@ const make = Effect.gen(function* () {
           handle: member.handle,
           checkoutKey: checkoutKeyOf(shell),
           writer: isWriter(shell),
-          busy: !isMemberIdle(shell) || inFlight.has(member.threadId),
+          busy: doingRoomWork.has(member.threadId),
         };
       };
       for (const pendingMember of waiting) {
@@ -455,6 +462,7 @@ const make = Effect.gen(function* () {
         });
         if (claimed === null) continue;
         inFlight.add(member.threadId);
+        doingRoomWork.add(member.threadId);
         yield* publishDelivery(roomId, claimed);
         yield* publishMemberWakes(
           claimed,

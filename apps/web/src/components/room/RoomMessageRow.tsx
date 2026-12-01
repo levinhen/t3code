@@ -41,6 +41,7 @@ export function RoomMessageRow(props: {
   readonly currentHandle: string | undefined;
   /** What the room calls the member with this handle, such as "Opus 5.5 xh (实现群聊…)". */
   readonly nameOf: (handle: string) => string;
+  readonly waitingLabelOf: (threadId: ThreadId) => string | null;
   readonly canOperate: boolean;
   readonly onReadWhole: (seq: number) => void;
   readonly onReply: (message: RoomMessage) => void;
@@ -151,7 +152,10 @@ export function RoomMessageRow(props: {
           {props.recipients.map((recipient) => (
             <span key={recipient.threadId} className="inline-flex items-center gap-1">
               <Badge variant={STATE_BADGE[recipient.state]}>
-                {props.nameOf(recipient.handle)} · {roomRequestStateLabel(recipient.state, m)}
+                {props.nameOf(recipient.handle)} ·{" "}
+                {(recipient.state === "waiting"
+                  ? props.waitingLabelOf(recipient.threadId)
+                  : null) ?? roomRequestStateLabel(recipient.state, m)}
               </Badge>
               {props.canOperate && recipient.member && recipient.state === "blocked" ? (
                 <Button
