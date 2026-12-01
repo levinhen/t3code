@@ -50,8 +50,8 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { RoomBudget } from "./RoomBudget";
 import { RoomComposer, type RoomComposerHandle, type RoomComposerReply } from "./RoomComposer";
 import { type RoomSpeaker, roomSpeakerLabel, roomSpeakerModelName } from "./room.logic";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
@@ -294,6 +294,7 @@ function LoadedRoomView(props: {
       input: { roomId, operationId: randomUUID(), expectedVersion: state.version, action },
     });
     reportFailure(result, gt("The room could not be changed. Try again."));
+    return result._tag === "Success";
   };
   const send = async (input: {
     readonly text: string;
@@ -337,7 +338,6 @@ function LoadedRoomView(props: {
     }).then((result) => reportFailure(result, gt("The member could not be woken. Try again.")));
 
   const open = state.status === "open";
-  const batch = state.batch;
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
@@ -354,17 +354,12 @@ function LoadedRoomView(props: {
                 {state.pauseReason === "budget" ? gt("Paused at budget") : gt("Paused")}
               </Badge>
             ) : null}
-            {open && batch !== null ? (
-              <Tooltip>
-                <TooltipTrigger
-                  render={<span className="shrink-0 text-xs tabular-nums text-muted-foreground" />}
-                >
-                  {gt("{used}/{granted} wakes", { used: batch.used, granted: batch.granted })}
-                </TooltipTrigger>
-                <TooltipPopup>
-                  <T>Times members woke each other since your last request</T>
-                </TooltipPopup>
-              </Tooltip>
+            {open ? (
+              <RoomBudget
+                state={state}
+                canOperate={canOperate}
+                onSetBudget={(budgetPerBatch) => runControl({ type: "set-budget", budgetPerBatch })}
+              />
             ) : null}
           </div>
           {canOperate && open ? (

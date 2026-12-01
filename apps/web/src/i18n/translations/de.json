@@ -7420,6 +7420,29 @@
   "fb165518c8601d59": "Add a thread to the room",
   "30444f6aff062c78": "The thread joins with its own model, workspace and history. Members never see its private turns, and joining revokes any guest link it has.",
   "d9973e8f0eb1f488": "No threads to add.",
+  "5235cf6871ebf125": "{granted} Weckrufe",
+  "22adbdf9349f0843": "{used}/{granted} wakes",
+  "3179349e81c5aa31": "Verringern",
+  "82a2b7e2228e2189": "Weckrufe pro Nachricht",
+  "9a4f982a83ded050": "Erhöhen",
+  "ef343a110dab09eb": "Weckbudget",
+  "21ccde6ebe80ea73": "Nach jeder deiner Nachrichten dürfen sich Mitglieder so oft gegenseitig wecken. Danach pausiert der Raum, bis du ihn fortsetzt.",
+  "3fd5d84da929156c": [
+    "Seit deiner letzten Nachricht haben sich Mitglieder ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " von ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " Mal gegenseitig geweckt. Danach pausiert der Raum, bis du ihn fortsetzt."
+  ],
+  "373af88e2457bcae": "Ein neues Budget gilt ab deiner nächsten Nachricht und für jedes Fortsetzen.",
   "fb541e77f925ccc1": "Message the room",
   "97789df51a682637": "Members used this round's wakes. Continue, or send a message to start a new round.",
   "4a78d060a6855279": "The room is paused. Continue, or send a message to start a new round.",
@@ -7486,7 +7509,6 @@
   "5c16b91ca8e2f370": "The member could not be woken. Try again.",
   "c6d5e702aab7d1bd": "Paused at budget",
   "0a1ab3194d17d5de": "Pausiert",
-  "22adbdf9349f0843": "{used}/{granted} wakes",
   "c4511a7fbfef2495": "The room could not be closed. Try again.",
   "3741c7753b04f6a2": "you",
   "cb7d2173cb021236": "system",
@@ -7496,7 +7518,6 @@
   "1becbbb665297834": "Turn on Rooms in Settings → Labs on this server first.",
   "8c814e1dea04846f": "Turn on room chat",
   "987796c2241442d7": "Closed",
-  "646525f621602a4a": "Times members woke each other since your last request",
   "6848686ec40ee487": "Pause",
   "b4fa0fc40ded9597": "Stop room work",
   "456f24d15d3ee1d2": "Close room",
@@ -10906,9 +10927,7 @@
   "bde071612135c481": "Wann",
   "83c461322b777535": "um",
   "a3c37b4a4e597700": "Uhrzeit",
-  "3179349e81c5aa31": "Verringern",
   "227fe0a476980477": "Menge",
-  "9a4f982a83ded050": "Erhöhen",
   "2c9cab685debcf95": "Einheit",
   "61c679fe5bf0e3ee": "Option hinzufügen",
   "2dcb34eb2856dca0": [

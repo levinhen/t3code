@@ -7421,6 +7421,29 @@
   "fb165518c8601d59": "Add a thread to the room",
   "30444f6aff062c78": "The thread joins with its own model, workspace and history. Members never see its private turns, and joining revokes any guest link it has.",
   "d9973e8f0eb1f488": "No threads to add.",
+  "5235cf6871ebf125": "{granted} пробуждений",
+  "22adbdf9349f0843": "{used}/{granted} wakes",
+  "3179349e81c5aa31": "Уменьшить",
+  "82a2b7e2228e2189": "Пробуждений на сообщение",
+  "9a4f982a83ded050": "Увеличить",
+  "ef343a110dab09eb": "Лимит пробуждений",
+  "21ccde6ebe80ea73": "После каждого вашего сообщения участники могут будить друг друга столько раз. Дальше комната встаёт на паузу, пока вы её не продолжите.",
+  "3fd5d84da929156c": [
+    "С вашего последнего сообщения участники будили друг друга ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " из ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " раз. Дальше комната встаёт на паузу, пока вы её не продолжите."
+  ],
+  "373af88e2457bcae": "Новый лимит действует с вашего следующего сообщения и при каждом продолжении.",
   "fb541e77f925ccc1": "Message the room",
   "97789df51a682637": "Members used this round's wakes. Continue, or send a message to start a new round.",
   "4a78d060a6855279": "The room is paused. Continue, or send a message to start a new round.",
@@ -7487,7 +7510,6 @@
   "5c16b91ca8e2f370": "The member could not be woken. Try again.",
   "c6d5e702aab7d1bd": "Paused at budget",
   "0a1ab3194d17d5de": "Приостановлена",
-  "22adbdf9349f0843": "{used}/{granted} wakes",
   "c4511a7fbfef2495": "The room could not be closed. Try again.",
   "3741c7753b04f6a2": "you",
   "cb7d2173cb021236": "system",
@@ -7497,7 +7519,6 @@
   "1becbbb665297834": "Turn on Rooms in Settings → Labs on this server first.",
   "8c814e1dea04846f": "Turn on room chat",
   "987796c2241442d7": "Closed",
-  "646525f621602a4a": "Times members woke each other since your last request",
   "6848686ec40ee487": "Pause",
   "b4fa0fc40ded9597": "Stop room work",
   "456f24d15d3ee1d2": "Close room",
@@ -10908,9 +10929,7 @@
   "bde071612135c481": "Когда",
   "83c461322b777535": "в",
   "a3c37b4a4e597700": "Время",
-  "3179349e81c5aa31": "Уменьшить",
   "227fe0a476980477": "Количество",
-  "9a4f982a83ded050": "Увеличить",
   "2c9cab685debcf95": "Единица",
   "61c679fe5bf0e3ee": "Добавить вариант",
   "2dcb34eb2856dca0": [

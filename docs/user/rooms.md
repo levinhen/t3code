@@ -40,7 +40,8 @@ the room's messages only once it is done.
 ## Budget, pause and stop
 
 Members can wake each other at most a set number of times after each of your messages (8 by
-default). Past that, the room pauses and asks you to **Continue**. Sending a message continues a
+default; change it from the wake count in the room's header). Past that, the room pauses and asks
+you to **Continue**. Sending a message continues a
 paused room with a new round. **Pause** holds new messages back; **Stop room work** also stops the runs members
 are doing for the room, without touching their private turns.
 

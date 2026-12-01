@@ -7427,6 +7427,29 @@
   "fb165518c8601d59": "Add a thread to the room",
   "30444f6aff062c78": "The thread joins with its own model, workspace and history. Members never see its private turns, and joining revokes any guest link it has.",
   "d9973e8f0eb1f488": "No threads to add.",
+  "5235cf6871ebf125": "{granted} väckningar",
+  "22adbdf9349f0843": "{used}/{granted} wakes",
+  "3179349e81c5aa31": "Minska",
+  "82a2b7e2228e2189": "Väckningar per meddelande",
+  "9a4f982a83ded050": "Öka",
+  "ef343a110dab09eb": "Väckningsbudget",
+  "21ccde6ebe80ea73": "Efter varje meddelande från dig får medlemmarna väcka varandra så här många gånger. Därefter pausas rummet tills du fortsätter det.",
+  "3fd5d84da929156c": [
+    "Sedan ditt senaste meddelande har medlemmarna väckt varandra ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " av ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " gånger. Därefter pausas rummet tills du fortsätter det."
+  ],
+  "373af88e2457bcae": "En ny budget gäller från ditt nästa meddelande och vid varje Fortsätt.",
   "fb541e77f925ccc1": "Message the room",
   "97789df51a682637": "Members used this round's wakes. Continue, or send a message to start a new round.",
   "4a78d060a6855279": "The room is paused. Continue, or send a message to start a new round.",
@@ -7493,7 +7516,6 @@
   "5c16b91ca8e2f370": "The member could not be woken. Try again.",
   "c6d5e702aab7d1bd": "Paused at budget",
   "0a1ab3194d17d5de": "Pausad",
-  "22adbdf9349f0843": "{used}/{granted} wakes",
   "c4511a7fbfef2495": "The room could not be closed. Try again.",
   "3741c7753b04f6a2": "you",
   "cb7d2173cb021236": "system",
@@ -7503,7 +7525,6 @@
   "1becbbb665297834": "Turn on Rooms in Settings → Labs on this server first.",
   "8c814e1dea04846f": "Turn on room chat",
   "987796c2241442d7": "Closed",
-  "646525f621602a4a": "Times members woke each other since your last request",
   "6848686ec40ee487": "Pause",
   "b4fa0fc40ded9597": "Stop room work",
   "456f24d15d3ee1d2": "Close room",
@@ -10913,9 +10934,7 @@
   "bde071612135c481": "När",
   "83c461322b777535": "kl.",
   "a3c37b4a4e597700": "Tid",
-  "3179349e81c5aa31": "Minska",
   "227fe0a476980477": "Antal",
-  "9a4f982a83ded050": "Öka",
   "2c9cab685debcf95": "Enhet",
   "61c679fe5bf0e3ee": "Lägg till alternativ",
   "2dcb34eb2856dca0": [
