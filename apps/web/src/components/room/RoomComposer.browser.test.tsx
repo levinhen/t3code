@@ -6,7 +6,7 @@ import "~/index.css";
 
 import { render } from "../../../test/render";
 import type { RoomSpeaker } from "./room.logic";
-import { RoomComposer } from "./RoomComposer";
+import { RoomComposer, type RoomComposerHandle } from "./RoomComposer";
 
 const member = (handle: string, name = handle, title: string | null = null): RoomSpeaker => ({
   threadId: ThreadId.make(`thread-${handle}`),
@@ -30,76 +30,63 @@ const state = (fields: Partial<RoomState> = {}): RoomState => ({
   ...fields,
 });
 
-it("picks a member with @, then sends a message that mentions it", async () => {
+const composer = (fields: Partial<Parameters<typeof RoomComposer>[0]> = {}) => (
+  <RoomComposer
+    speakers={[opus, gpt]}
+    state={state()}
+    disabled={false}
+    reply={null}
+    onCancelReply={() => {}}
+    onContinue={() => {}}
+    onSend={async () => true}
+    {...fields}
+  />
+);
+
+it("picks a member with @ as a chip that names it and sends its handle", async () => {
   const onSend = vi.fn(async () => true);
-  await using screen = await render(
-    <RoomComposer
-      speakers={[opus, gpt]}
-      state={state()}
-      disabled={false}
-      reply={null}
-      onCancelReply={() => {}}
-      onContinue={() => {}}
-      onSend={onSend}
-    />,
-  );
+  await using screen = await render(composer({ onSend }));
   const input = screen.getByRole("textbox", { name: "Message the room" });
-  await userEvent.type(input, "please review, @co");
+  await userEvent.click(input);
+  await userEvent.keyboard("please review, @co");
   await expect
     .element(page.getByRole("option", { name: "GPT-6.2 high (Review the room…) @codex" }))
     .toBeVisible();
   await userEvent.keyboard("{Tab}");
-  await expect.element(input).toHaveValue("please review, @codex ");
-  await expect.element(screen.getByText("Wakes GPT-6.2 high (Review the room…)")).toBeVisible();
+  await expect.element(input.getByText("GPT-6.2 high (Review the room…)")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Remove GPT-6.2 high (Review the room…)" }))
+    .toBeVisible();
   await userEvent.keyboard("{Enter}");
   expect(onSend).toHaveBeenCalledWith({
     text: "please review, @codex",
     mentions: ["codex"],
     replyTo: null,
   });
+  await expect.element(input).toHaveTextContent("");
 });
 
-it("finds a member by its thread title and inserts its handle", async () => {
-  await using screen = await render(
-    <RoomComposer
-      speakers={[opus, gpt]}
-      state={state()}
-      disabled={false}
-      reply={null}
-      onCancelReply={() => {}}
-      onContinue={() => {}}
-      onSend={async () => true}
-    />,
-  );
-  const input = screen.getByRole("textbox", { name: "Message the room" });
-  await userEvent.type(input, "@群聊");
+it("finds a member by its thread title", async () => {
+  const onSend = vi.fn(async () => true);
+  await using screen = await render(composer({ onSend }));
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.keyboard("@群聊");
   await expect
     .element(page.getByRole("option", { name: "Opus 5.5 xh (实现群聊 Phase 2) @claude" }))
     .toBeVisible();
   await expect.element(page.getByRole("option", { name: /@codex/u })).not.toBeInTheDocument();
-  await userEvent.keyboard("{Tab}");
-  await expect.element(input).toHaveValue("@claude ");
+  await userEvent.keyboard("{Tab}go{Enter}");
+  expect(onSend).toHaveBeenCalledWith({ text: "@claude go", mentions: ["claude"], replyTo: null });
 });
 
 it("a handle typed out in full asks that member", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(
-    <RoomComposer
-      speakers={[member("alpha"), member("beta")]}
-      state={state()}
-      disabled={false}
-      reply={null}
-      onCancelReply={() => {}}
-      onContinue={() => {}}
-      onSend={onSend}
-    />,
+    composer({ speakers: [member("alpha"), member("beta")], onSend }),
   );
-  const input = screen.getByRole("textbox", { name: "Message the room" });
-  await userEvent.type(input, "@beta check the banner");
-  await expect.element(screen.getByText("Wakes beta")).toBeVisible();
-  await expect
-    .element(screen.getByRole("button", { name: "beta", exact: true }))
-    .toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.keyboard("@beta check the banner");
+  await expect.element(screen.getByRole("button", { name: "Remove beta" })).toBeVisible();
   await userEvent.keyboard("{Enter}");
   expect(onSend).toHaveBeenCalledWith({
     text: "@beta check the banner",
@@ -108,42 +95,51 @@ it("a handle typed out in full asks that member", async () => {
   });
 });
 
-it("a reply asks the member it answers", async () => {
+it("a reply asks the member it answers until the user takes it off", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(
-    <RoomComposer
-      speakers={[opus, gpt]}
-      state={state()}
-      disabled={false}
-      reply={{ seq: 2, author: "Opus 5.5 xh", mention: "claude" }}
-      onCancelReply={() => {}}
-      onContinue={() => {}}
-      onSend={onSend}
-    />,
+    composer({ reply: { seq: 2, author: "Opus 5.5 xh", mention: "claude" }, onSend }),
   );
-  await expect.element(screen.getByText("Wakes Opus 5.5 xh (实现群聊 Phase 2)")).toBeVisible();
-  await expect.element(screen.getByRole("switch")).not.toBeInTheDocument();
-  await userEvent.type(screen.getByRole("textbox", { name: "Message the room" }), "thanks");
+  const remove = screen.getByRole("button", { name: "Remove Opus 5.5 xh (实现群聊 Phase 2)" });
+  await expect.element(remove).toBeVisible();
+  await userEvent.click(remove);
+  await expect.element(screen.getByText("Wakes every member")).toBeVisible();
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.keyboard("thanks");
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
-  expect(onSend).toHaveBeenCalledWith({
-    text: "thanks",
-    mentions: ["claude"],
-    replyTo: 2,
-  });
+  expect(onSend).toHaveBeenCalledWith({ text: "thanks", mentions: [], replyTo: 2 });
+});
+
+it("picks recipients from the To menu, and mentions a member from outside the composer", async () => {
+  const ref: { current: RoomComposerHandle | null } = { current: null };
+  await using screen = await render(composer({ ref }));
+  await userEvent.click(screen.getByRole("button", { name: /To:/u }));
+  await userEvent.click(page.getByRole("menuitemcheckbox", { name: /GPT-6\.2 high/u }));
+  await userEvent.keyboard("{Escape}");
+  await expect
+    .element(screen.getByRole("button", { name: "Remove GPT-6.2 high (Review the room…)" }))
+    .toBeVisible();
+  ref.current?.mention("claude");
+  await expect
+    .element(
+      screen
+        .getByRole("textbox", { name: "Message the room" })
+        .getByText("Opus 5.5 xh (实现群聊 Phase 2)"),
+    )
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Remove Opus 5.5 xh (实现群聊 Phase 2)" }))
+    .toBeVisible();
 });
 
 it("offers to continue a room paused at its budget", async () => {
   const onContinue = vi.fn();
   await using screen = await render(
-    <RoomComposer
-      speakers={[opus]}
-      state={state({ pausedAt: "2026-11-30T00:00:00.000Z", pauseReason: "budget" })}
-      disabled={false}
-      reply={null}
-      onCancelReply={() => {}}
-      onContinue={onContinue}
-      onSend={async () => true}
-    />,
+    composer({
+      speakers: [opus],
+      state: state({ pausedAt: "2026-11-30T00:00:00.000Z", pauseReason: "budget" }),
+      onContinue,
+    }),
   );
   await expect.element(screen.getByText(/Members used this round's wakes/u)).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));

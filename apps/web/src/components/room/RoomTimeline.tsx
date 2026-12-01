@@ -37,6 +37,8 @@ export function RoomTimeline(props: {
   ) => RoomSpeaker;
   /** The members now, which name the handles that messages mention. */
   readonly speakers: ReadonlyArray<RoomSpeaker>;
+  /** Mentions a member in the composer; absent when the user cannot post. */
+  readonly onMention: ((handle: string) => void) | undefined;
   readonly canOperate: boolean;
   readonly hasEarlier: boolean;
   readonly loadingEarlier: boolean;
@@ -52,6 +54,12 @@ export function RoomTimeline(props: {
   const nameOf = (handle: string) => {
     const speaker = props.speakers.find((candidate) => candidate.handle === handle);
     return speaker === undefined ? `@${handle}` : roomSpeakerLabel(speaker);
+  };
+  // Only a member still in the room can be mentioned.
+  const mentionOf = (threadId: ThreadId) => {
+    const handle = handles.get(threadId);
+    const { onMention } = props;
+    return handle === undefined || onMention === undefined ? undefined : () => onMention(handle);
   };
   const renderMessage = (entry: RoomTimelineMessage) => (
     <RoomMessageRow
@@ -104,6 +112,7 @@ export function RoomTimeline(props: {
                 entry={entry}
                 projection={props.projectionOf(entry.threadId)}
                 speaker={props.speakerOf(entry.threadId, entry.handle, entry.run.modelSelection)}
+                onMention={mentionOf(entry.threadId)}
                 renderPost={renderMessage}
               />
             );
@@ -116,6 +125,7 @@ export function RoomTimeline(props: {
           return (
             <RoomSpeakerGroup
               key={entry.key}
+              onMention={mentionOf(author.threadId)}
               speaker={props.speakerOf(
                 author.threadId,
                 handles.get(author.threadId) ?? author.handle,

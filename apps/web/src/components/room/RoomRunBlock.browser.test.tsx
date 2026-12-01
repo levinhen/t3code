@@ -58,6 +58,7 @@ it("expands a member's run into its timeline", async () => {
         title: "Fix the build",
         provider: undefined,
       }}
+      onMention={undefined}
       renderPost={() => null}
     />,
   );

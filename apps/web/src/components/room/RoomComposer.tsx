@@ -1,16 +1,19 @@
 import type { RoomMentions, RoomState } from "@t3tools/contracts";
+import type { EditorView } from "@tiptap/pm/view";
+import { EditorContent, type Editor, useEditor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
 import { T, useGT, useMessages } from "gt-react";
-import { PauseCircleIcon, SendHorizontalIcon, XIcon } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { ChevronDownIcon, PauseCircleIcon, SendHorizontalIcon, XIcon } from "lucide-react";
+import { type Ref, useEffect, useImperativeHandle, useState } from "react";
 
 import { composerRequiresModifier } from "~/composer-logic";
 import { useClientSettings } from "~/hooks/useSettings";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { cn } from "~/lib/utils";
 import { ComposerBanner } from "../chat/ComposerBanner";
 import { Button } from "../ui/button";
-import { Textarea } from "../ui/textarea";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Menu, MenuCheckboxItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import {
-  applyMention,
   composerAudience,
   matchesMentionQuery,
   mentionQueryAt,
@@ -18,7 +21,12 @@ import {
   roomSpeakerLabel,
   typedMentions,
 } from "./room.logic";
-import { RoomSpeakerChip } from "./RoomSpeaker";
+import {
+  ROOM_MENTION_NODE,
+  RoomMentionExtension,
+  RoomMentionSpeakersContext,
+} from "./RoomMentionNode";
+import { RoomAvatar, RoomSpeakerChip } from "./RoomSpeaker";
 
 export interface RoomComposerReply {
   readonly seq: number;
@@ -27,8 +35,96 @@ export interface RoomComposerReply {
   readonly mention: string | null;
 }
 
-/** Writes to the room: text, whom it asks, and what it answers. */
-export function RoomComposer(props: {
+export interface RoomComposerHandle {
+  /** Mentions a member at the caret, as typing `@` and picking it would. */
+  readonly mention: (handle: string) => void;
+}
+
+// Plain text with line breaks and undo; module scope keeps the extensions' identity stable.
+const ROOM_EDITOR_EXTENSIONS = [
+  StarterKit.configure({
+    blockquote: false,
+    bold: false,
+    bulletList: false,
+    code: false,
+    codeBlock: false,
+    dropcursor: false,
+    gapcursor: false,
+    heading: false,
+    horizontalRule: false,
+    italic: false,
+    link: false,
+    listItem: false,
+    listKeymap: false,
+    orderedList: false,
+    strike: false,
+    trailingNode: false,
+    underline: false,
+  }),
+  RoomMentionExtension,
+];
+
+interface RoomDraft {
+  /** The message as sent: each mention chip reads `@handle`. */
+  readonly text: string;
+  readonly chips: ReadonlyArray<string>;
+  /** The `@` mention being typed before the caret, with the document range it replaces. */
+  readonly query: { readonly query: string; readonly from: number; readonly to: number } | null;
+}
+
+const EMPTY_DRAFT: RoomDraft = { text: "", chips: [], query: null };
+
+function readDraft(editor: Editor): RoomDraft {
+  const chips: Array<string> = [];
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === ROOM_MENTION_NODE) chips.push(String(node.attrs.handle));
+  });
+  const { selection } = editor.state;
+  const { $from } = selection;
+  // Chips and line breaks count one position each, like the placeholder character.
+  const before = selection.empty
+    ? $from.parent.textBetween(0, $from.parentOffset, undefined, "￼")
+    : null;
+  const token = before === null ? null : mentionQueryAt(before, before.length);
+  return {
+    text: editor.getText({ blockSeparator: "\n" }),
+    chips,
+    query:
+      token === null
+        ? null
+        : { query: token.query, from: $from.start() + token.start, to: $from.pos },
+  };
+}
+
+const unique = (values: ReadonlyArray<string>) => [...new Set(values)];
+
+/** Puts a mention chip and a space over `range`, or at the caret. */
+function insertMention(
+  view: EditorView,
+  handle: string,
+  range: { readonly from: number; readonly to: number } | null,
+) {
+  const { schema, selection } = view.state;
+  const content = [schema.nodes[ROOM_MENTION_NODE]!.create({ handle }), schema.text(" ")];
+  const { from, to } = range ?? selection;
+  view.dispatch(view.state.tr.replaceWith(from, to, content).scrollIntoView());
+  view.focus();
+}
+
+function clearDraft(view: EditorView) {
+  const { doc, schema } = view.state;
+  view.dispatch(view.state.tr.replaceWith(0, doc.content.size, schema.nodes.paragraph!.create()));
+}
+
+/**
+ * Writes to the room. A mention is a chip that names the member and sends its handle; the line
+ * above says whom the message wakes and opens a picker, so the members need not all be listed.
+ */
+export function RoomComposer({
+  ref,
+  ...props
+}: {
+  readonly ref?: Ref<RoomComposerHandle>;
   /** The room's members, by the names the room shows them under. */
   readonly speakers: ReadonlyArray<RoomSpeaker>;
   readonly state: RoomState;
@@ -45,66 +141,112 @@ export function RoomComposer(props: {
   const gt = useGT();
   const m = useMessages();
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [text, setText] = useState("");
-  const [caret, setCaret] = useState(0);
+  const [draft, setDraft] = useState<RoomDraft>(EMPTY_DRAFT);
   const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
+  /** Members the user took off this message, even though the text or the reply mentions them. */
+  const [excluded, setExcluded] = useState<ReadonlyArray<string>>([]);
+  const [active, setActive] = useState(0);
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
+
   const handles = props.speakers.map((speaker) => speaker.handle);
-  const mentions = [
-    ...new Set([
-      ...picked.filter((handle) => handles.includes(handle)),
-      ...typedMentions(text, handles),
-      ...(props.reply?.mention != null && handles.includes(props.reply.mention)
-        ? [props.reply.mention]
-        : []),
-    ]),
-  ];
-  const query = mentionQueryAt(text, caret);
+  const mentions = unique([
+    ...picked,
+    ...draft.chips,
+    ...typedMentions(draft.text, handles),
+    ...(props.reply?.mention == null ? [] : [props.reply.mention]),
+  ]).filter((handle) => handles.includes(handle) && !excluded.includes(handle));
+  const recipients = props.speakers.filter((speaker) => mentions.includes(speaker.handle));
+  const query = draft.query !== null && draft.query.from !== dismissedAt ? draft.query : null;
   const suggestions =
     query === null
       ? []
       : props.speakers.filter((speaker) => matchesMentionQuery(speaker, query.query)).slice(0, 6);
+  const highlighted = suggestions[Math.min(active, suggestions.length - 1)];
 
-  const toggle = (handle: string) =>
-    setPicked((current) =>
-      current.includes(handle) ? current.filter((value) => value !== handle) : [...current, handle],
-    );
-  const pickSuggestion = (handle: string) => {
-    const next = applyMention(text, caret, handle);
-    if (next === null) return;
-    setText(next.text);
-    setCaret(next.caret);
-    if (!picked.includes(handle)) setPicked((current) => [...current, handle]);
-    textareaRef.current?.focus();
+  const include = (handle: string) => {
+    setExcluded((current) => current.filter((value) => value !== handle));
+    setPicked((current) => (current.includes(handle) ? current : [...current, handle]));
   };
-  const submit = async () => {
-    const trimmed = text.trim();
-    if (trimmed.length === 0 || sending || props.disabled) return;
+  const exclude = (handle: string) => {
+    setPicked((current) => current.filter((value) => value !== handle));
+    setExcluded((current) => (current.includes(handle) ? current : [...current, handle]));
+  };
+  const insertChip = (
+    view: EditorView,
+    handle: string,
+    range: { readonly from: number; readonly to: number } | null,
+  ) => {
+    insertMention(view, handle, range);
+    setExcluded((current) => current.filter((value) => value !== handle));
+    setActive(0);
+  };
+  const submit = async (view: EditorView) => {
+    const text = draft.text.trim();
+    if (text.length === 0 || sending || props.disabled) return;
     setSending(true);
-    const sent = await props.onSend({
-      text: trimmed,
-      mentions,
-      replyTo: props.reply?.seq ?? null,
-    });
+    const sent = await props.onSend({ text, mentions, replyTo: props.reply?.seq ?? null });
     setSending(false);
     if (!sent) return;
-    setText("");
-    setCaret(0);
+    clearDraft(view);
     setPicked([]);
+    setExcluded([]);
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (suggestions.length > 0 && (event.key === "Tab" || event.key === "Enter")) {
-      event.preventDefault();
-      pickSuggestion(suggestions[0]!.handle);
-      return;
+  const onKeyDown = useStableCallback((view: EditorView, event: KeyboardEvent): boolean => {
+    if (event.isComposing || event.keyCode === 229) return false;
+    if (highlighted !== undefined && query !== null) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const step = event.key === "ArrowDown" ? 1 : suggestions.length - 1;
+        setActive((current) => (current + step) % suggestions.length);
+        return true;
+      }
+      if (event.key === "Tab" || event.key === "Enter") {
+        insertChip(view, highlighted.handle, query);
+        return true;
+      }
+      if (event.key === "Escape") {
+        setDismissedAt(query.from);
+        return true;
+      }
     }
-    if (event.key !== "Enter" || event.shiftKey || event.altKey) return;
-    if (composerRequiresModifier(sendShortcut, text) && !event.metaKey && !event.ctrlKey) return;
-    event.preventDefault();
-    void submit();
-  };
+    if (event.key !== "Enter" || event.shiftKey || event.altKey) return false;
+    if (composerRequiresModifier(sendShortcut, draft.text) && !event.metaKey && !event.ctrlKey) {
+      return false;
+    }
+    void submit(view);
+    return true;
+  });
+  const editor = useEditor(
+    {
+      extensions: ROOM_EDITOR_EXTENSIONS,
+      editable: !props.disabled,
+      enablePasteRules: false,
+      editorProps: {
+        attributes: {
+          role: "textbox",
+          "aria-multiline": "true",
+          "aria-label": gt("Message the room"),
+          class: "max-h-64 min-h-17.5 overflow-y-auto px-3 py-1.5 outline-none wrap-anywhere",
+        },
+        handleKeyDown: (view, event) => onKeyDown(view, event),
+      },
+      onUpdate: ({ editor: updated }) => {
+        setDraft(readDraft(updated));
+        setActive(0);
+      },
+      onSelectionUpdate: ({ editor: updated }) => setDraft(readDraft(updated)),
+    },
+    [],
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the Tiptap editor is created once; a closed room makes it read-only
+  useEffect(() => {
+    editor?.setEditable(!props.disabled);
+  }, [editor, props.disabled]);
+  useImperativeHandle(ref, () => ({
+    mention: (handle) => {
+      if (editor !== null) insertChip(editor.view, handle, null);
+    },
+  }));
 
   const paused = props.state.status === "open" && props.state.pausedAt !== null;
   return (
@@ -151,47 +293,79 @@ export function RoomComposer(props: {
             </Button>
           </div>
         ) : null}
-        <div className="flex flex-wrap items-center gap-1 text-xs">
-          <span className="text-muted-foreground">
-            <T context="the room members a message asks">To:</T>
-          </span>
-          {props.speakers.map((speaker) => {
-            const on = mentions.includes(speaker.handle);
-            return (
-              <Tooltip key={speaker.threadId}>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      size="xs"
-                      variant={on ? "secondary" : "ghost-muted"}
-                      className="max-w-64"
-                      aria-pressed={on}
-                      disabled={props.disabled}
-                      onClick={() => toggle(speaker.handle)}
-                    />
+        <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  size="xs"
+                  variant="ghost-muted"
+                  disabled={props.disabled || props.speakers.length === 0}
+                />
+              }
+            >
+              <T context="the room members a message asks">To:</T>
+              {recipients.length === 0 ? (
+                <span className="text-foreground">{gt("everyone")}</span>
+              ) : null}
+              <ChevronDownIcon aria-hidden />
+            </MenuTrigger>
+            <MenuPopup side="top" align="start" className="max-w-96">
+              <MenuCheckboxItem
+                checked={recipients.length === 0}
+                onCheckedChange={() => {
+                  setPicked([]);
+                  setExcluded(handles);
+                }}
+              >
+                <T>Everyone</T>
+              </MenuCheckboxItem>
+              <MenuSeparator />
+              {props.speakers.map((speaker) => (
+                <MenuCheckboxItem
+                  key={speaker.threadId}
+                  checked={mentions.includes(speaker.handle)}
+                  onCheckedChange={(checked) =>
+                    checked ? include(speaker.handle) : exclude(speaker.handle)
                   }
                 >
-                  <RoomSpeakerChip speaker={speaker} />
-                </TooltipTrigger>
-                <TooltipPopup>
-                  {speaker.title === null
-                    ? `@${speaker.handle}`
-                    : `@${speaker.handle} · ${speaker.title}`}
-                </TooltipPopup>
-              </Tooltip>
-            );
-          })}
-          <span className="ms-auto text-muted-foreground">
-            {composerAudience(
-              {
-                names: props.speakers
-                  .filter((speaker) => mentions.includes(speaker.handle))
-                  .map(roomSpeakerLabel),
-                memberCount: props.speakers.length,
-              },
-              m,
-            )}
-          </span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <RoomAvatar speaker={speaker} size="sm" />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{speaker.name}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {speaker.title === null
+                          ? `@${speaker.handle}`
+                          : `${speaker.title} · @${speaker.handle}`}
+                      </span>
+                    </span>
+                  </span>
+                </MenuCheckboxItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+          {recipients.map((speaker) => (
+            <span
+              key={speaker.threadId}
+              className="inline-flex max-w-64 min-w-0 items-center gap-0.5 rounded-full bg-secondary ps-0.5 text-secondary-foreground"
+            >
+              <RoomSpeakerChip speaker={speaker} />
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={gt("Remove {name}", { name: roomSpeakerLabel(speaker) })}
+                disabled={props.disabled}
+                onClick={() => exclude(speaker.handle)}
+              >
+                <XIcon aria-hidden />
+              </Button>
+            </span>
+          ))}
+          {recipients.length === 0 ? (
+            <span className="ms-auto text-muted-foreground">
+              {composerAudience(props.speakers.length, m)}
+            </span>
+          ) : null}
         </div>
         <div className="relative">
           {suggestions.length > 0 ? (
@@ -204,12 +378,16 @@ export function RoomComposer(props: {
                 <Button
                   key={speaker.threadId}
                   size="xs"
-                  variant="ghost"
+                  variant={speaker === highlighted ? "secondary" : "ghost"}
                   className="justify-start"
                   role="option"
-                  aria-selected={false}
+                  aria-selected={speaker === highlighted}
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => pickSuggestion(speaker.handle)}
+                  onClick={() => {
+                    if (editor !== null && query !== null) {
+                      insertChip(editor.view, speaker.handle, query);
+                    }
+                  }}
                 >
                   <RoomSpeakerChip speaker={speaker} />
                   <span className="shrink-0 text-muted-foreground">{`@${speaker.handle}`}</span>
@@ -217,29 +395,31 @@ export function RoomComposer(props: {
               ))}
             </div>
           ) : null}
-          <Textarea
-            ref={textareaRef}
-            value={text}
-            disabled={props.disabled}
-            aria-label={gt("Message the room")}
-            placeholder={
-              props.disabled
-                ? gt("This room is read-only.")
-                : gt("Message the room. Type @ to ask a member.")
-            }
-            onChange={(event) => {
-              setText(event.target.value);
-              setCaret(event.target.selectionStart);
-            }}
-            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-            onKeyDown={onKeyDown}
-          />
+          <div
+            className={cn(
+              "relative rounded-lg border border-input bg-background text-base text-foreground shadow-xs/5 ring-ring/24 transition-shadow focus-within:border-ring focus-within:ring-3 focus-within:ring-inset sm:text-sm dark:bg-input/32",
+              props.disabled && "opacity-64",
+            )}
+          >
+            {draft.text.length === 0 ? (
+              <span className="pointer-events-none absolute start-3 top-1.5 text-muted-foreground">
+                {props.disabled
+                  ? gt("This room is read-only.")
+                  : gt("Message the room. Type @ to ask a member.")}
+              </span>
+            ) : null}
+            <RoomMentionSpeakersContext value={props.speakers}>
+              <EditorContent editor={editor} />
+            </RoomMentionSpeakersContext>
+          </div>
         </div>
         <div className="flex justify-end">
           <Button
             size="sm"
-            disabled={props.disabled || sending || text.trim().length === 0}
-            onClick={() => void submit()}
+            disabled={props.disabled || sending || draft.text.trim().length === 0}
+            onClick={() => {
+              if (editor !== null) void submit(editor.view);
+            }}
           >
             <SendHorizontalIcon aria-hidden />
             <T>Send</T>

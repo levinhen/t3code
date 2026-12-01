@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -7,17 +8,17 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 export function RoomAvatar(props: {
   readonly speaker: RoomSpeaker;
-  readonly size?: "sm";
+  readonly size?: "xs" | "sm";
   readonly className?: string;
 }) {
   const { provider } = props.speaker;
-  const small = props.size === "sm";
+  const size = props.size ?? "md";
   return (
     <span
       aria-hidden
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full border bg-card",
-        small ? "size-5" : "size-8",
+        size === "xs" ? "size-4" : size === "sm" ? "size-5" : "size-8",
         props.className,
       )}
     >
@@ -25,7 +26,7 @@ export function RoomAvatar(props: {
         <span
           className={cn(
             "font-semibold text-muted-foreground uppercase",
-            small ? "text-3xs" : "text-xs",
+            size === "md" ? "text-xs" : "text-4xs",
           )}
         >
           {props.speaker.handle.slice(0, 1)}
@@ -37,7 +38,7 @@ export function RoomAvatar(props: {
           accentColor={provider.accentColor}
           acpRegistryAgentId={provider.acpRegistryAgentId}
           acpRegistryIconUrl={provider.acpRegistryIconUrl}
-          iconClassName={small ? "size-3" : "size-4.5"}
+          iconClassName={size === "xs" ? "size-2.5" : size === "sm" ? "size-3" : "size-4.5"}
         />
       )}
     </span>
@@ -54,19 +55,40 @@ export function RoomSpeakerChip(props: { readonly speaker: RoomSpeaker }) {
   );
 }
 
-function RoomSpeakerName(props: { readonly speaker: RoomSpeaker }) {
+function RoomSpeakerName(props: {
+  readonly speaker: RoomSpeaker;
+  readonly onMention: (() => void) | undefined;
+}) {
   const { speaker } = props;
+  const gt = useGT();
+  const content = (
+    <>
+      <span className="shrink-0 font-medium text-foreground">{speaker.name}</span>
+      {speaker.title === null ? null : (
+        <span className="min-w-0 truncate text-muted-foreground">
+          {`(${roomTitlePrefix(speaker.title)})`}
+        </span>
+      )}
+    </>
+  );
+  const className = "flex min-w-0 max-w-full items-baseline gap-1 rounded-sm px-1 text-xs";
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<span className="flex min-w-0 max-w-full items-baseline gap-1 px-1 text-xs" />}
+        render={
+          props.onMention === undefined ? (
+            <span className={className} />
+          ) : (
+            <button
+              type="button"
+              className={cn(className, "cursor-pointer hover:bg-accent/60")}
+              aria-label={gt("Mention {name}", { name: roomSpeakerLabel(speaker) })}
+              onClick={props.onMention}
+            />
+          )
+        }
       >
-        <span className="shrink-0 font-medium text-foreground">{speaker.name}</span>
-        {speaker.title === null ? null : (
-          <span className="min-w-0 truncate text-muted-foreground">
-            {`(${roomTitlePrefix(speaker.title)})`}
-          </span>
-        )}
+        {content}
       </TooltipTrigger>
       <TooltipPopup>
         {speaker.title === null ? `@${speaker.handle}` : `@${speaker.handle} · ${speaker.title}`}
@@ -77,19 +99,33 @@ function RoomSpeakerName(props: { readonly speaker: RoomSpeaker }) {
 
 /**
  * One member's turn in the room, chat style: its avatar beside the stack and its name above it.
- * The avatar sticks to the bottom of the view while a long stack scrolls past.
+ * The avatar sticks to the bottom of the view while a long stack scrolls past. Clicking either
+ * mentions the member in the composer.
  */
 export function RoomSpeakerGroup(props: {
   readonly speaker: RoomSpeaker;
+  readonly onMention: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
   return (
     <div className="flex gap-2">
       <div className="flex shrink-0 flex-col justify-end">
-        <RoomAvatar speaker={props.speaker} className="sticky bottom-0" />
+        {props.onMention === undefined ? (
+          <RoomAvatar speaker={props.speaker} className="sticky bottom-0" />
+        ) : (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden
+            className="sticky bottom-0 cursor-pointer rounded-full"
+            onClick={props.onMention}
+          >
+            <RoomAvatar speaker={props.speaker} />
+          </button>
+        )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-        <RoomSpeakerName speaker={props.speaker} />
+        <RoomSpeakerName speaker={props.speaker} onMention={props.onMention} />
         {props.children}
       </div>
     </div>

@@ -61,21 +61,6 @@ export function typedMentions(text: string, handles: ReadonlyArray<string>): Rea
   return handles.filter((handle) => typed.has(handle));
 }
 
-/** Replaces the `@query` before the caret with `@handle `. */
-export function applyMention(
-  text: string,
-  caret: number,
-  handle: string,
-): { readonly text: string; readonly caret: number } | null {
-  const token = mentionQueryAt(text, caret);
-  if (token === null) return null;
-  const inserted = `@${handle} `;
-  return {
-    text: `${text.slice(0, token.start)}${inserted}${text.slice(caret)}`,
-    caret: token.start + inserted.length,
-  };
-}
-
 /**
  * A system message in the reader's language; `text` is the server's English fallback.
  * `currentHandle` is the joined member's handle now, which a rename may have changed.
@@ -154,17 +139,9 @@ export function roomMemberStatusLabel(status: RoomMemberStatus, resolve: Message
   return resolve(MEMBER_STATUS_LABEL[status]);
 }
 
-/** Whom the user's message wakes, as the composer says it before sending, by the members' names. */
-export function composerAudience(
-  input: { readonly names: ReadonlyArray<string>; readonly memberCount: number },
-  resolve: MessageResolver = m,
-): string {
-  if (input.names.length > 0) {
-    return resolve(msg("Wakes {handles}", { handles: input.names.join(", ") }));
-  }
-  return input.memberCount === 0
-    ? resolve(msg("No members yet"))
-    : resolve(msg("Wakes every member"));
+/** Whom the user's message wakes when it mentions no one. */
+export function composerAudience(memberCount: number, resolve: MessageResolver = m): string {
+  return memberCount === 0 ? resolve(msg("No members yet")) : resolve(msg("Wakes every member"));
 }
 
 const EFFORT_ABBREVIATIONS: Readonly<Record<string, string>> = {

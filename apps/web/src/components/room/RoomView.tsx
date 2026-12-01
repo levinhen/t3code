@@ -25,7 +25,7 @@ import {
 import { T, useGT } from "gt-react";
 import { PauseIcon, PlayIcon, SquareIcon, UsersIcon, XIcon } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { isElectron } from "~/env";
 import { m } from "~/i18n/messages";
@@ -51,7 +51,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { RoomComposer, type RoomComposerReply } from "./RoomComposer";
+import { RoomComposer, type RoomComposerHandle, type RoomComposerReply } from "./RoomComposer";
 import { type RoomSpeaker, roomSpeakerLabel, roomSpeakerModelName } from "./room.logic";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
 
@@ -136,6 +136,7 @@ function LoadedRoomView(props: {
   const [reply, setReply] = useState<RoomComposerReply | null>(null);
   const [rosterOpen, setRosterOpen] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const composerRef = useRef<RoomComposerHandle | null>(null);
   const room = older.reduce(mergeRoomHistory, props.room);
   const { state } = room;
   const shells = useThreadShells();
@@ -400,6 +401,9 @@ function LoadedRoomView(props: {
           projectionOf={projectionOf}
           speakerOf={speakerOf}
           speakers={speakers}
+          onMention={
+            canOperate && open ? (handle) => composerRef.current?.mention(handle) : undefined
+          }
           canOperate={canOperate && open}
           hasEarlier={room.hasEarlier}
           loadingEarlier={loadingEarlier}
@@ -422,6 +426,7 @@ function LoadedRoomView(props: {
           onWake={wake}
         />
         <RoomComposer
+          ref={composerRef}
           speakers={speakers}
           state={state}
           disabled={!canOperate || !open}
@@ -456,6 +461,7 @@ function LoadedRoomView(props: {
             void setTaskGroup({ environmentId, input: { threadId, taskGroupId: roomId } })
           }
           onStop={(threadId) => void interruptTurn({ environmentId, input: { threadId } })}
+          onMention={(handle) => composerRef.current?.mention(handle)}
         />
       ) : null}
     </div>

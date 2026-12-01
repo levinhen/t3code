@@ -53,6 +53,7 @@ export function RoomRoster(props: {
   readonly onRemove: (threadId: ThreadId) => void;
   readonly onAdd: (threadId: ThreadId) => void;
   readonly onStop: (threadId: ThreadId) => void;
+  readonly onMention: (handle: string) => void;
 }) {
   const gt = useGT();
   const [adding, setAdding] = useState(false);
@@ -80,6 +81,7 @@ export function RoomRoster(props: {
             onMute={props.onMute}
             onRemove={props.onRemove}
             onStop={props.onStop}
+            onMention={props.onMention}
           />
         ))}
         <li className="px-2 py-1 text-xs text-muted-foreground">
@@ -132,6 +134,7 @@ function RosterRow(props: {
   readonly onMute: (threadId: ThreadId, muted: boolean) => void;
   readonly onRemove: (threadId: ThreadId) => void;
   readonly onStop: (threadId: ThreadId) => void;
+  readonly onMention: (handle: string) => void;
 }) {
   const { member, shell, speaker, status } = props.entry;
   const gt = useGT();
@@ -204,6 +207,9 @@ function RosterRow(props: {
                 <EllipsisIcon aria-hidden />
               </MenuTrigger>
               <MenuPopup side="bottom" align="end">
+                <MenuItem onClick={() => props.onMention(member.handle)}>
+                  <T context="add a room member to the message being written">Mention</T>
+                </MenuItem>
                 {status === "working" ? (
                   <MenuItem onClick={() => props.onStop(member.threadId)}>
                     <T>Stop its room work</T>

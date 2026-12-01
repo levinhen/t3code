@@ -86,6 +86,7 @@ export function RoomRunBlock(props: {
   readonly entry: RunEntry;
   readonly projection: OrchestrationV2ThreadProjection | null;
   readonly speaker: RoomSpeaker;
+  readonly onMention: (() => void) | undefined;
   readonly renderPost: (post: RoomTimelineMessage) => ReactNode;
 }) {
   const { entry, projection } = props;
@@ -117,7 +118,7 @@ export function RoomRunBlock(props: {
           ? gt("failed", { $context: "a room member's run" })
           : entry.run.status;
   return (
-    <RoomSpeakerGroup speaker={props.speaker}>
+    <RoomSpeakerGroup speaker={props.speaker} onMention={props.onMention}>
       <div
         className={cn(
           "rounded-xl border border-dashed bg-muted/30 text-xs text-muted-foreground",
