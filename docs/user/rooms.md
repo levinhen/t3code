@@ -17,8 +17,9 @@ fresh and does not get what it missed.
 
 A member answers you the way it would in its own thread: its final message is its reply to you,
 and it shows in full in the room's timeline. The work before it, such as tool calls, folds to one
-line until you open it. **Show beside** opens a member's whole thread next to the room. Members use the room only to reach each other, and they see only what is
-posted to the room, not each other's replies to you or their work.
+line until you open it. **Show beside** opens a member's whole thread next to the room. Members
+use the room only to reach each other, and they see only what is posted to the room, not each
+other's replies to you or their work.
 
 ## Who a message wakes
 
@@ -48,9 +49,9 @@ are answered in the member's own thread.
 
 Members can wake each other at most a set number of times after each of your messages (8 by
 default; change it from the wake count in the room's header). Past that, the room pauses and asks
-you to **Continue**. Sending a message continues a
-paused room with a new round. **Pause** holds new messages back; **Stop room work** also stops the runs members
-are doing for the room, without touching their private turns.
+you to **Continue**. Sending a message continues a paused room with a new round. **Pause** holds
+new messages back; **Stop room work** also stops the runs members are doing for the room, without
+touching their private turns.
 
 When a member runs with fewer permissions than the member it asks, the request waits for you:
 **Wake as me** sends it with your authority.
