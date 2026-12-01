@@ -44,7 +44,14 @@ export function AddRoomMemberDialog(props: {
     )
     .slice(0, 50);
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog
+      open={props.open}
+      onOpenChange={(open) => {
+        // Each opening starts a fresh search.
+        if (!open) setQuery("");
+        props.onOpenChange(open);
+      }}
+    >
       <DialogPopup className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
@@ -77,7 +84,10 @@ export function AddRoomMemberDialog(props: {
                   variant="ghost"
                   size="sm"
                   className="w-full justify-start"
-                  onClick={() => props.onAdd(shell.id)}
+                  onClick={() => {
+                    setQuery("");
+                    props.onAdd(shell.id);
+                  }}
                 >
                   <span className="min-w-0 truncate">{shell.title}</span>
                   <span className="ms-auto shrink-0 text-xs text-muted-foreground">
