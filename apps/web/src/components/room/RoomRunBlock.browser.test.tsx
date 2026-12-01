@@ -11,8 +11,8 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { expect, it } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
@@ -84,6 +84,7 @@ it("counts the files a run changed once its checkpoint lands", async () => {
       speaker={speaker}
       renderPost={() => null}
       onMention={() => {}}
+      onShowBeside={() => {}}
     />
   );
   await using screen = await render(block(before));
@@ -96,6 +97,24 @@ it("counts the files a run changed once its checkpoint lands", async () => {
   await expect
     .element(screen.getByRole("group", { name: "12 additions, 1 deletions" }))
     .toBeVisible();
+});
+
+it("opens the member's thread beside the room", async () => {
+  await page.viewport(1400, 900);
+  const onShowBeside = vi.fn();
+  await using screen = await render(
+    <RoomRunBlock
+      environmentId={EnvironmentId.make("environment-test")}
+      entry={entry}
+      projection={{ ...makeThreadProjectionFixture(), runs: [run] }}
+      speaker={speaker}
+      renderPost={() => null}
+      onMention={() => {}}
+      onShowBeside={onShowBeside}
+    />,
+  );
+  await screen.getByRole("button", { name: "Show beside" }).click();
+  expect(onShowBeside).toHaveBeenCalledWith(run.threadId);
 });
 
 it("expands a member's run into its timeline", async () => {
@@ -123,6 +142,7 @@ it("expands a member's run into its timeline", async () => {
       }}
       onMention={undefined}
       renderPost={() => null}
+      onShowBeside={() => {}}
     />,
   );
   await userEvent.click(screen.getByRole("button", { name: "Show this run" }));

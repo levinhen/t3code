@@ -17,7 +17,7 @@ fresh and does not get what it missed.
 
 A member answers you the way it would in its own thread: its final message is its reply to you,
 and it shows in full in the room's timeline. The work before it, such as tool calls, folds to one
-line until you open it. Members use the room only to reach each other, and they see only what is
+line until you open it. **Show beside** opens a member's whole thread next to the room. Members use the room only to reach each other, and they see only what is
 posted to the room, not each other's replies to you or their work.
 
 ## Who a message wakes

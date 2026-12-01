@@ -48,6 +48,7 @@ export function RoomTimeline(props: {
   readonly onReadWhole: (seq: number) => void;
   readonly onReply: (message: RoomMessage) => void;
   readonly onWake: (threadId: ThreadId, seq: number, type: "wake-blocked" | "wake-again") => void;
+  readonly onShowBeside: (threadId: ThreadId) => void;
 }) {
   const bySeq = new Map(props.room.messages.map((message) => [message.seq, message] as const));
   const handles = new Map<string, string>(
@@ -117,6 +118,7 @@ export function RoomTimeline(props: {
                 speaker={props.speakerOf(entry.threadId, entry.handle, entry.run.modelSelection)}
                 onMention={mentionOf(entry.threadId)}
                 renderPost={renderMessage}
+                onShowBeside={props.onShowBeside}
               />
             );
           }

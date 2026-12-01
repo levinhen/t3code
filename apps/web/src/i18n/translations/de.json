@@ -7453,6 +7453,9 @@
   "eb8233d05067c0bd": "Message the room. Type @ to ask a member.",
   "a29a685f84b7eb2b": "To:",
   "4edb542f7a9a946d": "Everyone",
+  "7863a6f5e2128e8d": "Thread von {name}",
+  "58aab8945d501e74": "Thread des Mitglieds schließen",
+  "a8b8a51f12a7ea63": "Der Thread dieses Mitglieds ist nicht geladen. Öffne den Thread, um ihn zu sehen.",
   "4b3ba5f7d978a8c1": [
     {
       "i": 1,
@@ -7499,6 +7502,7 @@
   "d2696dcff738be0a": "Mute in broadcasts",
   "6c8397d987f7219d": "Unmute",
   "b0a68b455b9ffa2c": "Remove from room",
+  "5eaf5e70a90e66dd": "Daneben zeigen",
   "6266bc1ab6e50536": "working",
   "73b4b907df347284": "done",
   "520ad0d5708d6b9e": "stopped",

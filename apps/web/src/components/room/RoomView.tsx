@@ -54,6 +54,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { RoomBudget } from "./RoomBudget";
 import { RoomComposer, type RoomComposerHandle, type RoomComposerReply } from "./RoomComposer";
 import { type RoomSpeaker, roomSpeakerLabel, roomSpeakerModelName } from "./room.logic";
+import { RoomMemberPane } from "./RoomMemberPane";
 import { RoomMemberRequests } from "./RoomMemberRequests";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
 
@@ -143,6 +144,8 @@ function LoadedRoomView(props: {
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [reply, setReply] = useState<RoomComposerReply | null>(null);
   const [rosterOpen, setRosterOpen] = useState(true);
+  // A member's thread shown beside the room, in the roster's place.
+  const [besideThreadId, setBesideThreadId] = useState<ThreadId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const composerRef = useRef<RoomComposerHandle | null>(null);
   const room = older.reduce(mergeRoomHistory, props.room);
@@ -338,6 +341,7 @@ function LoadedRoomView(props: {
       input: { roomId, threadId, action: { type, seq } },
     }).then((result) => reportFailure(result, gt("The member could not be woken. Try again.")));
 
+  const besideMember = room.members.find((member) => member.threadId === besideThreadId);
   const open = state.status === "open";
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
@@ -414,9 +418,17 @@ function LoadedRoomView(props: {
           <Button
             size="icon-xs"
             variant="ghost"
-            aria-pressed={rosterOpen}
+            aria-pressed={rosterOpen && besideMember === undefined}
             aria-label={gt("Members")}
-            onClick={() => setRosterOpen((current) => !current)}
+            onClick={() => {
+              // With a member's thread beside the room, this brings the roster back instead.
+              if (besideMember !== undefined) {
+                setBesideThreadId(null);
+                setRosterOpen(true);
+                return;
+              }
+              setRosterOpen((current) => !current);
+            }}
           >
             <UsersIcon aria-hidden />
           </Button>
@@ -459,6 +471,7 @@ function LoadedRoomView(props: {
             })
           }
           onWake={wake}
+          onShowBeside={setBesideThreadId}
         />
         <RoomMemberRequests
           environmentId={environmentId}
@@ -484,7 +497,15 @@ function LoadedRoomView(props: {
           onSend={send}
         />
       </div>
-      {rosterOpen ? (
+      {besideMember !== undefined ? (
+        <RoomMemberPane
+          key={besideMember.threadId}
+          environmentId={environmentId}
+          speaker={speakerOf(besideMember.threadId, besideMember.handle, null)}
+          projection={projectionOf(besideMember.threadId)}
+          onClose={() => setBesideThreadId(null)}
+        />
+      ) : rosterOpen ? (
         <RoomRoster
           environmentId={environmentId}
           roomId={roomId}
@@ -510,6 +531,7 @@ function LoadedRoomView(props: {
           }
           onStop={(threadId) => void interruptTurn({ environmentId, input: { threadId } })}
           onMention={(handle) => composerRef.current?.mention(handle)}
+          onShowBeside={setBesideThreadId}
         />
       ) : null}
     </div>

@@ -54,6 +54,7 @@ export function RoomRoster(props: {
   readonly onAdd: (threadId: ThreadId) => void;
   readonly onStop: (threadId: ThreadId) => void;
   readonly onMention: (handle: string) => void;
+  readonly onShowBeside: (threadId: ThreadId) => void;
 }) {
   const gt = useGT();
   const [adding, setAdding] = useState(false);
@@ -82,6 +83,7 @@ export function RoomRoster(props: {
             onRemove={props.onRemove}
             onStop={props.onStop}
             onMention={props.onMention}
+            onShowBeside={props.onShowBeside}
           />
         ))}
         <li className="px-2 py-1 text-xs text-muted-foreground">
@@ -135,6 +137,7 @@ function RosterRow(props: {
   readonly onRemove: (threadId: ThreadId) => void;
   readonly onStop: (threadId: ThreadId) => void;
   readonly onMention: (handle: string) => void;
+  readonly onShowBeside: (threadId: ThreadId) => void;
 }) {
   const { member, shell, speaker, status } = props.entry;
   const gt = useGT();
@@ -247,10 +250,17 @@ function RosterRow(props: {
           </span>
           <span className="flex items-center gap-2">
             {roomMemberStatusLabel(status, m)}
+            <button
+              type="button"
+              className="ms-auto opacity-0 hover:text-foreground group-hover/roster:opacity-100 focus-visible:opacity-100"
+              onClick={() => props.onShowBeside(member.threadId)}
+            >
+              <T>Show beside</T>
+            </button>
             <Link
               to="/$environmentId/$threadId"
               params={{ environmentId: props.environmentId, threadId: member.threadId }}
-              className="ms-auto opacity-0 hover:text-foreground group-hover/roster:opacity-100 focus-visible:opacity-100"
+              className="opacity-0 hover:text-foreground group-hover/roster:opacity-100 focus-visible:opacity-100"
             >
               <T>Open thread</T>
             </Link>

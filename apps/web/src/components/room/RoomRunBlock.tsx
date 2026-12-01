@@ -10,12 +10,13 @@ import {
   type EnvironmentId,
   type OrchestrationV2ThreadProjection,
   type RunId,
+  type ThreadId,
   roomDeliveryIdOfMessage,
 } from "@t3tools/contracts";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { ChevronRightIcon, ExternalLinkIcon, PanelRightIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
@@ -41,13 +42,13 @@ const TOOL_TYPES: ReadonlySet<string> = new Set([
   "subagent",
 ]);
 
-const ignore = () => {};
+export const ignore = () => {};
 // One shared map: the timeline re-derives (and re-renders) whenever this map's identity changes.
 const NO_ATTACHMENT_URLS: ReadonlyMap<string, string> = new Map();
-const noAttachmentUrls = () => NO_ATTACHMENT_URLS;
+export const noAttachmentUrls = () => NO_ATTACHMENT_URLS;
 const turnItemSources = new Map<EnvironmentId, TurnItemSource>();
 /** One per environment, so the expanded timeline keeps a stable source between renders. */
-function turnItemSourceFor(environmentId: EnvironmentId): TurnItemSource {
+export function turnItemSourceFor(environmentId: EnvironmentId): TurnItemSource {
   let source = turnItemSources.get(environmentId);
   if (source === undefined) {
     source = { detail: (input) => orchestrationEnvironment.turnItem({ environmentId, input }) };
@@ -115,6 +116,8 @@ export function RoomRunBlock(props: {
   readonly speaker: RoomSpeaker;
   readonly onMention: (() => void) | undefined;
   readonly renderPost: (post: RoomTimelineMessage) => ReactNode;
+  /** Opens the member's whole thread beside the room. */
+  readonly onShowBeside: (threadId: ThreadId) => void;
 }) {
   const { entry, projection } = props;
   const gt = useGT();
@@ -195,7 +198,16 @@ export function RoomRunBlock(props: {
               <T context="a member's run the user started in its own thread">Private</T>
             </Badge>
           )}
-          <span className="ms-auto shrink-0 ps-3">
+          <span className="ms-auto flex shrink-0 items-center gap-2 ps-3">
+            <button
+              type="button"
+              // The pane needs a wide window, as the roster does; narrow ones open the thread.
+              className="hidden items-center gap-1 hover:text-foreground lg:inline-flex"
+              onClick={() => props.onShowBeside(entry.threadId)}
+            >
+              <PanelRightIcon aria-hidden className="size-3" />
+              <T>Show beside</T>
+            </button>
             <Link
               to="/$environmentId/$threadId"
               params={{ environmentId: props.environmentId, threadId: entry.threadId }}

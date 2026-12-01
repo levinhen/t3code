@@ -7455,6 +7455,9 @@
   "eb8233d05067c0bd": "Message the room. Type @ to ask a member.",
   "a29a685f84b7eb2b": "To:",
   "4edb542f7a9a946d": "Everyone",
+  "7863a6f5e2128e8d": "Fil de {name}",
+  "58aab8945d501e74": "Fermer le fil du membre",
+  "a8b8a51f12a7ea63": "Le fil de ce membre n'est pas chargé. Ouvrez le fil pour le voir.",
   "4b3ba5f7d978a8c1": [
     {
       "i": 1,
@@ -7501,6 +7504,7 @@
   "d2696dcff738be0a": "Mute in broadcasts",
   "6c8397d987f7219d": "Unmute",
   "b0a68b455b9ffa2c": "Remove from room",
+  "5eaf5e70a90e66dd": "Afficher à côté",
   "6266bc1ab6e50536": "working",
   "73b4b907df347284": "done",
   "520ad0d5708d6b9e": "stopped",
