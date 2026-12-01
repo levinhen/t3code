@@ -23,7 +23,8 @@ posted to the room, not each other's replies to you or their work.
 ## Who a message wakes
 
 - Every message you send wakes someone: the members you mention, the member you reply to, or
-  every unmuted member when you mention no one.
+  every unmuted member when you mention no one. Files you attach, by pasting or with the paperclip,
+  go to the members that message wakes.
 - Members choose for themselves: a **request** wakes the members it mentions and asks them to
   answer; a message marked **Notify** wakes no one. A member's answer to a request wakes whoever
   asked.

@@ -1,6 +1,7 @@
 import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
+  getProviderAttachmentLimitError,
   isDelegatedAppThread,
   isListedThreadLineage,
   type OrchestrationV2ThreadShell,
@@ -465,6 +466,26 @@ const make = Effect.gen(function* () {
 
   const post = Effect.fn("RoomService.post")(function* (input: RoomPostInput) {
     yield* tooLong(input.roomId, input.text);
+    const limitProblem = getProviderAttachmentLimitError(input.attachments ?? []);
+    if (limitProblem !== undefined) {
+      return yield* new RoomError({
+        roomId: input.roomId,
+        reason: "invalid",
+        problem: limitProblem,
+      });
+    }
+    yield* requireState(input.roomId);
+    const attachments = yield* threads.claimAttachments(input.roomId, input.attachments ?? []).pipe(
+      Effect.mapError(
+        (cause) =>
+          new RoomError({
+            roomId: input.roomId,
+            reason: "invalid",
+            problem: "An attached file could not be kept. Attach it again.",
+            cause,
+          }),
+      ),
+    );
     const joined = yield* invite(input);
     const mentions =
       input.mentions === "all"
@@ -484,6 +505,7 @@ const make = Effect.gen(function* () {
         mentions,
         replyTo: input.replyTo ?? null,
         text: input.text,
+        ...(attachments.length === 0 ? {} : { attachments }),
         now: yield* now,
       })
       .pipe(Effect.mapError(unavailable(input.roomId)));

@@ -12,6 +12,7 @@ import {
 import { mergeRoomHistory, type RoomViewState } from "@t3tools/client-runtime/state/rooms";
 import {
   AuthOrchestrationOperateScope,
+  type ChatAttachment,
   type EnvironmentId,
   type ModelSelection,
   type RoomControlAction,
@@ -304,6 +305,7 @@ function LoadedRoomView(props: {
     readonly text: string;
     readonly mentions: RoomMentions;
     readonly replyTo: number | null;
+    readonly attachments: ReadonlyArray<ChatAttachment>;
   }) => {
     const result = await post({
       environmentId,
@@ -313,6 +315,7 @@ function LoadedRoomView(props: {
         text: input.text,
         mentions: input.mentions,
         ...(input.replyTo === null ? {} : { replyTo: input.replyTo }),
+        ...(input.attachments.length === 0 ? {} : { attachments: input.attachments }),
       },
     });
     reportFailure(result, gt("The message was not sent. Try again."));
@@ -488,6 +491,7 @@ function LoadedRoomView(props: {
         />
         <RoomComposer
           ref={composerRef}
+          environmentId={environmentId}
           speakers={speakers}
           state={state}
           disabled={!canOperate || !open}

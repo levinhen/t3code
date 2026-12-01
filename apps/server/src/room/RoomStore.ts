@@ -1,4 +1,6 @@
 import {
+  ChatAttachment as ChatAttachmentSchema,
+  type ChatAttachment,
   type ProviderInteractionMode,
   ROOM_DEFAULT_BUDGET_PER_BATCH,
   type RoomAuthor,
@@ -47,6 +49,11 @@ const decodeMentions = Schema.decodeUnknownOption(MentionsJson);
 const SystemArgsJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
 const encodeSystemArgs = Schema.encodeSync(SystemArgsJson);
 const decodeSystemArgs = Schema.decodeUnknownOption(SystemArgsJson);
+const AttachmentsJson = Schema.fromJsonString(Schema.Array(ChatAttachmentSchema));
+const encodeAttachments = Schema.encodeSync(AttachmentsJson);
+const decodeAttachments = Schema.decodeUnknownOption(AttachmentsJson);
+const attachmentsOf = (json: string | null): ReadonlyArray<ChatAttachment> =>
+  json === null ? [] : Option.getOrElse(decodeAttachments(json), () => []);
 const LimitsJson = Schema.fromJsonString(
   Schema.Struct({ runtimeMode: RuntimeModeSchema, interactionMode: ProviderInteractionModeSchema }),
 );
@@ -89,6 +96,8 @@ export interface RoomPostRecord {
   readonly mentions: RoomMentions;
   readonly replyTo: number | null;
   readonly text: string;
+  /** Already claimed for the room; only the user attaches files. */
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
   readonly now: string;
 }
 
@@ -118,6 +127,8 @@ export interface StoredWake extends RoomWake {
 export interface StoredDelivery extends RoomDelivery {
   readonly roomId: RoomId;
   readonly body: string;
+  /** Sent with the digest: the files of the user's messages that woke the member. */
+  readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly roomVersion: number;
 }
 
@@ -133,6 +144,7 @@ export interface ClaimInput {
   readonly body: string;
   /** Set to steer into this run instead of starting one. */
   readonly steerRunId?: RunId;
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
   readonly now: string;
 }
 
@@ -175,6 +187,7 @@ interface MessageRow {
   readonly text: string;
   readonly system_kind: RoomSystemKind | null;
   readonly system_args_json: string | null;
+  readonly attachments_json: string | null;
   readonly request_hash: string;
   readonly created_at: string;
 }
@@ -213,6 +226,7 @@ interface DeliveryRow {
   readonly status: RoomDeliveryStatus;
   readonly mode: RoomDeliveryMode;
   readonly target_run_id: string | null;
+  readonly attachments_json: string | null;
   readonly room_version: number;
   readonly created_at: string;
   readonly updated_at: string;
@@ -265,6 +279,7 @@ const toMessage = (row: MessageRow): RoomMessage => {
     ...(row.system_args_json === null
       ? {}
       : { systemArgs: Option.getOrElse(decodeSystemArgs(row.system_args_json), () => ({})) }),
+    ...(row.attachments_json === null ? {} : { attachments: attachmentsOf(row.attachments_json) }),
     createdAt: row.created_at,
   };
 };
@@ -313,6 +328,7 @@ const toDelivery = (row: DeliveryRow): StoredDelivery => {
     fromSeq: row.from_seq,
     throughSeq: row.through_seq,
     body: row.body,
+    attachments: attachmentsOf(row.attachments_json),
     roomVersion: row.room_version,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -322,6 +338,7 @@ const toDelivery = (row: DeliveryRow): StoredDelivery => {
 export const publicDelivery = ({
   roomId: _roomId,
   body: _body,
+  attachments: _attachments,
   roomVersion: _version,
   ...delivery
 }: StoredDelivery): RoomDelivery => delivery;
@@ -346,6 +363,10 @@ const postKey = (record: RoomPostRecord) =>
     record.kind,
     record.replyTo ?? "",
     encodeMentions(record.mentions),
+    // Left out without attachments, so earlier messages keep their keys.
+    ...((record.attachments?.length ?? 0) === 0
+      ? []
+      : [record.attachments!.map((attachment) => attachment.id).join(",")]),
   ].join("|");
 
 export class RoomStore extends Context.Service<
@@ -546,6 +567,7 @@ const make = Effect.gen(function* () {
     readonly text: string;
     readonly systemKind: RoomSystemKind | null;
     readonly systemArgs: Readonly<Record<string, string>> | null;
+    readonly attachments?: ReadonlyArray<ChatAttachment>;
     readonly requestHash: string;
     readonly now: string;
   }) {
@@ -563,13 +585,18 @@ const make = Effect.gen(function* () {
       INSERT INTO fork_room_messages (
         message_id, task_group_id, seq, author_kind, author_thread_id, author_generation,
         author_handle, author_model, source_run_id, kind, reply_to_seq, mentions_json, batch_seq,
-        text, system_kind, system_args_json, request_hash, created_at
+        text, system_kind, system_args_json, attachments_json, request_hash, created_at
       ) VALUES (
         ${messageId}, ${input.roomId}, ${seq}, ${input.author.type},
         ${agent?.threadId ?? null}, ${agent?.generation ?? null}, ${agent?.handle ?? null},
         ${agent?.model ?? null}, ${agent?.sourceRunId ?? null}, ${input.kind}, ${input.replyTo},
         ${encodeMentions(input.mentions)}, ${input.batchSeq}, ${input.text}, ${input.systemKind},
         ${input.systemArgs === null ? null : encodeSystemArgs(input.systemArgs)},
+        ${
+          input.attachments === undefined || input.attachments.length === 0
+            ? null
+            : encodeAttachments(input.attachments)
+        },
         ${input.requestHash}, ${input.now}
       )
     `;
@@ -882,6 +909,7 @@ const make = Effect.gen(function* () {
           text: record.text,
           systemKind: null,
           systemArgs: null,
+          ...(record.attachments === undefined ? {} : { attachments: record.attachments }),
           requestHash,
           now: record.now,
         });
@@ -1376,11 +1404,16 @@ const make = Effect.gen(function* () {
         yield* sql`
           INSERT INTO fork_room_deliveries (
             delivery_id, task_group_id, thread_id, generation, from_seq, through_seq, body,
-            status, mode, target_run_id, room_version, created_at, updated_at
+            status, mode, target_run_id, attachments_json, room_version, created_at, updated_at
           ) VALUES (
             ${input.deliveryId}, ${input.roomId}, ${input.threadId}, ${input.generation},
             ${input.fromSeq}, ${input.throughSeq}, ${input.body}, 'claimed',
             ${input.steerRunId === undefined ? "start" : "steer"}, ${input.steerRunId ?? null},
+            ${
+              input.attachments === undefined || input.attachments.length === 0
+                ? null
+                : encodeAttachments(input.attachments)
+            },
             ${input.expectedVersion}, ${input.now}, ${input.now}
           )
         `;

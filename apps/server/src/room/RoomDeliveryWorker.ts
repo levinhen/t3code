@@ -149,6 +149,7 @@ const make = Effect.gen(function* () {
           commandId: CommandId.make(`room:delivery:${delivery.id}`),
           messageId: delivery.messageId,
           text: delivery.body,
+          attachments: delivery.attachments,
         })
         .pipe(
           Effect.as(true),
@@ -177,6 +178,7 @@ const make = Effect.gen(function* () {
         commandId: CommandId.make(`room:delivery:${delivery.id}`),
         messageId: delivery.messageId,
         text: delivery.body,
+        attachments: delivery.attachments,
       })
       .pipe(
         Effect.as("sent" as const),
@@ -443,7 +445,7 @@ const make = Effect.gen(function* () {
     );
     if (owner?.roomId !== member.roomId || owner.generation !== member.generation) return null;
     const target = yield* threads.steerTarget(member.threadId, runId);
-    return target?.steerable === true ? runId : null;
+    return target?.steerable === true ? target : null;
   });
 
   /** Claims and sends the next delivery to every member that is free to take one. */
@@ -512,7 +514,7 @@ const make = Effect.gen(function* () {
         const shell = shells.get(pendingMember.threadId);
         if (member === undefined || shell === undefined || shell.archivedAt !== null) continue;
         if (inFlight.has(member.threadId)) continue;
-        let steerRunId: RunId | null = null;
+        let steer: RoomThreads.RoomSteerTarget | null = null;
         if (isMemberIdle(shell)) {
           const self = checkout(member);
           const others = roster.flatMap((candidate) => {
@@ -522,11 +524,20 @@ const make = Effect.gen(function* () {
           if (self !== null && writerBlocking(self, others) !== null) continue;
         } else {
           // A steer starts no new work in the checkout, so it does not wait for other writers.
-          steerRunId = yield* steerTargetFor(member, shell);
-          if (steerRunId === null) continue;
+          steer = yield* steerTargetFor(member, shell);
+          if (steer === null) continue;
         }
         const wakes = yield* deliverableWakes(member, shell, roster);
         if (wakes.length === 0) continue;
+        // A member gets the files of the user's messages that woke it.
+        const attachments = (yield* store.getMessages(
+          roomId,
+          wakes.map((wake) => wake.seq),
+        )).flatMap((message) =>
+          message.author.type === "user" ? (message.attachments ?? []) : [],
+        );
+        // A session that restarts its turn for a steer's files waits for the member to be idle.
+        if (steer !== null && attachments.length > 0 && !steer.acceptsAttachments) continue;
         const current = yield* store.getState(roomId);
         if (current === null || current.status !== "open" || current.pausedAt !== null) break;
         const body = yield* digestFor({
@@ -548,7 +559,8 @@ const make = Effect.gen(function* () {
           throughSeq: current.lastSeq,
           wakeSeqs: wakes.map((wake) => wake.seq),
           body,
-          ...(steerRunId === null ? {} : { steerRunId }),
+          ...(steer === null ? {} : { steerRunId: steer.run.id }),
+          attachments,
           now: yield* now,
         });
         if (claimed === null) continue;

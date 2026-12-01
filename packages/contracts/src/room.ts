@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { ChatAttachment, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "./chatAttachment.ts";
 import type { OrchestrationV2Run } from "./orchestrationV2.ts";
 import {
   IsoDateTime,
@@ -134,6 +135,8 @@ export const RoomMessage = Schema.Struct({
   systemKind: Schema.optional(RoomSystemKind),
   /** Values the client words a system message with; `text` is the English fallback. */
   systemArgs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** Files the user attached; the members it wakes get them with its delivery. */
+  attachments: Schema.optional(Schema.Array(ChatAttachment)),
   createdAt: IsoDateTime,
 });
 export type RoomMessage = typeof RoomMessage.Type;
@@ -320,6 +323,10 @@ export const RoomPostInput = Schema.Struct({
   replyTo: Schema.optionalKey(PositiveInt),
   /** New members, working where the room's first member works; the message asks them too. */
   invites: Schema.optionalKey(Schema.Array(RoomInvite).check(Schema.isMaxLength(ROOM_MAX_INVITES))),
+  /** Uploaded with `attachments.createUploadUrl`; the room keeps its own copy. */
+  attachments: Schema.optionalKey(
+    Schema.Array(ChatAttachment).check(Schema.isMaxLength(PROVIDER_SEND_TURN_MAX_ATTACHMENTS)),
+  ),
 });
 export type RoomPostInput = typeof RoomPostInput.Type;
 

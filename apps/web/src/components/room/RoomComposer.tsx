@@ -1,15 +1,38 @@
-import type { RoomMentions, RoomState } from "@t3tools/contracts";
+import {
+  type ChatAttachment,
+  ChatAttachmentId,
+  type EnvironmentId,
+  type RoomMentions,
+  type RoomState,
+} from "@t3tools/contracts";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, type Editor, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, PauseCircleIcon, SendHorizontalIcon, XIcon } from "lucide-react";
-import { type Ref, useEffect, useImperativeHandle, useState } from "react";
+import {
+  ChevronDownIcon,
+  PaperclipIcon,
+  PauseCircleIcon,
+  SendHorizontalIcon,
+  XIcon,
+} from "lucide-react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { composerRequiresModifier } from "~/composer-logic";
+import type { ComposerFileAttachment, ComposerImageAttachment } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { cn } from "~/lib/utils";
+import {
+  getUploadedAttachments,
+  releaseAttachmentUpload,
+  startAttachmentUpload,
+  useAttachmentUploadStore,
+} from "~/lib/attachmentUploadQueue";
+import { cn, randomUUID } from "~/lib/utils";
+import {
+  classifyComposerAttachmentFile,
+  composerFileAttachmentMimeType,
+} from "../chat/composerAttachmentFiles";
 import { ComposerBanner } from "../chat/ComposerBanner";
 import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
@@ -26,7 +49,33 @@ import {
   RoomMentionExtension,
   RoomMentionSpeakersContext,
 } from "./RoomMentionNode";
+import { RoomDraftFiles } from "./RoomAttachments";
 import { RoomAvatar, RoomSpeakerChip } from "./RoomSpeaker";
+
+type DraftFile = ComposerImageAttachment | ComposerFileAttachment;
+
+/** A file as the upload queue takes it: images the providers read as images, the rest as files. */
+function draftFileOf(file: File): DraftFile {
+  const id = ChatAttachmentId.make(randomUUID());
+  return classifyComposerAttachmentFile(file) === "image"
+    ? {
+        type: "image",
+        id,
+        name: file.name || "image.png",
+        mimeType: file.type,
+        sizeBytes: file.size,
+        previewUrl: URL.createObjectURL(file),
+        file,
+      }
+    : {
+        type: "file",
+        id,
+        name: file.name || "file",
+        mimeType: composerFileAttachmentMimeType(file),
+        sizeBytes: file.size,
+        file,
+      };
+}
 
 export interface RoomComposerReply {
   readonly seq: number;
@@ -125,6 +174,7 @@ export function RoomComposer({
   ...props
 }: {
   readonly ref?: Ref<RoomComposerHandle>;
+  readonly environmentId: EnvironmentId;
   /** The room's members, by the names the room shows them under. */
   readonly speakers: ReadonlyArray<RoomSpeaker>;
   readonly state: RoomState;
@@ -136,6 +186,7 @@ export function RoomComposer({
     readonly text: string;
     readonly mentions: RoomMentions;
     readonly replyTo: number | null;
+    readonly attachments: ReadonlyArray<ChatAttachment>;
   }) => Promise<boolean>;
 }) {
   const gt = useGT();
@@ -148,6 +199,10 @@ export function RoomComposer({
   const [active, setActive] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
+  const [files, setFiles] = useState<ReadonlyArray<DraftFile>>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploads = useAttachmentUploadStore((state) => state.uploadsByImageId);
+  const uploaded = getUploadedAttachments({ environmentId: props.environmentId, images: files });
 
   const handles = props.speakers.map((speaker) => speaker.handle);
   const mentions = unique([
@@ -181,17 +236,46 @@ export function RoomComposer({
     setExcluded((current) => current.filter((value) => value !== handle));
     setActive(0);
   };
+  const addFiles = (list: ReadonlyArray<File>) => {
+    const added = list.filter((file) => file.size > 0).map(draftFileOf);
+    for (const file of added)
+      startAttachmentUpload({ environmentId: props.environmentId, image: file });
+    setFiles((current) => [...current, ...added]);
+  };
+  const dropFile = (file: DraftFile) => {
+    releaseAttachmentUpload(file.id);
+    if (file.type === "image") URL.revokeObjectURL(file.previewUrl);
+  };
+  const removeFile = (id: string) => {
+    const file = files.find((candidate) => candidate.id === id);
+    if (file !== undefined) dropFile(file);
+    setFiles((current) => current.filter((candidate) => candidate.id !== id));
+  };
   const submit = async (view: EditorView) => {
     const text = draft.text.trim();
-    if (text.length === 0 || sending || props.disabled) return;
+    if (text.length === 0 || sending || props.disabled || uploaded === null) return;
     setSending(true);
-    const sent = await props.onSend({ text, mentions, replyTo: props.reply?.seq ?? null });
+    const sent = await props.onSend({
+      text,
+      mentions,
+      replyTo: props.reply?.seq ?? null,
+      attachments: uploaded,
+    });
     setSending(false);
     if (!sent) return;
     clearDraft(view);
     setPicked([]);
     setExcluded([]);
+    // The room keeps its own copies, so the uploads can go.
+    for (const file of files) dropFile(file);
+    setFiles([]);
   };
+  const onPaste = useStableCallback((event: ClipboardEvent): boolean => {
+    const pasted = [...(event.clipboardData?.files ?? [])];
+    if (pasted.length === 0 || props.disabled) return false;
+    addFiles(pasted);
+    return true;
+  });
   const onKeyDown = useStableCallback((view: EditorView, event: KeyboardEvent): boolean => {
     if (event.isComposing || event.keyCode === 229) return false;
     if (highlighted !== undefined && query !== null) {
@@ -229,6 +313,7 @@ export function RoomComposer({
           class: "max-h-64 min-h-17.5 overflow-y-auto px-3 py-1.5 outline-none wrap-anywhere",
         },
         handleKeyDown: (view, event) => onKeyDown(view, event),
+        handlePaste: (_view, event) => onPaste(event),
       },
       onUpdate: ({ editor: updated }) => {
         setDraft(readDraft(updated));
@@ -413,10 +498,44 @@ export function RoomComposer({
             </RoomMentionSpeakersContext>
           </div>
         </div>
-        <div className="flex justify-end">
+        {files.length === 0 ? null : (
+          <RoomDraftFiles
+            files={files.map((file) => ({
+              id: file.id,
+              name: file.name,
+              previewUrl: file.type === "image" ? file.previewUrl : null,
+            }))}
+            uploads={uploads}
+            onRemove={removeFile}
+          />
+        )}
+        <div className="flex items-center justify-between">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            hidden
+            aria-hidden
+            tabIndex={-1}
+            onChange={(event) => {
+              addFiles([...(event.target.files ?? [])]);
+              event.target.value = "";
+            }}
+          />
+          <Button
+            size="icon-sm"
+            variant="ghost-muted"
+            disabled={props.disabled}
+            aria-label={gt("Attach files")}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <PaperclipIcon aria-hidden />
+          </Button>
           <Button
             size="sm"
-            disabled={props.disabled || sending || draft.text.trim().length === 0}
+            disabled={
+              props.disabled || sending || draft.text.trim().length === 0 || uploaded === null
+            }
             onClick={() => {
               if (editor !== null) void submit(editor.view);
             }}

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import { RoomMessageId, TaskGroupId, type ThreadId } from "@t3tools/contracts";
+import {
+  type ChatAttachment,
+  ChatAttachmentId,
+  RoomMessageId,
+  TaskGroupId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -355,4 +361,65 @@ describe("room steers", () => {
       expect((yield* memberOf(claude)).deliveredSeq).toBeGreaterThanOrEqual(reply.message.seq);
     }).pipe(Effect.provide(layerFor(fake)));
   });
+
+  it.effect(
+    "a member gets the files of the user's messages that woke it, and steers only if it can take them",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Auth refactor");
+      const claude = fake.addThread("thread-claude", {
+        taskGroupId: room,
+        model: "claude-opus-5-5",
+        worktreePath: "/w/claude",
+        steering: "active",
+        steerAttachments: false,
+      });
+      const codex = fake.addThread("thread-codex", { taskGroupId: room, worktreePath: "/w/codex" });
+      const screenshot: ChatAttachment = {
+        type: "image",
+        id: ChatAttachmentId.make("room-a1b2"),
+        name: "login-error.png",
+        mimeType: "image/png",
+        sizeBytes: 1234,
+      };
+      return Effect.gen(function* () {
+        const rooms = yield* RoomService.RoomService;
+        yield* rooms.open({ roomId: room });
+        const posted = yield* rooms.post({
+          roomId: room,
+          messageId: nextId(),
+          text: "This is the error after login.",
+          mentions: ["claude"],
+          attachments: [screenshot],
+        });
+        expect(posted.message.attachments?.map((attachment) => attachment.name)).toEqual([
+          "login-error.png",
+        ]);
+        yield* settle;
+        expect(fake.deliveredAttachments(claude)).toEqual([["login-error.png"]]);
+
+        // codex reads the same message later, but it did not wake codex, so its file stays out.
+        yield* userAsks(["codex"], "Can you check the session cookie?");
+        yield* settle;
+        expect(fake.deliveredAttachments(codex)).toEqual([[]]);
+        expect(fake.deliveries(codex)[0]!.text).toContain("This is the error after login.");
+
+        // claude is busy with the room's turn, and its session would restart the turn for a file.
+        yield* rooms.post({
+          roomId: room,
+          messageId: nextId(),
+          text: "And this one is from Safari.",
+          mentions: ["claude"],
+          attachments: [
+            { ...screenshot, id: ChatAttachmentId.make("room-c3d4"), name: "safari.png" },
+          ],
+        });
+        yield* settle;
+        expect(fake.steers(claude)).toHaveLength(0);
+        fake.finish(claude);
+        yield* settle;
+        expect(fake.deliveredAttachments(claude)).toEqual([["login-error.png"], ["safari.png"]]);
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
 });

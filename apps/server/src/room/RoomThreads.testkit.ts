@@ -1,4 +1,5 @@
 import {
+  type ChatAttachment,
   type CommandId,
   MessageId,
   type OrchestrationV2Run,
@@ -23,6 +24,7 @@ const AT = DateTime.makeUnsafe("2026-11-30T00:00:00.000Z");
 interface FakeMessage {
   readonly id: MessageId;
   readonly text: string;
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
   runId: RunId | null;
 }
 
@@ -35,6 +37,7 @@ interface FakeThread {
   readonly messages: Map<MessageId, FakeMessage>;
   guestShare: boolean;
   steering: FakeSteering;
+  readonly steerAttachments: boolean;
   /** Steers sent into runs, by message, and what became of each. */
   readonly steers: Map<MessageId, RoomThreads.RoomSteerState>;
 }
@@ -48,6 +51,8 @@ export interface ThreadOptions {
   readonly guestShare?: boolean;
   /** Defaults to "none", so a busy member waits until idle unless a test opts in. */
   readonly steering?: FakeSteering;
+  /** Whether a steer may carry files without restarting the turn; defaults to true. */
+  readonly steerAttachments?: boolean;
 }
 
 /**
@@ -132,9 +137,13 @@ export function makeFakeRoomThreads() {
       | "branch"
       | "worktreePath"
       | "taskGroupId"
-    > & { readonly guestShare: boolean; readonly steering?: FakeSteering },
+    > & {
+      readonly guestShare: boolean;
+      readonly steering?: FakeSteering;
+      readonly steerAttachments?: boolean;
+    },
   ) => {
-    const { guestShare, steering, ...shellFields } = fields;
+    const { guestShare, steering, steerAttachments, ...shellFields } = fields;
     threads.set(threadId, {
       shell: {
         ...shellFields,
@@ -165,6 +174,7 @@ export function makeFakeRoomThreads() {
       messages: new Map(),
       guestShare,
       steering: steering ?? "none",
+      steerAttachments: steerAttachments ?? true,
       steers: new Map(),
     });
   };
@@ -221,7 +231,12 @@ export function makeFakeRoomThreads() {
         }
         if (accepted.has(input.commandId)) return Effect.void;
         accepted.set(input.commandId, 1);
-        entry.messages.set(input.messageId, { id: input.messageId, text: input.text, runId: null });
+        entry.messages.set(input.messageId, {
+          id: input.messageId,
+          text: input.text,
+          attachments: input.attachments,
+          runId: null,
+        });
         addRun(entry, input.messageId);
         return Effect.void;
       }),
@@ -240,7 +255,7 @@ export function makeFakeRoomThreads() {
         return {
           run,
           steerable: run.status === "running" && entry.steering === "active",
-          acceptsAttachments: true,
+          acceptsAttachments: entry.steerAttachments,
         };
       }),
     steer: (input) =>
@@ -263,11 +278,13 @@ export function makeFakeRoomThreads() {
         entry.messages.set(input.messageId, {
           id: input.messageId,
           text: input.text,
+          attachments: input.attachments,
           runId: run.id,
         });
         entry.steers.set(input.messageId, outcome);
         return Effect.void;
       }),
+    claimAttachments: (_roomId, attachments) => Effect.succeed(attachments),
     steerState: (threadId, _runId, messageId) =>
       Effect.sync(() => threads.get(threadId)?.steers.get(messageId) ?? "missing"),
     interrupt: (input) =>
@@ -325,6 +342,7 @@ export function makeFakeRoomThreads() {
         taskGroupId: options.taskGroupId ?? null,
         guestShare: options.guestShare ?? false,
         steering: options.steering ?? "none",
+        steerAttachments: options.steerAttachments ?? true,
       });
       return threadId;
     },
@@ -397,6 +415,11 @@ export function makeFakeRoomThreads() {
       thread(threadId).runs.find((run) => run.id === runId),
     activeRun: (threadId: ThreadId) =>
       thread(threadId).runs.find((run) => run.status === "running") ?? null,
+    /** Files each room delivery the thread received came with, oldest first. */
+    deliveredAttachments: (threadId: ThreadId) =>
+      [...thread(threadId).messages.values()]
+        .filter((message) => message.id.startsWith("message:room:"))
+        .map((message) => (message.attachments ?? []).map((attachment) => attachment.name)),
     /** Room deliveries the thread received, oldest first. */
     deliveries: (threadId: ThreadId) =>
       [...thread(threadId).messages.values()].filter((message) =>

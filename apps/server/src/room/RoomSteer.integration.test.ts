@@ -36,6 +36,8 @@ import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderRepl
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ServerConfig from "../config.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as RoomDeliveryWorker from "./RoomDeliveryWorker.ts";
@@ -193,6 +195,11 @@ it.effect(
             ProviderAdapterRegistry.layerSingle(adapter),
             Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
             Layer.mock(ProjectService.ProjectService)({}),
+            // Room attachments are claimed through these; these tests send none.
+            ServerConfig.layerTest(cwd, { prefix: "t3-room-config-" }).pipe(
+              Layer.provide(NodeServices.layer),
+            ),
+            Layer.mock(DocumentText.DocumentText)({}),
             ServerSettings.layerTest(),
             NodeServices.layer,
             NodeCrypto.layer,

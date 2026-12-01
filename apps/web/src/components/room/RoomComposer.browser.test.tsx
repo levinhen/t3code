@@ -1,10 +1,46 @@
-import { ThreadId, TaskGroupId, type RoomState } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, TaskGroupId, type RoomState } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
 import { render } from "../../../test/render";
+
+const uploads = vi.hoisted(() => ({ started: [] as Array<{ id: string; name: string }> }));
+vi.mock("~/lib/attachmentUploadQueue", async (importOriginal) => {
+  const { create } = await import("zustand");
+  const store = create(() => ({ uploadsByImageId: {} as Record<string, unknown> }));
+  return {
+    ...(await importOriginal<object>()),
+    useAttachmentUploadStore: store,
+    startAttachmentUpload: (input: { readonly image: { id: string; name: string } }) => {
+      uploads.started.push(input.image);
+      store.setState((state) => ({
+        uploadsByImageId: {
+          ...state.uploadsByImageId,
+          [input.image.id]: { status: "ready", attachmentId: `pending-${input.image.name}` },
+        },
+      }));
+    },
+    releaseAttachmentUpload: () => {},
+    getUploadedAttachments: (input: {
+      readonly images: ReadonlyArray<{
+        type: string;
+        id: string;
+        name: string;
+        mimeType: string;
+        sizeBytes: number;
+      }>;
+    }) =>
+      input.images.map((image) => ({
+        type: image.type,
+        id: `pending-${image.name}`,
+        name: image.name,
+        mimeType: image.mimeType,
+        sizeBytes: image.sizeBytes,
+      })),
+  };
+});
 import type { RoomSpeaker } from "./room.logic";
 import { RoomComposer, type RoomComposerHandle } from "./RoomComposer";
 
@@ -33,6 +69,7 @@ const state = (fields: Partial<RoomState> = {}): RoomState => ({
 
 const composer = (fields: Partial<Parameters<typeof RoomComposer>[0]> = {}) => (
   <RoomComposer
+    environmentId={EnvironmentId.make("environment-test")}
     speakers={[opus, gpt]}
     state={state()}
     disabled={false}
@@ -63,6 +100,7 @@ it("picks a member with @ as a chip that names it and sends its handle", async (
     text: "please review, @codex",
     mentions: ["codex"],
     replyTo: null,
+    attachments: [],
   });
   await expect.element(input).toHaveTextContent("");
 });
@@ -77,7 +115,12 @@ it("finds a member by its thread title", async () => {
     .toBeVisible();
   await expect.element(page.getByRole("option", { name: /@codex/u })).not.toBeInTheDocument();
   await userEvent.keyboard("{Tab}go{Enter}");
-  expect(onSend).toHaveBeenCalledWith({ text: "@claude go", mentions: ["claude"], replyTo: null });
+  expect(onSend).toHaveBeenCalledWith({
+    text: "@claude go",
+    mentions: ["claude"],
+    replyTo: null,
+    attachments: [],
+  });
 });
 
 it("a handle typed out in full asks that member", async () => {
@@ -93,6 +136,7 @@ it("a handle typed out in full asks that member", async () => {
     text: "@beta check the banner",
     mentions: ["beta"],
     replyTo: null,
+    attachments: [],
   });
 });
 
@@ -108,7 +152,12 @@ it("a reply asks the member it answers until the user takes it off", async () =>
   await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
   await userEvent.keyboard("thanks");
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
-  expect(onSend).toHaveBeenCalledWith({ text: "thanks", mentions: [], replyTo: 2 });
+  expect(onSend).toHaveBeenCalledWith({
+    text: "thanks",
+    mentions: [],
+    replyTo: 2,
+    attachments: [],
+  });
 });
 
 it("picks recipients from the To menu, and mentions a member from outside the composer", async () => {
@@ -145,4 +194,33 @@ it("offers to continue a room paused at its budget", async () => {
   await expect.element(screen.getByText(/Members used this round's wakes/u)).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(onContinue).toHaveBeenCalledOnce();
+});
+
+it("sends the files attached to a message", async () => {
+  const onSend = vi.fn(async () => true);
+  await using screen = await render(composer({ onSend }));
+  const input = screen
+    .getByLabelText("Attach files")
+    .element()
+    .parentElement!.querySelector("input[type=file]") as HTMLInputElement;
+  await userEvent.upload(input, [new File(["notes"], "notes.txt", { type: "text/plain" })]);
+  await expect.element(screen.getByText("notes.txt")).toBeVisible();
+  const box = screen.getByRole("textbox", { name: "Message the room" });
+  await userEvent.click(box);
+  await userEvent.keyboard("see the notes{Enter}");
+  expect(onSend).toHaveBeenCalledWith({
+    text: "see the notes",
+    mentions: [],
+    replyTo: null,
+    attachments: [
+      {
+        type: "file",
+        id: "pending-notes.txt",
+        name: "notes.txt",
+        mimeType: "text/plain",
+        sizeBytes: 5,
+      },
+    ],
+  });
+  await expect.element(screen.getByText("notes.txt")).not.toBeInTheDocument();
 });

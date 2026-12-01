@@ -10,7 +10,9 @@ export default Effect.gen(function* () {
   // The user's read position, and the newest message someone else posted.
   yield* sql`ALTER TABLE fork_room_state ADD COLUMN read_seq INTEGER NOT NULL DEFAULT 0`;
   yield* sql`ALTER TABLE fork_room_state ADD COLUMN activity_seq INTEGER NOT NULL DEFAULT 0`;
+  // Files the user attached to a message, and the ones a delivery froze to send with its digest.
   yield* sql`ALTER TABLE fork_room_messages ADD COLUMN attachments_json TEXT`;
+  yield* sql`ALTER TABLE fork_room_deliveries ADD COLUMN attachments_json TEXT`;
   // When a request's recipient was reminded once after ending without a reply.
   yield* sql`ALTER TABLE fork_room_wakes ADD COLUMN nudged_at TEXT`;
 });

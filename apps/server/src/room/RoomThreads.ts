@@ -1,4 +1,5 @@
 import {
+  type ChatAttachment,
   CommandId,
   isCompactionCommandMessage,
   type MessageId,
@@ -14,14 +15,18 @@ import {
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import * as ServerConfig from "../config.ts";
+import * as AttachmentClaims from "../orchestration-v2/AttachmentClaims.ts";
 import * as TaskGroupService from "../orchestration-v2/TaskGroupService.ts";
 import * as TaskGroupStore from "../orchestration-v2/TaskGroupStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 
 export class RoomThreadsError extends Schema.TaggedError<RoomThreadsError>()("RoomThreadsError", {
   operation: Schema.String,
@@ -93,6 +98,7 @@ export class RoomThreads extends Context.Service<
       readonly commandId: CommandId;
       readonly messageId: MessageId;
       readonly text: string;
+      readonly attachments: ReadonlyArray<ChatAttachment>;
     }) => Effect.Effect<void, RoomThreadsError>;
     /** Starts an idle thread in the group, which joins the group's room like any thread there. */
     readonly createThread: (input: {
@@ -107,6 +113,14 @@ export class RoomThreads extends Context.Service<
       readonly branch: OrchestrationV2ThreadShell["branch"];
       readonly worktreePath: OrchestrationV2ThreadShell["worktreePath"];
     }) => Effect.Effect<void, RoomThreadsError>;
+    /**
+     * Keeps the room's own copy of files the user just uploaded, so they outlive the upload and
+     * every member it wakes can be sent them. A retry with the same uploads gives the same ids.
+     */
+    readonly claimAttachments: (
+      roomId: TaskGroupId,
+      attachments: ReadonlyArray<ChatAttachment>,
+    ) => Effect.Effect<ReadonlyArray<ChatAttachment>, RoomThreadsError>;
     readonly steerTarget: (
       threadId: ThreadId,
       runId: RunId,
@@ -118,6 +132,7 @@ export class RoomThreads extends Context.Service<
       readonly commandId: CommandId;
       readonly messageId: MessageId;
       readonly text: string;
+      readonly attachments: ReadonlyArray<ChatAttachment>;
     }) => Effect.Effect<void, RoomThreadsError>;
     readonly steerState: (
       threadId: ThreadId,
@@ -169,6 +184,10 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const taskGroups = yield* TaskGroupStore.TaskGroupStore;
   const taskGroupService = yield* TaskGroupService.TaskGroupService;
+  // Claiming copies uploads into the attachments folder with the server's own services.
+  const attachmentContext = yield* Effect.context<
+    ServerConfig.ServerConfig | FileSystem.FileSystem | DocumentText.DocumentText
+  >();
   const failed =
     (operation: string, threadId?: string, permanent = false) =>
     (cause: unknown) =>
@@ -222,7 +241,7 @@ const make = Effect.gen(function* () {
           threadId: input.threadId,
           messageId: input.messageId,
           text: input.text,
-          attachments: [],
+          attachments: input.attachments,
           mode: "queue",
           createdBy: "agent",
           creationSource: "server",
@@ -308,13 +327,24 @@ const make = Effect.gen(function* () {
           threadId: input.threadId,
           messageId: input.messageId,
           text: input.text,
-          attachments: [],
+          attachments: input.attachments,
           dispatchMode: { type: "steer_active", targetRunId: input.runId },
           steerOnly: true,
           createdBy: "agent",
           creationSource: "server",
         })
         .pipe(Effect.mapError(failed("steer", input.threadId, true)));
+    }),
+    claimAttachments: Effect.fn("RoomThreads.claimAttachments")(function* (roomId, attachments) {
+      if (attachments.length === 0) return [];
+      const claimed = yield* AttachmentClaims.claimPendingAttachments({
+        threadId: `room-${roomId}`,
+        attachments,
+      }).pipe(
+        Effect.provideContext(attachmentContext),
+        Effect.mapError(failed("claimAttachments", undefined, true)),
+      );
+      return claimed.attachments;
     }),
     steerState: Effect.fn("RoomThreads.steerState")(function* (threadId, runId, messageId) {
       const records = yield* threads

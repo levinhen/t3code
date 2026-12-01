@@ -10,6 +10,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { roomRequestStateLabel, roomSystemText } from "./room.logic";
+import { RoomMessageAttachments } from "./RoomAttachments";
 
 const STATE_BADGE = {
   waiting: "secondary",
@@ -120,6 +121,12 @@ export function RoomMessageRow(props: {
             environmentId={props.environmentId}
             lineBreaks
           />
+          {message.attachments === undefined || message.attachments.length === 0 ? null : (
+            <RoomMessageAttachments
+              environmentId={props.environmentId}
+              attachments={message.attachments}
+            />
+          )}
           {message.truncated === true ? (
             <Button
               size="xs"
