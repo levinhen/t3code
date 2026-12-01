@@ -13,6 +13,7 @@ import { mergeRoomHistory, type RoomViewState } from "@t3tools/client-runtime/st
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
+  type ModelSelection,
   type RoomControlAction,
   type RoomHistoryResult,
   type RoomMentions,
@@ -29,6 +30,8 @@ import { useState } from "react";
 import { isElectron } from "~/env";
 import { m } from "~/i18n/messages";
 import { randomUUID } from "~/lib/utils";
+import { deriveProviderInstanceEntries } from "~/providerInstances";
+import { useEnvironmentProviders } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { useThreadShells } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -49,7 +52,9 @@ import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { RoomComposer, type RoomComposerReply } from "./RoomComposer";
+import { roomSpeakerModelName } from "./room.logic";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
+import type { RoomSpeaker } from "./RoomSpeaker";
 import { RoomTimeline } from "./RoomTimeline";
 
 /** A room: its messages and its members' runs on one timeline, the roster beside it. */
@@ -154,8 +159,27 @@ function LoadedRoomView(props: {
   const loadHistory = useAtomCommand(roomEnvironment.history);
   const loadMessage = useAtomCommand(roomEnvironment.getMessage);
 
+  const providers = deriveProviderInstanceEntries(
+    useEnvironmentProviders().get(environmentId) ?? [],
+  );
   const shellOf = (threadId: ThreadId) =>
     shells.find((shell) => shell.environmentId === environmentId && shell.id === threadId) ?? null;
+  const speakerOf = (
+    threadId: ThreadId,
+    handle: string,
+    selection: ModelSelection | null,
+  ): RoomSpeaker => {
+    const shell = shellOf(threadId);
+    const current = selection ?? shell?.modelSelection ?? null;
+    const provider = providers.find((entry) => entry.instanceId === current?.instanceId);
+    return {
+      threadId,
+      handle,
+      name: current === null ? `@${handle}` : roomSpeakerModelName(current, provider),
+      title: shell?.title ?? null,
+      provider,
+    };
+  };
   const projectionOf = (threadId: ThreadId) =>
     memberThreads.find((entry) => entry.threadId === threadId)?.projection ?? null;
   const deliveries = room.deliveries.map((delivery) => ({ ...delivery, roomId }));
@@ -196,6 +220,7 @@ function LoadedRoomView(props: {
     return {
       member,
       shell,
+      speaker: speakerOf(member.threadId, member.handle, null),
       status: roomMemberStatus({
         status: shell === null ? null : (shell.runtime?.status ?? "idle"),
         activeRunId,
@@ -372,6 +397,7 @@ function LoadedRoomView(props: {
           room={room}
           entries={timeline}
           projectionOf={projectionOf}
+          speakerOf={speakerOf}
           canOperate={canOperate && open}
           hasEarlier={room.hasEarlier}
           loadingEarlier={loadingEarlier}

@@ -169,14 +169,16 @@ export interface RoomMemberRuns {
   readonly joinedAt: string;
 }
 
+export interface RoomTimelineMessage {
+  readonly type: "message";
+  readonly key: string;
+  readonly at: number;
+  readonly message: RoomMessage;
+  readonly recipients: ReadonlyArray<RoomRequestRecipient>;
+}
+
 export type RoomTimelineEntry =
-  | {
-      readonly type: "message";
-      readonly key: string;
-      readonly at: number;
-      readonly message: RoomMessage;
-      readonly recipients: ReadonlyArray<RoomRequestRecipient>;
-    }
+  | RoomTimelineMessage
   | {
       readonly type: "run";
       readonly key: string;
@@ -186,8 +188,8 @@ export type RoomTimelineEntry =
       readonly run: OrchestrationV2Run;
       /** False for a private turn the user started in the member's own thread. */
       readonly forRoom: boolean;
-      /** Room messages this run posted. */
-      readonly posted: ReadonlyArray<number>;
+      /** Room messages this run posted: they stay with it instead of their own place in time. */
+      readonly posts: ReadonlyArray<RoomTimelineMessage>;
     };
 
 const runStartedAt = (run: OrchestrationV2Run) =>
@@ -195,14 +197,15 @@ const runStartedAt = (run: OrchestrationV2Run) =>
 
 /**
  * The room's timeline: its messages by seq, and each member's runs as blocks placed where they
- * started. Messages hold their seq order even when clocks disagree; runs slot in between.
+ * started. Messages hold their seq order even when clocks disagree; runs slot in between. A run
+ * carries the messages it posted, so another member's run never splits one member's turn.
  */
 export function buildRoomTimeline(input: {
   readonly room: RoomViewState;
   readonly memberRuns: ReadonlyArray<RoomMemberRuns>;
 }): ReadonlyArray<RoomTimelineEntry> {
   const { room } = input;
-  const messages: Array<RoomTimelineEntry> = room.messages.map((message) => ({
+  const messages = room.messages.map((message): RoomTimelineMessage => ({
     type: "message",
     key: `message:${message.seq}`,
     at: Date.parse(message.createdAt),
@@ -210,40 +213,45 @@ export function buildRoomTimeline(input: {
     recipients:
       message.kind === "request" ? roomRequestRecipients(message, room, input.memberRuns) : [],
   }));
-  const postedBy = new Map<RunId, Array<number>>();
-  for (const message of room.messages) {
-    if (message.sourceRunId === null) continue;
-    postedBy.set(message.sourceRunId, [...(postedBy.get(message.sourceRunId) ?? []), message.seq]);
-  }
   const deliveries = room.deliveries.map((delivery) => ({
     ...delivery,
     roomId: room.state.roomId,
   }));
-  const runs: Array<RoomTimelineEntry> = input.memberRuns.flatMap((member) => {
+  const shown = input.memberRuns.flatMap((member) => {
     const joinedAt = Date.parse(member.joinedAt);
-    return member.runs.flatMap((run): Array<RoomTimelineEntry> => {
+    return member.runs.flatMap((run) => {
       if (run.startedAt === null && run.workStartedAt === undefined) return [];
       const at = runStartedAt(run);
-      if (at < joinedAt) return [];
-      return [
-        {
-          type: "run",
-          key: `run:${member.threadId}:${run.id}`,
-          at,
-          threadId: member.threadId,
-          handle: member.handle,
-          run,
-          forRoom: roomRunOwner(member.runs, deliveries, run.id)?.roomId === room.state.roomId,
-          posted: postedBy.get(run.id) ?? [],
-        },
-      ];
+      return at < joinedAt ? [] : [{ member, run, at }];
     });
   });
+  const shownRunIds = new Set<RunId>(shown.map(({ run }) => run.id));
+  const postsBy = new Map<RunId, Array<RoomTimelineMessage>>();
+  const loose: Array<RoomTimelineMessage> = [];
+  for (const entry of messages) {
+    const runId = entry.message.sourceRunId;
+    if (runId === null || !shownRunIds.has(runId)) {
+      loose.push(entry);
+      continue;
+    }
+    postsBy.set(runId, [...(postsBy.get(runId) ?? []), entry]);
+  }
+  const sortedRuns = shown
+    .map(({ member, run, at }): RoomTimelineEntry => ({
+      type: "run",
+      key: `run:${member.threadId}:${run.id}`,
+      at,
+      threadId: member.threadId,
+      handle: member.handle,
+      run,
+      forRoom: roomRunOwner(member.runs, deliveries, run.id)?.roomId === room.state.roomId,
+      posts: postsBy.get(run.id) ?? [],
+    }))
+    .sort((left, right) => left.at - right.at);
   // Messages keep seq order; each run goes before the first message newer than its start.
-  const sortedRuns = [...runs].sort((left, right) => left.at - right.at);
   const timeline: Array<RoomTimelineEntry> = [];
   let next = 0;
-  for (const message of messages) {
+  for (const message of loose) {
     while (next < sortedRuns.length && sortedRuns[next]!.at < message.at) {
       timeline.push(sortedRuns[next]!);
       next++;

@@ -1,7 +1,11 @@
-import type { RoomTimelineEntry } from "@t3tools/client-runtime/state/room-timeline";
+import type {
+  RoomTimelineEntry,
+  RoomTimelineMessage,
+} from "@t3tools/client-runtime/state/room-timeline";
 import type { RoomViewState } from "@t3tools/client-runtime/state/rooms";
 import type {
   EnvironmentId,
+  ModelSelection,
   OrchestrationV2ThreadProjection,
   RoomMessage,
   ThreadId,
@@ -12,16 +16,24 @@ import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { RoomMessageRow } from "./RoomMessageRow";
 import { RoomRunBlock } from "./RoomRunBlock";
+import { type RoomSpeaker, RoomSpeakerGroup } from "./RoomSpeaker";
 
 /**
- * The room's messages with its members' runs between them. The list grows from the bottom, so a
- * new message stays in view without a scroll effect.
+ * The room's messages with its members' runs between them, as a chat: the user's messages on the
+ * right, each member's turn on the left under its avatar. The list grows from the bottom, so a new
+ * message stays in view without a scroll effect.
  */
 export function RoomTimeline(props: {
   readonly environmentId: EnvironmentId;
   readonly room: RoomViewState;
   readonly entries: ReadonlyArray<RoomTimelineEntry>;
   readonly projectionOf: (threadId: ThreadId) => OrchestrationV2ThreadProjection | null;
+  /** A member as the room names it; without a selection, by its thread's model now. */
+  readonly speakerOf: (
+    threadId: ThreadId,
+    handle: string,
+    selection: ModelSelection | null,
+  ) => RoomSpeaker;
   readonly canOperate: boolean;
   readonly hasEarlier: boolean;
   readonly loadingEarlier: boolean;
@@ -33,6 +45,20 @@ export function RoomTimeline(props: {
   const bySeq = new Map(props.room.messages.map((message) => [message.seq, message] as const));
   const handles = new Map<string, string>(
     props.room.members.map((member) => [member.threadId, member.handle]),
+  );
+  const renderMessage = (entry: RoomTimelineMessage) => (
+    <RoomMessageRow
+      key={entry.key}
+      environmentId={props.environmentId}
+      message={entry.message}
+      replyTarget={entry.message.replyTo === null ? undefined : bySeq.get(entry.message.replyTo)}
+      recipients={entry.recipients}
+      currentHandle={handles.get(entry.message.systemArgs?.threadId ?? "")}
+      canOperate={props.canOperate}
+      onReadWhole={props.onReadWhole}
+      onReply={props.onReply}
+      onWake={props.onWake}
+    />
   );
   return (
     <div
@@ -61,31 +87,37 @@ export function RoomTimeline(props: {
             </T>
           </p>
         ) : null}
-        {props.entries.map((entry) =>
-          entry.type === "message" ? (
-            <RoomMessageRow
+        {props.entries.map((entry) => {
+          if (entry.type === "run") {
+            return (
+              <RoomRunBlock
+                key={entry.key}
+                environmentId={props.environmentId}
+                entry={entry}
+                projection={props.projectionOf(entry.threadId)}
+                speaker={props.speakerOf(entry.threadId, entry.handle, entry.run.modelSelection)}
+                renderPost={renderMessage}
+              />
+            );
+          }
+          const { author } = entry.message;
+          if (author.type !== "agent") return renderMessage(entry);
+          const run = props
+            .projectionOf(author.threadId)
+            ?.runs.find((candidate) => candidate.id === entry.message.sourceRunId);
+          return (
+            <RoomSpeakerGroup
               key={entry.key}
-              environmentId={props.environmentId}
-              message={entry.message}
-              replyTarget={
-                entry.message.replyTo === null ? undefined : bySeq.get(entry.message.replyTo)
-              }
-              recipients={entry.recipients}
-              currentHandle={handles.get(entry.message.systemArgs?.threadId ?? "")}
-              canOperate={props.canOperate}
-              onReadWhole={props.onReadWhole}
-              onReply={props.onReply}
-              onWake={props.onWake}
-            />
-          ) : (
-            <RoomRunBlock
-              key={entry.key}
-              environmentId={props.environmentId}
-              entry={entry}
-              projection={props.projectionOf(entry.threadId)}
-            />
-          ),
-        )}
+              speaker={props.speakerOf(
+                author.threadId,
+                handles.get(author.threadId) ?? author.handle,
+                run?.modelSelection ?? null,
+              )}
+            >
+              {renderMessage(entry)}
+            </RoomSpeakerGroup>
+          );
+        })}
       </div>
     </div>
   );

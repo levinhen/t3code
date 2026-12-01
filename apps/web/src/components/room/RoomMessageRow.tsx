@@ -74,7 +74,6 @@ export function RoomMessageRow(props: {
     );
   }
   const fromUser = message.author.type === "user";
-  const author = message.author.type === "agent" ? `@${message.author.handle}` : gt("You");
   const audience =
     message.mentions === "all"
       ? gt("everyone")
@@ -83,29 +82,57 @@ export function RoomMessageRow(props: {
         : null;
   return (
     <div
-      className={cn("group/room-message flex flex-col gap-1", fromUser && "items-end")}
+      className={cn("group/room-message flex w-full flex-col gap-1", fromUser && "items-end")}
       data-room-seq={message.seq}
     >
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{author}</span>
-        {message.author.type === "agent" && message.author.model !== null ? (
-          <span>{message.author.model}</span>
-        ) : null}
-        {fromUser ? (
-          <span>{`→ ${audience ?? gt("everyone")}`}</span>
-        ) : message.kind === "request" ? (
-          <Badge variant="info">
-            {audience === null ? gt("Request") : gt("Request → {audience}", { audience })}
-          </Badge>
-        ) : (
-          <Badge variant="secondary">
-            <T context="a room message that wakes no one">Notify</T>
-          </Badge>
-        )}
-        <span className="tabular-nums">#{message.seq}</span>
-        <span>{formatShortTimestamp(message.createdAt, timestampFormat)}</span>
+      <div className={cn("flex max-w-[85%] items-center gap-1", fromUser && "flex-row-reverse")}>
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-1 rounded-2xl border px-3 py-2 text-sm",
+            fromUser ? "rounded-br-md bg-secondary" : "rounded-bl-md bg-card",
+          )}
+        >
+          {fromUser ? (
+            <span className="text-xs text-muted-foreground">{`→ ${audience ?? gt("everyone")}`}</span>
+          ) : message.kind === "request" ? (
+            <Badge variant="info" className="self-start">
+              {audience === null ? gt("Request") : gt("Request → {audience}", { audience })}
+            </Badge>
+          ) : (
+            <Badge variant="secondary" className="self-start">
+              <T context="a room message that wakes no one">Notify</T>
+            </Badge>
+          )}
+          {props.replyTarget !== undefined ? (
+            <div className="border-s-2 ps-2 text-xs text-muted-foreground">
+              <span className="font-medium">
+                {gt("Reply to #{seq}", { seq: props.replyTarget.seq })}
+              </span>{" "}
+              <span className="line-clamp-1">{props.replyTarget.text}</span>
+            </div>
+          ) : null}
+          <ChatMarkdown
+            text={message.text}
+            cwd={undefined}
+            environmentId={props.environmentId}
+            lineBreaks
+          />
+          {message.truncated === true ? (
+            <Button
+              size="xs"
+              variant="link"
+              className="self-start"
+              onClick={() => props.onReadWhole(message.seq)}
+            >
+              <T>Show all</T>
+            </Button>
+          ) : null}
+          <span className="self-end text-2xs text-muted-foreground tabular-nums">
+            {`#${message.seq} · ${formatShortTimestamp(message.createdAt, timestampFormat)}`}
+          </span>
+        </div>
         {props.canOperate ? (
-          <span className="opacity-0 group-hover/room-message:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          <span className="shrink-0 opacity-0 group-hover/room-message:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
             <Button
               size="icon-xs"
               variant="ghost-muted"
@@ -115,32 +142,6 @@ export function RoomMessageRow(props: {
               <CornerUpLeftIcon aria-hidden />
             </Button>
           </span>
-        ) : null}
-      </div>
-      <div
-        className={cn(
-          "max-w-[85%] rounded-xl border px-3 py-2 text-sm",
-          fromUser ? "bg-secondary" : "bg-card",
-        )}
-      >
-        {props.replyTarget !== undefined ? (
-          <div className="mb-1.5 border-s-2 ps-2 text-xs text-muted-foreground">
-            <span className="font-medium">
-              {gt("Reply to #{seq}", { seq: props.replyTarget.seq })}
-            </span>{" "}
-            <span className="line-clamp-1">{props.replyTarget.text}</span>
-          </div>
-        ) : null}
-        <ChatMarkdown
-          text={message.text}
-          cwd={undefined}
-          environmentId={props.environmentId}
-          lineBreaks
-        />
-        {message.truncated === true ? (
-          <Button size="xs" variant="link" onClick={() => props.onReadWhole(message.seq)}>
-            <T>Show all</T>
-          </Button>
         ) : null}
       </div>
       {props.recipients.length > 0 ? (

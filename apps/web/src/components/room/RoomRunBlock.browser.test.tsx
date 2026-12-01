@@ -48,9 +48,17 @@ it("expands a member's run into its timeline", async () => {
         handle: "codex",
         run,
         forRoom: true,
-        posted: [],
+        posts: [],
       }}
       projection={projection}
+      speaker={{
+        threadId: run.threadId,
+        handle: "codex",
+        name: "GPT xh",
+        title: "Fix the build",
+        provider: undefined,
+      }}
+      renderPost={() => null}
     />,
   );
   await userEvent.click(screen.getByRole("button", { name: "Show this run" }));

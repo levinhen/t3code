@@ -1,11 +1,16 @@
+import { isReasoningSelect } from "@t3tools/client-runtime/model-traits";
 import type {
   RoomMemberStatus,
   RoomRequestState,
 } from "@t3tools/client-runtime/state/room-timeline";
-import type { RoomMessage } from "@t3tools/contracts";
+import { readSelectedEffortValue } from "@t3tools/client-runtime/state/thread-execution";
+import type { ModelSelection, RoomMessage } from "@t3tools/contracts";
+import { DEFAULT_VARIANT_CHOICE_ID, getProviderOptionCurrentValue } from "@t3tools/shared/model";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
+import type { ProviderInstanceEntry } from "~/providerInstances";
+import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 
 /** The `@handle` being typed just before the caret, or null when the caret is not in one. */
 export function mentionQueryAt(
@@ -132,4 +137,41 @@ export function composerAudience(
   return input.memberCount === 0
     ? resolve(msg("No members yet"))
     : resolve(msg("Wakes every member"));
+}
+
+const EFFORT_ABBREVIATIONS: Readonly<Record<string, string>> = {
+  minimal: "min",
+  medium: "med",
+  xhigh: "xh",
+};
+
+/** A member's model and reasoning effort as the room names it, such as "Opus 5.5 xh". */
+export function roomSpeakerModelName(
+  selection: ModelSelection,
+  provider: Pick<ProviderInstanceEntry, "driverKind" | "models"> | undefined,
+): string {
+  const model = provider?.models.find((candidate) => candidate.slug === selection.model);
+  const name =
+    model === undefined ? selection.model : getTriggerDisplayModelName(model, provider?.driverKind);
+  const descriptors = model?.capabilities?.optionDescriptors ?? [];
+  const effort =
+    readSelectedEffortValue(selection, descriptors) ??
+    getProviderOptionCurrentValue(descriptors.find(isReasoningSelect), selection);
+  if (typeof effort !== "string" || effort === DEFAULT_VARIANT_CHOICE_ID) return name;
+  return `${name} ${EFFORT_ABBREVIATIONS[effort] ?? effort}`;
+}
+
+const WIDE_CHARACTER =
+  /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/u;
+
+/** The start of a thread title, cut at about eight CJK or sixteen Latin characters. */
+export function roomTitlePrefix(title: string, width = 16): string {
+  let used = 0;
+  let prefix = "";
+  for (const character of title) {
+    used += WIDE_CHARACTER.test(character) ? 2 : 1;
+    if (used > width) return `${prefix.trimEnd()}…`;
+    prefix += character;
+  }
+  return title;
 }

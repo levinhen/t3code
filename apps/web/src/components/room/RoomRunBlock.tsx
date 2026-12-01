@@ -1,4 +1,7 @@
-import type { RoomTimelineEntry } from "@t3tools/client-runtime/state/room-timeline";
+import type {
+  RoomTimelineEntry,
+  RoomTimelineMessage,
+} from "@t3tools/client-runtime/state/room-timeline";
 import {
   type EnvironmentId,
   type OrchestrationV2ThreadProjection,
@@ -8,7 +11,7 @@ import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsi
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -18,6 +21,7 @@ import { MESSAGE_HEADING_LEVEL } from "../chat/TimelineRowParts";
 import type { TurnItemSource } from "../chat/timelineRowContext";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { type RoomSpeaker, RoomSpeakerGroup } from "./RoomSpeaker";
 
 type RunEntry = Extract<RoomTimelineEntry, { readonly type: "run" }>;
 
@@ -72,14 +76,16 @@ function runProjection(
 }
 
 /**
- * One member's run. Its final message is the member's reply to the user and shows in full; the
- * work before it folds to a line that opens as the member's thread shows it. Only the user sees a
- * run: members see each other only through room messages.
+ * One member's run with the room messages it posted. Its final message is the member's reply to
+ * the user and shows in full; the work before it folds to a line that opens as the member's thread
+ * shows it. Only the user sees a run: members see each other only through room messages.
  */
 export function RoomRunBlock(props: {
   readonly environmentId: EnvironmentId;
   readonly entry: RunEntry;
   readonly projection: OrchestrationV2ThreadProjection | null;
+  readonly speaker: RoomSpeaker;
+  readonly renderPost: (post: RoomTimelineMessage) => ReactNode;
 }) {
   const { entry, projection } = props;
   const gt = useGT();
@@ -110,12 +116,14 @@ export function RoomRunBlock(props: {
           ? gt("failed", { $context: "a room member's run" })
           : entry.run.status;
   return (
-    <div className="flex flex-col gap-1" data-room-run={entry.run.id}>
+    <RoomSpeakerGroup speaker={props.speaker}>
       <div
         className={cn(
-          "rounded-lg border border-dashed bg-muted/30 text-xs text-muted-foreground",
+          "rounded-xl border border-dashed bg-muted/30 text-xs text-muted-foreground",
           running && "border-info/40",
+          expanded ? "w-full" : "max-w-[85%]",
         )}
+        data-room-run={entry.run.id}
       >
         <div className="flex min-w-0 items-center gap-1.5 px-2 py-1.5">
           <Button
@@ -133,8 +141,7 @@ export function RoomRunBlock(props: {
               )}
             />
           </Button>
-          <span className="font-medium text-foreground">{`@${entry.handle}`}</span>
-          <span>· {statusLabel}</span>
+          <span>{statusLabel}</span>
           {toolCount > 0 ? (
             <span>
               · {gt("{count, plural, =1 {1 step} other {{count} steps}}", { count: toolCount })}
@@ -145,12 +152,7 @@ export function RoomRunBlock(props: {
               <T context="a member's run the user started in its own thread">Private</T>
             </Badge>
           )}
-          {entry.posted.map((seq) => (
-            <span key={seq} className="shrink-0">
-              {gt("→ posted #{seq}", { seq })}
-            </span>
-          ))}
-          <span className="ms-auto shrink-0">
+          <span className="ms-auto shrink-0 ps-3">
             <Link
               to="/$environmentId/$threadId"
               params={{ environmentId: props.environmentId, threadId: entry.threadId }}
@@ -190,8 +192,9 @@ export function RoomRunBlock(props: {
           )
         ) : null}
       </div>
+      {entry.posts.map(props.renderPost)}
       {replyText === undefined ? null : (
-        <div className="max-w-[85%] rounded-xl border bg-card px-3 py-2 text-sm">
+        <div className="max-w-[85%] rounded-2xl rounded-bl-md border bg-card px-3 py-2 text-sm">
           <ChatMarkdown
             text={replyText}
             cwd={undefined}
@@ -201,6 +204,6 @@ export function RoomRunBlock(props: {
           />
         </div>
       )}
-    </div>
+    </RoomSpeakerGroup>
   );
 }

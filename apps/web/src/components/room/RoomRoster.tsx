@@ -22,10 +22,12 @@ import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { AddRoomMemberDialog } from "./AddRoomMemberDialog";
 import { roomMemberStatusLabel } from "./room.logic";
+import { RoomAvatar, type RoomSpeaker } from "./RoomSpeaker";
 
 export interface RoomRosterMember {
   readonly member: RoomMember;
   readonly shell: EnvironmentThreadShell | null;
+  readonly speaker: RoomSpeaker;
   readonly status: RoomMemberStatus;
 }
 
@@ -131,7 +133,7 @@ function RosterRow(props: {
   readonly onRemove: (threadId: ThreadId) => void;
   readonly onStop: (threadId: ThreadId) => void;
 }) {
-  const { member, shell, status } = props.entry;
+  const { member, shell, speaker, status } = props.entry;
   const gt = useGT();
   const m = useMessages();
   const [renaming, setRenaming] = useState(false);
@@ -146,94 +148,105 @@ function RosterRow(props: {
             branch: shell.branch ?? shell.worktreePath.split("/").at(-1) ?? shell.worktreePath,
           });
   return (
-    <li className="group/roster flex flex-col gap-0.5 rounded-md px-2 py-1.5 hover:bg-accent/40">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", STATUS_TONE[status])} />
-        {renaming ? (
-          <form
-            className="flex min-w-0 flex-1 items-center gap-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!validHandle) return;
-              setRenaming(false);
-              if (handle !== member.handle) props.onRename(member.threadId, handle);
-            }}
-          >
-            <Input
-              size="sm"
-              autoFocus
-              value={handle}
-              aria-label={gt("Handle")}
-              aria-invalid={!validHandle}
-              onChange={(event) => setHandle(event.target.value.toLowerCase())}
-              onBlur={() => setRenaming(false)}
-            />
-          </form>
-        ) : (
-          <span className="min-w-0 truncate text-sm font-medium">{`@${member.handle}`}</span>
-        )}
-        {member.mutedAt === null ? null : (
-          <Badge variant="secondary">
-            <T context="a room member that broadcasts do not wake">Muted</T>
-          </Badge>
-        )}
-        {props.canOperate ? (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost-muted"
-                  className="ms-auto"
-                  aria-label={gt("Actions for @{handle}", { handle: member.handle })}
-                />
-              }
+    <li className="group/roster flex gap-2 rounded-md px-2 py-1.5 hover:bg-accent/40">
+      <span className="relative h-fit shrink-0">
+        <RoomAvatar speaker={speaker} />
+        <span
+          aria-hidden
+          className={cn(
+            "absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-background",
+            STATUS_TONE[status],
+          )}
+        />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {renaming ? (
+            <form
+              className="flex min-w-0 flex-1 items-center gap-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!validHandle) return;
+                setRenaming(false);
+                if (handle !== member.handle) props.onRename(member.threadId, handle);
+              }}
             >
-              <EllipsisIcon aria-hidden />
-            </MenuTrigger>
-            <MenuPopup side="bottom" align="end">
-              {status === "working" ? (
-                <MenuItem onClick={() => props.onStop(member.threadId)}>
-                  <T>Stop its room work</T>
-                </MenuItem>
-              ) : null}
-              <MenuItem
-                onClick={() => {
-                  setHandle(member.handle);
-                  setRenaming(true);
-                }}
+              <Input
+                size="sm"
+                autoFocus
+                value={handle}
+                aria-label={gt("Handle")}
+                aria-invalid={!validHandle}
+                onChange={(event) => setHandle(event.target.value.toLowerCase())}
+                onBlur={() => setRenaming(false)}
+              />
+            </form>
+          ) : (
+            <span className="min-w-0 truncate text-sm font-medium">{`@${member.handle}`}</span>
+          )}
+          {member.mutedAt === null ? null : (
+            <Badge variant="secondary">
+              <T context="a room member that broadcasts do not wake">Muted</T>
+            </Badge>
+          )}
+          {props.canOperate ? (
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    className="ms-auto"
+                    aria-label={gt("Actions for @{handle}", { handle: member.handle })}
+                  />
+                }
               >
-                <T>Rename handle</T>
-              </MenuItem>
-              <MenuItem onClick={() => props.onMute(member.threadId, member.mutedAt === null)}>
-                {member.mutedAt === null ? <T>Mute in broadcasts</T> : <T>Unmute</T>}
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem variant="destructive" onClick={() => props.onRemove(member.threadId)}>
-                <T>Remove from room</T>
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-        ) : null}
-      </div>
-      <div className="flex min-w-0 flex-col ps-3.5 text-xs text-muted-foreground">
-        {shell === null ? null : (
-          <span className="truncate">
-            {shell.modelSelection.model}
-            {workspace === null ? null : ` · ${workspace}`}
-            {` · ${shell.interactionMode === "plan" ? gt("read-only") : gt("writer")}`}
+                <EllipsisIcon aria-hidden />
+              </MenuTrigger>
+              <MenuPopup side="bottom" align="end">
+                {status === "working" ? (
+                  <MenuItem onClick={() => props.onStop(member.threadId)}>
+                    <T>Stop its room work</T>
+                  </MenuItem>
+                ) : null}
+                <MenuItem
+                  onClick={() => {
+                    setHandle(member.handle);
+                    setRenaming(true);
+                  }}
+                >
+                  <T>Rename handle</T>
+                </MenuItem>
+                <MenuItem onClick={() => props.onMute(member.threadId, member.mutedAt === null)}>
+                  {member.mutedAt === null ? <T>Mute in broadcasts</T> : <T>Unmute</T>}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem variant="destructive" onClick={() => props.onRemove(member.threadId)}>
+                  <T>Remove from room</T>
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+          ) : null}
+        </div>
+        <div className="flex min-w-0 flex-col text-xs text-muted-foreground">
+          {shell === null ? null : (
+            <span className="truncate">
+              {speaker.name}
+              {workspace === null ? null : ` · ${workspace}`}
+              {` · ${shell.interactionMode === "plan" ? gt("read-only") : gt("writer")}`}
+            </span>
+          )}
+          <span className="flex items-center gap-2">
+            {roomMemberStatusLabel(status, m)}
+            <Link
+              to="/$environmentId/$threadId"
+              params={{ environmentId: props.environmentId, threadId: member.threadId }}
+              className="ms-auto opacity-0 hover:text-foreground group-hover/roster:opacity-100 focus-visible:opacity-100"
+            >
+              <T>Open thread</T>
+            </Link>
           </span>
-        )}
-        <span className="flex items-center gap-2">
-          {roomMemberStatusLabel(status, m)}
-          <Link
-            to="/$environmentId/$threadId"
-            params={{ environmentId: props.environmentId, threadId: member.threadId }}
-            className="ms-auto opacity-0 hover:text-foreground group-hover/roster:opacity-100 focus-visible:opacity-100"
-          >
-            <T>Open thread</T>
-          </Link>
-        </span>
+        </div>
       </div>
     </li>
   );

@@ -280,8 +280,39 @@ describe("buildRoomTimeline", () => {
       timeline.map((entry) =>
         entry.type === "message"
           ? `#${entry.message.seq}`
-          : `${entry.run.id}${entry.forRoom ? "" : " (private)"}${entry.posted.length > 0 ? ` → #${entry.posted.join(",")}` : ""}`,
+          : `${entry.run.id}${entry.forRoom ? "" : " (private)"}${entry.posts.map((post) => ` #${post.message.seq}`).join("")}`,
       ),
-    ).toEqual(["#2", "r-room → #5", "#5", "r-private (private)", "#8"]);
+    ).toEqual(["#2", "r-room #5", "r-private (private)", "#8"]);
+  });
+
+  it("keeps a member's posts with its run when another member's run starts in between", () => {
+    const room = view({
+      messages: [
+        message(2),
+        message(6, {
+          author: { type: "agent", threadId: codex, generation: 1, handle: "codex", model: null },
+          sourceRunId: RunId.make("r-codex"),
+        }),
+        message(8, {
+          author: { type: "agent", threadId: claude, generation: 1, handle: "claude", model: null },
+          sourceRunId: RunId.make("r-claude"),
+        }),
+        message(9),
+      ],
+    });
+    const timeline = buildRoomTimeline({
+      room,
+      memberRuns: [
+        { threadId: codex, handle: "codex", joinedAt: at(1), runs: [run("r-codex", 3, "a")] },
+        { threadId: claude, handle: "claude", joinedAt: at(1), runs: [run("r-claude", 4, "b")] },
+      ],
+    });
+    expect(
+      timeline.map((entry) =>
+        entry.type === "message"
+          ? `#${entry.message.seq}`
+          : `${entry.run.id}${entry.posts.map((post) => ` #${post.message.seq}`).join("")}`,
+      ),
+    ).toEqual(["#2", "r-codex #6", "r-claude #8", "#9"]);
   });
 });

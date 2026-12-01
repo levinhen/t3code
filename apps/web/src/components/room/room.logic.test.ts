@@ -1,6 +1,14 @@
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { applyMention, composerAudience, mentionQueryAt, typedMentions } from "./room.logic";
+import {
+  applyMention,
+  composerAudience,
+  mentionQueryAt,
+  roomSpeakerModelName,
+  roomTitlePrefix,
+  typedMentions,
+} from "./room.logic";
 
 describe("mentionQueryAt", () => {
   it.each([
@@ -31,4 +39,48 @@ it("says whom a message wakes before it is sent", () => {
   expect(composerAudience({ mentions: [], memberCount: 2 })).toBe("Wakes every member");
   expect(composerAudience({ mentions: ["codex"], memberCount: 2 })).toBe("Wakes @codex");
   expect(composerAudience({ mentions: [], memberCount: 0 })).toBe("No members yet");
+});
+
+it("names a member by its model and abbreviated effort, the default effort when none is picked", () => {
+  const instanceId = ProviderInstanceId.make("claudeAgent");
+  const provider = {
+    driverKind: ProviderDriverKind.make("claudeAgent"),
+    models: [
+      {
+        slug: "claude-opus-5-5",
+        name: "Claude Opus 5.5",
+        shortName: "Opus 5.5",
+        isCustom: false,
+        capabilities: {
+          optionDescriptors: [
+            {
+              id: "effort",
+              label: "Effort",
+              type: "select" as const,
+              options: [
+                { id: "high", label: "High", isDefault: true },
+                { id: "xhigh", label: "Extra High" },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const selection = (options?: ReadonlyArray<{ id: string; value: string }>) => ({
+    instanceId,
+    model: "claude-opus-5-5",
+    ...(options === undefined ? {} : { options }),
+  });
+  expect(roomSpeakerModelName(selection([{ id: "effort", value: "xhigh" }]), provider)).toBe(
+    "Opus 5.5 xh",
+  );
+  expect(roomSpeakerModelName(selection(), provider)).toBe("Opus 5.5 high");
+  expect(roomSpeakerModelName({ ...selection(), model: "gone" }, provider)).toBe("gone");
+});
+
+it("cuts a thread title to its first few characters, counting CJK as wide", () => {
+  expect(roomTitlePrefix("实现群聊（Room）Phase 2")).toBe("实现群聊（Room）…");
+  expect(roomTitlePrefix("Room member Alpha")).toBe("Room member Alph…");
+  expect(roomTitlePrefix("Fix the build")).toBe("Fix the build");
 });
