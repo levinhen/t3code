@@ -1,9 +1,4 @@
-import type {
-  OrchestrationV2Run,
-  OrchestrationV2ThreadShell,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { OrchestrationV2Run, OrchestrationV2ThreadShell, RunId } from "@t3tools/contracts";
 
 const LIVE_STATUSES: ReadonlySet<OrchestrationV2ThreadShell["status"]> = new Set([
   "queued",
@@ -24,39 +19,12 @@ export function isMemberIdle(
   );
 }
 
-export interface CheckoutMember {
-  readonly threadId: ThreadId;
-  readonly handle: string;
-  /** Members with the same key work in the same directory. */
-  readonly checkoutKey: string;
-  readonly writer: boolean;
-  /** Working, queued, or about to get a delivery. */
-  readonly busy: boolean;
-}
-
 export const checkoutKeyOf = (
   shell: Pick<OrchestrationV2ThreadShell, "projectId" | "worktreePath">,
 ) => shell.worktreePath ?? `project:${shell.projectId}`;
 
 export const isWriter = (shell: Pick<OrchestrationV2ThreadShell, "interactionMode">) =>
   shell.interactionMode !== "plan";
-
-/** Another writer busy in the same checkout, which a writer waits for before it starts. */
-export function writerBlocking(
-  target: CheckoutMember,
-  members: ReadonlyArray<CheckoutMember>,
-): CheckoutMember | null {
-  if (!target.writer) return null;
-  return (
-    members.find(
-      (member) =>
-        member.threadId !== target.threadId &&
-        member.writer &&
-        member.busy &&
-        member.checkoutKey === target.checkoutKey,
-    ) ?? null
-  );
-}
 
 type ContextRun = Pick<
   OrchestrationV2Run,

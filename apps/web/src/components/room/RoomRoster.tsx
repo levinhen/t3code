@@ -39,7 +39,6 @@ const STATUS_TONE: Record<RoomMemberStatus, string> = {
   "needs-approval": "bg-warning",
   asking: "bg-warning",
   failed: "bg-error",
-  "waiting-for-writer": "bg-warning/60",
 };
 
 /** The room's members, where they work, and what each is doing now. */

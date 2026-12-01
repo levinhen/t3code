@@ -132,7 +132,6 @@ const MEMBER_STATUS_LABEL = {
   "needs-approval": msg("Needs approval"),
   asking: msg("Asking a question"),
   failed: msg("Failed", { $context: "room member status" }),
-  "waiting-for-writer": msg("Waiting for another writer"),
 } satisfies Record<RoomMemberStatus, ReturnType<typeof msg>>;
 
 export function roomMemberStatusLabel(status: RoomMemberStatus, resolve: MessageResolver = m) {

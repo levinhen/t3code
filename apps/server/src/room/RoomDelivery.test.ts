@@ -438,52 +438,22 @@ describe("room deliveries", () => {
     },
   );
 
-  it.effect(
-    "two writers in one checkout start one after the other; a reviewer does not wait",
-    () => {
-      const fake = makeFakeRoomThreads();
-      fake.addGroup(room, "Room");
-      const claude = fake.addThread("thread-claude", {
-        taskGroupId: room,
-        model: "claude-opus-5-5",
-      });
-      const codex = fake.addThread("thread-codex", { taskGroupId: room });
-      const reviewer = fake.addThread("thread-gemini", {
-        taskGroupId: room,
-        model: "gemini-4",
-        interactionMode: "plan",
-      });
-      return Effect.gen(function* () {
-        const { rooms } = yield* services;
-        yield* rooms.open({ roomId: room });
-        yield* userAsks([]);
-        yield* settle;
-        const started = [claude, codex].filter(
-          (threadId) => fake.deliveries(threadId).length === 1,
-        );
-        expect(started).toHaveLength(1);
-        expect(fake.deliveries(reviewer)).toHaveLength(1);
-        fake.finish(started[0]!);
-        yield* settle;
-        expect(fake.deliveries(claude)).toHaveLength(1);
-        expect(fake.deliveries(codex)).toHaveLength(1);
-        expect(fake.deliveries(codex)[0]!.text).toContain("shares checkout with @claude");
-      }).pipe(Effect.provide(layerFor(fake)));
-    },
-  );
-
-  it.effect("a writer does not wait for a turn the user started in another writer's thread", () => {
+  it.effect("writers in one checkout start together, each told whom it shares it with", () => {
     const fake = makeFakeRoomThreads();
     fake.addGroup(room, "Room");
-    const gemini = fake.addThread("thread-gemini", { taskGroupId: room, model: "gemini-4" });
+    const claude = fake.addThread("thread-claude", { taskGroupId: room, model: "claude-opus-5-5" });
     const codex = fake.addThread("thread-codex", { taskGroupId: room });
+    const gemini = fake.addThread("thread-gemini", { taskGroupId: room, model: "gemini-4" });
     return Effect.gen(function* () {
       const { rooms } = yield* services;
       yield* rooms.open({ roomId: room });
+      // A turn the user started in a member's own thread holds no one either.
       fake.userTurn(gemini, "private work in the shared checkout");
-      yield* userAsks(["codex"]);
+      yield* userAsks(["claude", "codex"]);
       yield* settle;
+      expect(fake.deliveries(claude)).toHaveLength(1);
       expect(fake.deliveries(codex)).toHaveLength(1);
+      expect(fake.deliveries(codex)[0]!.text).toContain("shares checkout with @claude");
     }).pipe(Effect.provide(layerFor(fake)));
   });
 

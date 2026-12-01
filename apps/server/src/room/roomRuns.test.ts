@@ -1,20 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
-import {
-  ProjectId,
-  ProviderInstanceId,
-  ProviderThreadId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { ProviderInstanceId, ProviderThreadId, RunId } from "@t3tools/contracts";
 
-import {
-  checkoutKeyOf,
-  continuesRun,
-  isMemberIdle,
-  needsReprime,
-  writerBlocking,
-} from "./roomRuns.ts";
+import { continuesRun, isMemberIdle, needsReprime } from "./roomRuns.ts";
 
 describe("isMemberIdle", () => {
   it.each([
@@ -24,32 +12,6 @@ describe("isMemberIdle", () => {
     [{ activeRunId: null, status: "queued", pendingRuntimeRequest: null }, false],
   ] as const)("%o is idle: %s", (shell, idle) => {
     expect(isMemberIdle(shell)).toBe(idle);
-  });
-});
-
-describe("writerBlocking", () => {
-  const project = ProjectId.make("project");
-  const member = (handle: string, fields: object) => ({
-    threadId: ThreadId.make(handle),
-    handle,
-    checkoutKey: checkoutKeyOf({ projectId: project, worktreePath: null }),
-    writer: true,
-    busy: false,
-    ...fields,
-  });
-
-  it("makes a writer wait for another busy writer in the same checkout", () => {
-    const target = member("codex", {});
-    const members = [target, member("claude", { busy: true })];
-    expect(writerBlocking(target, members)?.handle).toBe("claude");
-  });
-
-  it("lets readers and writers in their own worktree start", () => {
-    const busyWriter = member("claude", { busy: true });
-    expect(writerBlocking(member("gemini", { writer: false }), [busyWriter])).toBeNull();
-    expect(
-      writerBlocking(member("codex", { checkoutKey: "/worktrees/x" }), [busyWriter]),
-    ).toBeNull();
   });
 });
 

@@ -20,15 +20,7 @@ import { assertTargetWithinLimits } from "../mcp/threadAccess.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { forkParked } from "../serverActivation.ts";
 import { buildRoomDigest, type RosterEntry } from "./roomDigest.ts";
-import {
-  checkoutKeyOf,
-  continuesRun,
-  isMemberIdle,
-  isWriter,
-  needsReprime,
-  writerBlocking,
-  type CheckoutMember,
-} from "./roomRuns.ts";
+import { checkoutKeyOf, continuesRun, isMemberIdle, isWriter, needsReprime } from "./roomRuns.ts";
 import * as RoomService from "./RoomService.ts";
 import * as RoomStore from "./RoomStore.ts";
 import * as RoomThreads from "./RoomThreads.ts";
@@ -520,29 +512,13 @@ const make = Effect.gen(function* () {
         const shell = yield* threads.getShell(member.threadId);
         if (shell !== null && shell.deletedAt === null) shells.set(member.threadId, shell);
       }
-      const unfinished = yield* store.listDeliveries({
-        roomId,
-        statuses: ["claimed", "sent", "consumed"],
-      });
+      // Members sharing a checkout run at the same time, as two threads do outside a room; each
+      // knows from its roster whom it shares the checkout with.
       const inFlight = new Set(
-        unfinished
-          .filter((delivery) => delivery.status !== "consumed")
-          .map((delivery) => delivery.threadId),
+        (yield* store.listDeliveries({ roomId, statuses: ["claimed", "sent"] })).map(
+          (delivery) => delivery.threadId,
+        ),
       );
-      // Writers take turns only at the room's own work: a turn the user started in a member's
-      // thread is theirs to run alongside, as it would be outside the room.
-      const doingRoomWork = new Set(unfinished.map((delivery) => delivery.threadId));
-      const checkout = (member: RoomStore.CurrentMember): CheckoutMember | null => {
-        const shell = shells.get(member.threadId);
-        if (shell === undefined) return null;
-        return {
-          threadId: member.threadId,
-          handle: member.handle,
-          checkoutKey: checkoutKeyOf(shell),
-          writer: isWriter(shell),
-          busy: doingRoomWork.has(member.threadId),
-        };
-      };
       for (const pendingMember of waiting) {
         const member = roster.find(
           (candidate) =>
@@ -553,15 +529,7 @@ const make = Effect.gen(function* () {
         if (member === undefined || shell === undefined || shell.archivedAt !== null) continue;
         if (inFlight.has(member.threadId)) continue;
         let steer: RoomThreads.RoomSteerTarget | null = null;
-        if (isMemberIdle(shell)) {
-          const self = checkout(member);
-          const others = roster.flatMap((candidate) => {
-            const entry = checkout(candidate);
-            return entry === null ? [] : [entry];
-          });
-          if (self !== null && writerBlocking(self, others) !== null) continue;
-        } else {
-          // A steer starts no new work in the checkout, so it does not wait for other writers.
+        if (!isMemberIdle(shell)) {
           steer = yield* steerTargetFor(member, shell);
           if (steer === null) continue;
         }
@@ -603,7 +571,6 @@ const make = Effect.gen(function* () {
         });
         if (claimed === null) continue;
         inFlight.add(member.threadId);
-        doingRoomWork.add(member.threadId);
         yield* publishDelivery(roomId, claimed);
         yield* publishMemberWakes(
           claimed,

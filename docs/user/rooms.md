@@ -56,8 +56,9 @@ touching their private turns.
 When a member runs with fewer permissions than the member it asks, the request waits for you:
 **Wake as me** sends it with your authority.
 
-Two members that write code in the same checkout never start at the same time. Give writers
-their own worktrees to let them work in parallel.
+Members that write code in the same checkout can work at the same time, as two threads can
+outside a room; each knows whom it shares the checkout with. Give writers their own worktrees
+when their changes should stay apart.
 
 ## Guest links
 

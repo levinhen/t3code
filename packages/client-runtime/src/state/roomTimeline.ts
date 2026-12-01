@@ -278,8 +278,7 @@ export type RoomMemberStatus =
   | "queued"
   | "needs-approval"
   | "asking"
-  | "failed"
-  | "waiting-for-writer";
+  | "failed";
 
 /** What the roster shows for a member, from its thread's runtime and the room's deliveries. */
 export function roomMemberStatus(input: {
@@ -289,15 +288,12 @@ export function roomMemberStatus(input: {
   readonly pendingApproval: boolean;
   readonly pendingQuestion: boolean;
   readonly activeRunForRoom: boolean;
-  readonly hasPendingWake: boolean;
-  readonly blockedByWriter: boolean;
 }): RoomMemberStatus {
   if (input.status === null) return "idle";
   if (input.pendingQuestion) return "asking";
   if (input.pendingApproval) return "needs-approval";
   if (input.activeRunId !== null) return input.activeRunForRoom ? "working" : "working-private";
   if (input.status === "queued") return "queued";
-  if (input.hasPendingWake && input.blockedByWriter) return "waiting-for-writer";
   if (input.status === "failed") return "failed";
   return "idle";
 }

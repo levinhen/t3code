@@ -16,7 +16,6 @@ import {
   type EnvironmentId,
   type ModelSelection,
   type RoomControlAction,
-  type RoomDelivery,
   type RoomHistoryResult,
   type RoomMentions,
   RoomMessageId,
@@ -60,12 +59,6 @@ import { RoomMemberRequests } from "./RoomMemberRequests";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
 
 import { RoomTimeline } from "./RoomTimeline";
-
-const UNFINISHED_DELIVERY: ReadonlySet<RoomDelivery["status"]> = new Set([
-  "claimed",
-  "sent",
-  "consumed",
-]);
 
 /** A room: its messages and its members' runs on one timeline, the roster beside it. */
 export function RoomView(props: {
@@ -211,50 +204,11 @@ function LoadedRoomView(props: {
         ];
   });
   const timeline = buildRoomTimeline({ room, memberRuns });
-  const pendingWakeThreads = new Set(
-    room.wakes
-      .filter((wake) => wake.status === "reserved" && wake.deliveryId === null)
-      .map((wake) => wake.threadId),
-  );
-  const checkoutOf = (shell: NonNullable<ReturnType<typeof shellOf>>) =>
-    shell.worktreePath ?? `project:${shell.projectId}`;
   const activeRunOf = (shell: ReturnType<typeof shellOf>) => shell?.runtime?.activeRunId ?? null;
-  // As the delivery worker decides: a writer waits only for another writer's room work in its
-  // checkout, not for a turn the user started in that writer's thread.
-  const doingRoomWork = new Set(
-    room.deliveries
-      .filter((delivery) => UNFINISHED_DELIVERY.has(delivery.status))
-      .map((delivery) => delivery.threadId),
-  );
-  const writerBlockerOf = (threadId: ThreadId) => {
-    const shell = shellOf(threadId);
-    if (shell === null || shell.interactionMode === "plan") return null;
-    return (
-      room.members.find((other) => {
-        const otherShell = shellOf(other.threadId);
-        return (
-          other.threadId !== threadId &&
-          otherShell !== null &&
-          otherShell.interactionMode !== "plan" &&
-          doingRoomWork.has(other.threadId) &&
-          checkoutOf(otherShell) === checkoutOf(shell)
-        );
-      }) ?? null
-    );
-  };
   const speakers = room.members.map((member) => speakerOf(member.threadId, member.handle, null));
   /** Why a woken member has not started yet, for the request it waits on. */
-  const waitingLabelOf = (threadId: ThreadId) => {
-    if (activeRunOf(shellOf(threadId)) !== null) {
-      return gt("waits for its current turn to end");
-    }
-    const blocker = writerBlockerOf(threadId);
-    if (blocker === null) return null;
-    const speaker = speakers.find((candidate) => candidate.threadId === blocker.threadId);
-    return gt("waits for {name} to finish in the same checkout", {
-      name: speaker === undefined ? `@${blocker.handle}` : roomSpeakerLabel(speaker),
-    });
-  };
+  const waitingLabelOf = (threadId: ThreadId) =>
+    activeRunOf(shellOf(threadId)) === null ? null : gt("waits for its current turn to end");
   const roster: ReadonlyArray<RoomRosterMember> = room.members.map((member, index) => {
     const shell = shellOf(member.threadId);
     const projection = projectionOf(member.threadId);
@@ -272,8 +226,6 @@ function LoadedRoomView(props: {
           activeRunId !== null &&
           projection !== null &&
           roomRunOwner(projection.runs, deliveries, activeRunId)?.roomId === roomId,
-        hasPendingWake: pendingWakeThreads.has(member.threadId),
-        blockedByWriter: activeRunId === null && writerBlockerOf(member.threadId) !== null,
       }),
     };
   });
