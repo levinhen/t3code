@@ -18,6 +18,14 @@ export function mentionQueryAt(
   return { start: caret - match[2]!.length - 1, query: match[2]! };
 }
 
+/** The members' handles typed out in full as `@handle`, which ask them like a picked mention. */
+export function typedMentions(text: string, handles: ReadonlyArray<string>): ReadonlyArray<string> {
+  const typed = new Set(
+    [...text.matchAll(/(?:^|\s)@([a-z0-9-]+)(?![a-z0-9-])/gu)].map((match) => match[1]!),
+  );
+  return handles.filter((handle) => typed.has(handle));
+}
+
 /** Replaces the `@query` before the caret with `@handle `. */
 export function applyMention(
   text: string,
@@ -33,13 +41,20 @@ export function applyMention(
   };
 }
 
-/** A system message in the reader's language; `text` is the server's English fallback. */
-export function roomSystemText(message: RoomMessage, resolve: MessageResolver = m): string {
+/**
+ * A system message in the reader's language; `text` is the server's English fallback.
+ * `currentHandle` is the joined member's handle now, which a rename may have changed.
+ */
+export function roomSystemText(
+  message: RoomMessage,
+  resolve: MessageResolver = m,
+  currentHandle?: string,
+): string {
   const args = message.systemArgs ?? {};
   const handle = args.handle ?? "";
   switch (message.systemKind) {
     case "member-joined":
-      return resolve(msg("@{handle} joined the room.", { handle }));
+      return resolve(msg("@{handle} joined the room.", { handle: currentHandle ?? handle }));
     case "member-left":
       return resolve(msg("@{handle} left the room.", { handle }));
     case "paused":

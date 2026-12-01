@@ -141,8 +141,8 @@ describe("roomRequestRecipients", () => {
       deliveries: [delivery("d1", "finished")],
     });
     expect(roomRequestRecipients(request, room)).toEqual([
-      { threadId: codex, handle: "codex", state: "ended" },
-      { threadId: claude, handle: "claude", state: "blocked" },
+      { threadId: codex, handle: "codex", state: "ended", member: true },
+      { threadId: claude, handle: "claude", state: "blocked", member: true },
     ]);
     const answered = {
       ...room,
@@ -157,6 +157,25 @@ describe("roomRequestRecipients", () => {
     expect(roomRequestRecipients(request, answered)[0]?.state).toBe("replied");
     const working = { ...room, deliveries: [delivery("d1", "consumed")] };
     expect(roomRequestRecipients(request, working)[0]?.state).toBe("working");
+  });
+
+  it("names a member that left by the handle it last went by", () => {
+    const request = message(3, { kind: "request", mentions: ["codex"] });
+    const room = view({
+      members: [],
+      messages: [
+        request,
+        message(4, {
+          author: { type: "system" },
+          systemKind: "member-left",
+          systemArgs: { handle: "codex", threadId: codex },
+        }),
+      ],
+      wakes: [wake(3, codex, { status: "released" })],
+    });
+    expect(roomRequestRecipients(request, room)).toEqual([
+      { threadId: codex, handle: "codex", state: "dropped", member: false },
+    ]);
   });
 });
 

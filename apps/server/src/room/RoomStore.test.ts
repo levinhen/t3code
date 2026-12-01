@@ -2,17 +2,24 @@ import { assert, it } from "@effect/vitest";
 import {
   type RoomMentions,
   RoomDeliveryId,
+  RoomMessage,
   RoomMessageId,
+  RoomState,
+  RoomWake,
   TaskGroupId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as RoomStore from "./RoomStore.ts";
 
 const layer = RoomStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
+const encodeState = Schema.encodeUnknownEffect(RoomState);
+const encodeMessage = Schema.encodeUnknownEffect(RoomMessage);
+const encodeWakes = Schema.encodeUnknownEffect(Schema.Array(RoomWake));
 
 const roomId = TaskGroupId.make("room");
 const claude = ThreadId.make("thread-claude");
@@ -79,6 +86,19 @@ it.effect("a user request opens a batch, becomes the goal and wakes every member
         [codex, "reserved", message.seq],
       ],
     );
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("a new room and a member's post before the user's first message fit the wire", () =>
+  Effect.gen(function* () {
+    const { store } = yield* setup;
+    const state = (yield* store.getState(roomId))!;
+    assert.deepStrictEqual(state.batch, { seq: 0, granted: 8, used: 0 });
+    const posted = yield* store.post(agentPost("a1", claude, "claude", { mentions: ["codex"] }));
+    assert.strictEqual(posted.message.batchSeq, 0);
+    yield* encodeState(state);
+    yield* encodeMessage(posted.message);
+    yield* encodeWakes(posted.wakes);
   }).pipe(Effect.provide(layer)),
 );
 

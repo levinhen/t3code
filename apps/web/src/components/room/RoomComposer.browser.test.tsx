@@ -56,6 +56,33 @@ it("picks a member with @, then sends a message that mentions it", async () => {
   });
 });
 
+it("a handle typed out in full asks that member", async () => {
+  const onSend = vi.fn(async () => true);
+  await using screen = await render(
+    <RoomComposer
+      members={[member("alpha"), member("beta")]}
+      state={state()}
+      disabled={false}
+      reply={null}
+      onCancelReply={() => {}}
+      onContinue={() => {}}
+      onSend={onSend}
+    />,
+  );
+  const input = screen.getByRole("textbox", { name: "Message the room" });
+  await userEvent.type(input, "@beta check the banner");
+  await expect.element(screen.getByText("Wakes @beta")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "@beta" }))
+    .toHaveAttribute("aria-pressed", "true");
+  await userEvent.keyboard("{Enter}");
+  expect(onSend).toHaveBeenCalledWith({
+    text: "@beta check the banner",
+    mentions: ["beta"],
+    replyTo: null,
+  });
+});
+
 it("a reply asks the member it answers", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(

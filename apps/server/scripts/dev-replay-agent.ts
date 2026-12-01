@@ -10,6 +10,13 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
 
+import {
+  callT3Tool,
+  roomMemberAction,
+  t3McpServerOf,
+  type T3McpServer,
+} from "./dev-replay/room-member.ts";
+
 interface LogicalFrame {
   readonly kind: "notification" | "request" | "response";
   readonly method: string;
@@ -69,6 +76,8 @@ export const SCENARIOS = [
     name: "Command output",
     file: "./dev-replay/command_output_transcript.ndjson",
   },
+  // Not replayed: answers room deliveries live through room_post (see dev-replay/room-member.ts).
+  { id: "room", name: "Room member", file: "./dev-replay/showcase_transcript.ndjson" },
 ] as const;
 
 // Session setup and vendor state stay out: they would replace the replay agent's own models.
@@ -191,7 +200,13 @@ function runAgent(): void {
 
   const sessions = new Map<
     string,
-    { cwd: string; model: string; promptCount: number; cancel: (() => void) | undefined }
+    {
+      cwd: string;
+      model: string;
+      promptCount: number;
+      cancel: (() => void) | undefined;
+      t3Mcp: T3McpServer | undefined;
+    }
   >();
   const pendingAgentRequests = new Map<string, (result: unknown) => void>();
   let nextAgentRequestId = 1;
@@ -276,6 +291,68 @@ function runAgent(): void {
     }
   };
 
+  const update = (sessionId: string, value: Record<string, unknown>) =>
+    send({ method: "session/update", params: { sessionId, update: value } });
+  const streamText = async (
+    sessionId: string,
+    sessionUpdate: "agent_message_chunk" | "agent_thought_chunk",
+    text: string,
+    signal: AbortSignal,
+  ) => {
+    for (const [index, chunk] of streamChunks(text).entries()) {
+      await sleep(index === 0 ? FRAME_DELAY_MS : CHUNK_DELAY_MS, signal);
+      if (signal.aborted) return;
+      update(sessionId, { sessionUpdate, content: { type: "text", text: chunk } });
+    }
+  };
+
+  const playRoomTurn = async (sessionId: string, prompt: string, signal: AbortSignal) => {
+    const session = sessions.get(sessionId)!;
+    const action = roomMemberAction(prompt);
+    if (action === null || session.t3Mcp === undefined) {
+      const text =
+        action === null
+          ? "Nothing in the room for me to answer."
+          : "This session has no T3 Code MCP server, so I cannot post to the room.";
+      return streamText(sessionId, "agent_message_chunk", text, signal);
+    }
+    await streamText(sessionId, "agent_thought_chunk", action.thought, signal);
+    if (signal.aborted) return;
+    const toolCallId = NodeCrypto.randomUUID();
+    update(sessionId, {
+      sessionUpdate: "tool_call",
+      toolCallId,
+      kind: "other",
+      title: "room_post",
+      status: "pending",
+      rawInput: action.post,
+    });
+    let output: string;
+    let failed: boolean;
+    try {
+      const result = (await callT3Tool(session.t3Mcp, "room_post", action.post)) as
+        | { isError?: boolean; structuredContent?: unknown; content?: unknown }
+        | undefined;
+      failed = result?.isError === true;
+      output = JSON.stringify(result?.structuredContent ?? result?.content ?? null);
+    } catch (error) {
+      failed = true;
+      output = String(error);
+    }
+    update(sessionId, {
+      sessionUpdate: "tool_call_update",
+      toolCallId,
+      status: failed ? "failed" : "completed",
+      content: [{ type: "content", content: { type: "text", text: output } }],
+    });
+    await streamText(
+      sessionId,
+      "agent_message_chunk",
+      failed ? `room_post failed: ${output}` : `Posted to the room: ${action.post.text}`,
+      signal,
+    );
+  };
+
   const handleRequest = async (message: JsonRpcMessage): Promise<unknown> => {
     const params = message.params ?? {};
     switch (message.method) {
@@ -296,7 +373,13 @@ function runAgent(): void {
         const sessionId =
           message.method === "session/load" ? String(params.sessionId) : NodeCrypto.randomUUID();
         const cwd = typeof params.cwd === "string" ? params.cwd : process.cwd();
-        sessions.set(sessionId, { cwd, model: SCENARIOS[0].id, promptCount: 0, cancel: undefined });
+        sessions.set(sessionId, {
+          cwd,
+          model: SCENARIOS[0].id,
+          promptCount: 0,
+          cancel: undefined,
+          t3Mcp: t3McpServerOf(params.mcpServers),
+        });
         return {
           ...(message.method === "session/new" ? { sessionId } : {}),
           models: {
@@ -332,7 +415,16 @@ function runAgent(): void {
         session.cancel = () => controller.abort();
         let ended: "cancelled" | undefined;
         try {
-          if (turn !== undefined) ended = await playTurn(sessionId, turn, controller.signal);
+          if (session.model === "room") {
+            const prompt = (params.prompt as ReadonlyArray<{ type?: string; text?: string }>)
+              .flatMap((block) =>
+                block.type === "text" && block.text !== undefined ? [block.text] : [],
+              )
+              .join("\n");
+            await playRoomTurn(sessionId, prompt, controller.signal);
+          } else if (turn !== undefined) {
+            ended = await playTurn(sessionId, turn, controller.signal);
+          }
         } finally {
           session.cancel = undefined;
         }

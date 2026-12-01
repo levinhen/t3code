@@ -1,7 +1,6 @@
 import {
   type OrchestrationV2Run,
   type RoomDelivery,
-  type RoomMember,
   type RoomMessage,
   type RoomWake,
   type RunId,
@@ -30,10 +29,25 @@ export interface RoomRequestRecipient {
   readonly threadId: ThreadId;
   readonly handle: string;
   readonly state: RoomRequestState;
+  /** Still in the room, so it can be woken again. */
+  readonly member: boolean;
 }
 
-const handleOf = (members: ReadonlyArray<RoomMember>, threadId: ThreadId, fallback: string) =>
-  members.find((member) => member.threadId === threadId)?.handle ?? fallback;
+/** A member's handle, or the last one a departed member went by in the loaded messages. */
+function handleOf(room: Pick<RoomViewState, "members" | "messages">, threadId: ThreadId): string {
+  const member = room.members.find((candidate) => candidate.threadId === threadId);
+  if (member !== undefined) return member.handle;
+  for (let index = room.messages.length - 1; index >= 0; index--) {
+    const message = room.messages[index]!;
+    if (message.author.type === "agent" && message.author.threadId === threadId) {
+      return message.author.handle;
+    }
+    if (message.systemArgs?.threadId === threadId && message.systemArgs.handle !== undefined) {
+      return message.systemArgs.handle;
+    }
+  }
+  return "member";
+}
 
 /** Who a request woke, and how far each got, from its wakes, deliveries and the replies. */
 export function roomRequestRecipients(
@@ -60,8 +74,9 @@ export function roomRequestRecipients(
     const delivery = wake.deliveryId === null ? undefined : deliveries.get(wake.deliveryId);
     return {
       threadId: wake.threadId,
-      handle: handleOf(room.members, wake.threadId, "member"),
+      handle: handleOf(room, wake.threadId),
       state: replied ? "replied" : wakeState(wake, delivery),
+      member: room.members.some((member) => member.threadId === wake.threadId),
     };
   });
 }

@@ -27,6 +27,8 @@ export function RoomMessageRow(props: {
   readonly message: RoomMessage;
   readonly replyTarget: RoomMessage | undefined;
   readonly recipients: ReadonlyArray<RoomRequestRecipient>;
+  /** For a system line about a member: its handle now. */
+  readonly currentHandle: string | undefined;
   readonly canOperate: boolean;
   readonly onReadWhole: (seq: number) => void;
   readonly onReply: (message: RoomMessage) => void;
@@ -44,7 +46,7 @@ export function RoomMessageRow(props: {
         className="flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground"
         data-room-seq={message.seq}
       >
-        <span>{roomSystemText(message, m)}</span>
+        <span>{roomSystemText(message, m, props.currentHandle)}</span>
         {blockedThread !== undefined && args.seq !== undefined && props.canOperate ? (
           <Button
             size="xs"
@@ -138,7 +140,7 @@ export function RoomMessageRow(props: {
               <Badge variant={STATE_BADGE[recipient.state]}>
                 {`@${recipient.handle}`} · {roomRequestStateLabel(recipient.state, m)}
               </Badge>
-              {props.canOperate && recipient.state === "blocked" ? (
+              {props.canOperate && recipient.member && recipient.state === "blocked" ? (
                 <Button
                   size="xs"
                   variant="ghost"
@@ -147,7 +149,7 @@ export function RoomMessageRow(props: {
                   <T>Wake as me</T>
                 </Button>
               ) : null}
-              {props.canOperate && recipient.state === "ended" ? (
+              {props.canOperate && recipient.member && recipient.state === "ended" ? (
                 <Button
                   size="xs"
                   variant="ghost"

@@ -31,6 +31,9 @@ export function RoomTimeline(props: {
   readonly onWake: (threadId: ThreadId, seq: number, type: "wake-blocked" | "wake-again") => void;
 }) {
   const bySeq = new Map(props.room.messages.map((message) => [message.seq, message] as const));
+  const handles = new Map<string, string>(
+    props.room.members.map((member) => [member.threadId, member.handle]),
+  );
   return (
     <div
       className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto scrollbar-gutter-both"
@@ -53,8 +56,8 @@ export function RoomTimeline(props: {
         {props.entries.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             <T>
-              Ask the room something. A request wakes the members you mention, or every member when
-              you mention no one.
+              Ask the room something. Your message wakes the members you mention, or every member
+              when you mention no one.
             </T>
           </p>
         ) : null}
@@ -68,6 +71,7 @@ export function RoomTimeline(props: {
                 entry.message.replyTo === null ? undefined : bySeq.get(entry.message.replyTo)
               }
               recipients={entry.recipients}
+              currentHandle={handles.get(entry.message.systemArgs?.threadId ?? "")}
               canOperate={props.canOperate}
               onReadWhole={props.onReadWhole}
               onReply={props.onReply}

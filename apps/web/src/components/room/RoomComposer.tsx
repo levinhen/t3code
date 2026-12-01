@@ -8,7 +8,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { ComposerBanner } from "../chat/ComposerBanner";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
-import { applyMention, composerAudience, mentionQueryAt } from "./room.logic";
+import { applyMention, composerAudience, mentionQueryAt, typedMentions } from "./room.logic";
 
 export interface RoomComposerReply {
   readonly seq: number;
@@ -43,6 +43,7 @@ export function RoomComposer(props: {
   const mentions = [
     ...new Set([
       ...picked.filter((handle) => handles.includes(handle)),
+      ...typedMentions(text, handles),
       ...(props.reply?.mention != null && handles.includes(props.reply.mention)
         ? [props.reply.mention]
         : []),

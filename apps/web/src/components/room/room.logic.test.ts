@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { applyMention, composerAudience, mentionQueryAt } from "./room.logic";
+import { applyMention, composerAudience, mentionQueryAt, typedMentions } from "./room.logic";
 
 describe("mentionQueryAt", () => {
   it.each([
@@ -18,6 +18,13 @@ it("replaces the typed handle and keeps the rest", () => {
     text: "ask @codex  about it",
     caret: 11,
   });
+});
+
+it("counts a member's handle typed out in full, but not a partial one or an email", () => {
+  const handles = ["beta", "beta-2", "alpha"];
+  expect(typedMentions("@beta check this, @alpha.", handles)).toEqual(["beta", "alpha"]);
+  expect(typedMentions("@bet and @beta-2x and me@alpha.dev", handles)).toEqual([]);
+  expect(typedMentions("ask @beta-2", handles)).toEqual(["beta-2"]);
 });
 
 it("says whom a message wakes before it is sent", () => {

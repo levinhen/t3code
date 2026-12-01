@@ -97,8 +97,8 @@ export const RoomMessage = Schema.Struct({
   truncated: Schema.optional(Schema.Literal(true)),
   /** The member's run that posted it. */
   sourceRunId: Schema.NullOr(RunId),
-  /** The user batch whose budget its wakes count against. */
-  batchSeq: Schema.NullOr(PositiveInt),
+  /** The user batch whose budget its wakes count against; 0 before the user's first message. */
+  batchSeq: Schema.NullOr(NonNegativeInt),
   systemKind: Schema.optional(RoomSystemKind),
   /** Values the client words a system message with; `text` is the English fallback. */
   systemArgs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
@@ -142,7 +142,7 @@ export const RoomWake = Schema.Struct({
   status: RoomWakeStatus,
   reason: Schema.NullOr(Schema.String),
   deliveryId: Schema.NullOr(RoomDeliveryId),
-  batchSeq: Schema.NullOr(PositiveInt),
+  batchSeq: Schema.NullOr(NonNegativeInt),
 });
 export type RoomWake = typeof RoomWake.Type;
 
@@ -179,7 +179,8 @@ export const RoomPauseReason = Schema.Literals(["user", "budget"]);
 export type RoomPauseReason = typeof RoomPauseReason.Type;
 
 export const RoomBatch = Schema.Struct({
-  seq: PositiveInt,
+  /** The user message that opened it; 0 is the room's opening batch, before any. */
+  seq: NonNegativeInt,
   granted: NonNegativeInt,
   used: NonNegativeInt,
 });

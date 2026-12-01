@@ -7443,7 +7443,7 @@
   "1e8f0ca1e2756ab3": "This run's thread is not loaded. Open the thread to see it.",
   "31576ae26feab64e": "Only you see this run; other members see only room messages.",
   "dcc777fc1bee54a4": "Load earlier messages",
-  "8a686cd24134c3ae": "Ask the room something. A request wakes the members you mention, or every member when you mention no one.",
+  "fe5d5741bf163943": "Ask the room something. Your message wakes the members you mention, or every member when you mention no one.",
   "fdfedc3ae3a80450": "Room",
   "46b8f16d83fa2531": "The room could not be changed. Try again.",
   "bb7014b678e67c17": "The message was not sent. Try again.",
