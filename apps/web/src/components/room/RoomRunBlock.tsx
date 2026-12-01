@@ -3,8 +3,13 @@ import type {
   RoomTimelineMessage,
 } from "@t3tools/client-runtime/state/room-timeline";
 import {
+  deriveTurnRepositoryChanges,
+  turnChanges,
+} from "@t3tools/client-runtime/state/thread-repositories";
+import {
   type EnvironmentId,
   type OrchestrationV2ThreadProjection,
+  type RunId,
   roomDeliveryIdOfMessage,
 } from "@t3tools/contracts";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
@@ -16,6 +21,7 @@ import { type ReactNode, useState } from "react";
 import { cn } from "~/lib/utils";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import ChatMarkdown from "../ChatMarkdown";
+import { DiffStatLabel } from "../chat/DiffStatLabel";
 import { ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
 import { MESSAGE_HEADING_LEVEL } from "../chat/TimelineRowParts";
 import type { TurnItemSource } from "../chat/timelineRowContext";
@@ -76,6 +82,27 @@ function runProjection(
   };
 }
 
+/** What a run changed, from its checkpoint, which lands a moment after the run ends. */
+function runChanges(projection: OrchestrationV2ThreadProjection, runId: RunId) {
+  const checkpoints = projection.checkpoints.filter(
+    (checkpoint) => checkpoint.runId === runId && checkpoint.appRunOrdinal !== null,
+  );
+  const checkpoint = checkpoints.at(-1);
+  if (checkpoint === undefined) return null;
+  const repositories = deriveTurnRepositoryChanges({
+    checkpoints,
+    checkpointScopes: projection.checkpointScopes,
+  }).get(runId);
+  const { totals } = turnChanges({
+    files: checkpoint.status === "ready" ? checkpoint.files : [],
+    ...(checkpoint.status === "ready" && checkpoint.filesTotal !== undefined
+      ? { filesTotal: checkpoint.filesTotal }
+      : {}),
+    ...(repositories === undefined ? {} : { repositories }),
+  });
+  return totals.count === 0 ? null : totals;
+}
+
 /**
  * One member's run with the room messages it posted. Its final message is the member's reply to
  * the user and shows in full; the work before it folds to a line that opens as the member's thread
@@ -96,6 +123,7 @@ export function RoomRunBlock(props: {
     ({ item }) => item.runId === entry.run.id,
   );
   const toolCount = items.filter(({ item }) => TOOL_TYPES.has(item.type)).length;
+  const changes = projection === null ? null : runChanges(projection, entry.run.id);
   const latest = items
     .filter(({ item }) => item.type === "assistant_message" && item.text.length > 0)
     .at(-1);
@@ -149,6 +177,19 @@ export function RoomRunBlock(props: {
               · {gt("{count, plural, =1 {1 step} other {{count} steps}}", { count: toolCount })}
             </span>
           ) : null}
+          {changes === null ? null : (
+            <span className="inline-flex items-center gap-1" data-testid="room-run-changes">
+              ·{" "}
+              {gt("{count, plural, one {{count} file} other {{count} files}}", {
+                count: changes.count,
+              })}
+              <DiffStatLabel
+                additions={changes.additions}
+                deletions={changes.deletions}
+                layout="inline"
+              />
+            </span>
+          )}
           {entry.forRoom ? null : (
             <Badge variant="secondary">
               <T context="a member's run the user started in its own thread">Private</T>
