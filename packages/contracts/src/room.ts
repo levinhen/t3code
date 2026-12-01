@@ -11,6 +11,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
 
 /** A room is a task group with room chat turned on, so it shares the group's id. */
 export const RoomId = TaskGroupId;
@@ -41,6 +42,37 @@ export const RoomHandle = Schema.String.check(
   }),
 );
 export type RoomHandle = typeof RoomHandle.Type;
+
+const roomHandleBase = (raw: string) =>
+  raw
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
+    .slice(0, 20) || "member";
+
+/** The model name a member's handle starts from. */
+export const roomHandleFor = (input: {
+  readonly model: string;
+  readonly providerInstanceId: string;
+}): string => {
+  const text = `${input.model} ${input.providerInstanceId}`.toLowerCase();
+  if (/claude|opus|sonnet|haiku|fable/u.test(text)) return "claude";
+  if (/gemini/u.test(text)) return "gemini";
+  if (/codex|gpt|\bo\d/u.test(text)) return "codex";
+  if (/grok/u.test(text)) return "grok";
+  if (/cursor/u.test(text)) return "cursor";
+  return roomHandleBase(input.providerInstanceId);
+};
+
+/** `raw` as a handle, numbered past the ones `taken` holds: `codex`, then `codex-2`. */
+export const freeRoomHandle = (raw: string, taken: ReadonlySet<string>): string => {
+  const base = roomHandleBase(raw);
+  let handle = base;
+  for (let suffix = 2; taken.has(handle) || ROOM_RESERVED_HANDLES.has(handle); suffix++) {
+    handle = `${base}-${suffix}`;
+  }
+  return handle;
+};
 
 export const RoomStatus = Schema.Literals(["open", "closed"]);
 export type RoomStatus = typeof RoomStatus.Type;
@@ -252,6 +284,19 @@ export type RoomHistoryResult = typeof RoomHistoryResult.Type;
 export const RoomGetMessageInput = Schema.Struct({ roomId: RoomId, seq: PositiveInt });
 export type RoomGetMessageInput = typeof RoomGetMessageInput.Type;
 
+export const ROOM_MAX_INVITES = 4;
+
+/** A model the user's message brings in: it joins as a new member thread, then the message wakes it. */
+export const RoomInvite = Schema.Struct({
+  /** Chosen by the client, so a retry creates the thread once. */
+  threadId: ThreadId,
+  modelSelection: ModelSelection,
+  /** The handle the message mentions it by. It joins under another if someone took this one first. */
+  handle: RoomHandle,
+  title: TrimmedNonEmptyString,
+});
+export type RoomInvite = typeof RoomInvite.Type;
+
 export const RoomPostInput = Schema.Struct({
   roomId: RoomId,
   /** Chosen by the client, so a retry posts once and a changed retry is refused. */
@@ -260,6 +305,8 @@ export const RoomPostInput = Schema.Struct({
   /** Who it asks. With no one, it asks the author of the member message it replies to, else every unmuted member. */
   mentions: RoomMentions,
   replyTo: Schema.optionalKey(PositiveInt),
+  /** New members, working where the room's first member works; the message asks them too. */
+  invites: Schema.optionalKey(Schema.Array(RoomInvite).check(Schema.isMaxLength(ROOM_MAX_INVITES))),
 });
 export type RoomPostInput = typeof RoomPostInput.Type;
 

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ProviderInstanceId,
   ROOM_MESSAGE_MAX_CHARS,
   ROOM_PAGE_MESSAGES,
   ROOM_WIRE_TEXT_MAX_BYTES,
   RoomMessageId,
+  type RoomPostInput,
   RunId,
   TaskGroupId,
-  type ThreadId,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -525,6 +527,90 @@ describe("room deliveries", () => {
         ROOM_WIRE_TEXT_MAX_BYTES,
       );
       expect((yield* rooms.getMessage({ roomId: room, seq: cut.seq })).text).toBe(long);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+});
+
+describe("inviting a model", () => {
+  const invitation = (handle: string): RoomPostInput => ({
+    roomId: room,
+    messageId: nextId(),
+    text: `@${handle} review expiry.ts`,
+    mentions: [],
+    invites: [
+      {
+        threadId: ThreadId.make(`thread-invited-${handle}`),
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.2-sol" },
+        handle,
+        title: "Review expiry.ts",
+      },
+    ],
+  });
+
+  it.effect("starts the model's thread where the first member works, then wakes it", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Auth refactor");
+    const claude = fake.addThread("thread-claude", {
+      taskGroupId: room,
+      model: "claude-opus-5-5",
+      worktreePath: "/w/auth",
+      runtimeMode: "auto-accept-edits",
+    });
+    return Effect.gen(function* () {
+      const { rooms, store } = yield* services;
+      yield* rooms.open({ roomId: room });
+      const input = invitation("codex");
+      const invited = input.invites![0]!.threadId;
+      const posted = yield* rooms.post(input);
+
+      expect(posted.message.mentions).toEqual(["codex"]);
+      expect((yield* store.memberOf(invited))?.handle).toBe("codex");
+      expect(fake.shell(invited)).toMatchObject({
+        taskGroupId: room,
+        title: "Review expiry.ts",
+        modelSelection: { model: "gpt-6.2-sol" },
+        worktreePath: "/w/auth",
+        runtimeMode: "auto-accept-edits",
+        interactionMode: "default",
+      });
+      yield* settle;
+      expect(fake.deliveries(invited)).toHaveLength(1);
+      expect(fake.deliveries(invited)[0]!.text).toContain("review expiry.ts");
+      expect(fake.deliveries(claude)).toHaveLength(0);
+
+      // A retry posts once and starts no second thread.
+      yield* rooms.post(input);
+      expect(yield* store.listMembers(room)).toHaveLength(2);
+      expect(fake.acceptedCount()).toBe(2);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+
+  it.effect("wakes only the new member when someone holds the handle it asked for", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Auth refactor");
+    const codex = fake.addThread("thread-codex", { taskGroupId: room });
+    return Effect.gen(function* () {
+      const { rooms, store } = yield* services;
+      yield* rooms.open({ roomId: room });
+      const input = invitation("codex");
+      const posted = yield* rooms.post({ ...input, mentions: ["codex"] });
+
+      expect((yield* store.memberOf(input.invites![0]!.threadId))?.handle).toBe("codex-2");
+      expect(posted.message.mentions).toEqual(["codex-2"]);
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(0);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+
+  it.effect("needs a member to work beside", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Empty");
+    return Effect.gen(function* () {
+      const { rooms } = yield* services;
+      yield* rooms.open({ roomId: room });
+      const failure = yield* Effect.flip(rooms.post(invitation("codex")));
+      expect(failure.reason).toBe("invalid");
+      expect(fake.acceptedCount()).toBe(0);
     }).pipe(Effect.provide(layerFor(fake)));
   });
 });

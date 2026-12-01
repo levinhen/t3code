@@ -2,10 +2,13 @@ import {
   CommandId,
   isCompactionCommandMessage,
   type MessageId,
+  type ModelSelection,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
   type ProjectId,
+  type ProviderInteractionMode,
   type RunId,
+  type RuntimeMode,
   type TaskGroupId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -78,6 +81,19 @@ export class RoomThreads extends Context.Service<
       readonly commandId: CommandId;
       readonly messageId: MessageId;
       readonly text: string;
+    }) => Effect.Effect<void, RoomThreadsError>;
+    /** Starts an idle thread in the group, which joins the group's room like any thread there. */
+    readonly createThread: (input: {
+      readonly commandId: CommandId;
+      readonly threadId: ThreadId;
+      readonly taskGroupId: TaskGroupId;
+      readonly projectId: ProjectId;
+      readonly title: string;
+      readonly modelSelection: ModelSelection;
+      readonly runtimeMode: RuntimeMode;
+      readonly interactionMode: ProviderInteractionMode;
+      readonly branch: OrchestrationV2ThreadShell["branch"];
+      readonly worktreePath: OrchestrationV2ThreadShell["worktreePath"];
     }) => Effect.Effect<void, RoomThreadsError>;
     readonly interrupt: (input: {
       readonly projectId: ProjectId;
@@ -192,6 +208,33 @@ const make = Effect.gen(function* () {
             )(cause),
           ),
         );
+    }),
+    createThread: Effect.fn("RoomThreads.createThread")(function* (input) {
+      // Creating a thread does not check its provider; a disabled one would refuse every delivery.
+      yield* threads
+        .assertProviderInstanceEnabled({
+          projectId: input.projectId,
+          commandId: input.commandId,
+          instanceId: input.modelSelection.instanceId,
+        })
+        .pipe(Effect.mapError(failed("createThread", input.threadId, true)));
+      yield* threads
+        .dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "server",
+          commandId: input.commandId,
+          threadId: input.threadId,
+          taskGroupId: input.taskGroupId,
+          projectId: input.projectId,
+          title: input.title,
+          modelSelection: input.modelSelection,
+          runtimeMode: input.runtimeMode,
+          interactionMode: input.interactionMode,
+          branch: input.branch,
+          worktreePath: input.worktreePath,
+        })
+        .pipe(Effect.mapError(failed("createThread", input.threadId)));
     }),
     interrupt: Effect.fn("RoomThreads.interrupt")(function* (input) {
       yield* threads

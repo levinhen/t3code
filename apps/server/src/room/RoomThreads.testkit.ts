@@ -110,6 +110,53 @@ export function makeFakeRoomThreads() {
     return run;
   };
 
+  const insertThread = (
+    threadId: ThreadId,
+    fields: Pick<
+      OrchestrationV2ThreadShell,
+      | "projectId"
+      | "title"
+      | "modelSelection"
+      | "runtimeMode"
+      | "interactionMode"
+      | "branch"
+      | "worktreePath"
+      | "taskGroupId"
+    > & { readonly guestShare: boolean },
+  ) => {
+    const { guestShare, ...shellFields } = fields;
+    threads.set(threadId, {
+      shell: {
+        ...shellFields,
+        id: threadId,
+        providerInstanceId: fields.modelSelection.instanceId,
+        createdBy: "user",
+        creationSource: "web",
+        activeProviderThreadId: null,
+        lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
+        forkedFrom: null,
+        latestRunId: null,
+        activeRunId: null,
+        status: "idle",
+        pendingRuntimeRequest: null,
+        latestVisibleMessage: null,
+        latestUserMessageAt: null,
+        hasActionableProposedPlan: false,
+        itemCount: 0,
+        visibleItemCount: 0,
+        createdAt: AT,
+        updatedAt: AT,
+        archivedAt: null,
+        settledOverride: null,
+        settledAt: null,
+        deletedAt: null,
+      },
+      runs: [],
+      messages: new Map(),
+      guestShare,
+    });
+  };
+
   const service = RoomThreads.RoomThreads.of({
     getShell: (threadId) => Effect.sync(() => threads.get(threadId)?.shell ?? null),
     getRuns: (threadId, input) =>
@@ -166,6 +213,13 @@ export function makeFakeRoomThreads() {
         addRun(entry, input.messageId);
         return Effect.void;
       }),
+    createThread: (input) =>
+      Effect.sync(() => {
+        if (accepted.has(input.commandId)) return;
+        accepted.set(input.commandId, 1);
+        const { commandId: _commandId, threadId, ...fields } = input;
+        insertThread(threadId, { ...fields, guestShare: false });
+      }),
     interrupt: (input) =>
       Effect.sync(() => {
         const entry = thread(input.threadId);
@@ -210,41 +264,15 @@ export function makeFakeRoomThreads() {
       const instance = ProviderInstanceId.make(
         options.model?.startsWith("claude") ? "claude" : "codex",
       );
-      threads.set(threadId, {
-        shell: {
-          id: threadId,
-          projectId: ProjectId.make("project"),
-          title: id,
-          providerInstanceId: instance,
-          modelSelection: { instanceId: instance, model: options.model ?? "gpt-6.2" },
-          runtimeMode: options.runtimeMode ?? "full-access",
-          interactionMode: options.interactionMode ?? "default",
-          branch: null,
-          worktreePath: options.worktreePath ?? null,
-          createdBy: "user",
-          creationSource: "web",
-          activeProviderThreadId: null,
-          lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
-          forkedFrom: null,
-          latestRunId: null,
-          activeRunId: null,
-          status: "idle",
-          pendingRuntimeRequest: null,
-          latestVisibleMessage: null,
-          latestUserMessageAt: null,
-          hasActionableProposedPlan: false,
-          itemCount: 0,
-          visibleItemCount: 0,
-          createdAt: AT,
-          updatedAt: AT,
-          archivedAt: null,
-          settledOverride: null,
-          settledAt: null,
-          deletedAt: null,
-          taskGroupId: options.taskGroupId ?? null,
-        },
-        runs: [],
-        messages: new Map(),
+      insertThread(threadId, {
+        projectId: ProjectId.make("project"),
+        title: id,
+        modelSelection: { instanceId: instance, model: options.model ?? "gpt-6.2" },
+        runtimeMode: options.runtimeMode ?? "full-access",
+        interactionMode: options.interactionMode ?? "default",
+        branch: null,
+        worktreePath: options.worktreePath ?? null,
+        taskGroupId: options.taskGroupId ?? null,
         guestShare: options.guestShare ?? false,
       });
       return threadId;
@@ -295,6 +323,7 @@ export function makeFakeRoomThreads() {
     beforeNextSend: (hook: (threadId: ThreadId) => void) => {
       beforeNextSend = hook;
     },
+    shell: (threadId: ThreadId) => thread(threadId).shell,
     run: (threadId: ThreadId, runId: RunId) =>
       thread(threadId).runs.find((run) => run.id === runId),
     activeRun: (threadId: ThreadId) =>

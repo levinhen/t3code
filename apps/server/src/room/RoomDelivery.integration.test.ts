@@ -351,6 +351,34 @@ it.effect("delivers room messages through the orchestrator only to idle members"
       expect((yield* store.listDeliveries({ threadId: idle })).map((d) => d.status)).toEqual([
         "finished",
       ]);
+
+      // A message that invites a model starts its thread in the room's checkout, then wakes it.
+      const invited = ThreadId.make("thread:invited");
+      const invitedRunning = yield* running(invited);
+      yield* rooms.post({
+        roomId: room,
+        messageId: RoomMessageId.make("invite"),
+        text: "@claude-3 check the tests.",
+        mentions: [],
+        invites: [
+          { threadId: invited, modelSelection, handle: "claude-3", title: "Check the tests" },
+        ],
+      });
+      expect((yield* rooms.memberOf(invited))?.handle).toBe("claude-3");
+      expect(yield* orchestrator.getThreadShell(invited)).toMatchObject({
+        taskGroupId: room,
+        title: "Check the tests",
+        worktreePath: cwd,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      yield* worker.sweep;
+      yield* effects.drain();
+      yield* Fiber.join(invitedRunning);
+      const invitedMessages = (yield* orchestrator.getThreadProjection(invited)).messages;
+      expect(invitedMessages.map((message) => message.text)).toEqual([
+        expect.stringContaining("check the tests."),
+      ]);
     }).pipe(Effect.provide(layer));
   }),
 );

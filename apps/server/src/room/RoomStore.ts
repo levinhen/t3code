@@ -27,6 +27,7 @@ import {
   type RuntimeMode,
   TaskGroupId,
   ThreadId,
+  freeRoomHandle,
   roomDeliveryMessageId,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -324,13 +325,6 @@ const postKey = (record: RoomPostRecord) =>
     record.replyTo ?? "",
     encodeMentions(record.mentions),
   ].join("|");
-
-const handleBase = (raw: string) =>
-  raw
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/gu, "-")
-    .replace(/^-+|-+$/gu, "")
-    .slice(0, 20) || "member";
 
 export class RoomStore extends Context.Service<
   RoomStore,
@@ -1031,9 +1025,7 @@ const make = Effect.gen(function* () {
             WHERE task_group_id = ${input.roomId} AND left_at IS NULL
           `).map((row) => row.handle),
         );
-        const base = handleBase(input.handle);
-        let handle = base;
-        for (let suffix = 2; taken.has(handle); suffix++) handle = `${base}-${suffix}`;
+        const handle = freeRoomHandle(input.handle, taken);
         const generation = (yield* sql<{ readonly generation: number }>`
           SELECT COALESCE(MAX(generation), 0) + 1 AS generation FROM fork_room_members
           WHERE task_group_id = ${input.roomId} AND thread_id = ${input.threadId}
@@ -1485,20 +1477,6 @@ const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(RoomStore, make);
-
-/** The model name a member's handle starts from. */
-export const roomHandleFor = (input: {
-  readonly model: string;
-  readonly providerInstanceId: string;
-}): string => {
-  const text = `${input.model} ${input.providerInstanceId}`.toLowerCase();
-  if (/claude|opus|sonnet|haiku|fable/u.test(text)) return "claude";
-  if (/gemini/u.test(text)) return "gemini";
-  if (/codex|gpt|\bo\d/u.test(text)) return "codex";
-  if (/grok/u.test(text)) return "grok";
-  if (/cursor/u.test(text)) return "cursor";
-  return handleBase(input.providerInstanceId);
-};
 
 export const roomMessageIdForMcp = (namespace: string, requestKey: string) =>
   RoomMessageId.make(`room:mcp:${encodeURIComponent(namespace)}:${encodeURIComponent(requestKey)}`);

@@ -1,5 +1,6 @@
 import {
   CommandId,
+  DEFAULT_PROVIDER_INTERACTION_MODE,
   isDelegatedAppThread,
   isListedThreadLineage,
   type OrchestrationV2ThreadShell,
@@ -31,6 +32,7 @@ import {
   TaskGroupId,
   type ThreadId,
   isRoomError,
+  roomHandleFor,
   roomRunOwner,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -146,6 +148,8 @@ const make = Effect.gen(function* () {
   }>();
   const work = yield* Queue.sliding<void>(1);
   const members = new Map<ThreadId, RoomId>();
+  /** The handle a user's message mentions an invited thread by, until the thread joins. */
+  const invitedHandles = new Map<ThreadId, string>();
 
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
   const unavailable = (roomId: RoomId) => (cause: unknown) =>
@@ -208,10 +212,12 @@ const make = Effect.gen(function* () {
     const joined = yield* store.join({
       roomId,
       threadId: shell.id,
-      handle: RoomStore.roomHandleFor({
-        model: shell.modelSelection.model,
-        providerInstanceId: shell.providerInstanceId,
-      }),
+      handle:
+        invitedHandles.get(shell.id) ??
+        roomHandleFor({
+          model: shell.modelSelection.model,
+          providerInstanceId: shell.providerInstanceId,
+        }),
       now: yield* now,
     });
     if (joined === null) return;
@@ -373,15 +379,88 @@ const make = Effect.gen(function* () {
     if (outcome.wakes.some((wake) => wake.status === "reserved")) yield* requestWork;
   });
 
+  /** Invited members work with the room's first member, so they see the files the room talks about. */
+  const inviteAnchor = Effect.fn("RoomService.inviteAnchor")(function* (roomId: RoomId) {
+    for (const member of yield* store.listMembers(roomId)) {
+      const shell = yield* threads.getShell(member.threadId);
+      if (shell !== null && shell.deletedAt === null && shell.archivedAt === null) return shell;
+    }
+    return null;
+  });
+
+  /** Starts a thread in the room for each invited model; returns the handle each joined under. */
+  const invite = Effect.fn("RoomService.invite")(function* (input: RoomPostInput) {
+    const joined = new Map<string, string>();
+    const invites = input.invites ?? [];
+    if (invites.length === 0) return joined;
+    const { roomId } = input;
+    const state = yield* requireState(roomId);
+    if (state.status !== "open") return yield* new RoomError({ roomId, reason: "closed" });
+    const anchor = yield* inviteAnchor(roomId).pipe(Effect.mapError(unavailable(roomId)));
+    if (anchor === null) {
+      return yield* new RoomError({
+        roomId,
+        reason: "invalid",
+        problem: "A new member works where the room's members do. Add a thread to the room first.",
+      });
+    }
+    for (const entry of invites) {
+      invitedHandles.set(entry.threadId, entry.handle);
+      yield* threads
+        .createThread({
+          commandId: CommandId.make(`room:invite:${roomId}:${input.messageId}:${entry.threadId}`),
+          threadId: entry.threadId,
+          taskGroupId: roomId,
+          projectId: anchor.projectId,
+          title: entry.title,
+          modelSelection: entry.modelSelection,
+          runtimeMode: anchor.runtimeMode,
+          interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+          branch: anchor.branch,
+          worktreePath: anchor.worktreePath,
+        })
+        .pipe(
+          Effect.mapError((cause) =>
+            cause.permanent
+              ? new RoomError({
+                  roomId,
+                  reason: "invalid",
+                  problem: "That model's provider is off for this project.",
+                  cause,
+                })
+              : unavailable(roomId)(cause),
+          ),
+          Effect.andThen(reconcileThread(entry.threadId)),
+          Effect.ensuring(Effect.sync(() => invitedHandles.delete(entry.threadId))),
+        );
+      const member = yield* store
+        .memberOf(entry.threadId)
+        .pipe(Effect.mapError(unavailable(roomId)));
+      if (member?.roomId !== roomId) return yield* new RoomError({ roomId, reason: "unavailable" });
+      joined.set(entry.handle, member.handle);
+    }
+    return joined;
+  });
+
   const post = Effect.fn("RoomService.post")(function* (input: RoomPostInput) {
     yield* tooLong(input.roomId, input.text);
+    const joined = yield* invite(input);
+    const mentions =
+      input.mentions === "all"
+        ? input.mentions
+        : [
+            ...new Set([
+              ...input.mentions.map((handle) => joined.get(handle) ?? handle),
+              ...joined.values(),
+            ]),
+          ];
     const outcome = yield* store
       .post({
         roomId: input.roomId,
         messageId: input.messageId,
         author: { type: "user" },
         kind: "request",
-        mentions: input.mentions,
+        mentions,
         replyTo: input.replyTo ?? null,
         text: input.text,
         now: yield* now,
