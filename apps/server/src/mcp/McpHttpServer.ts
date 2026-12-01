@@ -33,6 +33,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import { parseBearerToken } from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
@@ -107,6 +108,8 @@ import {
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
+import { SharedLocalToolkit } from "./toolkits/sharedLocal/tools.ts";
+import * as SharedLocalHandlers from "./toolkits/sharedLocal/handlers.ts";
 import { RoomToolkit } from "./toolkits/room/tools.ts";
 import * as RoomHandlers from "./toolkits/room/handlers.ts";
 import * as RoomService from "../room/RoomService.ts";
@@ -1532,7 +1535,20 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     registrations,
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
 
-/** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
+const layerSharedLocalTools = Layer.unwrap(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const home = yield* HostProcess.HomeDirectory;
+    const bridge = path.join(home, ".t3", "shared", "mcp", "bridge.py");
+    const exists = yield* fs.exists(bridge).pipe(Effect.orElseSucceed(() => false));
+    return exists
+      ? toolkitRegistration(SharedLocalToolkit, SharedLocalHandlers.layer)
+      : Layer.empty;
+  }),
+);
+
+/** Built-in tools the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
   layerOrchestratorToolkit,
@@ -1663,5 +1679,5 @@ export const layerMilestoneEvents = Layer.effectDiscard(
 );
 
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents),
+  Layer.mergeAll(layerTools, layerSharedLocalTools, layerToolSearch, layerMilestoneEvents),
 );
