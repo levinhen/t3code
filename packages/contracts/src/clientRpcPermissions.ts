@@ -31,6 +31,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverReclaimDatabaseSpace]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverCheckOtlpEndpoint]: AuthSettingsWriteScope,
   [WS_METHODS.serverCheckSecretSource]: AuthSettingsWriteScope,
+  // Saved secrets are credentials agents read, as an account sign-in is. Listing them is a
+  // query, which clients gate with the save permission.
+  [WS_METHODS.secretVaultSave]: AuthProvidersManageScope,
+  [WS_METHODS.secretVaultRemove]: AuthProvidersManageScope,
   // Listing models spends the stored API key, so only those who can choose a model may.
   [WS_METHODS.serverListTextGeneratorModels]: AuthSettingsWriteScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,

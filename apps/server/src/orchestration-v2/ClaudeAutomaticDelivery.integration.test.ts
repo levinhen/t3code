@@ -31,6 +31,7 @@ import * as Stream from "effect/Stream";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as SecretVault from "../secrets/SecretVault.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -353,7 +354,12 @@ it.effect.each(deliveries)(
                     isScratchProject: () => Effect.succeed(false),
                   }),
                 ),
-                Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
+                Layer.provide(
+                  Layer.mergeAll(
+                    Layer.mock(SecretRequests.SecretRequests)({}),
+                    Layer.mock(SecretVault.SecretVault)({}),
+                  ),
+                ),
                 Layer.provide(
                   CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
                 ),

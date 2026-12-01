@@ -434,13 +434,13 @@ export function summarizeT3ToolCalls(
       label = done
         ? resolve(
             msg(
-              "{count, plural, one {Asked for {count} secret} other {Asked for {count} secrets}}",
+              "{count, plural, one {Searched for {count} secret} other {Searched for {count} secrets}}",
               { count },
             ),
           )
         : resolve(
             msg(
-              "{count, plural, one {Tried to ask for {count} secret} other {Tried to ask for {count} secrets}}",
+              "{count, plural, one {Tried to search for {count} secret} other {Tried to search for {count} secrets}}",
               { count },
             ),
           );

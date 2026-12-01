@@ -17,10 +17,17 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  EMPTY_SECRET_VAULT_DRAFT,
+  secretVaultFailureMessage,
+  secretVaultRequestAnswer,
+  type SecretVaultDraft,
+} from "@t3tools/client-runtime/state/secret-vault";
+import {
   AuthProvidersManageScope,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type SecretProviderId,
+  type SecretRequestAnswerInput,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react-native";
@@ -31,7 +38,11 @@ import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { SecretTextInput } from "../../components/ui/SecretTextInput";
 import type { SecretTextInputHandle } from "../../components/ui/SecretTextInput.types";
+import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
+import { useEnvironmentQuery } from "../../state/query";
+import { secretVaultEnvironment } from "../../state/secretVault";
 import { serverEnvironment } from "../../state/server";
+import { SecretVaultFields } from "../secrets/SecretVaultFields";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -51,6 +62,15 @@ export function SecretRequestCard(props: {
   const { item, visibility } = props.projectedItem;
   if (item.type !== "secret_request") return null;
   const display = secretRequestDisplay(item, visibility, m);
+  if (display.kind === "pending" && item.vault !== undefined) {
+    return (
+      <PendingVaultRequestForm
+        environmentId={props.environmentId}
+        item={item}
+        iconColor={props.iconColor}
+      />
+    );
+  }
   if (display.kind === "pending") {
     return (
       <PendingSecretRequestForm
@@ -291,6 +311,139 @@ function PendingSecretRequestForm(props: {
           tone="text"
           disabled={submitting}
           onPress={() => void send({ type: "decline" })}
+        />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * An agent's `search_secrets` found nothing: the user adds the secret here, by default for later
+ * searches too.
+ */
+function PendingVaultRequestForm(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+  readonly iconColor: ColorValue;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { item } = props;
+  const canKeep = useAtomValue(secretVaultEnvironment.save.permissionAtom(props.environmentId));
+  const vault = useEnvironmentQuery(
+    canKeep ? secretVaultEnvironment.list({ environmentId: props.environmentId, input: {} }) : null,
+  );
+  const answer = useAtomCommand(serverEnvironment.answerSecretRequest, {
+    label: "answer secret request",
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const [draft, setDraft] = useState<SecretVaultDraft>(() => ({
+    ...EMPTY_SECRET_VAULT_DRAFT,
+    tags: item.vault?.tags ?? [],
+  }));
+  const [keep, setKeep] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const keeping = keep && canKeep;
+  const input = secretVaultRequestAnswer(item, draft, keeping);
+  const link = secretRequestLink(item);
+
+  const send = async (reply: SecretRequestAnswerInput | null) => {
+    if (reply === null || inFlight.current) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setError(null);
+    const result = await answer({ environmentId: props.environmentId, input: reply }).finally(
+      () => {
+        inFlight.current = false;
+        setSubmitting(false);
+      },
+    );
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    setError(secretVaultFailureMessage(squashAtomCommandFailure(result), m));
+  };
+
+  return (
+    <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
+      <View className="gap-1">
+        <Text className="font-t3-bold text-base text-foreground">
+          {gt("The agent needs a secret: {label}", { label: item.label })}
+        </Text>
+        {item.reason.trim() ? (
+          <Text className="font-sans text-sm leading-5 text-foreground-muted" selectable>
+            {item.reason}
+          </Text>
+        ) : null}
+      </View>
+      {link !== null ? (
+        <Button
+          label={gt("Open {host}", { host: link.host })}
+          tone="secondary"
+          fullWidth
+          onPress={() => void tryOpenExternalUrl(link.href, "secret-request")}
+        />
+      ) : null}
+      <SecretVaultFields
+        draft={draft}
+        onChange={setDraft}
+        entries={vault.data?.entries ?? []}
+        disabled={submitting}
+      />
+      <View className="flex-row items-center justify-between gap-3">
+        <View className="flex-1 gap-0.5">
+          <Text className="font-t3-medium text-sm text-foreground">
+            {gt("Keep for later searches")}
+          </Text>
+          <Text className="font-sans text-xs text-foreground-muted">
+            {canKeep
+              ? gt("Off for a one-time code: the agent gets it once.")
+              : gt("Saving secrets needs the providers permission, so this is used once.")}
+          </Text>
+        </View>
+        <ThemedSwitch
+          accessibilityLabel={gt("Keep for later searches")}
+          value={keeping}
+          disabled={!canKeep || submitting}
+          onValueChange={setKeep}
+        />
+      </View>
+      {error !== null ? (
+        <Text
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          className="font-sans text-sm text-danger-foreground"
+        >
+          {error}
+        </Text>
+      ) : null}
+      <Button
+        label={gt("Give to agent")}
+        tone="primary"
+        fullWidth
+        disabled={submitting || input === null}
+        onPress={() => void send(input)}
+      />
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="flex-1 flex-row items-center gap-1.5">
+          <SymbolView
+            name={PRIVATE_SYMBOL}
+            size={13}
+            tintColor={props.iconColor}
+            type="monochrome"
+          />
+          <Text className="flex-1 font-sans text-xs text-foreground-muted">
+            {gt("No saved secret matched. Add it, and the agent gets it as a private file.")}
+          </Text>
+        </View>
+        <Button
+          label={gt("Decline", { $context: "verb, refuses the secret request" })}
+          tone="text"
+          disabled={submitting}
+          onPress={() =>
+            void send({ threadId: item.threadId, turnItemId: item.id, answer: { type: "decline" } })
+          }
         />
       </View>
     </View>

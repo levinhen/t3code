@@ -135,6 +135,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsGetDefinition]: AuthFilesystemReadScope,
   [WS_METHODS.secretsAnswerRequest]: AuthOrchestrationOperateScope,
+  [WS_METHODS.secretVaultList]: AuthProvidersManageScope,
+  [WS_METHODS.secretVaultSave]: AuthProvidersManageScope,
+  [WS_METHODS.secretVaultRemove]: AuthProvidersManageScope,
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
   // Delivery logs hold request bodies, so they need the same scope as the URL.
   [WS_METHODS.scheduledTasksListWebhookDeliveries]: AuthOrchestrationOperateScope,
@@ -342,11 +345,12 @@ const requiredScopesForRpcCall = (
   }
   // A reference answer has the server read a secret the caller names, as a saved reference does.
   // Typed values can use any field names, so the answer's type decides, not its shape.
-  if (
-    method === WS_METHODS.secretsAnswerRequest &&
-    decodeSecretRequestAnswer(payload).answer.type === "reference"
-  ) {
-    return [AuthOrchestrationOperateScope, AuthProvidersManageScope];
+  if (method === WS_METHODS.secretsAnswerRequest) {
+    const { answer } = decodeSecretRequestAnswer(payload);
+    // Keeping an answer adds it to the saved secrets every agent can find.
+    if (answer.type === "reference" || (answer.type === "vault" && answer.keep)) {
+      return [AuthOrchestrationOperateScope, AuthProvidersManageScope];
+    }
   }
   if (method === WS_METHODS.projectsMutate) {
     return requiredScopesForProjectMutation(decodeProjectMutation(payload));

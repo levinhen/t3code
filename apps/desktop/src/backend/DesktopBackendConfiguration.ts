@@ -20,6 +20,8 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import serverPackageJson from "../../../server/package.json" with { type: "json" };
 
 import * as DesktopBackendManager from "./DesktopBackendManager.ts";
+import * as DesktopSecretVaultKey from "./DesktopSecretVaultKey.ts";
+import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
 import * as DesktopCliShim from "../app/DesktopCliShim.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
@@ -242,6 +244,7 @@ const readBackendObservabilitySettings = Effect.gen(function* () {
 interface SharedBootstrapInput {
   readonly bootstrapToken: string;
   readonly bootstrapSecret: string;
+  readonly secretVaultKey: Option.Option<string>;
   readonly observabilitySettings: BackendObservabilitySettings;
   readonly hostScope: string;
 }
@@ -543,6 +546,10 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       host: backendExposure.bindHost,
       desktopBootstrapToken: input.bootstrapToken,
       desktopBootstrapSecret: input.bootstrapSecret,
+      ...Option.match(input.secretVaultKey, {
+        onNone: () => ({}),
+        onSome: (secretVaultKey) => ({ secretVaultKey }),
+      }),
       shellEnvironmentPrepared: input.shellEnvironmentPrepared,
       tailscaleServeEnabled: backendExposure.tailscaleServeEnabled,
       tailscaleServePort: backendExposure.tailscaleServePort,
@@ -615,6 +622,10 @@ const resolveWslStartConfig = Effect.fn("desktop.backendConfiguration.resolveWsl
     host: wslBindHost,
     desktopBootstrapToken: input.bootstrapToken,
     desktopBootstrapSecret: input.bootstrapSecret,
+    ...Option.match(input.secretVaultKey, {
+      onNone: () => ({}),
+      onSome: (secretVaultKey) => ({ secretVaultKey }),
+    }),
     // PortSchema rejects 0 even when Tailscale Serve is disabled.
     tailscaleServeEnabled: false,
     tailscaleServePort: 443,
@@ -774,8 +785,17 @@ export const make = Effect.gen(function* () {
   const desktopState = yield* DesktopState.DesktopState;
   const mac = yield* Mac.Mac;
   const random = yield* SecureRandom.SecureRandom;
+  const safeStorage = yield* ElectronSafeStorage.ElectronSafeStorage;
   // Random generation yields; serialize it so concurrent backends cannot capture distinct bootstrap secrets.
   const secretRef = yield* SynchronizedRef.make(Option.none<string>());
+  const secretVaultKey = yield* Effect.cached(
+    DesktopSecretVaultKey.readOrCreate.pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
+      Effect.provideService(ElectronSafeStorage.ElectronSafeStorage, safeStorage),
+      Effect.provideService(SecureRandom.SecureRandom, random),
+    ),
+  );
   const hostScope = yield* Effect.cached(
     readOrCreateHostScope.pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -809,6 +829,7 @@ export const make = Effect.gen(function* () {
     return {
       bootstrapToken,
       bootstrapSecret,
+      secretVaultKey: yield* secretVaultKey,
       observabilitySettings,
       hostScope: yield* hostScope,
     } satisfies SharedBootstrapInput;

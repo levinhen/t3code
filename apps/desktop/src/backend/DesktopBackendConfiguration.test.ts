@@ -23,6 +23,7 @@ import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
 import * as DesktopWslServerTree from "../wsl/DesktopWslServerTree.ts";
+import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
 
 const layerShellEnvironment = (prepared = true) =>
   Layer.succeed(DesktopShellEnvironment.DesktopShellEnvironment, {
@@ -33,10 +34,17 @@ const layerShellEnvironment = (prepared = true) =>
     updates: Stream.empty,
   });
 
+// Without keychain encryption the backend gets no saved-secrets key.
+const layerSafeStorage = Layer.mock(ElectronSafeStorage.ElectronSafeStorage)({
+  isEncryptionAvailable: Effect.succeed(false),
+  selectedStorageBackend: Effect.succeedNone,
+});
+
 const layerBackendConfiguration = (prepared = true) =>
   DesktopBackendConfiguration.layer.pipe(
     Layer.provide(layerShellEnvironment(prepared)),
     Layer.provide(DesktopState.layer),
+    Layer.provide(layerSafeStorage),
   );
 
 const layerServerExposure = Layer.succeed(DesktopServerExposure.DesktopServerExposure, {

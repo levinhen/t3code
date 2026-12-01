@@ -26,6 +26,12 @@ export function useHasSecretProvidersEnvironment() {
   );
 }
 
+/** Some environment can save secrets for agents, so the Secrets page has something to show. */
+export function useHasSecretVaultEnvironment() {
+  const { environments } = useEnvironments();
+  return environments.some((environment) => environment.serverConfig?.secretVault === true);
+}
+
 export function useAvailableSettingsSearchItems() {
   const { environments } = useEnvironments();
   // Explicit booleans keep flags out of the filter cache so environment updates do not rebuild the list.
@@ -58,6 +64,7 @@ export function useAvailableSettingsSearchItems() {
         environment.serverConfig.managedPolicy?.limits?.providers?.allowedDrivers === undefined,
     ) === true;
   const hasSecretProvidersEnvironment = useHasSecretProvidersEnvironment();
+  const hasSecretVaultEnvironment = useHasSecretVaultEnvironment();
   const hasThreadAutoSettlement =
     getThreadAutoSettlementSearchAvailability(environments).eligibleEnvironmentIds.length > 0;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -93,5 +100,6 @@ export function useAvailableSettingsSearchItems() {
     hasTextGeneratorsEnvironment,
     hasPrimaryEnvironment: primaryEnvironmentId !== null,
     hasSecretProvidersEnvironment,
+    hasSecretVaultEnvironment,
   });
 }

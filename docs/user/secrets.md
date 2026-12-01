@@ -1,11 +1,24 @@
 # Secrets
 
-T3 Code can read credentials from a secret provider, so the credential stays in your password
-manager and T3 Code saves only a reference to it. Agents can also ask you for a secret in a
-private card instead of in the chat.
+Save API keys, tokens and passwords for your agents once, and they find them when they need them.
+T3 Code can also read credentials from a secret provider, so the credential stays in your password
+manager and T3 Code saves only a reference to it.
 
-The Secrets settings page is in preview and is not in every build yet. Secret requests from agents
-work everywhere.
+Secret providers are in preview and are not in every build yet. Saved secrets work everywhere.
+
+## Saved secrets
+
+Open **Settings → Secrets** and select **Add secret**. Only the value is required. Add tags that say
+what it is for, such as `cloudflare` and `api-token`; tags you used before are suggested. You can
+also give it a key, the name agents see. Without one, T3 Code makes one from the tags, such as
+`CLOUDFLARE_API_TOKEN`.
+
+Agents search your saved secrets by tag and key. A match reaches the agent as a private file its
+commands can read for about 24 hours. The value never appears in the conversation.
+
+Saved secrets belong to the environment you are connected to. The desktop app seals them with a key
+kept in your computer's keychain. A server without the desktop app keeps them in a file only your
+user can read, and the Secrets page says which.
 
 ## Secret providers
 
@@ -48,18 +61,13 @@ When you remove a secret provider in **Settings → Secrets**, T3 Code lists the
 from it. Removing it clears those fields, so set them again before you need them. The secrets in
 1Password are not touched.
 
-## When an agent asks for a secret
+## When an agent needs a secret you have not saved
 
-An agent that needs a token or password shows a secret request card in the thread instead of asking
-you to paste it into the chat. Type or paste the value and select **Save securely**, or select
-**Decline**. You can answer from web, desktop, or mobile.
+If nothing saved matches, the agent's search opens a card. On web and desktop it opens as a dialog;
+select **Add secret** on the card to open it again. Enter the value, check the tags, and select
+**Give to agent**. Leave **Keep for later searches** on to save it, or turn it off for a one-time
+code such as a PIN or a pairing code. Select **Decline** if you would rather not give it. You can
+answer from web, desktop, or mobile.
 
-If the environment has a secret provider, the card also lets you pick it and enter a reference
-instead of the value. Answering with a reference needs permission to manage providers, as saving a
-reference in Settings does; a session without it sees only the value field. T3 Code reads the secret once, when you answer. If 1Password is locked, the
-card says so and the request stays open: unlock it and try again, or enter the value.
-
-The value never appears in the conversation. Most requests keep it from the agent too: T3 Code
-passes it to the tool that needs it. When an agent has to run a command with the value, the card
-says so instead: the value goes into a private file that the agent's commands can read for about 24
-hours.
+Saving secrets, in Settings or from the card, needs permission to manage providers. A session
+without it can still give a secret to the agent once.

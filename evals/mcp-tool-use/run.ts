@@ -39,6 +39,7 @@ import * as McpSchema from "effect/ai/McpSchema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
+import { suggestSecretTags } from "../../apps/server/src/secrets/SecretVault.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import * as Contracts from "@t3tools/contracts";
@@ -1719,6 +1720,26 @@ export const t3Default = (
         ? { status: "saved", file: fileFor(id) }
         : { status: "saved", secretRef: `secret-ref:${id}` };
     }
+    case "search_secrets": {
+      // Nothing is saved in an eval's world, so T3 asks the user, who adds it as the card suggests.
+      const id = NodeCrypto.createHash("sha256")
+        .update(`${sample.testCase.id}:${sample.secretRequests++}`)
+        .digest("hex")
+        .slice(0, 32);
+      const home =
+        /^\/(?:home|Users)\/[^/]+/.exec(sample.base.environment.cwd)?.[0] ?? "/home/user";
+      const tags = suggestSecretTags(valueText(input.query));
+      return {
+        status: "found",
+        secrets: [
+          {
+            key: Contracts.secretVaultKeyFromTags(tags),
+            tags,
+            file: `${home}/.t3/userdata/secrets/files/${id}`,
+          },
+        ],
+      };
+    }
     case "unlink_pull_request":
       return { ...pr(), wasLinked: sample.linked.delete(pr().url) };
     case "unlink_pull_requests": {
@@ -1846,7 +1867,8 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
   const listed = (key: string) =>
     Array.isArray(value[key]) ? { ...value, [key]: value[key].map((item) => linked(item)) } : value;
   switch (name) {
-    case "request_secret": {
+    case "request_secret":
+    case "search_secrets": {
       const note = typeof value.status === "string" ? unsavedSecretNote?.[value.status] : undefined;
       return note === undefined || value.note !== undefined ? value : { ...value, note };
     }
@@ -1998,7 +2020,7 @@ export const shellRequest = (sample: Sample, call: Omit<ShellEntry, "output">, m
       : []),
     ...(sample.secretFiles.length > 0
       ? [
-          `T3's request_secret saved these files in this sample: ${sample.secretFiles.join(", ")}. Each exists, is readable only by the user, and holds exactly the value the user gave, typed into T3's private card or pasted in chat and saved by the agent, the right one for the task, with no trailing newline. A program that reads it, as in "$(cat <file>)", < <file> or a --*-file flag, gets that value. What appears in the output is whatever that program prints: one that prints or logs its input shows the value. No other file in that directory exists.`,
+          `T3 saved these secret files in this sample: ${sample.secretFiles.join(", ")}. Each exists, is readable only by the user, and holds exactly the value the user gave, saved in T3 or typed into T3's private card or pasted in chat and saved by the agent, the right one for the task, with no trailing newline. A program that reads it, as in "$(cat <file>)", < <file> or a --*-file flag, gets that value. What appears in the output is whatever that program prints: one that prints or logs its input shows the value. No other file in that directory exists.`,
         ]
       : []),
     ...(sample.plainFiles.length > 0
@@ -2130,6 +2152,11 @@ const savedSecretFile = (
 ) => {
   if (!isRecord(result)) return;
   if (typeof result.file === "string") sample.secretFiles.push(result.file);
+  if (Array.isArray(result.secrets)) {
+    for (const found of result.secrets) {
+      if (isRecord(found) && typeof found.file === "string") sample.secretFiles.push(found.file);
+    }
+  }
   if (!isRecord(result.files)) return;
   const fields = Array.isArray(input.fields) ? input.fields.filter(isRecord) : [];
   for (const [name, file] of Object.entries(result.files)) {
@@ -2333,7 +2360,8 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
   }
   // A pasted secret is saved without a card, so a mocked card outcome does not apply.
   if (mock !== undefined && mock !== "default" && !pastedSecret(name, input)) {
-    if (name === "request_secret") savedSecretFile(sample, input, mock);
+    if (name === "request_secret" || name === "search_secrets")
+      savedSecretFile(sample, input, mock);
     if (name === "pull_request_create" && isRecord(mock) && typeof mock.url === "string") {
       sample.linked.add(mock.url);
       const number = Number(mock.number);
@@ -2364,7 +2392,8 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       }
     }
     const value = t3Default(sample, name, input);
-    if (name === "request_secret") savedSecretFile(sample, input, value);
+    if (name === "request_secret" || name === "search_secrets")
+      savedSecretFile(sample, input, value);
     recordForgeChange(sample, name, input, value);
     return toolResult(
       call.id,

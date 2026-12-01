@@ -33,6 +33,13 @@ model.
   read needs `providers:manage` on top of its method's scope, whether the reference is saved in
   settings or used once, as in a secret request answered with a reference. Typed values need only
   the method's scope. Clients hide the secret provider picker from sessions without it.
+- **Saved secrets need `providers:manage` too.** Agents can read every saved secret, so listing,
+  saving and removing them, and keeping a `search_secrets` card's answer, need it. A card answer
+  used once needs only `orchestration:operate`.
+- **A sealed vault stays sealed without its key.** The desktop app keeps the saved-secrets key in
+  the OS keychain and passes it in the backend bootstrap. A server started without it (the `t3`
+  CLI, a headless server, another build on the same state directory) reports the vault locked and
+  never rewrites it, because a write would replace what it cannot read.
 - **Backward-compatible scope evolution.** Token exchange intersects requested scopes with the
   pairing grant, dropping retired/unknown names and failing before consuming a link if none remain.
   Stored grants are never expanded when scopes split. Auth responses preserve legacy `scopes`

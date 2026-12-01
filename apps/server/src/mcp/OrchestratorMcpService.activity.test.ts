@@ -12,6 +12,7 @@ import {
   RunId,
   ScheduledTaskId,
   SECRET_REQUEST_UNSAVED_NOTE,
+  SecretVaultEntryId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
@@ -30,6 +31,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as SecretVault from "../secrets/SecretVault.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
@@ -230,6 +232,7 @@ it("readThread preserves caller access errors and prefers activity-run status ov
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(SecretVault.SecretVault)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
@@ -406,6 +409,7 @@ it("readThread pages cut-off text without splitting an emoji across pages", asyn
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(SecretVault.SecretVault)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
@@ -571,6 +575,7 @@ it("readThread does not attribute the /compact T3 Code sends before a stale send
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(SecretVault.SecretVault)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
@@ -654,6 +659,7 @@ it("readThread returns the newest items that fit the response budget", async () 
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(SecretVault.SecretVault)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
@@ -788,6 +794,7 @@ it("readThread keeps an activity page within an MCP client's output limit and pa
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(SecretVault.SecretVault)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
@@ -950,6 +957,7 @@ it("taskStatus returns task.providerInstanceId rather than the driver kind", asy
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(SecretVault.SecretVault)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
@@ -1082,6 +1090,7 @@ it("readThread and sendToThread reach threads in other projects", async () => {
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(SecretVault.SecretVault)({ search: () => Effect.succeed([]) }),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () =>
@@ -1173,7 +1182,7 @@ it("readThread and sendToThread reach threads in other projects", async () => {
       .pipe(Effect.flip);
     expect(create.code).toBe("parent_not_active");
     const secret = yield* service
-      .requestSecret(makeScope(), { label: "Secret", reason: "requires a run" })
+      .searchSecrets(makeScope(), { query: "staging password", reason: "requires a run" })
       .pipe(Effect.flip);
     expect(secret.code).toBe("parent_not_active");
 
@@ -1217,7 +1226,7 @@ it("readThread and sendToThread reach threads in other projects", async () => {
   }).pipe(Effect.provide(layer), Effect.runPromise);
 });
 
-it("requestSecret saves a pasted value to a file without opening a card", async () => {
+it("searchSecrets returns saved matches as files without opening a card", async () => {
   const projection = {
     thread: baseThread({
       threadId: parentThreadId,
@@ -1225,7 +1234,7 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
       instanceId: parentInstanceId,
       model: "gpt-5.4",
     }),
-    runs: [{ ...makeRun({ id: activeRunId, ordinal: 1, status: "running" }), rootNodeId: taskId }],
+    runs: [],
     visibleTurnItems: [],
     providerTurns: [],
     runtimeRequests: [],
@@ -1235,12 +1244,9 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
     updatedAt: now,
   } as unknown as OrchestrationV2ThreadProjection;
   const dispatched: Array<unknown> = [];
-  const saved: Array<{
-    readonly requestNamespace: string;
-    readonly requestKey: string;
-    readonly value: string;
-  }> = [];
+  const delivered: Array<{ readonly entryId: string; readonly value: string }> = [];
   const file = "/home/user/.t3/userdata/secrets/files/0123456789abcdef0123456789abcdef";
+  const queries: Array<string> = [];
 
   const layer = layerOrchestratorService.pipe(
     Layer.provide(
@@ -1264,14 +1270,29 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({
-          savePasted: (input) =>
+          deliverFound: (input) =>
             Effect.sync(() => {
-              saved.push({
-                requestNamespace: input.requestNamespace,
-                requestKey: input.requestKey,
-                value: input.value,
-              });
+              delivered.push({ entryId: input.entryId, value: input.value });
               return file;
+            }),
+        }),
+        Layer.mock(SecretVault.SecretVault)({
+          search: (query) =>
+            Effect.sync(() => {
+              queries.push(query);
+              return [
+                {
+                  entry: {
+                    id: SecretVaultEntryId.make("sv_cloudflare"),
+                    key: "CLOUDFLARE_API_TOKEN",
+                    customKey: false,
+                    tags: ["cloudflare", "api-token"],
+                    createdAt: "2026-11-30T00:00:00.000Z",
+                    updatedAt: "2026-11-30T00:00:00.000Z",
+                  },
+                  value: "cf-fixture-token",
+                },
+              ];
             }),
         }),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -1285,8 +1306,7 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
     Effect.map((snapshots) => {
       const found = snapshots.find(
         (snapshot) =>
-          snapshot.id === "t3_secret_requests_total" &&
-          snapshot.attributes?.status === "saved_pasted",
+          snapshot.id === "t3_secret_requests_total" && snapshot.attributes?.status === "found",
       );
       return found?.type === "Counter" ? Number(found.state.count) : 0;
     }),
@@ -1295,40 +1315,24 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
   await Effect.gen(function* () {
     const service = yield* OrchestratorMcpService.OrchestratorMcpService;
     const before = yield* counted;
-    const result = yield* service.requestSecret(makeScope(), {
-      label: "Pixel PIN",
-      reason: "Unlocks the test phone.",
-      value: "482916",
-      clientRequestId: "pin-1",
+    // No active run is needed when nothing has to be asked.
+    const result = yield* service.searchSecrets(makeScope(), {
+      query: "cloudflare token",
+      reason: "Deploys the worker.",
     });
-    expect(result).toEqual({ status: "saved", file });
-    expect(JSON.stringify(result)).not.toContain("482916");
-    expect(saved).toEqual([
-      {
-        requestNamespace: "provider-session-mcp-orchestrator-detail",
-        requestKey: "pin-1",
-        value: "482916",
-      },
-    ]);
+    expect(result).toEqual({
+      status: "found",
+      secrets: [{ key: "CLOUDFLARE_API_TOKEN", tags: ["cloudflare", "api-token"], file }],
+    });
+    expect(JSON.stringify(result)).not.toContain("cf-fixture-token");
+    expect(queries).toEqual(["cloudflare token"]);
+    expect(delivered).toEqual([{ entryId: "sv_cloudflare", value: "cf-fixture-token" }]);
     expect(dispatched).toEqual([]);
     expect((yield* counted) - before).toBe(1);
-
-    const asRef = yield* service
-      .requestSecret(makeScope(), {
-        label: "Pixel PIN",
-        reason: "Unlocks the test phone.",
-        value: "482916",
-        delivery: "secretRef",
-      })
-      .pipe(Effect.flip);
-    expect(asRef.code).toBe("invalid_request");
-    expect(asRef.message).not.toContain("482916");
-    expect(saved).toHaveLength(1);
-    expect(dispatched).toEqual([]);
   }).pipe(Effect.provide(layer), Effect.runPromise);
 });
 
-it("requestSecret returns the unsaved note for a declined, cancelled or timed-out card", async () => {
+it("searchSecrets returns the unsaved note for a declined, cancelled or timed-out card", async () => {
   const outcomes = ["declined", "cancelled", "pending"] as const;
   const results = await Effect.forEach(outcomes, (outcome) => {
     const dispatched: Array<{ readonly type: string; readonly turnItemId?: string }> = [];
@@ -1372,6 +1376,7 @@ it("requestSecret returns the unsaved note for a declined, cancelled or timed-ou
           } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
           Layer.mock(ProjectService.ProjectService)({}),
           Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(SecretVault.SecretVault)({ search: () => Effect.succeed([]) }),
           Layer.mock(RemoteDelegation.RemoteDelegation)({}),
           Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
           Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
@@ -1382,10 +1387,9 @@ it("requestSecret returns the unsaved note for a declined, cancelled or timed-ou
     return Effect.gen(function* () {
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       const request = yield* service
-        .requestSecret(makeScope(), {
-          label: "Staging password",
+        .searchSecrets(makeScope(), {
+          query: "staging password",
           reason: "Signs in the QA account.",
-          delivery: "file",
           timeoutMs: 1_000,
         })
         .pipe(Effect.forkChild({ startImmediately: true }));
@@ -1401,7 +1405,7 @@ it("requestSecret returns the unsaved note for a declined, cancelled or timed-ou
   ]);
 });
 
-it("requestSecret cancels its card when a steering restart supersedes the request", async () => {
+it("searchSecrets cancels its card when a steering restart supersedes the request", async () => {
   const originalRoot = NodeId.make("node-mcp-secret-root-original");
   const steeredRoot = NodeId.make("node-mcp-secret-root-steered");
   const dispatched: Array<{
@@ -1465,6 +1469,7 @@ it("requestSecret cancels its card when a steering restart supersedes the reques
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(SecretVault.SecretVault)({ search: () => Effect.succeed([]) }),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
@@ -1475,8 +1480,8 @@ it("requestSecret cancels its card when a steering restart supersedes the reques
 
   await Effect.gen(function* () {
     const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-    const result = yield* service.requestSecret(makeScope(), {
-      label: "Booking details",
+    const result = yield* service.searchSecrets(makeScope(), {
+      query: "booking reference",
       reason: "To check the passenger in.",
       timeoutMs: 60_000,
     });
@@ -1489,16 +1494,13 @@ it("requestSecret cancels its card when a steering restart supersedes the reques
   }).pipe(Effect.provide(layer), Effect.runPromise);
 });
 
-it("requestSecret delivers a fields card as one file per field", async () => {
+it("searchSecrets asks the user to add a secret nothing matched and returns it", async () => {
   const dispatched: Array<{
     readonly type: string;
     readonly turnItemId?: string;
     readonly secretStatus?: string;
   }> = [];
-  const files = {
-    email: "/home/user/.t3/userdata/secrets/files/0123456789abcdef0123456789abcdef",
-    password: "/home/user/.t3/userdata/secrets/files/fedcba9876543210fedcba9876543210",
-  };
+  const file = "/home/user/.t3/userdata/secrets/files/0123456789abcdef0123456789abcdef";
   const projection = () => {
     const card = dispatched.find((command) => command.type === "secret_request.record");
     return {
@@ -1538,8 +1540,9 @@ it("requestSecret delivers a fields card as one file per field", async () => {
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({
-          saveToFile: () => Effect.succeed({ files }),
+          saveToFile: () => Effect.succeed({ file, key: "STAGING_QA", tags: ["staging", "qa"] }),
         }),
+        Layer.mock(SecretVault.SecretVault)({ search: () => Effect.succeed([]) }),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
@@ -1547,37 +1550,25 @@ it("requestSecret delivers a fields card as one file per field", async () => {
       ),
     ),
   );
-  const fields = [
-    { name: "email", label: "Email", secret: false },
-    { name: "password", label: "Password" },
-  ];
 
   await Effect.gen(function* () {
     const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-    for (const conflicting of [{ delivery: "secretRef" as const }, { value: "pw" }]) {
-      const refused = yield* service
-        .requestSecret(makeScope(), {
-          label: "Staging login",
-          reason: "Signs in the QA account.",
-          fields,
-          ...conflicting,
-        })
-        .pipe(Effect.flip);
-      expect(refused.code).toBe("invalid_request");
-    }
-    expect(dispatched).toEqual([]);
-
-    const result = yield* service.requestSecret(makeScope(), {
-      label: "Staging login",
+    const result = yield* service.searchSecrets(makeScope(), {
+      query: "the staging QA password",
       reason: "Signs in the QA account.",
-      fields,
+      url: "https://staging.acme.test/account",
     });
-    expect(result).toEqual({ status: "saved", files });
+    expect(result).toEqual({
+      status: "found",
+      secrets: [{ key: "STAGING_QA", tags: ["staging", "qa"], file }],
+    });
     expect(dispatched[0]).toMatchObject({
       type: "secret_request.record",
       secretStatus: "pending",
+      label: "the staging QA password",
+      url: "https://staging.acme.test/account",
       delivery: "file",
-      fields,
+      vault: { tags: ["staging", "qa", "password"] },
     });
   }).pipe(Effect.provide(layer), Effect.runPromise);
 });

@@ -343,6 +343,13 @@ export function CommandPalette(props: {
         run: () => openSettings(navigation, "SettingsScheduledTasks"),
       },
       {
+        key: "savedSecrets",
+        kind: "action",
+        title: gt("Saved secrets"),
+        searchTerms: ["api key", "token", "password", "keychain"],
+        run: () => openSettings(navigation, "SettingsSecrets"),
+      },
+      {
         key: "usage",
         kind: "action",
         title: gt("Usage", { $context: "command, opens usage settings" }),

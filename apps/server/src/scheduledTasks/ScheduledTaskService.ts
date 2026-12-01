@@ -56,7 +56,7 @@ import * as Metrics from "../observability/Metrics.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { OrchestratorDispatchError } from "../orchestration-v2/Orchestrator.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
-import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as SecretVault from "../secrets/SecretVault.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
@@ -494,7 +494,7 @@ export const layer = Layer.effect(
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const serviceScope = yield* Effect.scope;
     const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
-    const secretRequests = yield* SecretRequests.SecretRequests;
+    const secretVault = yield* SecretVault.SecretVault;
     const scheduler = yield* Scheduler.Scheduler;
     const readWebhookOrigin = yield* ScheduledTaskWebhookOrigin;
     const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
@@ -1553,25 +1553,25 @@ export const layer = Layer.effect(
               const existing = existingTask === null ? null : yield* findWebhookCredentials(id);
               const token = existing?.token ?? (yield* newWebhookToken);
               const signature = input.schedule.type === "webhook" ? input.schedule.signature : null;
-              // A secretRef is a value the user entered for an agent; this
-              // save consumes it, so it cannot be used again. A replay of a
-              // save that already used it keeps the secret that save stored.
-              const replay = input.commandId !== undefined && existing?.secret != null;
-              const fromRef =
-                signature?.secretRef === undefined
+              // A saved secret's key names the value without the agent ever seeing it.
+              const fromKey =
+                signature?.secretKey === undefined
                   ? undefined
-                  : yield* secretRequests
-                      .consume({ ref: signature.secretRef, projectId: input.projectId })
-                      .pipe(
-                        Effect.catch((error) =>
-                          replay
-                            ? Effect.void
-                            : Effect.fail(taskError(error.message, { taskId: id })),
-                        ),
-                      );
-              // A ref, when given, is the only source: a plain secret sent
-              // alongside it must not replace what a replayed save stored.
-              const provided = signature?.secretRef === undefined ? signature?.secret : fromRef;
+                  : yield* secretVault.readByKey(signature.secretKey).pipe(
+                      Effect.mapError((error) => taskError(error.message, { taskId: id })),
+                      Effect.flatMap(
+                        Option.match({
+                          onNone: () =>
+                            taskError(
+                              `No saved secret has the key ${signature.secretKey}. Find it with search_secrets.`,
+                              { taskId: id },
+                            ),
+                          onSome: Effect.succeed,
+                        }),
+                      ),
+                    );
+              // A key, when given, is the only source: a plain secret sent alongside it is ignored.
+              const provided = signature?.secretKey === undefined ? signature?.secret : fromKey;
               const secret = signature == null ? null : (provided ?? existing?.secret ?? null);
               const secretChanged =
                 signature == null || provided !== undefined || existing === null;

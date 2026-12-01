@@ -14,8 +14,8 @@ import {
   OrchestratorMcpDeleteScheduledTaskInput,
   OrchestratorMcpDeleteScheduledTaskResult,
   OrchestratorMcpEnvironmentTarget,
-  OrchestratorMcpRequestSecretInput,
-  OrchestratorMcpRequestSecretResult,
+  OrchestratorMcpSearchSecretsInput,
+  OrchestratorMcpSearchSecretsResult,
   OrchestratorMcpFailure,
   OrchestratorMcpListScheduledTasksInput,
   OrchestratorMcpListScheduledTasksResult,
@@ -206,16 +206,16 @@ const DeleteScheduledTaskTool = Tool.make("delete_scheduled_task", {
   .annotate(Tool.Title, "Delete a scheduled task")
   .annotate(Tool.Destructive, true);
 
-const RequestSecretTool = Tool.make("request_secret", {
+const SearchSecretsTool = Tool.make("search_secrets", {
   description:
-    'Ask for secrets in a private card, one value per single-line input; never combine values in one. Open it, don\'t offer it. Returns one-use `secretRef`, or `delivery: "file"` a file read only in its command, e.g. `adb pair <ip:port> "$(cat <file>)"`. Asked how: call now. Sign-in link: `url`. Pasted secret for child/script: `value`. Never from an old thread.',
-  parameters: OrchestratorMcpRequestSecretInput,
-  success: OrchestratorMcpRequestSecretResult,
+    'Find a secret (API key, token, password, PIN, pairing code) by what it is for. Matches come back as owner-only files: read each only inside its command, e.g. `TOKEN="$(cat <file>)" cmd`, and never print it. No match: the user is asked to add it, and this call waits. Never ask in chat.',
+  parameters: OrchestratorMcpSearchSecretsInput,
+  success: OrchestratorMcpSearchSecretsResult,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
   dependencies,
 })
-  .annotate(Tool.Title, "Request a secret from the user")
+  .annotate(Tool.Title, "Search saved secrets")
   .annotate(Tool.Destructive, false)
   // Claude Code defers MCP tools behind ToolSearch; agents that never load this one ask in chat.
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true })
@@ -372,7 +372,7 @@ export const OrchestratorToolkit = Toolkit.make(
   ScheduleTaskTool,
   ListScheduledTasksTool,
   DeleteScheduledTaskTool,
-  RequestSecretTool,
+  SearchSecretsTool,
   CreateThreadsTool,
   ThreadListTool,
   ThreadReadTool,

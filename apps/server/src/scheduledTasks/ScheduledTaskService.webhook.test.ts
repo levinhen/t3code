@@ -7,7 +7,6 @@ import {
   type ManagedPolicyDocument,
   ScheduledTaskUpsertInput,
   ScheduledTaskWebhookDeliveryId,
-  SecretRequestError,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -16,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as EffectScheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
@@ -26,7 +26,7 @@ import * as Tracer from "effect/Tracer";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as SecretVault from "../secrets/SecretVault.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
@@ -160,7 +160,7 @@ const withService = <A, E>(
     readonly service: ScheduledTaskService.ScheduledTaskService["Service"];
     readonly launches: Queue.Queue<LaunchInput>;
     readonly sql: SqlClient.SqlClient;
-    readonly secretsByRef: Map<string, string>;
+    readonly savedSecrets: Map<string, string>;
   }) => Effect.Effect<A, E, never>,
   options: {
     readonly onFrame?: () => void;
@@ -180,7 +180,7 @@ const withService = <A, E>(
 ) =>
   Effect.gen(function* () {
     const launches = yield* Queue.unbounded<LaunchInput>();
-    const secretsByRef = new Map<string, string>();
+    const savedSecrets = new Map<string, string>();
     const layerDependencies = Layer.mergeAll(
       NodePlatformCrypto.layerDigest,
       NodePlatformCrypto.layerMac,
@@ -241,14 +241,8 @@ const withService = <A, E>(
         isScratchProject: () => Effect.succeed(false),
       }),
       Layer.mock(ThreadManagementService.ThreadManagementService)({}),
-      Layer.mock(SecretRequests.SecretRequests)({
-        consume: ({ ref }) => {
-          const value = secretsByRef.get(ref);
-          secretsByRef.delete(ref);
-          return value === undefined
-            ? Effect.fail(new SecretRequestError({ reason: "ref_unavailable" }))
-            : Effect.succeed(value);
-        },
+      Layer.mock(SecretVault.SecretVault)({
+        readByKey: (key) => Effect.succeed(Option.fromUndefinedOr(savedSecrets.get(key))),
       }),
       Layer.succeed(
         ScheduledTaskService.ScheduledTaskWebhookOrigin,
@@ -259,7 +253,7 @@ const withService = <A, E>(
     return yield* Effect.gen(function* () {
       const service = yield* ScheduledTaskService.ScheduledTaskService;
       const sql = yield* SqlClient.SqlClient;
-      return yield* body({ service, launches, sql, secretsByRef });
+      return yield* body({ service, launches, sql, savedSecrets });
     }).pipe(
       Effect.provide(
         Layer.fresh(ScheduledTaskService.layer.pipe(Layer.provide(layerDependencies))),
@@ -830,17 +824,24 @@ it.effect("skips a held request older than the task's max age", () =>
 const githubSignature = (secret: string) =>
   `sha256=${NodeCrypto.createHmac("sha256", secret).update(pullRequestBody).digest("hex")}`;
 
-it.effect("a signature can take the user's secret by ref, which works only once", () =>
-  withService(({ service, launches, secretsByRef }) =>
+it.effect("a signature can take a saved secret by its key", () =>
+  withService(({ service, launches, savedSecrets }) =>
     Effect.gen(function* () {
-      secretsByRef.set("secret-ref:00000000000000000000000000000001", "github-secret");
-      const githubSchedule = (secretRef: string) => ({
+      savedSecrets.set("GITHUB_WEBHOOK_SECRET", "github-secret");
+      const githubSchedule = (secretKey: string, secret?: string) => ({
         type: "webhook",
-        signature: { header: "x-hub-signature-256", encoding: "hex", prefix: "sha256=", secretRef },
+        signature: {
+          header: "x-hub-signature-256",
+          encoding: "hex",
+          prefix: "sha256=",
+          secretKey,
+          ...(secret === undefined ? {} : { secret }),
+        },
       });
+      // A key, when given, is the only source: a plain secret beside it is ignored.
       const { task } = yield* service.upsert(
         yield* webhookTaskInput({
-          schedule: githubSchedule("secret-ref:00000000000000000000000000000001"),
+          schedule: githubSchedule("GITHUB_WEBHOOK_SECRET", "made-up-secret"),
         }),
       );
       assert.isTrue(task.webhook!.hasSecret);
@@ -855,64 +856,15 @@ it.effect("a signature can take the user's secret by ref, which works only once"
       assert.equal(signed._tag, "accepted");
       yield* Queue.take(launches);
 
-      const reused = yield* service
+      const unknown = yield* service
         .upsert(
           yield* webhookTaskInput({
             id: "scheduled-task:other",
-            schedule: githubSchedule("secret-ref:00000000000000000000000000000001"),
+            schedule: githubSchedule("NOT_SAVED"),
           }),
         )
         .pipe(Effect.flip);
-      assert.include(reused.message, "already used");
-    }),
-  ),
-);
-
-it.effect("a retried save with an already used secretRef keeps the stored secret", () =>
-  withService(({ service, launches, secretsByRef }) =>
-    Effect.gen(function* () {
-      secretsByRef.set("secret-ref:00000000000000000000000000000002", "github-secret");
-      const save = webhookTaskInput({
-        id: undefined,
-        commandId: "command:mcp:schedule-task:release-hook",
-        schedule: {
-          type: "webhook",
-          signature: {
-            header: "x-hub-signature-256",
-            encoding: "hex",
-            prefix: "sha256=",
-            secretRef: "secret-ref:00000000000000000000000000000002",
-          },
-        },
-      });
-      const first = yield* service.upsert(yield* save);
-      const retried = yield* service.upsert(
-        yield* webhookTaskInput({
-          id: undefined,
-          commandId: "command:mcp:schedule-task:release-hook",
-          schedule: {
-            type: "webhook",
-            signature: {
-              header: "x-hub-signature-256",
-              encoding: "hex",
-              prefix: "sha256=",
-              secretRef: "secret-ref:00000000000000000000000000000002",
-              secret: "made-up-secret",
-            },
-          },
-        }),
-      );
-      assert.equal(retried.task.id, first.task.id);
-      const signed = yield* service.triggerWebhook(
-        requestFor(retried.task, {
-          headers: {
-            "content-type": "application/json",
-            "x-hub-signature-256": githubSignature("github-secret"),
-          },
-        }),
-      );
-      assert.equal(signed._tag, "accepted");
-      yield* Queue.take(launches);
+      assert.include(unknown.message, "No saved secret has the key NOT_SAVED");
     }),
   ),
 );

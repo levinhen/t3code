@@ -2,6 +2,7 @@ import type { EnvironmentId, SecretProviderConfig, SecretProviderId } from "@t3t
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
+import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
 
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import type { EnvironmentPresentation } from "../../state/environments";
@@ -17,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { SavedSecretsSection } from "./SavedSecretsSettings";
 import { SecretProviderDialog } from "./SecretProviderDialog";
 import { classifySecretProvider } from "./SecretProviderDialog.logic";
 import { secretProviderUses } from "./SecretsSettings.logic";
@@ -39,11 +41,24 @@ export function SecretsSettingsPanel() {
   const setting = useSearchableSetting();
   const { scope, environment } = useSettingsScope();
   const connected = environment?.connection.phase === "connected";
+  const projectScoped = scope.kind === "project" || scope.kind === "checkout";
+  // Saved secrets need no flag; secret providers stay behind theirs.
+  const showProviders =
+    !connected ||
+    environment.serverConfig === null ||
+    hasFeatureFlag(environment.serverConfig, "secretProviders");
   return (
     <SettingsPageContainer>
-      {connected &&
-      environment.serverConfig !== null &&
-      environment.serverConfig.secretProviderSettings !== true ? (
+      {connected && environment.serverConfig?.secretVault === true ? (
+        <SavedSecretsSection
+          key={`vault-${environment.environmentId}`}
+          environmentId={environment.environmentId}
+          readOnly={projectScoped}
+        />
+      ) : null}
+      {!showProviders ? null : connected &&
+        environment.serverConfig !== null &&
+        environment.serverConfig.secretProviderSettings !== true ? (
         <SettingsSection {...setting("secret-providers")}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             <T>
@@ -55,7 +70,7 @@ export function SecretsSettingsPanel() {
         <EnvironmentSecretProviders
           key={environment.environmentId}
           environment={environment}
-          projectScoped={scope.kind === "project" || scope.kind === "checkout"}
+          projectScoped={projectScoped}
         />
       ) : (
         <SettingsSection {...setting("secret-providers")}>

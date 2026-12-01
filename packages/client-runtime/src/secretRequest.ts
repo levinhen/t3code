@@ -283,7 +283,11 @@ export function secretRequestAnswerInput(
   return { ...base, answer: { type: "save", values: Object.fromEntries(entries) } };
 }
 
-const USER_FACING_FAILURE_TAGS = new Set(["SecretRequestError", "EnvironmentAuthorizationError"]);
+const USER_FACING_FAILURE_TAGS = new Set([
+  "SecretRequestError",
+  "SecretVaultError",
+  "EnvironmentAuthorizationError",
+]);
 
 /**
  * Only known server errors pass their message through: anything else (transport or encoding

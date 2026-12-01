@@ -399,6 +399,10 @@
       "types": "./src/state/issueTrackers.ts",
       "default": "./src/state/issueTrackers.ts"
     },
+    "./state/secret-vault": {
+      "types": "./src/state/secretVault.ts",
+      "default": "./src/state/secretVault.ts"
+    },
     "./state/source-control": {
       "types": "./src/state/sourceControl.ts",
       "default": "./src/state/sourceControl.ts"

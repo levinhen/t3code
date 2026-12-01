@@ -6,7 +6,6 @@ import {
   IsoDateTime,
   ProjectId,
   ScheduledTaskId,
-  SecretRef,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -17,6 +16,7 @@ import {
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
 } from "./orchestrationV2.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
+import { SecretVaultKey } from "./secretVault.ts";
 
 const TimeOfDay = TrimmedNonEmptyString.check(
   Schema.isPattern(/^([01]?\d|2[0-3]):([0-5]\d)$/),
@@ -174,8 +174,8 @@ const ScheduledTaskUpsertWebhookSchedule = Schema.Struct({
         secret: Schema.optional(TrimmedNonEmptyString).annotate({
           description: "Default: stored secret.",
         }),
-        secretRef: Schema.optional(SecretRef).annotate({
-          description: "From `request_secret`. Instead of `secret`. Spent by this save.",
+        secretKey: Schema.optional(SecretVaultKey).annotate({
+          description: "A saved secret's key from `search_secrets`. Instead of `secret`.",
         }),
       }),
     ),

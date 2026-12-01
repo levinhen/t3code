@@ -73,6 +73,13 @@ const SETTINGS_SEARCH_TERMS = {
     msg("microphone order", { $context: "settings search keyword" }),
     msg("bluetooth", { $context: "settings search keyword" }),
   ],
+  SettingsSecrets: [
+    msg("api key", { $context: "settings search keyword" }),
+    msg("token", { $context: "settings search keyword" }),
+    msg("password", { $context: "settings search keyword" }),
+    msg("secrets", { $context: "settings search keyword" }),
+    msg("keychain", { $context: "settings search keyword" }),
+  ],
   SettingsScheduledTasks: [
     msg("automations", { $context: "settings search keyword" }),
     msg("schedule", { $context: "settings search keyword" }),

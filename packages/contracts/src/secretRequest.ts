@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
 import { SecretReference } from "./secretReference.ts";
+import { SECRET_VAULT_MAX_TAGS, SecretVaultKey, SecretVaultTag } from "./secretVault.ts";
 
 /** The http(s) page a secret card may open, or null for anything else. */
 export function secretRequestPageUrl(value: string): URL | null {
@@ -28,6 +29,14 @@ export const SecretRequestAnswerInput = Schema.Struct({
     Schema.Struct({ type: Schema.Literal("decline") }),
     /** Read once through a configured secret provider; only servers advertising `secretRequestReferences` accept it. */
     Schema.Struct({ type: Schema.Literal("reference"), reference: SecretReference }),
+    /** Answers a `search_secrets` card; `keep` also saves it for later searches. */
+    Schema.Struct({
+      type: Schema.Literal("vault"),
+      secret: TrimmedNonEmptyString,
+      key: Schema.optional(SecretVaultKey),
+      tags: Schema.Array(SecretVaultTag).check(Schema.isMaxLength(SECRET_VAULT_MAX_TAGS)),
+      keep: Schema.Boolean,
+    }),
   ]),
 });
 export type SecretRequestAnswerInput = typeof SecretRequestAnswerInput.Type;
@@ -53,12 +62,11 @@ const SECRET_REQUEST_FAILURE_MESSAGES = {
   record_failed: "Saved the secret, but could not update the request.",
   invalid_ref: "That secretRef is not valid.",
   read_failed: "Could not read the secret.",
-  ref_unavailable:
-    "That secretRef was already used or does not exist. Ask the user again with request_secret.",
-  ref_expired: "That secretRef expired. Ask the user again with request_secret.",
+  ref_unavailable: "That secret was already used or does not exist.",
+  ref_expired: "That secret expired.",
   consume_failed: "Could not use that secretRef. Try again.",
-  not_a_file_request:
-    'The user did not save this secret for shell use. Ask again with request_secret and delivery: "file".',
+  not_a_file_request: "The user did not save this secret for shell use.",
+  vault_failed: "Could not save the secret for later.",
 } as const;
 
 export const SecretRequestFailureReason = Schema.Literals(

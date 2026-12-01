@@ -1,0 +1,190 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { assert, it } from "@effect/vitest";
+import { SecretVaultEntryId, type SecretVaultEntry } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
+import * as SecretVault from "./SecretVault.ts";
+
+const KEY_A = "11".repeat(32);
+const KEY_B = "22".repeat(32);
+
+const memoryStore = (stored: Map<string, Uint8Array>) =>
+  Layer.succeed(
+    ServerSecretStore.ServerSecretStore,
+    ServerSecretStore.ServerSecretStore.of({
+      get: (name) => Effect.sync(() => Option.fromNullishOr(stored.get(name))),
+      set: (name, value) => Effect.sync(() => void stored.set(name, value)),
+      create: (name, value) => Effect.sync(() => void stored.set(name, value)),
+      getOrCreateRandom: () => Effect.die("unused"),
+      remove: (name) => Effect.sync(() => void stored.delete(name)),
+    }),
+  );
+
+const withVault = <A, E>(
+  stored: Map<string, Uint8Array>,
+  key: string | undefined,
+  body: (vault: SecretVault.SecretVault["Service"]) => Effect.Effect<A, E>,
+) =>
+  SecretVault.SecretVault.pipe(
+    Effect.flatMap(body),
+    Effect.provide(
+      SecretVault.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            memoryStore(stored),
+            NodeCrypto.layer,
+            // The vault reads only the key from the server's config.
+            Layer.succeed(
+              ServerConfig.ServerConfig,
+              (key === undefined ? {} : { secretVaultKey: Redacted.make(key) }) as never,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+
+it.effect("keys come from the tags unless the user gives one, and never repeat", () =>
+  withVault(new Map(), KEY_A, (vault) =>
+    Effect.gen(function* () {
+      yield* vault.save({ value: "cf-1", tags: ["cloudflare", "api-token"] });
+      yield* vault.save({ value: "cf-2", tags: ["Cloudflare", "API token"] });
+      yield* vault.save({ value: "pin", tags: [] });
+      const custom = yield* vault.save({ value: "ghp", key: "GH_TOKEN", tags: ["github"] });
+      assert.isTrue(custom.customKey);
+      const { entries, storage } = yield* vault.list;
+      assert.equal(storage, "keychain");
+      assert.deepEqual(
+        entries.map((entry) => [entry.key, entry.tags]),
+        [
+          ["CLOUDFLARE_API_TOKEN", ["cloudflare", "api-token"]],
+          ["CLOUDFLARE_API_TOKEN_2", ["cloudflare", "api-token"]],
+          ["SECRET_1", []],
+          ["GH_TOKEN", ["github"]],
+        ],
+      );
+      const taken = yield* vault
+        .save({ value: "x", key: "cloudflare_api_token", tags: [] })
+        .pipe(Effect.flip);
+      assert.equal(taken.reason, "key_taken");
+      assert.equal(yield* vault.previewKey(["cloudflare", "api-token"]), "CLOUDFLARE_API_TOKEN_3");
+      // Editing keeps the value when none is sent, and the entry keeps its own key.
+      const edited = yield* vault.save({
+        id: custom.id,
+        key: "GH_TOKEN",
+        tags: ["github", "work"],
+      });
+      assert.deepEqual(edited.tags, ["github", "work"]);
+      assert.deepEqual(yield* vault.readByKey("gh_token"), Option.some("ghp"));
+      const missing = yield* vault.save({ tags: ["new"] }).pipe(Effect.flip);
+      assert.equal(missing.reason, "value_required");
+      yield* vault.remove({ id: custom.id });
+      assert.isTrue(Option.isNone(yield* vault.readByKey("GH_TOKEN")));
+    }),
+  ),
+);
+
+it.effect("values are sealed with the desktop's key, and stay locked without it", () =>
+  Effect.gen(function* () {
+    const stored = new Map<string, Uint8Array>();
+    yield* withVault(stored, KEY_A, (vault) =>
+      vault.save({ value: "cf-fixture-token", tags: ["cloudflare"] }),
+    );
+    const sealed = stored.get("secret-vault");
+    assert.isTrue(text(sealed).startsWith("T3V1"));
+    assert.notInclude(text(sealed), "cf-fixture-token");
+    assert.notInclude(text(sealed), "cloudflare");
+
+    for (const key of [undefined, KEY_B]) {
+      yield* withVault(stored, key, (vault) =>
+        Effect.gen(function* () {
+          assert.equal((yield* vault.list.pipe(Effect.flip)).reason, "locked");
+          assert.equal((yield* vault.search("cloudflare").pipe(Effect.flip)).reason, "locked");
+          const refused = yield* vault.save({ value: "x", tags: [] }).pipe(Effect.flip);
+          assert.equal(refused.reason, "locked");
+        }),
+      );
+      assert.strictEqual(stored.get("secret-vault"), sealed);
+    }
+
+    const found = yield* withVault(stored, KEY_A, (vault) => vault.search("cloudflare"));
+    assert.deepEqual(
+      found.map((match) => match.value),
+      ["cf-fixture-token"],
+    );
+  }),
+);
+
+it.effect("a vault saved without a key is sealed once the desktop sends one", () =>
+  Effect.gen(function* () {
+    const stored = new Map<string, Uint8Array>();
+    const storage = yield* withVault(stored, undefined, (vault) =>
+      vault.save({ value: "pin-1", tags: ["pixel"] }).pipe(
+        Effect.andThen(vault.list),
+        Effect.map((list) => list.storage),
+      ),
+    );
+    assert.equal(storage, "file");
+    assert.isTrue(text(stored.get("secret-vault")).startsWith("T3V0"));
+    yield* withVault(stored, KEY_A, (vault) =>
+      Effect.gen(function* () {
+        assert.lengthOf((yield* vault.list).entries, 1);
+        yield* vault.save({ value: "pin-2", tags: ["pixel", "work"] });
+      }),
+    );
+    assert.isTrue(text(stored.get("secret-vault")).startsWith("T3V1"));
+    assert.notInclude(text(stored.get("secret-vault")), "pin-1");
+  }),
+);
+
+const entry = (key: string, tags: ReadonlyArray<string>, updatedAt = "2026-11-01T00:00:00Z") =>
+  ({
+    id: SecretVaultEntryId.make(`sv_${key.toLowerCase()}`),
+    key,
+    customKey: false,
+    tags,
+    createdAt: updatedAt,
+    updatedAt,
+  }) satisfies SecretVaultEntry;
+
+it("search matches the words that name a secret, not the kind of secret", () => {
+  const entries = [
+    entry("CLOUDFLARE_API_TOKEN", ["cloudflare", "api-token"]),
+    entry("GITHUB_PERSONAL", ["github", "personal"], "2026-11-02T00:00:00Z"),
+    entry("GITHUB_WORK", ["github", "work"], "2026-11-03T00:00:00Z"),
+    entry("OPENAI_API_KEY", ["openai", "api-key"]),
+    entry("PROD_DB", ["数据库", "生产"]),
+  ];
+  const keys = (query: string) =>
+    SecretVault.rankSecretVaultEntries(entries, query).map((match) => match.key);
+  assert.deepEqual(keys("cloudflare api token"), ["CLOUDFLARE_API_TOKEN"]);
+  // Both GitHub entries match; "token" alone must not pull in OpenAI's.
+  assert.deepEqual(keys("github token"), ["GITHUB_WORK", "GITHUB_PERSONAL"]);
+  assert.deepEqual(keys("the work GitHub PAT"), ["GITHUB_WORK"]);
+  assert.deepEqual(keys("OPENAI_API_KEY"), ["OPENAI_API_KEY"]);
+  assert.deepEqual(keys("api key"), ["OPENAI_API_KEY"]);
+  assert.deepEqual(keys("生产数据库密码"), ["PROD_DB"]);
+  assert.deepEqual(keys("stripe secret key"), []);
+  assert.deepEqual(keys("cloud"), ["CLOUDFLARE_API_TOKEN"]);
+});
+
+it("a searched-for secret starts with the query's words as tags", () => {
+  assert.deepEqual(SecretVault.suggestSecretTags("the Staging QA password for acme"), [
+    "staging",
+    "qa",
+    "password",
+    "acme",
+  ]);
+  assert.deepEqual(SecretVault.suggestSecretTags("Cloudflare API token"), [
+    "cloudflare",
+    "api",
+    "token",
+  ]);
+});

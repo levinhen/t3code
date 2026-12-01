@@ -19,10 +19,17 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  EMPTY_SECRET_VAULT_DRAFT,
+  secretVaultFailureMessage,
+  secretVaultRequestAnswer,
+  type SecretVaultDraft,
+} from "@t3tools/client-runtime/state/secret-vault";
+import {
   AuthProvidersManageScope,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type SecretProviderId,
+  type SecretRequestAnswerInput,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
@@ -38,13 +45,27 @@ import {
 } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 
+import { useEnvironmentQuery } from "../../state/query";
+import { secretVaultEnvironment } from "../../state/secretVault";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "../ui/dialog";
 import { Input } from "../ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
+import { Label } from "../ui/label";
+import { Switch } from "../ui/switch";
 import { SecretSourceSelect } from "../settings/SecretSourceInput";
+import { SecretVaultFields } from "../settings/SecretVaultFields";
 import { WorkLogRow } from "./WorkLog";
 
 export function SecretRequestCard(props: {
@@ -74,7 +95,202 @@ export function SecretRequestCard(props: {
       />
     );
   }
+  if (item.vault !== undefined) {
+    return <PendingVaultRequest environmentId={props.environmentId} item={item} />;
+  }
   return <PendingSecretRequestForm environmentId={props.environmentId} item={item} />;
+}
+
+// Cards whose dialog the user closed with "Not now", so a remount does not open it again.
+const dismissedVaultDialogs = new Set<string>();
+
+/**
+ * An agent's `search_secrets` found nothing: the user adds the secret, by default for later
+ * searches too. The form opens in a dialog right away; the card stays to reopen it.
+ */
+function PendingVaultRequest(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+}) {
+  const { item } = props;
+  const gt = useGT();
+  const messages = useMessages();
+  const canKeep = useAtomValue(secretVaultEnvironment.save.permissionAtom(props.environmentId));
+  const vault = useEnvironmentQuery(
+    canKeep ? secretVaultEnvironment.list({ environmentId: props.environmentId, input: {} }) : null,
+  );
+  const answer = useAtomCommand(serverEnvironment.answerSecretRequest, {
+    label: "answer secret request",
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const [open, setOpen] = useState(() => !dismissedVaultDialogs.has(item.id));
+  const [draft, setDraft] = useState<SecretVaultDraft>(() => ({
+    ...EMPTY_SECRET_VAULT_DRAFT,
+    tags: item.vault?.tags ?? [],
+  }));
+  const [keep, setKeep] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const keeping = keep && canKeep;
+  const input = secretVaultRequestAnswer(item, draft, keeping);
+  const link = secretRequestLink(item);
+
+  const close = () => {
+    dismissedVaultDialogs.add(item.id);
+    setOpen(false);
+  };
+  const send = async (reply: SecretRequestAnswerInput | null) => {
+    if (reply === null || submitting) return;
+    setSubmitting(true);
+    setError(null);
+    // A password field that closes with text in it can prompt to save a login, so the value is
+    // cleared first and put back if the answer fails.
+    const typed = draft;
+    setDraft({ ...draft, value: "" });
+    const result = await answer({ environmentId: props.environmentId, input: reply }).finally(() =>
+      setSubmitting(false),
+    );
+    if (result._tag === "Success") {
+      close();
+      return;
+    }
+    setDraft(typed);
+    if (!isAtomCommandInterrupted(result)) {
+      setError(secretVaultFailureMessage(squashAtomCommandFailure(result), messages));
+    }
+  };
+  const decline = () =>
+    void send({ threadId: item.threadId, turnItemId: item.id, answer: { type: "decline" } });
+
+  return (
+    <div
+      data-v2-item-type={item.type}
+      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/60 bg-card p-4"
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="text-sm font-medium text-foreground">
+          <T>
+            The agent needs a secret: <Var>{item.label}</Var>
+          </T>
+        </p>
+        {item.reason.trim() ? (
+          <p className="text-sm wrap-anywhere text-muted-foreground">{item.reason}</p>
+        ) : null}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <p className="flex min-w-0 grow basis-52 items-center gap-1.5 text-xs text-muted-foreground">
+          <ShieldCheckIcon className="size-3.5 shrink-0" aria-hidden />
+          <T>No saved secret matched. Add it, and the agent gets it as a private file.</T>
+        </p>
+        <div className="ms-auto flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            disabled={submitting}
+            onClick={decline}
+          >
+            <T>Decline</T>
+          </Button>
+          <Button type="button" size="xs" onClick={() => setOpen(true)}>
+            <T>Add secret</T>
+          </Button>
+        </div>
+      </div>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
+      >
+        <DialogPopup className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{gt("Add a secret for the agent")}</DialogTitle>
+            <DialogDescription>
+              <T>
+                It searched for <Var>{item.label}</Var> and found nothing saved.
+              </T>
+              {item.reason.trim() ? ` ${item.reason}` : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel>
+            <form
+              id={`vault-request-${item.id}`}
+              className="grid gap-4"
+              autoComplete="off"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void send(input);
+              }}
+            >
+              {link !== null ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start"
+                  render={<a href={link.href} target="_blank" rel="noopener noreferrer" />}
+                >
+                  <T>
+                    Open <Var>{link.host}</Var>
+                  </T>
+                  <ExternalLinkIcon aria-hidden />
+                </Button>
+              ) : null}
+              <SecretVaultFields
+                idPrefix={`vault-request-${item.id}`}
+                draft={draft}
+                onChange={setDraft}
+                entries={vault.data?.entries ?? []}
+                disabled={submitting}
+                autoFocusValue
+              />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <Label htmlFor={`vault-request-${item.id}-keep`}>
+                    <T>Keep for later searches</T>
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    {canKeep ? (
+                      <T>Off for a one-time code: the agent gets it once.</T>
+                    ) : (
+                      <T>Saving secrets needs the providers permission, so this is used once.</T>
+                    )}
+                  </p>
+                </div>
+                <Switch
+                  id={`vault-request-${item.id}-keep`}
+                  checked={keeping}
+                  disabled={!canKeep || submitting}
+                  onCheckedChange={setKeep}
+                />
+              </div>
+              {error !== null ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {error}
+                </p>
+              ) : null}
+            </form>
+          </DialogPanel>
+          <DialogFooter variant="bare">
+            <Button variant="ghost-muted" disabled={submitting} onClick={decline}>
+              <T>Decline</T>
+            </Button>
+            <Button variant="outline" disabled={submitting} onClick={close}>
+              <T>Not now</T>
+            </Button>
+            <Button
+              type="submit"
+              form={`vault-request-${item.id}`}
+              disabled={input === null || submitting}
+            >
+              <T>Give to agent</T>
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
+    </div>
+  );
 }
 
 const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];

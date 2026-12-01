@@ -11,6 +11,7 @@ vi.mock("./useAvailableSettingsSearchItems", () => ({
     { id: "theme", title: "Theme", to: "/settings/appearance" },
   ],
   useHasSecretProvidersEnvironment: () => false,
+  useHasSecretVaultEnvironment: () => false,
 }));
 
 it("ignores composing keys in the search", async () => {

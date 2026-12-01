@@ -15,7 +15,6 @@ import {
   RunId,
   RuntimeRequestId,
   ScheduledTaskId,
-  SecretRef,
   ThreadId,
   TrimmedNonEmptyString,
   TurnItemId,
@@ -810,36 +809,12 @@ export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
 export type OrchestratorMcpUpdateScheduledTaskInput =
   typeof OrchestratorMcpUpdateScheduledTaskInput.Type;
 
-// Not trimmed: whitespace in a password matters. The check stays out of the advertised schema.
-const PastedSecretValue = Schema.String.check(
-  Schema.makeFilter((value: string) => value.length > 0, { expected: "a non-empty string" }),
-);
-
-const RequestSecretFields = Schema.Array(
-  Schema.Struct({
-    name: TrimmedNonEmptyString.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_]{0,31}$/)),
-    label: TrimmedNonEmptyString,
-    placeholder: Schema.optional(TrimmedNonEmptyString),
-    secret: Schema.optional(Schema.Boolean).annotate({
-      description: "false shows the typed value, e.g. an email.",
-    }),
-  }),
-)
-  .check(Schema.isMinLength(1), Schema.isMaxLength(8))
-  .check(
-    Schema.makeFilter((fields) =>
-      new Set(fields.map((field) => field.name)).size === fields.length
-        ? true
-        : "Field names must be unique.",
-    ),
-  );
-
-export const OrchestratorMcpRequestSecretInput = Schema.Struct({
-  label: TrimmedNonEmptyString.annotate({
-    description: "Card title, such as 'GitHub webhook secret'.",
+export const OrchestratorMcpSearchSecretsInput = Schema.Struct({
+  query: TrimmedNonEmptyString.check(Schema.isMaxLength(200)).annotate({
+    description: "What the secret is for, e.g. 'cloudflare api token' or 'sudo password'.",
   }),
   reason: TrimmedNonEmptyString.annotate({
-    description: "What it is for and where to get it. A link goes in `url`.",
+    description: "Shown if the user must add it: what it is for and where to get it.",
   }),
   url: Schema.optional(
     TrimmedNonEmptyString.check(
@@ -848,18 +823,7 @@ export const OrchestratorMcpRequestSecretInput = Schema.Struct({
       }),
     ),
   ).annotate({
-    description: "Sign-in or setup page for the value. Shown as a button.",
-  }),
-  placeholder: Schema.optional(TrimmedNonEmptyString),
-  delivery: Schema.optional(Schema.Literals(["secretRef", "file"])).annotate({
-    description: "secretRef (default) for a T3 tool; file for a command.",
-  }),
-  fields: Schema.optional(RequestSecretFields).annotate({
-    description:
-      'Values only the user has, in one card, e.g. email + password, with delivery "file". Returns `files` by name.',
-  }),
-  value: Schema.optional(PastedSecretValue).annotate({
-    description: "Pasted in this thread; no card.",
+    description: "Sign-in or setup page, shown as a button if the user must add it.",
   }),
   /** Default 10 minutes. */
   timeoutMs: Schema.optional(
@@ -869,37 +833,34 @@ export const OrchestratorMcpRequestSecretInput = Schema.Struct({
     description: "Retry key.",
   }),
 });
-export type OrchestratorMcpRequestSecretInput = typeof OrchestratorMcpRequestSecretInput.Type;
+export type OrchestratorMcpSearchSecretsInput = typeof OrchestratorMcpSearchSecretsInput.Type;
 
-export const OrchestratorMcpRequestSecretResult = Schema.Union([
-  Schema.Struct({
-    status: Schema.Literal("saved"),
-    secretRef: SecretRef.annotate({
-      description: "One-use. Pass to a tool that accepts a secretRef. You never see the value.",
-    }),
+export const OrchestratorMcpFoundSecret = Schema.Struct({
+  key: Schema.String.annotate({ description: "Its name, fit for an env var." }),
+  tags: Schema.Array(Schema.String),
+  file: Schema.String.annotate({
+    description:
+      "Owner-only file with the value. Read it inside commands and never print it. Deleted after 24 hours.",
   }),
+});
+export type OrchestratorMcpFoundSecret = typeof OrchestratorMcpFoundSecret.Type;
+
+export const OrchestratorMcpSearchSecretsResult = Schema.Union([
   Schema.Struct({
-    status: Schema.Literal("saved").annotate({ description: "file holds the value." }),
-    file: Schema.String.annotate({
-      description:
-        "Owner-only file with the value. Read it inside commands and never print it. Deleted after 24 hours.",
-    }),
-  }),
-  Schema.Struct({
-    status: Schema.Literal("saved"),
-    files: Schema.Record(Schema.String, Schema.String).annotate({
-      description: "One file per field name, used like `file`.",
+    status: Schema.Literal("found"),
+    secrets: Schema.Array(OrchestratorMcpFoundSecret).annotate({
+      description: "Best matches first. Pick by key and tags.",
     }),
   }),
   Schema.Struct({
     status: Schema.Literals(["declined", "cancelled", "timed_out"]).annotate({
       description:
-        "declined: user chose not to; don't ask again. cancelled: ended with the run. timed_out: no answer in time. After cancelled or timed_out, ask again with a new `clientRequestId` only if still needed.",
+        "Nothing matched and the user did not add it. declined: don't ask again. cancelled: ended with the run. timed_out: no answer in time. After cancelled or timed_out, search again with a new `clientRequestId` only if still needed.",
     }),
     note: Schema.optional(Schema.String).annotate({ description: "What to do next." }),
   }),
 ]);
-export type OrchestratorMcpRequestSecretResult = typeof OrchestratorMcpRequestSecretResult.Type;
+export type OrchestratorMcpSearchSecretsResult = typeof OrchestratorMcpSearchSecretsResult.Type;
 
 export const OrchestratorMcpEnvironmentLinkInput = Schema.Struct({
   environmentId: Schema.optional(EnvironmentId).annotate({

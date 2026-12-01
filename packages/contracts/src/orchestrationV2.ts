@@ -1856,6 +1856,12 @@ export const OrchestrationV2SecretRequestField = Schema.Struct({
 });
 export type OrchestrationV2SecretRequestField = typeof OrchestrationV2SecretRequestField.Type;
 
+/** A `search_secrets` card: the user adds the secret, tagged to start with `tags`. */
+export const OrchestrationV2SecretRequestVault = Schema.Struct({
+  tags: Schema.Array(Schema.String),
+});
+export type OrchestrationV2SecretRequestVault = typeof OrchestrationV2SecretRequestVault.Type;
+
 const OrchestrationV2SecretRequestFields = {
   type: Schema.Literal("secret_request"),
   label: TrimmedNonEmptyString,
@@ -1864,6 +1870,7 @@ const OrchestrationV2SecretRequestFields = {
   placeholder: Schema.optional(Schema.String),
   delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
   fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
+  vault: Schema.optional(OrchestrationV2SecretRequestVault),
   secretStatus: OrchestrationV2SecretRequestStatus,
 } as const;
 
@@ -4117,6 +4124,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
     placeholder: Schema.optional(Schema.String),
     delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
     fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
+    vault: Schema.optional(OrchestrationV2SecretRequestVault),
     secretStatus: OrchestrationV2SecretRequestStatus,
   }),
   /** Internal so no client can mark a report sent without it being stored and sent. */

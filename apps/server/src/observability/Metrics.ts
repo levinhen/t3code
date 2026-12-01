@@ -124,11 +124,8 @@ export const webhookRunsTotal = Metric.counter("t3_webhook_runs_total", {
 });
 
 export const secretRequestsTotal = Metric.counter("t3_secret_requests_total", {
-  description: "Secrets agents asked users for, by how each request ended.",
-});
-
-export const secretRefsConsumedTotal = Metric.counter("t3_secret_refs_consumed_total", {
-  description: "Secret refs tools tried to use, by result.",
+  description:
+    "Secret searches by agents, by whether a saved one matched or how the user's card ended.",
 });
 
 export const metricAttributes = (

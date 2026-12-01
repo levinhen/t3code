@@ -24,8 +24,8 @@ import {
   type OrchestratorMcpDelegateTaskInput,
   type OrchestratorMcpDelegateTaskResult,
   type OrchestratorMcpDeleteScheduledTaskInput,
-  type OrchestratorMcpRequestSecretInput,
-  type OrchestratorMcpRequestSecretResult,
+  type OrchestratorMcpSearchSecretsInput,
+  type OrchestratorMcpSearchSecretsResult,
   type OrchestratorMcpDeleteScheduledTaskResult,
   type OrchestratorMcpListScheduledTasksResult,
   type OrchestratorMcpScheduledTask,
@@ -66,6 +66,7 @@ import {
   latestProviderTurnForAttempt,
   resolveProjectProviderInstanceEnabled,
   SECRET_REQUEST_UNSAVED_NOTE,
+  secretVaultKeyFromTags,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -140,6 +141,8 @@ import {
 import { assertTargetWithinLimits, isLiveCallerShell, threadNotFound } from "./threadAccess.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as SecretVault from "../secrets/SecretVault.ts";
+import { suggestSecretTags } from "../secrets/SecretVault.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 
@@ -213,11 +216,11 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input: OrchestratorMcpDeleteScheduledTaskInput,
   ) => Effect.Effect<OrchestratorMcpDeleteScheduledTaskResult, OrchestratorMcpFailure>;
-  /** Only status reaches the agent, never this value. */
-  readonly requestSecret: (
+  /** Values reach the agent only as owner-only file paths, never in the result. */
+  readonly searchSecrets: (
     scope: McpInvocationScope,
-    input: OrchestratorMcpRequestSecretInput,
-  ) => Effect.Effect<OrchestratorMcpRequestSecretResult, OrchestratorMcpFailure>;
+    input: OrchestratorMcpSearchSecretsInput,
+  ) => Effect.Effect<OrchestratorMcpSearchSecretsResult, OrchestratorMcpFailure>;
   readonly listThreads: (
     scope: McpInvocationScope,
     input: OrchestratorMcpThreadListInput,
@@ -1378,6 +1381,7 @@ const make = Effect.gen(function* () {
     return selection;
   });
   const secretRequests = yield* SecretRequests.SecretRequests;
+  const secretVault = yield* SecretVault.SecretVault;
 
   const requireCapability = (scope: McpInvocationScope) =>
     scope.capabilities.has("orchestration")
@@ -2621,9 +2625,23 @@ const make = Effect.gen(function* () {
         return { scheduledTaskId: existing.id, deleted: true };
       },
     ),
-    requestSecret: Effect.fn("OrchestratorMcpService.requestSecret")(function* (scope, input) {
-      const { scope: threadScope, parent } = yield* loadThreadCaller(scope, "request_secret");
+    searchSecrets: Effect.fn("OrchestratorMcpService.searchSecrets")(function* (scope, input) {
+      const { scope: threadScope, parent } = yield* loadThreadCaller(scope, "search_secrets");
       const threadId = threadScope.thread.threadId;
+      const matches = yield* secretVault
+        .search(input.query)
+        .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)));
+      if (matches.length > 0) {
+        const secrets = yield* Effect.forEach(matches, ({ entry, value }) =>
+          secretRequests.deliverFound({ threadId, entryId: entry.id, value }).pipe(
+            Effect.map((file) => ({ key: entry.key, tags: entry.tags, file })),
+            Effect.mapError((error) => failure("orchestration_error", error.message)),
+          ),
+        );
+        yield* Effect.annotateCurrentSpan({ "secret_request.status": "found" });
+        yield* Metrics.increment(Metrics.secretRequestsTotal, { status: "found" });
+        return { status: "found" as const, secrets };
+      }
       const run = ThreadManagementService.latestActiveRun(parent);
       if (
         run === undefined ||
@@ -2632,38 +2650,8 @@ const make = Effect.gen(function* () {
       ) {
         return yield* failure(
           "parent_not_active",
-          "Asking for a secret requires an active run owned by this MCP provider session.",
+          "No saved secret matched, and asking the user to add one requires an active run owned by this MCP provider session.",
         );
-      }
-      if (
-        input.fields !== undefined &&
-        (input.value !== undefined || input.delivery === "secretRef")
-      ) {
-        return yield* failure(
-          "invalid_request",
-          '`fields` values are saved as files. Leave out `value` and `delivery: "secretRef"`.',
-        );
-      }
-      const delivery = input.fields === undefined ? input.delivery : "file";
-      // A secret the user already pasted needs no card: it goes straight to a file.
-      if (input.value !== undefined) {
-        if (input.delivery === "secretRef") {
-          return yield* failure(
-            "invalid_request",
-            'A pasted `value` is saved as a file. Leave out `delivery: "secretRef"`.',
-          );
-        }
-        const file = yield* secretRequests
-          .savePasted({
-            threadId,
-            requestNamespace: scope.requestNamespace,
-            requestKey: yield* requestKey(input.clientRequestId),
-            value: input.value,
-          })
-          .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)));
-        yield* Effect.annotateCurrentSpan({ "secret_request.status": "saved_pasted" });
-        yield* Metrics.increment(Metrics.secretRequestsTotal, { status: "saved_pasted" });
-        return { status: "saved" as const, file };
       }
       const runId = run.id;
       const nodeId = run.rootNodeId;
@@ -2684,12 +2672,11 @@ const make = Effect.gen(function* () {
             runId,
             nodeId,
             turnItemId,
-            label: input.label,
+            label: input.query,
             reason: input.reason,
             ...(input.url === undefined ? {} : { url: input.url }),
-            ...(input.placeholder === undefined ? {} : { placeholder: input.placeholder }),
-            ...(delivery === "file" ? { delivery: "file" as const } : {}),
-            ...(input.fields === undefined ? {} : { fields: input.fields }),
+            delivery: "file" as const,
+            vault: { tags: suggestedTags },
             secretStatus,
           })
           .pipe(
@@ -2700,6 +2687,7 @@ const make = Effect.gen(function* () {
               ),
             ),
           );
+      const suggestedTags = suggestSecretTags(input.query);
       yield* record("pending");
       // Only this call can hand the agent its ref, so the card must not
       // outlive it: a timeout, a failed wait or an aborted call closes it as
@@ -2778,20 +2766,25 @@ const make = Effect.gen(function* () {
       yield* Effect.annotateCurrentSpan({ "secret_request.status": status });
       yield* Metrics.increment(Metrics.secretRequestsTotal, { status });
       if (status !== "saved") return { status, note: SECRET_REQUEST_UNSAVED_NOTE[status] };
-      if (delivery === "file") {
-        const saved = yield* secretRequests
-          .saveToFile({ threadId, turnItemId })
-          .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)));
-        return { status, ...saved };
-      }
-      const secretRef = yield* secretRequests.savedRef({ threadId: threadId, turnItemId });
-      if (Option.isNone(secretRef)) {
+      const saved = yield* secretRequests
+        .saveToFile({ threadId, turnItemId })
+        .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)));
+      if (!("file" in saved)) {
         return yield* failure(
           "orchestration_error",
-          "The user saved the secret, but it could not be read. Ask again with a new clientRequestId.",
+          "The user's secret came back as several values.",
         );
       }
-      return { status, secretRef: secretRef.value };
+      return {
+        status: "found" as const,
+        secrets: [
+          {
+            key: saved.key ?? secretVaultKeyFromTags(suggestedTags),
+            tags: saved.tags ?? suggestedTags,
+            file: saved.file,
+          },
+        ],
+      };
     }),
 
     capabilities: Effect.fn("OrchestratorMcpService.capabilities")(function* (scope, input = {}) {
@@ -3926,6 +3919,7 @@ export const layer: Layer.Layer<
   | ScheduledTaskService.ScheduledTaskService
   | ProjectService.ProjectService
   | SecretRequests.SecretRequests
+  | SecretVault.SecretVault
   | ServerSettings.ServerSettingsService
   | RemoteDelegation.RemoteDelegation
 > = Layer.effect(OrchestratorMcpService, make);

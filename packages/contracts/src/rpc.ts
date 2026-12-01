@@ -454,6 +454,13 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
+import {
+  SecretVaultEntry,
+  SecretVaultError,
+  SecretVaultListResult,
+  SecretVaultRemoveInput,
+  SecretVaultSaveInput,
+} from "./secretVault.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
   ProjectCloneActionInput,
@@ -662,6 +669,9 @@ export const WS_METHODS = {
   scheduledTasksRunNow: "scheduledTasks.runNow",
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
   secretsAnswerRequest: "secrets.answerRequest",
+  secretVaultList: "secretVault.list",
+  secretVaultSave: "secretVault.save",
+  secretVaultRemove: "secretVault.remove",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
@@ -2449,7 +2459,24 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
 
 const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   payload: SecretRequestAnswerInput,
-  error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
+  error: Schema.Union([SecretRequestError, SecretVaultError, EnvironmentAuthorizationError]),
+});
+
+const WsSecretVaultListRpc = Rpc.make(WS_METHODS.secretVaultList, {
+  payload: Schema.Struct({}),
+  success: SecretVaultListResult,
+  error: Schema.Union([SecretVaultError, EnvironmentAuthorizationError]),
+});
+
+const WsSecretVaultSaveRpc = Rpc.make(WS_METHODS.secretVaultSave, {
+  payload: SecretVaultSaveInput,
+  success: SecretVaultEntry,
+  error: Schema.Union([SecretVaultError, EnvironmentAuthorizationError]),
+});
+
+const WsSecretVaultRemoveRpc = Rpc.make(WS_METHODS.secretVaultRemove, {
+  payload: SecretVaultRemoveInput,
+  error: Schema.Union([SecretVaultError, EnvironmentAuthorizationError]),
 });
 
 const WsAgentFeedbackAnswerRequestRpc = Rpc.make(WS_METHODS.agentFeedbackAnswerRequest, {
@@ -2592,6 +2619,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksRunNowRpc,
   WsScheduledTasksRotateWebhookTokenRpc,
   WsSecretsAnswerRequestRpc,
+  WsSecretVaultListRpc,
+  WsSecretVaultSaveRpc,
+  WsSecretVaultRemoveRpc,
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
