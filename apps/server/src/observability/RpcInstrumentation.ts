@@ -48,6 +48,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.roomPost]: "orchestration",
   [WS_METHODS.roomControl]: "orchestration",
   [WS_METHODS.roomUpdateMember]: "orchestration",
+  [WS_METHODS.roomMarkRead]: "orchestration",
   [WS_METHODS.serverProbe]: "server",
   [WS_METHODS.serverGetConfig]: "server",
   [WS_METHODS.serverGetNpmRelease]: "server",

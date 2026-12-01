@@ -237,6 +237,8 @@ export const RoomState = Schema.Struct({
   goalSeq: Schema.NullOr(PositiveInt),
   budgetPerBatch: PositiveInt,
   batch: Schema.NullOr(RoomBatch),
+  /** The user has read the room through this seq, on any device. */
+  readSeq: NonNegativeInt,
 });
 export type RoomState = typeof RoomState.Type;
 
@@ -304,6 +306,9 @@ export const RoomInvite = Schema.Struct({
   title: TrimmedNonEmptyString,
 });
 export type RoomInvite = typeof RoomInvite.Type;
+
+export const RoomMarkReadInput = Schema.Struct({ roomId: RoomId, throughSeq: NonNegativeInt });
+export type RoomMarkReadInput = typeof RoomMarkReadInput.Type;
 
 export const RoomPostInput = Schema.Struct({
   roomId: RoomId,

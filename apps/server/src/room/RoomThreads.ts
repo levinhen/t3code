@@ -378,7 +378,7 @@ const make = Effect.gen(function* () {
         : { title: group.value.title, archivedAt: group.value.archivedAt };
     }),
     touchGroup: Effect.fn("RoomThreads.touchGroup")(function* (taskGroupId) {
-      yield* taskGroupService.update({ taskGroupId }).pipe(Effect.ignore({ log: true }));
+      yield* taskGroupService.republish({ taskGroupId }).pipe(Effect.ignore({ log: true }));
     }),
     signals: threads.streamDomainEvents.pipe(
       Stream.filter(

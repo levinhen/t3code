@@ -15,6 +15,7 @@ import {
   type RoomHistoryResult,
   type RoomId,
   type RoomIdInput,
+  type RoomMarkReadInput,
   type RoomMember,
   type RoomMentions,
   type RoomMessage,
@@ -93,6 +94,9 @@ export class RoomService extends Context.Service<
     readonly control: (input: RoomControlInput) => Effect.Effect<RoomState, RoomError>;
     readonly updateMember: (
       input: RoomUpdateMemberInput,
+    ) => Effect.Effect<{ readonly ok: true }, RoomError>;
+    readonly markRead: (
+      input: RoomMarkReadInput,
     ) => Effect.Effect<{ readonly ok: true }, RoomError>;
     readonly history: (input: RoomHistoryInput) => Effect.Effect<RoomHistoryResult, RoomError>;
     readonly getMessage: (input: RoomGetMessageInput) => Effect.Effect<RoomMessage, RoomError>;
@@ -180,11 +184,28 @@ const make = Effect.gen(function* () {
     Effect.ignore({ log: true }),
   );
 
-  const publishMessages = (roomId: RoomId, messages: ReadonlyArray<RoomMessage>) =>
-    publish(
+  // The unread state each room's group shell last carried, so the shell is sent only on a change.
+  const unreadShown = new Map<RoomId, boolean>();
+  const syncUnread = Effect.fn("RoomService.syncUnread")(
+    function* (roomId: RoomId) {
+      const unread = yield* store.isUnread(roomId);
+      if (unreadShown.get(roomId) === unread) return;
+      unreadShown.set(roomId, unread);
+      yield* threads.touchGroup(roomId);
+    },
+    Effect.ignore({ log: true }),
+  );
+
+  const publishMessages = Effect.fn("RoomService.publishMessages")(function* (
+    roomId: RoomId,
+    messages: ReadonlyArray<RoomMessage>,
+  ) {
+    yield* publish(
       roomId,
       messages.map((message) => ({ type: "message", message: forWire(message) })),
     );
+    if (messages.some((message) => message.author.type !== "user")) yield* syncUnread(roomId);
+  });
 
   const publishWakes = (roomId: RoomId, wakes: ReadonlyArray<RoomWake>) =>
     wakes.length === 0 ? Effect.void : publish(roomId, [{ type: "wakes", wakes }]);
@@ -668,6 +689,16 @@ const make = Effect.gen(function* () {
     return { ok: true } as const;
   });
 
+  const markRead = Effect.fn("RoomService.markRead")(function* (input: RoomMarkReadInput) {
+    const state = yield* requireState(input.roomId);
+    if (input.throughSeq > state.readSeq) {
+      yield* store.markRead(input).pipe(Effect.mapError(unavailable(input.roomId)));
+      yield* publishRoom(input.roomId, { state: true });
+      yield* syncUnread(input.roomId);
+    }
+    return { ok: true } as const;
+  });
+
   const deliveriesOf = Effect.fn("RoomService.deliveriesOf")(function* (
     roomId: RoomId,
     wakes: ReadonlyArray<RoomWake>,
@@ -814,6 +845,7 @@ const make = Effect.gen(function* () {
     readAsMember,
     control,
     updateMember,
+    markRead,
     history,
     getMessage,
     subscribe,

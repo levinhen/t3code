@@ -26,7 +26,15 @@ export const OrchestrationTaskGroupShell = Schema.Struct({
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   /** Set while room chat is on or closed for this group; absent from servers without rooms. */
-  room: Schema.optionalKey(Schema.NullOr(Schema.Struct({ status: RoomStatus }))),
+  room: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        status: RoomStatus,
+        /** Someone other than the user posted since the user last read the room. */
+        unread: Schema.optionalKey(Schema.Boolean),
+      }),
+    ),
+  ),
 });
 export type OrchestrationTaskGroupShell = typeof OrchestrationTaskGroupShell.Type;
 

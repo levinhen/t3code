@@ -147,6 +147,7 @@ export function createRoomEnvironmentAtoms<R, E>(
       runtime,
       command("update-member", WS_METHODS.roomUpdateMember),
     ),
+    markRead: createEnvironmentRpcCommand(runtime, command("mark-read", WS_METHODS.roomMarkRead)),
     history: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:commands:room:history",
       tag: WS_METHODS.roomHistory,

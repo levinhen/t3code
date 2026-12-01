@@ -32,15 +32,17 @@ const TaskGroupDbRow = OrchestrationTaskGroupShell.mapFields(({ room: _room, ...
   hasCustomTitle: Schema.BooleanFromBit,
   deletedAt: Schema.NullOr(IsoDateTime),
   roomStatus: Schema.NullOr(RoomStatus),
+  roomUnread: Schema.NullOr(Schema.BooleanFromBit),
 }));
 
 const toShell = ({
   deletedAt: _deletedAt,
   roomStatus,
+  roomUnread,
   ...shell
 }: typeof TaskGroupDbRow.Type): OrchestrationTaskGroupShell => ({
   ...shell,
-  room: roomStatus === null ? null : { status: roomStatus },
+  room: roomStatus === null ? null : { status: roomStatus, unread: roomUnread === true },
 });
 
 interface TaskGroupTitleContextRow {
@@ -91,7 +93,7 @@ const make = Effect.gen(function* () {
       SELECT g.task_group_id AS "id", g.title, g.has_custom_title AS "hasCustomTitle", g.color,
         g.pinned_at AS "pinnedAt", g.pin_order_key AS "pinOrderKey", g.archived_at AS "archivedAt",
         g.created_at AS "createdAt", g.updated_at AS "updatedAt", g.deleted_at AS "deletedAt",
-        r.status AS "roomStatus"
+        r.status AS "roomStatus", r.activity_seq > r.read_seq AS "roomUnread"
       FROM projection_task_groups g
       LEFT JOIN fork_room_state r ON r.task_group_id = g.task_group_id
       WHERE ${includeDeleted ? sql`1` : sql`g.deleted_at IS NULL`}

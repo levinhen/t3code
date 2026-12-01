@@ -3168,6 +3168,7 @@ export const layerWsRpc = (
         [WS_METHODS.roomPost]: rooms.post,
         [WS_METHODS.roomControl]: rooms.control,
         [WS_METHODS.roomUpdateMember]: rooms.updateMember,
+        [WS_METHODS.roomMarkRead]: rooms.markRead,
         [WS_METHODS.projectsMutate]: (mutation) =>
           startup.enqueueCommand(mutateProject(mutation)).pipe(
             Effect.mapError(

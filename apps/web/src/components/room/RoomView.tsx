@@ -26,7 +26,7 @@ import {
 import { T, useGT } from "gt-react";
 import { PauseIcon, PlayIcon, SquareIcon, UsersIcon, XIcon } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { isElectron } from "~/env";
 import { m } from "~/i18n/messages";
@@ -164,6 +164,7 @@ function LoadedRoomView(props: {
   const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: true,
   });
+  const markRead = useAtomCommand(roomEnvironment.markRead);
   const loadHistory = useAtomCommand(roomEnvironment.history);
   const loadMessage = useAtomCommand(roomEnvironment.getMessage);
 
@@ -271,6 +272,13 @@ function LoadedRoomView(props: {
       }),
     };
   });
+
+  const unreadThrough = state.lastSeq > state.readSeq ? state.lastSeq : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server the user saw the room, which clears its unread dot on every device
+  useEffect(() => {
+    if (unreadThrough === null || !canOperate) return;
+    void markRead({ environmentId, input: { roomId, throughSeq: unreadThrough } });
+  }, [unreadThrough, canOperate, environmentId, roomId, markRead]);
 
   const reportFailure = (result: AtomCommandResult<unknown, unknown>, fallback: string) => {
     if (result._tag !== "Failure") {

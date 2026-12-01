@@ -35,6 +35,10 @@ export class TaskGroupService extends Context.Service<
     readonly regenerateTitle: (input: {
       readonly taskGroupId: TaskGroupId;
     }) => Effect.Effect<{ readonly ok: true }, TaskGroupError>;
+    /** Sends the unchanged shell again, so clients see what is stored beside it, such as its room. */
+    readonly republish: (input: {
+      readonly taskGroupId: TaskGroupId;
+    }) => Effect.Effect<void, TaskGroupError>;
   }
 >()("t3/orchestration-v2/TaskGroupService") {}
 
@@ -291,7 +295,29 @@ const make = Effect.gen(function* () {
     return { ok: true } as const;
   });
 
-  return TaskGroupService.of({ create, update, remove, regenerateTitle });
+  const republish = Effect.fn("TaskGroupService.republish")(function* (input: {
+    readonly taskGroupId: TaskGroupId;
+  }) {
+    const { taskGroupId } = input;
+    yield* events
+      .commitTaskGroupChange(
+        Effect.gen(function* () {
+          const { room: _room, ...payload } = yield* requireGroup(taskGroupId);
+          const now = DateTime.formatIso(yield* DateTime.now);
+          return {
+            result: undefined,
+            event: {
+              ...eventFields(taskGroupId, now, yield* randomUuidV4, null),
+              type: "task_group.updated",
+              payload,
+            } as const,
+          };
+        }),
+      )
+      .pipe(mapError(taskGroupId));
+  });
+
+  return TaskGroupService.of({ create, update, remove, regenerateTitle, republish });
 });
 
 export const layer = Layer.effect(TaskGroupService, make);

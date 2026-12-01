@@ -39,6 +39,7 @@ const GROUP_DOT_CLASS_NAME = {
   failed: "bg-error",
   unread: "bg-success",
   working: "bg-info",
+  "room-unread": "bg-success",
 } as const;
 
 const GROUP_DOT_LABEL = {
@@ -46,6 +47,9 @@ const GROUP_DOT_LABEL = {
   failed: msg(", failed", { $context: "project folder status, read after its name" }),
   unread: msg(", done", { $context: "project folder status, read after its name" }),
   working: msg(", working", { $context: "project folder status, read after its name" }),
+  "room-unread": msg(", new room messages", {
+    $context: "task group status, read after its name: members posted in its room chat",
+  }),
 } as const;
 
 type GroupMenuHandler = (
@@ -108,7 +112,8 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
     disabled: !props.canOperate,
   });
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const dot =
+  const roomUnread = group.room?.status === "open" && group.room.unread === true;
+  const threadDot =
     collapsed && props.hiddenThreads.length > 0
       ? resolveSidebarFolderDot(
           props.hiddenThreads.map((thread) => ({
@@ -122,6 +127,8 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
           })),
         )
       : null;
+  // A collapsed group hides its room row, so its header carries the room's dot.
+  const dot = threadDot ?? (collapsed && roomUnread ? ("room-unread" as const) : null);
   const { isDropTarget } = props;
   const hasMembers = props.memberRows.length > 0;
   const openContextMenu = (event: React.MouseEvent) => {
@@ -259,6 +266,13 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               {group.room.status === "closed" ? (
                 <span className="ms-auto shrink-0 text-xs text-sidebar-muted-foreground">
                   <T context="a room chat that is read-only now">closed</T>
+                </span>
+              ) : roomUnread ? (
+                <span
+                  data-testid="sidebar-room-unread"
+                  className="ms-auto size-1.5 shrink-0 rounded-full bg-success"
+                >
+                  <span className="sr-only">{gt("New messages")}</span>
                 </span>
               ) : null}
             </Link>

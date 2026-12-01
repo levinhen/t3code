@@ -151,6 +151,8 @@ interface StateRow {
   readonly pause_reason: RoomPauseReason | null;
   readonly goal_seq: number | null;
   readonly budget_per_batch: number;
+  readonly read_seq: number;
+  readonly activity_seq: number;
   readonly batch_seq: number | null;
   readonly granted: number | null;
   readonly used: number | null;
@@ -225,6 +227,7 @@ const toState = (row: StateRow): RoomState => ({
   pauseReason: row.pause_reason,
   goalSeq: row.goal_seq,
   budgetPerBatch: row.budget_per_batch,
+  readSeq: row.read_seq,
   batch:
     row.batch_seq === null
       ? null
@@ -322,6 +325,18 @@ export const publicDelivery = ({
   roomVersion: _version,
   ...delivery
 }: StoredDelivery): RoomDelivery => delivery;
+
+/**
+ * Messages that make the room unread: what members post, and notices that wait for the user.
+ * The rest (joins, pauses, closing) follow what the user did.
+ */
+const needsReading = (input: {
+  readonly author: { readonly type: RoomAuthor["type"] };
+  readonly systemKind: RoomSystemKind | null;
+}) =>
+  input.author.type === "agent" ||
+  input.systemKind === "budget-reached" ||
+  input.systemKind === "wake-blocked";
 
 /** What a retry must repeat; the text is compared on its own. */
 const postKey = (record: RoomPostRecord) =>
@@ -462,6 +477,13 @@ export class RoomStore extends Context.Service<
       readonly ids?: ReadonlyArray<RoomDeliveryId>;
       readonly statuses?: ReadonlyArray<RoomDeliveryStatus>;
     }) => Effect.Effect<ReadonlyArray<StoredDelivery>, RoomStoreError>;
+    /** Whether someone other than the user posted after the user's read position. */
+    readonly isUnread: (roomId: RoomId) => Effect.Effect<boolean, RoomStoreError>;
+    /** Moves the user's read position forward, never past the last message. */
+    readonly markRead: (input: {
+      readonly roomId: RoomId;
+      readonly throughSeq: number;
+    }) => Effect.Effect<void, RoomStoreError>;
     /** Whether any of these threads ever had a room delivery sent into it. */
     readonly hasRoomHistory: (
       threadIds: ReadonlyArray<ThreadId>,
@@ -481,7 +503,8 @@ const make = Effect.gen(function* () {
   const readStateRow = (roomId: string) =>
     sql<StateRow>`
       SELECT s.task_group_id, s.status, s.version, s.last_operation_id, s.last_seq, s.paused_at,
-        s.pause_reason, s.goal_seq, s.budget_per_batch, b.batch_seq, b.granted, b.used
+        s.pause_reason, s.goal_seq, s.budget_per_batch, s.read_seq, s.activity_seq, b.batch_seq,
+        b.granted, b.used
       FROM fork_room_state s
       LEFT JOIN fork_room_batches b ON b.task_group_id = s.task_group_id
         AND b.batch_seq = (
@@ -527,7 +550,10 @@ const make = Effect.gen(function* () {
     readonly now: string;
   }) {
     const seq = (yield* sql<{ readonly seq: number }>`
-      UPDATE fork_room_state SET last_seq = last_seq + 1, updated_at = ${input.now}
+      UPDATE fork_room_state
+      SET last_seq = last_seq + 1,
+        activity_seq = ${needsReading(input) ? sql`last_seq + 1` : sql`activity_seq`},
+        updated_at = ${input.now}
       WHERE task_group_id = ${input.roomId}
       RETURNING last_seq AS seq
     `)[0]!.seq;
@@ -1441,6 +1467,23 @@ const make = Effect.gen(function* () {
     return rows.map(toDelivery);
   }, storeError("listDeliveries"));
 
+  const isUnread = Effect.fn("RoomStore.isUnread")(function* (roomId: RoomId) {
+    const rows = yield* sql<{ readonly unread: number }>`
+      SELECT activity_seq > read_seq AS unread FROM fork_room_state WHERE task_group_id = ${roomId}
+    `.pipe(NodeSqliteClient.readOnly);
+    return rows[0]?.unread === 1;
+  }, storeError("isUnread"));
+
+  const markRead = Effect.fn("RoomStore.markRead")(function* (input: {
+    readonly roomId: RoomId;
+    readonly throughSeq: number;
+  }) {
+    yield* sql`
+      UPDATE fork_room_state SET read_seq = MAX(read_seq, MIN(${input.throughSeq}, last_seq))
+      WHERE task_group_id = ${input.roomId}
+    `;
+  }, storeError("markRead"));
+
   const hasRoomHistory = Effect.fn("RoomStore.hasRoomHistory")(function* (
     threadIds: ReadonlyArray<ThreadId>,
   ) {
@@ -1480,6 +1523,8 @@ const make = Effect.gen(function* () {
     setDeliveryStatus,
     getDelivery,
     listDeliveries,
+    isUnread,
+    markRead,
     hasRoomHistory,
   });
 });

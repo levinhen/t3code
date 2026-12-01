@@ -150,7 +150,7 @@ it.effect("delivers room messages through the orchestrator only to idle members"
       // Republishing the group's shell only matters to sidebars.
       Layer.provide(
         Layer.mock(TaskGroupService.TaskGroupService)({
-          update: ({ taskGroupId }) =>
+          republish: ({ taskGroupId }) =>
             Effect.fail(new TaskGroupError({ taskGroupId, reason: "unavailable" })),
         }),
       ),

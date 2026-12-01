@@ -177,7 +177,7 @@ it.effect(
         // Republishing the group's shell only matters to sidebars.
         Layer.provide(
           Layer.mock(TaskGroupService.TaskGroupService)({
-            update: ({ taskGroupId }) =>
+            republish: ({ taskGroupId }) =>
               Effect.fail(new TaskGroupError({ taskGroupId, reason: "unavailable" })),
           }),
         ),

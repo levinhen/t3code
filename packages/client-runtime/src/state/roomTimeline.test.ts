@@ -47,6 +47,7 @@ const state: RoomState = {
   pauseReason: null,
   goalSeq: 1,
   budgetPerBatch: 8,
+  readSeq: 0,
   batch: null,
 };
 const members = [

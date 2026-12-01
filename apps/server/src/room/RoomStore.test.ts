@@ -306,3 +306,26 @@ it.effect("leaving releases a member's wakes and joining again starts a new gene
     ]);
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect("another member's message leaves the room unread until the user reads it", () =>
+  Effect.gen(function* () {
+    const { store } = yield* setup;
+    // Members joining follows what the user did, so it is not news.
+    assert.strictEqual(yield* store.isUnread(roomId), false);
+
+    const asked = yield* store.post(userPost("u1"));
+    assert.strictEqual(yield* store.isUnread(roomId), false);
+    const answered = yield* store.post(agentPost("a1", claude, "claude", { kind: "notify" }));
+    assert.strictEqual(yield* store.isUnread(roomId), true);
+
+    // Reading only up to the user's own message leaves the answer unread.
+    yield* store.markRead({ roomId, throughSeq: asked.message.seq });
+    assert.strictEqual(yield* store.isUnread(roomId), true);
+    // A read position never passes the last message, and never moves back.
+    yield* store.markRead({ roomId, throughSeq: answered.message.seq + 10 });
+    assert.strictEqual((yield* store.getState(roomId))!.readSeq, answered.message.seq);
+    yield* store.markRead({ roomId, throughSeq: 1 });
+    assert.strictEqual((yield* store.getState(roomId))!.readSeq, answered.message.seq);
+    assert.strictEqual(yield* store.isUnread(roomId), false);
+  }).pipe(Effect.provide(layer)),
+);

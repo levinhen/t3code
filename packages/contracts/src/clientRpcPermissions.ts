@@ -69,6 +69,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.roomPost]: AuthOrchestrationOperateScope,
   [WS_METHODS.roomControl]: AuthOrchestrationOperateScope,
   [WS_METHODS.roomUpdateMember]: AuthOrchestrationOperateScope,
+  [WS_METHODS.roomMarkRead]: AuthOrchestrationOperateScope,
   [WS_METHODS.sourceControlCloneRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlPublishRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlStar]: AuthSourceControlWriteScope,

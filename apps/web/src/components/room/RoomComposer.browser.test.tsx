@@ -26,6 +26,7 @@ const state = (fields: Partial<RoomState> = {}): RoomState => ({
   pauseReason: null,
   goalSeq: null,
   budgetPerBatch: 8,
+  readSeq: 0,
   batch: null,
   ...fields,
 });

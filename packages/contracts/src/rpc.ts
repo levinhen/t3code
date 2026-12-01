@@ -505,6 +505,7 @@ import {
   RoomHistoryInput,
   RoomHistoryResult,
   RoomIdInput,
+  RoomMarkReadInput,
   RoomMessage,
   RoomPostInput,
   RoomPostResult,
@@ -534,6 +535,7 @@ export const WS_METHODS = {
   roomPost: "room.post",
   roomControl: "room.control",
   roomUpdateMember: "room.updateMember",
+  roomMarkRead: "room.markRead",
   projectsEnsureScratch: "projects.ensureScratch",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
@@ -1780,6 +1782,12 @@ const WsRoomUpdateMemberRpc = Rpc.make(WS_METHODS.roomUpdateMember, {
   error: RoomRpcError,
 });
 
+const WsRoomMarkReadRpc = Rpc.make(WS_METHODS.roomMarkRead, {
+  payload: RoomMarkReadInput,
+  success: RoomActionResult,
+  error: RoomRpcError,
+});
+
 const WsProjectsMutateRpc = Rpc.make(WS_METHODS.projectsMutate, {
   payload: ProjectMutation,
   success: Project,
@@ -2773,6 +2781,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsRoomPostRpc,
   WsRoomControlRpc,
   WsRoomUpdateMemberRpc,
+  WsRoomMarkReadRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,
