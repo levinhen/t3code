@@ -106,7 +106,11 @@ function userMessageState(
 ): RoomRequestState {
   const state = wakeState(wake, delivery);
   if (state !== "working" && state !== "ended") return state;
-  let run = runs.find((candidate) => candidate.userMessageId === delivery?.messageId);
+  // A steer joined a run that someone else's message started.
+  let run =
+    delivery?.mode === "steer"
+      ? runs.find((candidate) => candidate.id === delivery.targetRunId)
+      : runs.find((candidate) => candidate.userMessageId === delivery?.messageId);
   for (let hops = 0; run !== undefined && hops < runs.length; hops++) {
     const current = run;
     const next = runs.find(
@@ -149,8 +153,10 @@ function wakeState(wake: RoomWake, delivery: RoomDelivery | undefined): RoomRequ
         case "cancelled":
           return wake.status === "delivered" ? "ended" : "waiting";
         case "claimed":
-        case "sent":
           return "delivering";
+        case "sent":
+          // A sent steer is already in the turn the member is working on.
+          return delivery.mode === "steer" ? "working" : "delivering";
         case "consumed":
           return "working";
         case "finished":

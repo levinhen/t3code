@@ -3602,6 +3602,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ) {
         continue;
       }
+      // Its sender delivers an unread steer-only message again itself.
+      if (message.steerOnly === true) {
+        const now = yield* DateTime.now;
+        yield* writeSystemEvents([
+          {
+            type: "turn-item.updated",
+            threadId,
+            runId: run.id,
+            ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: now,
+            payload: { ...item, status: "cancelled" as const, completedAt: now, updatedAt: now },
+          },
+        ]);
+        continue;
+      }
       // Stop drops a steer it reached; say so, as the adapter does for steers it still held.
       if (yield* projectionStore.hasRunInterruptRequest(threadId, run.id)) {
         const now = yield* DateTime.now;
@@ -6554,6 +6570,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     readonly delegatedCompletion?: OrchestrationV2ConversationMessage["delegatedCompletion"];
     readonly notification?: OrchestrationV2ConversationMessage["notification"];
     readonly forceRestart: boolean;
+    /** Joins the run as an active steer or fails; see `message.dispatch` `steerOnly`. */
+    readonly steerOnly?: true;
   }) {
     const targetRun = input.projection.runs.find((candidate) => candidate.id === input.targetRunId);
     if (targetRun === undefined) {
@@ -6706,6 +6724,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(input.senderThreadId === undefined ? {} : { senderThreadId: input.senderThreadId }),
           ...(input.linkedSender === undefined ? {} : { linkedSender: input.linkedSender }),
           ...(input.idleCompaction === undefined ? {} : { idleCompaction: input.idleCompaction }),
+          ...(input.steerOnly === true ? { steerOnly: true as const } : {}),
           id: input.messageId,
           threadId: input.command.threadId,
           runId: messageInput.runId,
@@ -6798,6 +6817,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }),
     );
 
+    if (
+      input.steerOnly === true &&
+      (steeringPolicy !== "active_steering" ||
+        session.providerSession.capabilities.turns.activeSteeringInterruptsTools === true)
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: input.command.commandId,
+        commandType: input.command.type,
+        cause: `Run ${targetRun.id} cannot take a steer without restarting or interrupting its tools.`,
+      });
+    }
     if (steeringPolicy === "active_steering") {
       yield* refuseAboveDispatchModeLimit(
         input.command,
@@ -6808,7 +6838,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         input.projection.thread.providerInstanceId !== input.modelSelection.instanceId;
       // Only a user's steer carries the picker's selection; the adapter applies it to the live turn.
       const steerCarriesSelection =
-        input.delegatedCompletion === undefined && input.notification === undefined;
+        input.delegatedCompletion === undefined &&
+        input.notification === undefined &&
+        input.steerOnly !== true;
       if (
         steerCarriesSelection &&
         (instanceChanged ||
@@ -7352,6 +7384,105 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     return thread;
   });
 
+  /**
+   * A `steerOnly` message joins its target run as an active steer, or the dispatch fails. Its
+   * follow-up, sent when the provider did not take it, cancels its steer instead of a new turn.
+   */
+  const dispatchSteerOnly = Effect.fn("Orchestrator.dispatchSteerOnly")(function* (
+    command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+    projection: OrchestrationV2ThreadProjection,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+  ) {
+    const now = yield* DateTime.now;
+    if (command.steerFollowUpOfRunId !== undefined) {
+      const item = yield* projectionStore
+        .getTurnItem({
+          threadId: command.threadId,
+          itemId: idAllocator.derive.userTurnItem({ messageId: command.messageId }),
+        })
+        .pipe(mapDispatchError(command));
+      const run = projection.runs.find((candidate) => candidate.id === item?.runId);
+      if (
+        item?.type === "user_message" &&
+        item.runId === command.steerFollowUpOfRunId &&
+        (item.status === "pending" || item.status === "completed")
+      ) {
+        yield* emit(
+          events,
+          command,
+        )({
+          type: "turn-item.updated",
+          threadId: command.threadId,
+          runId: item.runId,
+          ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
+          ...(run === undefined ? {} : { providerInstanceId: run.providerInstanceId }),
+          occurredAt: now,
+          payload: { ...item, status: "cancelled", completedAt: now, updatedAt: now },
+        });
+        return;
+      }
+      yield* emit(
+        events,
+        command,
+      )({
+        type: "thread.metadata-updated",
+        threadId: command.threadId,
+        occurredAt: now,
+        payload: projection.thread,
+      });
+      return;
+    }
+    const refuse = (cause: string) =>
+      new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause,
+      });
+    if (command.dispatchMode.type !== "steer_active") {
+      return yield* refuse("A steer-only message must name the run it steers.");
+    }
+    if (
+      command.freshContext === true ||
+      command.outputSchema !== undefined ||
+      command.delegatedCompletion !== undefined ||
+      command.notification !== undefined ||
+      isSlashCommand(command)
+    ) {
+      return yield* refuse("This message cannot join a running turn.");
+    }
+    const targetRunId = command.dispatchMode.targetRunId;
+    const target = projection.runs.find((run) => run.id === targetRunId);
+    if (
+      target === undefined ||
+      target.status !== "running" ||
+      !projection.providerTurns.some(
+        (turn) => turn.runAttemptId === target.activeAttemptId && turn.status === "running",
+      ) ||
+      projection.thread.archivedAt !== null ||
+      projection.thread.deletedAt !== null
+    ) {
+      return yield* refuse(`Run ${targetRunId} has no running turn to steer.`);
+    }
+    yield* dispatchSteerIntoRun({
+      command,
+      events,
+      effects,
+      projection,
+      modelSelection: target.modelSelection,
+      targetRunId,
+      messageId: command.messageId,
+      text: command.text,
+      ...(command.context ? { context: command.context } : {}),
+      attachments: command.attachments,
+      createdBy: command.createdBy,
+      creationSource: command.creationSource,
+      ...(command.senderThreadId === undefined ? {} : { senderThreadId: command.senderThreadId }),
+      forceRestart: false,
+      steerOnly: true,
+    });
+  });
+
   const dispatchMessage = Effect.fn("Orchestrator.dispatchMessage")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
@@ -7379,6 +7510,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
         : undefined,
     );
+    if (command.steerOnly === true) {
+      return yield* dispatchSteerOnly(command, projection, events, effects);
+    }
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
       if (

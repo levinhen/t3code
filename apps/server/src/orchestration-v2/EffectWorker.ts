@@ -389,7 +389,11 @@ export const layerExecutor: Layer.Layer<
                         commandId: CommandId.make(`command:steer-follow-up:${effect.id}`),
                         threadId: effect.threadId,
                         messageId: message.id,
-                        ...(error.steerDeclined ? { steerFollowUpOfRunId: run.id } : {}),
+                        ...(error.steerDeclined || message.steerOnly === true
+                          ? { steerFollowUpOfRunId: run.id }
+                          : {}),
+                        // A steer-only message is cancelled instead of sent again.
+                        ...(message.steerOnly === true ? { steerOnly: true as const } : {}),
                         ...(effect.request.steerFollowUpAfterRunOrdinal !== undefined
                           ? {
                               steerFollowUpAfterRunOrdinal:

@@ -26,11 +26,17 @@ interface FakeMessage {
   runId: RunId | null;
 }
 
+/** How the thread's provider takes a steer: not at all, by interrupting tools, or actively. */
+export type FakeSteering = "none" | "interrupts-tools" | "active";
+
 interface FakeThread {
   shell: OrchestrationV2ThreadShell;
   readonly runs: Array<OrchestrationV2Run>;
   readonly messages: Map<MessageId, FakeMessage>;
   guestShare: boolean;
+  steering: FakeSteering;
+  /** Steers sent into runs, by message, and what became of each. */
+  readonly steers: Map<MessageId, RoomThreads.RoomSteerState>;
 }
 
 export interface ThreadOptions {
@@ -40,6 +46,8 @@ export interface ThreadOptions {
   readonly worktreePath?: string | null;
   readonly model?: string;
   readonly guestShare?: boolean;
+  /** Defaults to "none", so a busy member waits until idle unless a test opts in. */
+  readonly steering?: FakeSteering;
 }
 
 /**
@@ -51,6 +59,8 @@ export function makeFakeRoomThreads() {
   const groups = new Map<TaskGroupId, { title: string; archivedAt: string | null }>();
   const accepted = new Map<CommandId, number>();
   let failNextSend = false;
+  /** What the next steer's provider does with it once accepted; "refused" fails the dispatch. */
+  let nextSteer: "read" | "pending" | "refused" = "read";
   let beforeNextSend: ((threadId: ThreadId) => void) | null = null;
   let ordinalSeed = 0;
 
@@ -122,9 +132,9 @@ export function makeFakeRoomThreads() {
       | "branch"
       | "worktreePath"
       | "taskGroupId"
-    > & { readonly guestShare: boolean },
+    > & { readonly guestShare: boolean; readonly steering?: FakeSteering },
   ) => {
-    const { guestShare, ...shellFields } = fields;
+    const { guestShare, steering, ...shellFields } = fields;
     threads.set(threadId, {
       shell: {
         ...shellFields,
@@ -154,6 +164,8 @@ export function makeFakeRoomThreads() {
       runs: [],
       messages: new Map(),
       guestShare,
+      steering: steering ?? "none",
+      steers: new Map(),
     });
   };
 
@@ -220,6 +232,44 @@ export function makeFakeRoomThreads() {
         const { commandId: _commandId, threadId, ...fields } = input;
         insertThread(threadId, { ...fields, guestShare: false });
       }),
+    steerTarget: (threadId, runId) =>
+      Effect.sync(() => {
+        const entry = threads.get(threadId);
+        const run = entry?.runs.find((candidate) => candidate.id === runId);
+        if (entry === undefined || run === undefined) return null;
+        return {
+          run,
+          steerable: run.status === "running" && entry.steering === "active",
+          acceptsAttachments: true,
+        };
+      }),
+    steer: (input) =>
+      Effect.suspend(() => {
+        const entry = thread(input.threadId);
+        if (accepted.has(input.commandId)) return Effect.void;
+        const run = entry.runs.find((candidate) => candidate.id === input.runId);
+        const outcome = nextSteer;
+        nextSteer = "read";
+        if (run?.status !== "running" || entry.steering !== "active" || outcome === "refused") {
+          return Effect.fail(
+            new RoomThreads.RoomThreadsError({
+              operation: "steer",
+              permanent: true,
+              cause: "not steerable",
+            }),
+          );
+        }
+        accepted.set(input.commandId, 1);
+        entry.messages.set(input.messageId, {
+          id: input.messageId,
+          text: input.text,
+          runId: run.id,
+        });
+        entry.steers.set(input.messageId, outcome);
+        return Effect.void;
+      }),
+    steerState: (threadId, _runId, messageId) =>
+      Effect.sync(() => threads.get(threadId)?.steers.get(messageId) ?? "missing"),
     interrupt: (input) =>
       Effect.sync(() => {
         const entry = thread(input.threadId);
@@ -274,6 +324,7 @@ export function makeFakeRoomThreads() {
         worktreePath: options.worktreePath ?? null,
         taskGroupId: options.taskGroupId ?? null,
         guestShare: options.guestShare ?? false,
+        steering: options.steering ?? "none",
       });
       return threadId;
     },
@@ -318,6 +369,24 @@ export function makeFakeRoomThreads() {
     },
     failNextSend: () => {
       failNextSend = true;
+    },
+    /** The next steer is refused at dispatch, or accepted but left unread until its run ends. */
+    nextSteer: (outcome: "pending" | "refused") => {
+      nextSteer = outcome;
+    },
+    /** The provider reads a steer it held, or drops it (Stop, or a turn that ended first). */
+    settleSteer: (threadId: ThreadId, messageId: MessageId, state: "read" | "cancelled") => {
+      thread(threadId).steers.set(messageId, state);
+    },
+    /** Steers the thread got, oldest first. */
+    steers: (threadId: ThreadId) =>
+      [...thread(threadId).steers.entries()].map(([messageId, state]) => ({
+        messageId,
+        state,
+        text: thread(threadId).messages.get(messageId)?.text ?? "",
+      })),
+    setSteering: (threadId: ThreadId, steering: FakeSteering) => {
+      thread(threadId).steering = steering;
     },
     /** Runs just before the next room delivery reaches its thread, as a user typing then would. */
     beforeNextSend: (hook: (threadId: ThreadId) => void) => {

@@ -79,16 +79,23 @@ const wake = (seq: number, threadId: ThreadId, fields: Partial<RoomWake> = {}): 
   batchSeq: 1,
   ...fields,
 });
-const delivery = (id: string, status: RoomDelivery["status"]): RoomDelivery => ({
+const delivery = (
+  id: string,
+  status: RoomDelivery["status"],
+  fields: Partial<RoomDelivery> = {},
+): RoomDelivery => ({
   id: RoomDeliveryId.make(id),
   threadId: codex,
   generation: 1,
   status,
+  mode: "start",
+  targetRunId: null,
   messageId: MessageId.make(`message:room:${id}`),
   fromSeq: 1,
   throughSeq: 3,
   createdAt: at(3),
   updatedAt: at(3),
+  ...fields,
 });
 const view = (fields: Partial<RoomViewState>): RoomViewState => ({
   state,
@@ -226,6 +233,26 @@ describe("roomRequestRecipients", () => {
       ])[0]?.state,
     ).toBe("done");
     expect(roomRequestRecipients(asked, room)[0]?.state).toBe("done");
+  });
+
+  it("follows a message steered into a running turn through that turn", () => {
+    const asked = message(3, { kind: "request", mentions: ["codex"] });
+    const steered = wake(3, codex, { deliveryId: RoomDeliveryId.make("d2") });
+    const steer = delivery("d2", "sent", { mode: "steer", targetRunId: RunId.make("r1") });
+    const room = view({ messages: [asked], wakes: [steered], deliveries: [steer] });
+    const runs = (status: OrchestrationV2Run["status"]) => [
+      { threadId: codex, runs: [run("r1", 2, "message:room:d1", status)] },
+    ];
+    expect(roomRequestRecipients(asked, room, runs("running"))[0]?.state).toBe("working");
+    const finished = {
+      ...room,
+      wakes: [{ ...steered, status: "delivered" as const }],
+      deliveries: [{ ...steer, status: "finished" as const }],
+    };
+    expect(roomRequestRecipients(asked, finished, runs("completed"))[0]?.state).toBe("done");
+    // Unread when the turn ended: back to waiting for the next delivery.
+    const unread = { ...room, wakes: [wake(3, codex)], deliveries: [] };
+    expect(roomRequestRecipients(asked, unread, runs("completed"))[0]?.state).toBe("waiting");
   });
 
   it("names a member that left by the handle it last went by", () => {

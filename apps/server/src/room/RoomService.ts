@@ -478,6 +478,18 @@ const make = Effect.gen(function* () {
     return member;
   });
 
+  /** Whether a wake can join the member's running turn: this room's, for this generation, steerable. */
+  const joinsRoomTurn = Effect.fn("RoomService.joinsRoomTurn")(
+    function* (roomId: RoomId, wake: RoomWake, runId: RunId) {
+      const runs = yield* threads.getRuns(wake.threadId, { latest: 20, runIds: [runId] });
+      const deliveries = yield* store.listDeliveries({ threadId: wake.threadId });
+      const owner = roomRunOwner(runs, deliveries, runId);
+      if (owner?.roomId !== roomId || owner.generation !== wake.generation) return false;
+      return (yield* threads.steerTarget(wake.threadId, runId))?.steerable === true;
+    },
+    Effect.orElseSucceed(() => false),
+  );
+
   const postAsMember = Effect.fn("RoomService.postAsMember")(function* (input: MemberPostInput) {
     const member = yield* requireMember(input.threadId);
     yield* tooLong(member.roomId, input.text);
@@ -522,13 +534,11 @@ const make = Effect.gen(function* () {
           Effect.orElseSucceed(() => false),
         );
         if (!allowed) return { handle, outcome: "needs-user" as const };
-        return {
-          handle,
-          outcome:
-            targetShell.activeRunId === null && targetShell.status !== "queued"
-              ? ("queued" as const)
-              : ("waits-until-idle" as const),
-        };
+        const now =
+          targetShell.activeRunId === null
+            ? targetShell.status !== "queued"
+            : yield* joinsRoomTurn(member.roomId, wake, targetShell.activeRunId);
+        return { handle, outcome: now ? ("queued" as const) : ("waits-until-idle" as const) };
       }),
     );
     return { message: outcome.message, woken };

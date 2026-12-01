@@ -31,9 +31,11 @@ posted to the room, not each other's replies to you or their work.
   failed. **Wake again** asks a member once more after its turn was interrupted or failed.
 - Under a member's request you see who has it, who answered and who ended without answering.
 
-A member is woken only when it is idle. If it is in the middle of a turn, waiting for your
-approval, or answering a question you asked it in its own thread, the room's messages wait
-until it is done.
+A member already working for the room gets new room messages in that same turn, when its
+provider can take a message mid-turn without stopping its tools. If the turn ends before the
+member reads one, it arrives at the start of the member's next turn instead. A member working on
+something you started in its own thread, waiting for your approval, or answering a question gets
+the room's messages only once it is done.
 
 ## Budget, pause and stop
 

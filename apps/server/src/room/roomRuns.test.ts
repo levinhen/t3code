@@ -8,7 +8,13 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 
-import { checkoutKeyOf, isMemberIdle, needsReprime, writerBlocking } from "./roomRuns.ts";
+import {
+  checkoutKeyOf,
+  continuesRun,
+  isMemberIdle,
+  needsReprime,
+  writerBlocking,
+} from "./roomRuns.ts";
 
 describe("isMemberIdle", () => {
   it.each([
@@ -97,5 +103,25 @@ describe("needsReprime", () => {
         compactedSinceAnchor: compacted,
       }),
     ).toBe(expected);
+  });
+});
+
+describe("continuesRun", () => {
+  const run = (id: string, fields: object = {}) => ({ id: RunId.make(id), ...fields });
+  const runs = [
+    run("a"),
+    run("b", { restartContinuationOfRunId: RunId.make("a") }),
+    run("c", { usageLimitContinuationOfRunId: RunId.make("b") }),
+    run("d", { manualContinuationOfRunId: RunId.make("c") }),
+  ];
+
+  it("follows restarts and usage-limit resumes back to the run", () => {
+    expect(continuesRun(runs, RunId.make("c"), RunId.make("a"))).toBe(true);
+    expect(continuesRun(runs, RunId.make("a"), RunId.make("a"))).toBe(true);
+  });
+
+  it("does not count a manual continuation or an earlier run", () => {
+    expect(continuesRun(runs, RunId.make("d"), RunId.make("a"))).toBe(false);
+    expect(continuesRun(runs, RunId.make("a"), RunId.make("b"))).toBe(false);
   });
 });

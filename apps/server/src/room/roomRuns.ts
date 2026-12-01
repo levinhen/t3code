@@ -92,3 +92,24 @@ export function needsReprime(input: {
         run.providerThreadId !== anchor.providerThreadId),
   );
 }
+
+type ContinuedRun = Pick<
+  OrchestrationV2Run,
+  "id" | "restartContinuationOfRunId" | "usageLimitContinuationOfRunId"
+>;
+
+/** Whether `runId` is `rootRunId` or an automatic continuation (restart, usage-limit resume) of it. */
+export function continuesRun(
+  runs: ReadonlyArray<ContinuedRun>,
+  runId: RunId,
+  rootRunId: RunId,
+): boolean {
+  const byId = new Map(runs.map((run) => [run.id, run] as const));
+  let current = byId.get(runId);
+  for (let hops = 0; current !== undefined && hops <= runs.length; hops++) {
+    if (current.id === rootRunId) return true;
+    const previous = current.restartContinuationOfRunId ?? current.usageLimitContinuationOfRunId;
+    current = previous === undefined ? undefined : byId.get(previous);
+  }
+  return false;
+}

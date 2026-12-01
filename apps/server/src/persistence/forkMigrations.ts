@@ -5,6 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import ForkTaskGroups from "./ForkMigrations/001_TaskGroups.ts";
 import ForkOwnIndexes from "./ForkMigrations/002_OwnIndexes.ts";
 import ForkRooms from "./ForkMigrations/003_Rooms.ts";
+import ForkRoomsPhase2 from "./ForkMigrations/004_RoomsPhase2.ts";
 
 // The migrator skips every id up to the highest recorded, so fork ids in effect_sql_migrations
 // would swallow upstream's next migrations. Fork schema runs after upstream's, in its own ledger,
@@ -15,6 +16,7 @@ const forkMigrationEntries = [
   [1, "TaskGroups", ForkTaskGroups],
   [2, "OwnIndexes", ForkOwnIndexes],
   [3, "Rooms", ForkRooms],
+  [4, "RoomsPhase2", ForkRoomsPhase2],
 ] as const;
 const forkHead = Math.max(...forkMigrationEntries.map(([id]) => id));
 

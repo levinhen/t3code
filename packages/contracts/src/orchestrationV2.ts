@@ -1557,6 +1557,8 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
    * the workflow's opening instead and keep the script behind a disclosure.
    */
   workflowScript: Schema.optional(Schema.Boolean),
+  /** Sent with `steerOnly`: unread, it is cancelled rather than sent again. */
+  steerOnly: Schema.optional(Schema.Literal(true)),
   id: MessageId,
   threadId: ThreadId,
   runId: Schema.NullOr(RunId),
@@ -3714,6 +3716,12 @@ export const OrchestrationV2Command = Schema.Union([
     steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
     deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
+    /**
+     * Joins `dispatchMode.targetRunId` as an active steer or fails: it never queues, restarts, or
+     * starts a turn. If the provider declines it or the run ends before reading it, the message is
+     * cancelled instead of sent again, and the sender delivers it some other way.
+     */
+    steerOnly: Schema.optional(Schema.Literal(true)),
     delegatedCompletion: Schema.optional(
       Schema.Struct({
         parentRunId: RunId,

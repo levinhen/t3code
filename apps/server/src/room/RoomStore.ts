@@ -5,6 +5,7 @@ import {
   type RoomControlAction,
   type RoomDelivery,
   RoomDeliveryId,
+  type RoomDeliveryMode,
   type RoomDeliveryStatus,
   RoomError,
   type RoomId,
@@ -130,6 +131,8 @@ export interface ClaimInput {
   readonly throughSeq: number;
   readonly wakeSeqs: ReadonlyArray<number>;
   readonly body: string;
+  /** Set to steer into this run instead of starting one. */
+  readonly steerRunId?: RunId;
   readonly now: string;
 }
 
@@ -206,6 +209,8 @@ interface DeliveryRow {
   readonly through_seq: number;
   readonly body: string;
   readonly status: RoomDeliveryStatus;
+  readonly mode: RoomDeliveryMode;
+  readonly target_run_id: string | null;
   readonly room_version: number;
   readonly created_at: string;
   readonly updated_at: string;
@@ -299,6 +304,8 @@ const toDelivery = (row: DeliveryRow): StoredDelivery => {
     threadId: ThreadId.make(row.thread_id),
     generation: row.generation,
     status: row.status,
+    mode: row.mode,
+    targetRunId: row.target_run_id === null ? null : RunId.make(row.target_run_id),
     messageId: roomDeliveryMessageId(id),
     fromSeq: row.from_seq,
     throughSeq: row.through_seq,
@@ -1343,10 +1350,11 @@ const make = Effect.gen(function* () {
         yield* sql`
           INSERT INTO fork_room_deliveries (
             delivery_id, task_group_id, thread_id, generation, from_seq, through_seq, body,
-            status, room_version, created_at, updated_at
+            status, mode, target_run_id, room_version, created_at, updated_at
           ) VALUES (
             ${input.deliveryId}, ${input.roomId}, ${input.threadId}, ${input.generation},
             ${input.fromSeq}, ${input.throughSeq}, ${input.body}, 'claimed',
+            ${input.steerRunId === undefined ? "start" : "steer"}, ${input.steerRunId ?? null},
             ${input.expectedVersion}, ${input.now}, ${input.now}
           )
         `;
@@ -1428,7 +1436,7 @@ const make = Effect.gen(function* () {
         ${input.threadId === undefined ? sql`` : sql`AND thread_id = ${input.threadId}`}
         ${input.ids === undefined ? sql`` : sql`AND delivery_id IN ${sql.in([...input.ids])}`}
         ${input.statuses === undefined ? sql`` : sql`AND status IN ${sql.in([...input.statuses])}`}
-      ORDER BY created_at, delivery_id
+      ORDER BY created_at, rowid
     `.pipe(NodeSqliteClient.readOnly);
     return rows.map(toDelivery);
   }, storeError("listDeliveries"));

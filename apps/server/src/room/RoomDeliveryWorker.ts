@@ -5,6 +5,7 @@ import {
   type RoomDelivery,
   RoomDeliveryId,
   type RoomId,
+  type RunId,
   type ThreadId,
   roomRunOwner,
 } from "@t3tools/contracts";
@@ -21,6 +22,7 @@ import { forkParked } from "../serverActivation.ts";
 import { buildRoomDigest, type RosterEntry } from "./roomDigest.ts";
 import {
   checkoutKeyOf,
+  continuesRun,
   isMemberIdle,
   isWriter,
   needsReprime,
@@ -62,6 +64,8 @@ const make = Effect.gen(function* () {
   const threads = yield* RoomThreads.RoomThreads;
   const lock = yield* Semaphore.make(1);
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
+  // A run that refused a steer gets none again; its wakes wait for the member to be idle.
+  const refusedSteers = new Set<RunId>();
 
   const publishDelivery = (roomId: RoomId, delivery: RoomStore.StoredDelivery | null) =>
     delivery === null
@@ -136,6 +140,36 @@ const make = Effect.gen(function* () {
         commandId: CommandId.make(`room:guest-share-close:${delivery.id}`),
       });
     }
+    if (delivery.mode === "steer" && delivery.targetRunId !== null) {
+      const runId = delivery.targetRunId;
+      const steered = yield* threads
+        .steer({
+          threadId: delivery.threadId,
+          runId,
+          commandId: CommandId.make(`room:delivery:${delivery.id}`),
+          messageId: delivery.messageId,
+          text: delivery.body,
+        })
+        .pipe(
+          Effect.as(true),
+          Effect.catchTags({
+            RoomThreadsError: () =>
+              Effect.logInfo("room.delivery.steer-refused", {
+                deliveryId: delivery.id,
+                runId,
+              }).pipe(Effect.as(false)),
+          }),
+        );
+      if (steered) {
+        yield* move(delivery, ["claimed"], "sent");
+        return;
+      }
+      // Nothing reached the member; its wakes go back for a delivery once it is idle.
+      refusedSteers.add(runId);
+      yield* move(delivery, ["claimed"], "cancelled");
+      yield* rooms.requestWork;
+      return;
+    }
     const sent = yield* threads
       .send({
         projectId: shell.projectId,
@@ -159,15 +193,37 @@ const make = Effect.gen(function* () {
     yield* move(delivery, ["claimed"], sent);
   });
 
-  /** Whether the room run a delivery started, or an automatic continuation of it, still runs. */
-  const stillWorking = Effect.fn("RoomDeliveryWorker.stillWorking")(function* (
-    delivery: RoomStore.StoredDelivery,
+  /** Whether the run that took a delivery's message, or an automatic continuation of it, still runs. */
+  const stillWorking = (
+    taken: OrchestrationV2Run,
     shell: OrchestrationV2ThreadShell,
     runs: ReadonlyArray<OrchestrationV2Run>,
+  ) =>
+    runs.some(
+      (run) =>
+        (!TERMINAL.has(run.status) || run.id === shell.activeRunId) &&
+        continuesRun(runs, run.id, taken.id),
+    );
+
+  /**
+   * A steer counts once the run it joined ends, as the orchestrator judges unread steers: read, its
+   * wakes are delivered; not, they go back for the next delivery and no new turn starts for it.
+   */
+  const settleSteer = Effect.fn("RoomDeliveryWorker.settleSteer")(function* (
+    delivery: RoomStore.StoredDelivery,
+    runId: RunId,
   ) {
-    const deliveries = yield* store.listDeliveries({ threadId: delivery.threadId });
-    const live = runs.filter((run) => !TERMINAL.has(run.status) || run.id === shell.activeRunId);
-    return live.some((run) => roomRunOwner(runs, deliveries, run.id)?.deliveryId === delivery.id);
+    const runs = yield* threads.getRuns(delivery.threadId, { latest: 1, runIds: [runId] });
+    const run = runs.find((candidate) => candidate.id === runId);
+    if (run !== undefined && !TERMINAL.has(run.status)) return;
+    const state = yield* threads.steerState(delivery.threadId, runId, delivery.messageId);
+    if (state === "read") {
+      const consumed = yield* move(delivery, ["sent"], "consumed");
+      if (consumed !== null) yield* move(consumed, ["consumed"], "finished");
+    } else {
+      yield* move(delivery, ["sent"], "cancelled");
+    }
+    yield* rooms.requestWork;
   });
 
   const follow = Effect.fn("RoomDeliveryWorker.follow")(function* (
@@ -189,6 +245,9 @@ const make = Effect.gen(function* () {
         if (reclaimed !== null) yield* send(reclaimed);
         return;
       }
+      if (delivery.mode === "steer" && delivery.targetRunId !== null) {
+        return yield* settleSteer(delivery, delivery.targetRunId);
+      }
       const run = taken.run;
       if (run === null) return;
       if (run.startedAt !== null) {
@@ -206,7 +265,7 @@ const make = Effect.gen(function* () {
       latest: RECENT_RUNS,
       ...(taken.run === null ? {} : { runIds: [taken.run.id] }),
     });
-    if (!(yield* stillWorking(delivery, shell, runs))) {
+    if (taken.run === null || !stillWorking(taken.run, shell, runs)) {
       yield* move(delivery, ["consumed"], "finished");
       yield* rooms.requestWork;
     }
@@ -363,6 +422,30 @@ const make = Effect.gen(function* () {
     return body;
   });
 
+  /**
+   * The member's running turn a delivery may steer into: one this room's delivery to this same
+   * member generation started (or an automatic continuation of it), in a session that steers
+   * without interrupting tools. Never a private turn, and never another room's.
+   */
+  const steerTargetFor = Effect.fn("RoomDeliveryWorker.steerTargetFor")(function* (
+    member: RoomStore.CurrentMember,
+    shell: OrchestrationV2ThreadShell,
+  ) {
+    const runId = shell.activeRunId;
+    if (runId === null || refusedSteers.has(runId) || shell.pendingRuntimeRequest !== null) {
+      return null;
+    }
+    const runs = yield* threads.getRuns(member.threadId, { latest: RECENT_RUNS, runIds: [runId] });
+    const owner = roomRunOwner(
+      runs,
+      yield* store.listDeliveries({ threadId: member.threadId }),
+      runId,
+    );
+    if (owner?.roomId !== member.roomId || owner.generation !== member.generation) return null;
+    const target = yield* threads.steerTarget(member.threadId, runId);
+    return target?.steerable === true ? runId : null;
+  });
+
   /** Claims and sends the next delivery to every member that is free to take one. */
   const deliverPending = Effect.fn("RoomDeliveryWorker.deliverPending")(function* () {
     const pending = yield* store.pendingMembers();
@@ -428,13 +511,20 @@ const make = Effect.gen(function* () {
         );
         const shell = shells.get(pendingMember.threadId);
         if (member === undefined || shell === undefined || shell.archivedAt !== null) continue;
-        if (!isMemberIdle(shell) || inFlight.has(member.threadId)) continue;
-        const self = checkout(member);
-        const others = roster.flatMap((candidate) => {
-          const entry = checkout(candidate);
-          return entry === null ? [] : [entry];
-        });
-        if (self !== null && writerBlocking(self, others) !== null) continue;
+        if (inFlight.has(member.threadId)) continue;
+        let steerRunId: RunId | null = null;
+        if (isMemberIdle(shell)) {
+          const self = checkout(member);
+          const others = roster.flatMap((candidate) => {
+            const entry = checkout(candidate);
+            return entry === null ? [] : [entry];
+          });
+          if (self !== null && writerBlocking(self, others) !== null) continue;
+        } else {
+          // A steer starts no new work in the checkout, so it does not wait for other writers.
+          steerRunId = yield* steerTargetFor(member, shell);
+          if (steerRunId === null) continue;
+        }
         const wakes = yield* deliverableWakes(member, shell, roster);
         if (wakes.length === 0) continue;
         const current = yield* store.getState(roomId);
@@ -458,6 +548,7 @@ const make = Effect.gen(function* () {
           throughSeq: current.lastSeq,
           wakeSeqs: wakes.map((wake) => wake.seq),
           body,
+          ...(steerRunId === null ? {} : { steerRunId }),
           now: yield* now,
         });
         if (claimed === null) continue;

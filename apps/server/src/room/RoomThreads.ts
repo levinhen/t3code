@@ -46,6 +46,18 @@ export interface RoomGroup {
   readonly archivedAt: string | null;
 }
 
+/** A running run as a room steer sees it; the orchestrator checks it again under the thread lock. */
+export interface RoomSteerTarget {
+  readonly run: OrchestrationV2Run;
+  /** Running a provider turn, not being stopped, in a session that steers without interrupting tools. */
+  readonly steerable: boolean;
+  /** The session takes attachments with a steer instead of restarting the turn for them. */
+  readonly acceptsAttachments: boolean;
+}
+
+/** What became of a steer: its user message's state in the run it joined. */
+export type RoomSteerState = "missing" | "pending" | "read" | "cancelled";
+
 /**
  * What rooms need from threads and task groups. Rooms only read projections and send through the
  * same commands a client would, so this is the whole surface they touch.
@@ -95,6 +107,23 @@ export class RoomThreads extends Context.Service<
       readonly branch: OrchestrationV2ThreadShell["branch"];
       readonly worktreePath: OrchestrationV2ThreadShell["worktreePath"];
     }) => Effect.Effect<void, RoomThreadsError>;
+    readonly steerTarget: (
+      threadId: ThreadId,
+      runId: RunId,
+    ) => Effect.Effect<RoomSteerTarget | null, RoomThreadsError>;
+    /** Joins the run as an active steer, or fails; it never queues or starts a turn. */
+    readonly steer: (input: {
+      readonly threadId: ThreadId;
+      readonly runId: RunId;
+      readonly commandId: CommandId;
+      readonly messageId: MessageId;
+      readonly text: string;
+    }) => Effect.Effect<void, RoomThreadsError>;
+    readonly steerState: (
+      threadId: ThreadId,
+      runId: RunId,
+      messageId: MessageId,
+    ) => Effect.Effect<RoomSteerState, RoomThreadsError>;
     readonly interrupt: (input: {
       readonly projectId: ProjectId;
       readonly threadId: ThreadId;
@@ -235,6 +264,79 @@ const make = Effect.gen(function* () {
           worktreePath: input.worktreePath,
         })
         .pipe(Effect.mapError(failed("createThread", input.threadId)));
+    }),
+    steerTarget: Effect.fn("RoomThreads.steerTarget")(function* (threadId, runId) {
+      const runs = yield* getRuns(threadId, { latest: 1, runIds: [runId] });
+      const run = runs.find((candidate) => candidate.id === runId);
+      if (run === undefined) return null;
+      const records = yield* threads
+        .getThreadRecords(
+          threadId,
+          ["providerTurns", "providerThreads", "providerSessions", "turnItems"],
+          {
+            providerTurnAttemptIds: run.activeAttemptId === null ? [] : [run.activeAttemptId],
+            providerThreadIds: run.providerThreadId === null ? [] : [run.providerThreadId],
+            turnItemRunIds: [run.id],
+            turnItemTypes: ["run_interrupt_request"],
+          },
+        )
+        .pipe(Effect.mapError(failed("steerTarget", threadId)));
+      const sessionId = records.providerThreads.find(
+        (candidate) => candidate.id === run.providerThreadId,
+      )?.providerSessionId;
+      const turns = records.providerSessions.find((candidate) => candidate.id === sessionId)
+        ?.capabilities.turns;
+      const steerable =
+        run.status === "running" &&
+        records.providerTurns.some(
+          (turn) => turn.runAttemptId === run.activeAttemptId && turn.status === "running",
+        ) &&
+        !records.turnItems.some((item) => item.type === "run_interrupt_request") &&
+        turns?.supportsActiveSteering === true &&
+        turns.activeSteeringInterruptsTools !== true;
+      return {
+        run,
+        steerable,
+        acceptsAttachments: turns?.activeSteeringAcceptsAttachments !== false,
+      };
+    }),
+    steer: Effect.fn("RoomThreads.steer")(function* (input) {
+      yield* threads
+        .dispatch({
+          type: "message.dispatch",
+          commandId: input.commandId,
+          threadId: input.threadId,
+          messageId: input.messageId,
+          text: input.text,
+          attachments: [],
+          dispatchMode: { type: "steer_active", targetRunId: input.runId },
+          steerOnly: true,
+          createdBy: "agent",
+          creationSource: "server",
+        })
+        .pipe(Effect.mapError(failed("steer", input.threadId, true)));
+    }),
+    steerState: Effect.fn("RoomThreads.steerState")(function* (threadId, runId, messageId) {
+      const records = yield* threads
+        .getThreadRecords(threadId, ["turnItems"], {
+          turnItemRunIds: [runId],
+          turnItemTypes: ["user_message"],
+        })
+        .pipe(Effect.mapError(failed("steerState", threadId)));
+      const item = records.turnItems.find(
+        (candidate) => candidate.type === "user_message" && candidate.messageId === messageId,
+      );
+      switch (item?.status) {
+        case undefined:
+          return "missing";
+        case "completed":
+          return "read";
+        case "pending":
+        case "running":
+          return "pending";
+        default:
+          return "cancelled";
+      }
     }),
     interrupt: Effect.fn("RoomThreads.interrupt")(function* (input) {
       yield* threads

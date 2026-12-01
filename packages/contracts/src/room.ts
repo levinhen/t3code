@@ -181,7 +181,8 @@ export type RoomWake = typeof RoomWake.Type;
 /**
  * `claimed` froze its digest, `sent` is in the member's thread, `consumed` started a run,
  * `finished` saw that run end, `cancelled` never started and handed its wakes back, `dropped`
- * cannot be sent any more.
+ * cannot be sent any more. A steer stays `sent` until the run it joined ends, then is `finished`
+ * if the member read it and `cancelled` if not.
  */
 export const RoomDeliveryStatus = Schema.Literals([
   "claimed",
@@ -193,11 +194,18 @@ export const RoomDeliveryStatus = Schema.Literals([
 ]);
 export type RoomDeliveryStatus = typeof RoomDeliveryStatus.Type;
 
+/** `start` begins a turn on an idle member; `steer` joins the room turn it is running. */
+export const RoomDeliveryMode = Schema.Literals(["start", "steer"]);
+export type RoomDeliveryMode = typeof RoomDeliveryMode.Type;
+
 export const RoomDelivery = Schema.Struct({
   id: RoomDeliveryId,
   threadId: ThreadId,
   generation: PositiveInt,
   status: RoomDeliveryStatus,
+  mode: RoomDeliveryMode,
+  /** For a steer, the run it joins. */
+  targetRunId: Schema.NullOr(RunId),
   /** The message it sent into the member's thread; the run that answers it has it as `userMessageId`. */
   messageId: MessageId,
   fromSeq: NonNegativeInt,
