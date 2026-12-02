@@ -285,6 +285,54 @@ describe("room deliveries", () => {
     },
   );
 
+  it.effect("a settled member wakes only when the user asks it or wakes it as the user", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Room");
+    const claude = fake.addThread("thread-claude", { taskGroupId: room, model: "claude-opus-5-5" });
+    const codex = fake.addThread("thread-codex", { taskGroupId: room });
+    return Effect.gen(function* () {
+      const { rooms } = yield* services;
+      yield* rooms.open({ roomId: room });
+      fake.setShell(codex, { settledOverride: "settled" });
+
+      yield* userAsks([], "Where are we?");
+      yield* settle;
+      expect(fake.deliveries(claude)).toHaveLength(1);
+      expect(fake.deliveries(codex)).toHaveLength(0);
+
+      const request = yield* memberPosts(claude, {
+        kind: "request",
+        mentions: ["codex"],
+        text: "Review expiry.ts?",
+      });
+      expect(request.woken).toEqual([{ handle: "codex", outcome: "settled" }]);
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(0);
+      const snapshot = yield* rooms.history({ roomId: room, beforeSeq: 100 });
+      expect(snapshot.wakes.find((wake) => wake.seq === request.message.seq)?.status).toBe(
+        "blocked",
+      );
+      expect(snapshot.messages.some((message) => message.systemKind === "wake-blocked")).toBe(
+        false,
+      );
+
+      const user = yield* userAsks(["codex"], "Check the expiry window.");
+      yield* settle;
+      const first = fake.deliveries(codex)[0]!.text;
+      expect(first).toContain(`Woken by the user's message #${user.message.seq}.`);
+      expect(first).not.toContain(`Answer #${request.message.seq}`);
+
+      fake.finish(codex);
+      yield* rooms.updateMember({
+        roomId: room,
+        threadId: codex,
+        action: { type: "wake-blocked", seq: request.message.seq },
+      });
+      yield* settle;
+      expect(fake.deliveries(codex)[1]!.text).toContain(`Answer #${request.message.seq}`);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+
   it.effect("past the budget the room pauses; nothing goes out until the user continues", () => {
     const fake = makeFakeRoomThreads();
     fake.addGroup(room, "Room");

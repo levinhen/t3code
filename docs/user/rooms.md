@@ -15,6 +15,10 @@ Every top-level thread in the task group is a member, named by a handle such as 
 thread** in the room. Moving a thread out of the group removes it; if it comes back, it starts
 fresh and does not get what it missed.
 
+Settling a member's thread keeps it in the room but quiets it: it folds under **Settled** in the
+member list, a message that mentions no one passes it by, and another member's request to it waits
+for you to **Wake as me**. Mention it or reply to it to wake it yourself.
+
 To bring in a model the room doesn't have, type `@` and part of its name, such as `@sol`, and
 pick it. When you send, it joins as a new member and your message wakes it. It works in the same
 checkout as the room's first member, with that member's permissions, and sees the room only from

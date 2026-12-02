@@ -313,12 +313,16 @@ const make = Effect.gen(function* () {
     );
     const allowed: Array<RoomStore.StoredWake> = [];
     for (const wake of wakes) {
+      // Wakes without sender limits carry the user's authority: the user's posts and Wake as me.
+      // A settled member takes only those; a member's wake waits for the user like a blocked one.
+      const settled = shell.settledOverride === "settled" && wake.senderLimits !== null;
       const permitted =
-        wake.senderLimits === null ||
-        (yield* assertTargetWithinLimits(wake.senderLimits, shell).pipe(
-          Effect.as(true),
-          Effect.orElseSucceed(() => false),
-        ));
+        !settled &&
+        (wake.senderLimits === null ||
+          (yield* assertTargetWithinLimits(wake.senderLimits, shell).pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          )));
       if (permitted) {
         allowed.push(wake);
         continue;
@@ -329,9 +333,17 @@ const make = Effect.gen(function* () {
         threadId: member.threadId,
         generation: member.generation,
         status: "blocked",
-        reason: "modes",
+        reason: settled ? "settled" : "modes",
         now: yield* now,
       });
+      if (settled) {
+        if (blocked !== null) {
+          yield* rooms.publish(member.roomId, [
+            { type: "wakes", wakes: [RoomStore.publicWake(blocked)] },
+          ]);
+        }
+        continue;
+      }
       const trigger = yield* store.getMessage(member.roomId, wake.seq);
       const author = trigger?.author;
       const sender =

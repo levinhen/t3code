@@ -157,8 +157,9 @@ export type RoomMember = typeof RoomMember.Type;
 
 /**
  * `reserved` waits for the member to be idle, `held` waits for budget, `blocked` waits for the
- * user because the sender's modes are below the member's, `delivered` reached a run that started,
- * `released` was cancelled or dropped and gave its budget back.
+ * user because the sender's modes are below the member's or the member's thread is settled,
+ * `delivered` reached a run that started, `released` was cancelled or dropped and gave its
+ * budget back.
  */
 export const RoomWakeStatus = Schema.Literals([
   "reserved",

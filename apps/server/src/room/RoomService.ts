@@ -62,7 +62,12 @@ export interface MemberPostInput {
   readonly senderLimits: RoomStore.ModeLimits;
 }
 
-export type WakeOutcome = "queued" | "waits-until-idle" | "held-by-budget" | "needs-user";
+export type WakeOutcome =
+  | "queued"
+  | "waits-until-idle"
+  | "held-by-budget"
+  | "needs-user"
+  | "settled";
 
 export interface MemberPostResult {
   readonly message: RoomMessage;
@@ -218,6 +223,18 @@ const make = Effect.gen(function* () {
     const state = yield* store.getState(roomId).pipe(Effect.mapError(unavailable(roomId)));
     if (state === null) return yield* new RoomError({ roomId, reason: "not-found" });
     return state;
+  });
+
+  const settledMembers = Effect.fn("RoomService.settledMembers")(function* (roomId: RoomId) {
+    const settled: Array<ThreadId> = [];
+    const members = yield* store.listMembers(roomId).pipe(Effect.mapError(unavailable(roomId)));
+    for (const member of members) {
+      const shell = yield* threads
+        .getShell(member.threadId)
+        .pipe(Effect.mapError(unavailable(roomId)));
+      if (shell?.settledOverride === "settled") settled.push(member.threadId);
+    }
+    return settled;
   });
 
   const join = Effect.fn("RoomService.join")(function* (
@@ -506,6 +523,7 @@ const make = Effect.gen(function* () {
         replyTo: input.replyTo ?? null,
         text: input.text,
         ...(attachments.length === 0 ? {} : { attachments }),
+        settledThreadIds: yield* settledMembers(input.roomId),
         now: yield* now,
       })
       .pipe(Effect.mapError(unavailable(input.roomId)));
@@ -556,6 +574,7 @@ const make = Effect.gen(function* () {
         mentions: input.mentions,
         replyTo: input.replyTo,
         text: input.text,
+        settledThreadIds: yield* settledMembers(member.roomId),
         now: yield* now,
       })
       .pipe(Effect.mapError(unavailable(member.roomId)));
@@ -567,10 +586,13 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const target = roster.find((candidate) => candidate.threadId === wake.threadId);
         const handle = target?.handle ?? "member";
-        if (wake.status === "held") return { handle, outcome: "held-by-budget" as const };
         const targetShell = yield* threads
           .getShell(wake.threadId)
           .pipe(Effect.orElseSucceed(() => null));
+        if (targetShell?.settledOverride === "settled") {
+          return { handle, outcome: "settled" as const };
+        }
+        if (wake.status === "held") return { handle, outcome: "held-by-budget" as const };
         if (targetShell === null) return { handle, outcome: "waits-until-idle" as const };
         const allowed = yield* assertTargetWithinLimits(input.senderLimits, targetShell).pipe(
           Effect.as(true),

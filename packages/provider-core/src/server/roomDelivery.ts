@@ -52,7 +52,12 @@ export const escapeRoomText = (text: string) =>
     "<\\/$1>",
   );
 
-export type RoomWakeOutcome = "queued" | "waits-until-idle" | "held-by-budget" | "needs-user";
+export type RoomWakeOutcome =
+  | "queued"
+  | "waits-until-idle"
+  | "held-by-budget"
+  | "needs-user"
+  | "settled";
 
 const outcomeText: Record<RoomWakeOutcome, (handle: string) => string> = {
   queued: (handle) => `@${handle} gets it now`,
@@ -61,6 +66,7 @@ const outcomeText: Record<RoomWakeOutcome, (handle: string) => string> = {
     `@${handle} is held: the room used its wake budget, so the user has to continue the room`,
   "needs-user": (handle) =>
     `@${handle} runs with more permissions than you, so it waits for the user to wake it`,
+  settled: (handle) => `@${handle}'s thread is settled, so it waits for the user to wake it`,
 };
 
 /** What `room_post` tells the poster happened to each member it woke. */
