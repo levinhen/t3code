@@ -14,7 +14,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { compactBeforeSendTokens } from "./contextWindow.ts";
+import { compactBeforeSendTokens, latestProviderTurnContextBreakdown } from "./contextWindow.ts";
 import type { ThreadStructure } from "./models.ts";
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 
@@ -260,5 +260,38 @@ describe("compactBeforeSendTokens", () => {
     expect(compactBeforeSendTokens(sendInput(overrides as Parameters<typeof sendInput>[0]))).toBe(
       expected ? 293_611 : null,
     );
+  });
+});
+
+describe("latestProviderTurnContextBreakdown", () => {
+  const active = ProviderThreadId.make("provider-thread-active");
+  const retired = ProviderThreadId.make("provider-thread-retired");
+  const usage = (updatedAt: string, systemPrompt?: number) => ({
+    usedTokens: 50_000,
+    updatedAt,
+    ...(systemPrompt === undefined ? {} : { contextBreakdown: { systemPrompt } }),
+  });
+
+  it("keeps the previous turn's breakdown while a new turn reports usage without one", () => {
+    expect(
+      latestProviderTurnContextBreakdown(
+        [
+          { providerThreadId: active, tokenUsage: usage("2026-12-02T10:00:00.000Z", 3_000) },
+          { providerThreadId: active, tokenUsage: usage("2026-12-02T10:05:00.000Z", 3_200) },
+          { providerThreadId: active, tokenUsage: usage("2026-12-02T10:10:00.000Z") },
+          { providerThreadId: retired, tokenUsage: usage("2026-12-02T10:20:00.000Z", 9_000) },
+        ],
+        { id: active },
+      ),
+    ).toEqual({ systemPrompt: 3_200 });
+  });
+
+  it("has nothing for a provider thread that never reported one", () => {
+    expect(
+      latestProviderTurnContextBreakdown(
+        [{ providerThreadId: retired, tokenUsage: usage("2026-12-02T10:20:00.000Z", 9_000) }],
+        { id: active },
+      ),
+    ).toBeNull();
   });
 });

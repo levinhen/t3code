@@ -276,6 +276,22 @@ export const OrchestrationV2ContextTransferResolution = Schema.Union([
 export type OrchestrationV2ContextTransferResolution =
   typeof OrchestrationV2ContextTransferResolution.Type;
 
+/**
+ * What occupies the context besides the conversation, in tokens. Messages are left out: clients
+ * take them as the used tokens minus these, which stay put between turns, so a breakdown from an
+ * earlier turn still adds up to the latest usage. Zero rows are omitted.
+ */
+export const OrchestrationV2ContextBreakdown = Schema.Struct({
+  systemPrompt: Schema.optional(NonNegativeInt),
+  systemTools: Schema.optional(NonNegativeInt),
+  /** Tool schemas and server instructions together. */
+  mcpTools: Schema.optional(NonNegativeInt),
+  customAgents: Schema.optional(NonNegativeInt),
+  memoryFiles: Schema.optional(NonNegativeInt),
+  skills: Schema.optional(NonNegativeInt),
+});
+export type OrchestrationV2ContextBreakdown = typeof OrchestrationV2ContextBreakdown.Type;
+
 export const OrchestrationV2ProviderTurnTokenUsage = Schema.Struct({
   usedTokens: NonNegativeInt,
   maxTokens: Schema.optional(Schema.NullOr(NonNegativeInt)),
@@ -286,6 +302,7 @@ export const OrchestrationV2ProviderTurnTokenUsage = Schema.Struct({
   promptCacheTtlMs: Schema.optional(PositiveInt),
   autoCompactThreshold: Schema.optional(PositiveInt),
   promptCacheExpiresAt: Schema.optional(Schema.String),
+  contextBreakdown: Schema.optional(OrchestrationV2ContextBreakdown),
   updatedAt: Schema.String,
 });
 export type OrchestrationV2ProviderTurnTokenUsage =

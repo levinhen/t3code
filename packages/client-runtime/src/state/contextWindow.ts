@@ -1,6 +1,7 @@
 import {
   resolveIdleCompaction,
   type ModelSelection,
+  type OrchestrationV2ContextBreakdown,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2ProviderTurnTokenUsage,
   type OrchestrationV2ProviderThread,
@@ -74,6 +75,25 @@ export function latestProviderTurnTokenUsage(
         (transfer.status === "pending" || transfer.resolution?.strategy === "native_fork"),
     )?.sourceTokenUsage ?? null
   );
+}
+
+/**
+ * Newest breakdown in the active provider thread. A running turn reports usage before its own
+ * breakdown, so the previous turn's stands in until then.
+ */
+export function latestProviderTurnContextBreakdown(
+  turns: ReadonlyArray<Pick<OrchestrationV2ProviderTurn, "providerThreadId" | "tokenUsage">>,
+  providerThread?: Pick<OrchestrationV2ProviderThread, "id"> | null,
+): OrchestrationV2ContextBreakdown | null {
+  let latest: OrchestrationV2ProviderTurnTokenUsage | null = null;
+  for (const { providerThreadId, tokenUsage } of turns) {
+    if (tokenUsage?.contextBreakdown === undefined) continue;
+    if (providerThread != null && providerThreadId !== providerThread.id) continue;
+    if (latest === null || Date.parse(tokenUsage.updatedAt) >= Date.parse(latest.updatedAt)) {
+      latest = tokenUsage;
+    }
+  }
+  return latest?.contextBreakdown ?? null;
 }
 
 type CompactionItem = Extract<ThreadStructureTurnItem, { readonly type: "compaction" }>;

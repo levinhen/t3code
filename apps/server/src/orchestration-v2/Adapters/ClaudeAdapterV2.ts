@@ -62,6 +62,7 @@ import {
   type SpawnedProcess as ClaudeSpawnedProcess,
   type SDKAssistantMessage,
   type SDKAPIRetryMessage,
+  type SDKControlGetContextUsageResponse,
   type SDKMessage,
   type SDKRateLimitInfo,
   type SDKResultMessage,
@@ -106,6 +107,7 @@ import {
   parseGoalCommand,
   type MessageId,
   type ModelSelection,
+  type OrchestrationV2ContextBreakdown,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2ProviderCapabilities,
@@ -355,6 +357,33 @@ export function claudeProviderTurnTokenUsage(
 }
 
 type ClaudeMessageUsage = Parameters<typeof claudeProviderTurnTokenUsage>[0];
+
+const CLAUDE_CONTEXT_BREAKDOWN_ROWS = {
+  system_prompt: "systemPrompt",
+  system_tools: "systemTools",
+  mcp_tools: "mcpTools",
+  mcp_instructions: "mcpTools",
+  custom_agents: "customAgents",
+  memory_files: "memoryFiles",
+  skills: "skills",
+} as const satisfies Record<string, keyof OrchestrationV2ContextBreakdown>;
+
+/** The rows that sit in the window apart from messages; deferred tools are outside it. */
+export function claudeContextBreakdown(
+  usage: Pick<SDKControlGetContextUsageResponse, "categories">,
+): OrchestrationV2ContextBreakdown | null {
+  const breakdown: { -readonly [Key in keyof OrchestrationV2ContextBreakdown]: number } = {};
+  for (const category of usage.categories) {
+    if (category.kind !== "used" || category.id === undefined) continue;
+    const key = Object.hasOwn(CLAUDE_CONTEXT_BREAKDOWN_ROWS, category.id)
+      ? CLAUDE_CONTEXT_BREAKDOWN_ROWS[category.id as keyof typeof CLAUDE_CONTEXT_BREAKDOWN_ROWS]
+      : undefined;
+    const tokens = optionalClaudeUsageTokenCount(category.tokens);
+    if (key === undefined || tokens === undefined || tokens === 0) continue;
+    breakdown[key] = (breakdown[key] ?? 0) + tokens;
+  }
+  return Object.keys(breakdown).length === 0 ? null : breakdown;
+}
 
 // message_delta usage is per-message cumulative; null or absent fields retain message_start values and zeros replace them.
 function mergeClaudeStreamUsage(
@@ -798,6 +827,11 @@ export interface ClaudeAgentSdkQuerySession {
   ) => Effect.Effect<boolean, ClaudeAgentSdkQueryRunnerError>;
   readonly mcpServerStatus: Effect.Effect<
     ReadonlyArray<ClaudeMcpServerStatus>,
+    ClaudeAgentSdkQueryRunnerError
+  >;
+  /** The CLI's cheap estimate of what fills the context, without token-count API calls. */
+  readonly contextBreakdown: Effect.Effect<
+    OrchestrationV2ContextBreakdown | null,
     ClaudeAgentSdkQueryRunnerError
   >;
   readonly readMcpResource: (input: {
@@ -2152,6 +2186,10 @@ export const layerQueryRunner: Layer.Layer<
           try: () => queryRuntime.mcpServerStatus(),
           catch: (cause) => queryRunnerError(cause, "mcpServerStatus"),
         }),
+        contextBreakdown: Effect.tryPromise({
+          try: () => queryRuntime.getContextUsage({ detail: "summary" }),
+          catch: (cause) => queryRunnerError(cause, "getContextUsage"),
+        }).pipe(Effect.map(claudeContextBreakdown)),
         readMcpResource: ({ server, uri }) =>
           Effect.tryPromise({
             try: () => queryRuntime.readMcpResource(server, uri),
@@ -6740,6 +6778,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           context: ActiveClaudeTurnContext,
           usage: ClaudeMessageUsage | number,
           requestStarted = false,
+          contextBreakdown: OrchestrationV2ContextBreakdown | null = null,
         ) {
           const now = yield* DateTime.now;
           // Only message_start marks the request start; an assistant snapshot
@@ -6783,7 +6822,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               status: "running",
               startedAt: context.startedAt,
               completedAt: null,
-              tokenUsage,
+              tokenUsage:
+                contextBreakdown === null ? tokenUsage : { ...tokenUsage, contextBreakdown },
               ...(context.executedModel === undefined ? {} : { model: context.executedModel }),
             },
           });
@@ -12436,8 +12476,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               yield* announceMcpSignIns(liveQuery, context);
             }
             const contextUsage = context.streamUsage?.usage ?? context.compactionTokens;
-            if (resultsReportingNewContextWindow.has(message) && contextUsage !== undefined) {
-              yield* emitContextUsage(context, contextUsage);
+            if (contextUsage !== undefined) {
+              // A late or failed answer only costs this turn its breakdown.
+              const contextBreakdown = yield* liveQuery.query.contextBreakdown.pipe(
+                Effect.timeoutOrElse({ duration: "1 second", orElse: () => Effect.succeed(null) }),
+                Effect.orElseSucceed(() => null),
+              );
+              if (contextBreakdown !== null || resultsReportingNewContextWindow.has(message)) {
+                yield* emitContextUsage(context, contextUsage, false, contextBreakdown);
+              }
             }
             const completedAt = yield* DateTime.now;
             const interrupted = (yield* Ref.get(interruptedTurns)).has(context.providerTurnId);

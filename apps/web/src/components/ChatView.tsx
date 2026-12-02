@@ -365,6 +365,7 @@ import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
   hasDismissedResumeCompaction,
+  latestProviderTurnContextBreakdown,
   latestProviderTurnTokenUsage,
   shouldOfferResumeCompaction,
 } from "@t3tools/client-runtime/state/context-window";
@@ -4184,6 +4185,10 @@ export default function ChatView(props: ChatViewProps) {
                     providers: providerStatuses,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
+                    contextBreakdown: latestProviderTurnContextBreakdown(
+                      serverProjection?.providerTurns ?? [],
+                      activeProviderThread,
+                    ),
                   }}
                 />
 

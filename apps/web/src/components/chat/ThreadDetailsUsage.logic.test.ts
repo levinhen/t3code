@@ -8,7 +8,11 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { poolSources, resolveThreadDetailsLimits } from "./ThreadDetailsUsage.logic";
+import {
+  contextBreakdownRows,
+  poolSources,
+  resolveThreadDetailsLimits,
+} from "./ThreadDetailsUsage.logic";
 
 const now = Date.parse("2026-10-30T12:00:00.000Z");
 const checkedAt = "2026-10-30T11:59:00.000Z";
@@ -143,5 +147,35 @@ describe("resolveThreadDetailsLimits", () => {
       kind: "pool",
       rows: [{ label: "Session", left: 70, accounts: 1, from: { hubs: ["Hub"], signedIn: false } }],
     });
+  });
+});
+
+describe("contextBreakdownRows", () => {
+  it("fills the rest of the used tokens with messages and the rest of the window with free space", () => {
+    expect(
+      contextBreakdownRows(50_000, 200_000, {
+        systemPrompt: 3_000,
+        systemTools: 15_000,
+        memoryFiles: 2_000,
+      }),
+    ).toEqual([
+      { id: "systemPrompt", tokens: 3_000, share: 0.015 },
+      { id: "systemTools", tokens: 15_000, share: 0.075 },
+      { id: "memoryFiles", tokens: 2_000, share: 0.01 },
+      { id: "messages", tokens: 30_000, share: 0.15 },
+      { id: "free", tokens: 150_000, share: 0.75 },
+    ]);
+  });
+
+  it("measures shares against the used tokens when the window is unknown", () => {
+    expect(contextBreakdownRows(20_000, null, { systemTools: 5_000 })).toEqual([
+      { id: "systemTools", tokens: 5_000, share: 0.25 },
+      { id: "messages", tokens: 15_000, share: 0.75 },
+    ]);
+  });
+
+  it("drops a breakdown that no longer fits the usage, as after a clear", () => {
+    expect(contextBreakdownRows(0, 200_000, { systemTools: 15_000 })).toBeNull();
+    expect(contextBreakdownRows(50_000, 200_000, null)).toBeNull();
   });
 });

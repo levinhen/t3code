@@ -1,4 +1,5 @@
 import type {
+  OrchestrationV2ContextBreakdown,
   ProviderInstanceId,
   ServerProvider,
   ServerProviderUsageLimits,
@@ -26,7 +27,13 @@ import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
-import { nextPoolReset, poolSources, resolveThreadDetailsLimits } from "./ThreadDetailsUsage.logic";
+import {
+  type ContextBreakdownRowId,
+  contextBreakdownRows,
+  nextPoolReset,
+  poolSources,
+  resolveThreadDetailsLimits,
+} from "./ThreadDetailsUsage.logic";
 
 const PACE_LABEL: Record<LimitPace, string> = {
   ahead: msg("Ahead of pace"),
@@ -40,7 +47,31 @@ export interface ThreadDetailsUsageInput {
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
+  readonly contextBreakdown: OrchestrationV2ContextBreakdown | null;
 }
+
+const CONTEXT_ROW_LABEL: Record<ContextBreakdownRowId, string> = {
+  systemPrompt: msg("System prompt"),
+  systemTools: msg("System tools"),
+  mcpTools: msg("MCP tools"),
+  customAgents: msg("Custom agents"),
+  memoryFiles: msg("Memory files"),
+  skills: msg("Skills", { $context: "context window breakdown row" }),
+  messages: msg("Messages", { $context: "context window breakdown row" }),
+  free: msg("Free space"),
+};
+
+// The reference categorical palette's first seven slots, in its validated order.
+const CONTEXT_ROW_COLOR: Record<ContextBreakdownRowId, string> = {
+  systemPrompt: "bg-[#257de0] dark:bg-[#338ced]",
+  systemTools: "bg-[#f47230] dark:bg-[#e76624]",
+  mcpTools: "bg-[#00b894] dark:bg-[#00a888]",
+  customAgents: "bg-[#f2a600] dark:bg-[#d28e05]",
+  memoryFiles: "bg-[#ee7fac] dark:bg-[#e24d8b]",
+  skills: "bg-[#008a17] dark:bg-[#0aac23]",
+  messages: "bg-[#6a4ce2] dark:bg-[#9887ef]",
+  free: "bg-muted-foreground/25",
+};
 
 type UsageTone = "error" | "warning" | null;
 
@@ -56,7 +87,7 @@ export function ThreadDetailsUsage({
   model,
   providers,
   sources,
-}: Omit<ThreadDetailsUsageInput, "contextWindow">) {
+}: Omit<ThreadDetailsUsageInput, "contextWindow" | "contextBreakdown">) {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
@@ -105,8 +136,17 @@ function InstanceRows({
   return limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />);
 }
 
-/** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+/**
+ * The thread's context window. The bar fills as context is used; the tick marks auto-compaction.
+ * The tooltip splits the window by what fills it when the provider reports that.
+ */
+export function ThreadDetailsContext({
+  usage,
+  breakdown,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly breakdown: OrchestrationV2ContextBreakdown | null;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -121,6 +161,8 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
   const m = useMessages();
   const locale = useLocale();
   const usedTokens = formatContextWindowTokens(usage.usedTokens);
+  const rows = contextBreakdownRows(usage.usedTokens, maxTokens, breakdown);
+  const share = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   return (
     <ThreadDetailsSection
       headingId="thread-details-context-heading"
@@ -134,11 +176,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
           tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
           tick={tick}
           muted
-          value={
-            maxTokens !== null
-              ? `${usedTokens} / ${formatContextWindowTokens(maxTokens)}`
-              : usedTokens
-          }
+          value={used !== null ? `${used}%` : usedTokens}
           ariaValue={
             used !== null
               ? gt("{used}% used", { used })
@@ -158,6 +196,39 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
                     max: maxTokens.toLocaleString(locale),
                   })}
                 </span>
+              ) : null}
+              {rows !== null ? (
+                <>
+                  <span aria-hidden className="my-1.5 flex h-1.5 w-full min-w-48 gap-0.5">
+                    {rows.map((row) => (
+                      <span
+                        key={row.id}
+                        className={cn(
+                          "min-w-0.5 first:rounded-s-full last:rounded-e-full",
+                          CONTEXT_ROW_COLOR[row.id],
+                        )}
+                        style={{ flex: `${row.tokens} 1 0` }}
+                      />
+                    ))}
+                  </span>
+                  <span className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-x-2 tabular-nums">
+                    {rows.map((row) => (
+                      <span key={row.id} className="col-span-4 grid grid-cols-subgrid items-center">
+                        <span
+                          aria-hidden
+                          className={cn("size-2 rounded-full", CONTEXT_ROW_COLOR[row.id])}
+                        />
+                        <span className="text-foreground">{m(CONTEXT_ROW_LABEL[row.id])}</span>
+                        <span className="text-end text-foreground">
+                          {formatContextWindowTokens(row.tokens)}
+                        </span>
+                        <span className="text-end text-muted-foreground">
+                          {share.format(row.share)}
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                </>
               ) : null}
               {threshold !== null && threshold > 0 ? (
                 <span className="text-muted-foreground">
