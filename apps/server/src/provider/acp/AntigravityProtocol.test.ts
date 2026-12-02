@@ -4,6 +4,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import * as AcpWireSchema from "effect-acp/schema-v1";
 
 import {
+  extractAntigravityElicitationForm,
   extractAntigravityUserInputQuestion,
   antigravityApprovalOptions,
   antigravitySubagentOutput,
@@ -270,6 +271,81 @@ describe("Antigravity permissions and questions", () => {
     expect(
       makeAntigravityUserInputResponse(request, { interaction_9960062f: label + "..." }),
     ).toEqual({ outcome: { outcome: "selected", optionId: "stable-choice" } });
+  });
+});
+
+describe("Antigravity question forms", () => {
+  // Captured from agy 1.5.22 `elicitation/create`.
+  const choice = (title: string, first: string, second: string) => ({
+    type: "string",
+    title,
+    oneOf: [
+      { const: "1", title: first },
+      { const: "2", title: second },
+    ],
+  });
+  const other = (title: string) => ({
+    type: "string",
+    title: "Other",
+    description: `Optional free-form answer to: ${title}`,
+  });
+  const form = (properties: Record<string, unknown>) =>
+    extractAntigravityElicitationForm({
+      sessionId: "b514bdac-7000-4efe-a092-50a0f1e7aa07",
+      mode: "form",
+      message: "The agent has 2 questions.",
+      requestedSchema: { type: "object", properties },
+    } as EffectAcpSchema.CreateElicitationRequest);
+  const captured = {
+    q1: choice("Pick a color", "Red", "Blue"),
+    q1_other: other("Pick a color"),
+    q2: choice("Pick a size", "Small", "Large"),
+    q2_other: other("Pick a size"),
+  };
+
+  it("asks each choice with its free-form companion as one question", () => {
+    expect(form(captured)?.questions).toEqual([
+      {
+        id: "q1",
+        header: "Question",
+        question: "Pick a color",
+        options: [
+          { label: "Red", description: "Red", value: "1" },
+          { label: "Blue", description: "Blue", value: "2" },
+        ],
+      },
+      {
+        id: "q2",
+        header: "Question",
+        question: "Pick a size",
+        options: [
+          { label: "Small", description: "Small", value: "1" },
+          { label: "Large", description: "Large", value: "2" },
+        ],
+      },
+    ]);
+  });
+
+  it("sends choices to the question and typed answers to its companion", () => {
+    const respond = form(captured)?.respond;
+    expect(respond?.({ q1: "2", q2: "Medium, please" })).toEqual({
+      action: "accept",
+      content: { q1: "2", q2_other: "Medium, please" },
+    });
+    const attachment = '\n\nAttached image "shot.png": "/tmp/shot.png"';
+    expect(respond?.({ q1: `1${attachment}`, q2: "1" })).toEqual({
+      action: "accept",
+      content: { q1: "1", q1_other: `Red${attachment}`, q2: "1" },
+    });
+    expect(respond?.({ q1: "1" })).toEqual({ action: "cancel" });
+  });
+
+  it("leaves other forms to the generic mapping", () => {
+    expect(form({ q1: captured.q1 })).toBeUndefined();
+    expect(form({ ...captured, notes: { type: "string" } })).toBeUndefined();
+    expect(
+      form({ q1: { type: "string", title: "Name" }, q1_other: other("Name") }),
+    ).toBeUndefined();
   });
 });
 

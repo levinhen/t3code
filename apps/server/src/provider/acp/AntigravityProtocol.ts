@@ -1,8 +1,11 @@
-import type {
-  ProviderApprovalOption,
-  ProviderUserInputAnswers,
-  UserInputQuestion,
+import {
+  type OrchestrationV2UserInputQuestion,
+  type ProviderApprovalOption,
+  type ProviderUserInputAnswers,
+  TrimmedNonEmptyString,
+  type UserInputQuestion,
 } from "@t3tools/contracts";
+import type { AcpAdapterV2Flavor } from "@t3tools/provider-acp/server/adapter";
 import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Option from "effect/Option";
@@ -187,6 +190,86 @@ export function makeAntigravityUserInputResponse(
   const option = matchingLabels.length === 1 ? matchingLabels[0] : undefined;
   return option ? { outcome: { outcome: "selected", optionId: option.optionId } } : undefined;
 }
+
+const isElicitationForm = Schema.is(
+  Schema.Struct({ properties: Schema.Record(Schema.String, Schema.Unknown) }),
+);
+const isElicitationChoice = Schema.is(
+  Schema.Struct({
+    type: Schema.Literal("string"),
+    title: TrimmedNonEmptyString,
+    oneOf: Schema.NonEmptyArray(
+      Schema.Struct({ const: TrimmedNonEmptyString, title: TrimmedNonEmptyString }),
+    ),
+  }),
+);
+const isElicitationOther = Schema.is(
+  Schema.Struct({ type: Schema.Literal("string"), title: Schema.Literal("Other") }),
+);
+
+// Intake appends file references to the selected choice ID.
+function splitAnswerAttachments(answer: string) {
+  const marker = answer.indexOf("\n\n");
+  if (marker < 0) return undefined;
+  const suffix = answer.slice(marker);
+  if (!/^\n\nAttached (?:image|file) "(?:\\.|[^"\\\r\n])*": "/.test(suffix)) return undefined;
+  return { value: answer.slice(0, marker), suffix };
+}
+
+/**
+ * agy asks with a `qN` choice titled by the question plus an optional `qN_other` text field,
+ * and its message only counts the questions. Ask each pair as one question whose custom
+ * answer goes to the companion.
+ */
+export const extractAntigravityElicitationForm: NonNullable<
+  AcpAdapterV2Flavor["extractElicitationForm"]
+> = (request) => {
+  if (request.mode !== "form" || !isElicitationForm(request.requestedSchema)) return undefined;
+  const { properties } = request.requestedSchema;
+  const questions: Array<OrchestrationV2UserInputQuestion> = [];
+  for (const [id, field] of Object.entries(properties)) {
+    if (!/^q\d+$/.test(id)) continue;
+    if (!isElicitationChoice(field) || !isElicitationOther(properties[`${id}_other`])) {
+      return undefined;
+    }
+    questions.push({
+      id,
+      header: "Question",
+      question: field.title,
+      options: field.oneOf.map((option) => ({
+        label: option.title,
+        description: option.title,
+        value: option.const,
+      })),
+    });
+  }
+  if (questions.length === 0 || Object.keys(properties).length !== questions.length * 2) {
+    return undefined;
+  }
+  return {
+    questions,
+    respond: (answers) => {
+      const content: Record<string, string> = {};
+      for (const question of questions) {
+        const answer = Object.hasOwn(answers, question.id) ? answers[question.id] : undefined;
+        if (!Predicate.isString(answer) || answer.trim().length === 0) return { action: "cancel" };
+        const split = splitAnswerAttachments(answer);
+        const choice = question.options.find(
+          (option) => option.value === answer || option.value === split?.value,
+        );
+        if (choice?.value === answer) {
+          content[question.id] = answer;
+        } else if (choice !== undefined && split !== undefined) {
+          content[question.id] = split.value;
+          content[`${question.id}_other`] = `${choice.label}${split.suffix}`;
+        } else {
+          content[`${question.id}_other`] = answer;
+        }
+      }
+      return { action: "accept", content };
+    },
+  };
+};
 
 function boundText(text: string, limit = TOOL_TEXT_LIMIT): string {
   return text.length <= limit
