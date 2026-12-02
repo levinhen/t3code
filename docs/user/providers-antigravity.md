@@ -94,6 +94,14 @@ Use `/compact` to summarize a long conversation when your Antigravity runtime
 offers that command. If it is unavailable, update Antigravity in provider settings
 or send `/clear` when you need a fresh context.
 
+Set **Auto-compact after** in Antigravity's web or desktop provider settings to
+an integer from `100000` to `1000000`. T3 Code asks Antigravity to compact when
+its reported context usage reaches that threshold during a running turn, and
+asks it to continue the task afterward. This requires a runtime that offers
+`/compact` and supports steering running turns. Leave the setting empty to
+disable T3 Code's automatic compaction. A compaction that does not reduce usage
+below the threshold will not be repeated until usage falls below it.
+
 ### Skills and attachments
 
 Put project skills in `.agents/skills`. T3 Code also reads `.gemini/skills` and the

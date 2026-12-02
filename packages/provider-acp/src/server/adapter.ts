@@ -593,6 +593,7 @@ export interface AcpAdapterV2Flavor {
   readonly supportsCompaction?: boolean;
   /** Sends `/compact` as a prompt, only to sessions whose advertised commands include `compact`. */
   readonly compactViaAdvertisedCommand?: boolean;
+  readonly autoCompact?: { readonly threshold: number; readonly prompt: string };
   /**
    * Native steering: `send` queues a message into the running turn and returns the
    * agent's id for it, which `injectedSteerId` reads from the update that delivers it.
@@ -1787,6 +1788,13 @@ interface ActiveAcpTurn {
   foregroundIdle: Deferred.Deferred<void>;
   /** Counts the turn's prompts; only the latest one settles the turn. */
   promptSequence: number;
+  promptResult:
+    | Deferred.Deferred<EffectAcpSchema.PromptResponse, EffectAcpErrors.AcpError>
+    | undefined;
+  latestPromptDispatched: Deferred.Deferred<void>;
+  manualCompact: boolean;
+  autoCompactPending: boolean;
+  autoCompactSent: boolean;
   /** The turn already resent a prompt after a resumable outcome failure. */
   outcomeResumed: boolean;
   /** Clock millis just before `session/prompt` was handed to the runtime. */
@@ -2439,6 +2447,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         const advertisedCommandNames = yield* SubscriptionRef.make(
           new Map<string, ReadonlySet<string>>(),
         );
+        const autoCompactBlockedSessions = new Set<string>();
+        let steersWithPrompt = false;
         const compactsContext =
           flavor.supportsCompaction === true ||
           flavor.compactSession !== undefined ||
@@ -5980,11 +5990,78 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             );
             if (stateEvent === undefined) return;
             if (stateEvent._tag === "UsageUpdated") {
+              const autoCompact = flavor.autoCompact;
+              const canAutoCompact =
+                autoCompact !== undefined &&
+                steersWithPrompt &&
+                (yield* SubscriptionRef.get(advertisedCommandNames))
+                  .get(notification.sessionId)
+                  ?.has("compact") === true;
+              const usage = canAutoCompact
+                ? {
+                    ...stateEvent.usage,
+                    autoCompactThreshold: autoCompact.threshold,
+                    compactsAutomatically: true,
+                  }
+                : stateEvent.usage;
               yield* Ref.update(contextUsageBySessionId, (current) =>
-                new Map(current).set(notification.sessionId, stateEvent.usage),
+                new Map(current).set(notification.sessionId, usage),
               );
               if (context?.nativeThreadId === notification.sessionId) {
-                context.contextUsage = stateEvent.usage;
+                context.contextUsage = usage;
+              }
+              if (autoCompact !== undefined && update.sessionUpdate === "usage_update") {
+                const sessionId = notification.sessionId;
+                if (update.used < autoCompact.threshold) {
+                  autoCompactBlockedSessions.delete(sessionId);
+                } else if (
+                  canAutoCompact &&
+                  context !== null &&
+                  context.nativeThreadId === sessionId &&
+                  !context.finalized &&
+                  !context.interrupted &&
+                  !context.promptSettled &&
+                  !context.manualCompact &&
+                  !context.autoCompactPending &&
+                  !autoCompactBlockedSessions.has(sessionId) &&
+                  context.promptResult !== undefined &&
+                  (yield* Deferred.isDone(context.latestPromptDispatched)) &&
+                  !(yield* Deferred.isDone(context.promptResult))
+                ) {
+                  autoCompactBlockedSessions.add(sessionId);
+                  context.autoCompactPending = true;
+                  const sequence = context.promptSequence;
+                  yield* steerWithPrompt(
+                    {
+                      threadId: context.input.threadId,
+                      runId: context.input.runId,
+                      providerThread: context.input.providerThread,
+                      providerTurnId: context.providerTurnId,
+                      message: {
+                        ...context.input.message,
+                        text: autoCompact.prompt,
+                        attachments: [],
+                      },
+                    },
+                    sequence,
+                  ).pipe(
+                    Effect.catchCause(() =>
+                      Effect.sync(() => {
+                        autoCompactBlockedSessions.delete(sessionId);
+                      }).pipe(
+                        Effect.andThen(
+                          Effect.logWarning("ACP automatic compaction steer was not dispatched."),
+                        ),
+                      ),
+                    ),
+                    Effect.ensuring(
+                      Effect.sync(() => {
+                        context.autoCompactPending = false;
+                      }),
+                    ),
+                    Effect.forkIn(sessionScope),
+                  );
+                }
               }
             } else {
               const metadata = yield* Ref.modify(nativeMetadataBySessionId, (current) => {
@@ -6283,6 +6360,17 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           ) {
             yield* emitProviderRetry(context, "completed");
           }
+          const internalCompactPrompt = flavor.autoCompact?.prompt;
+          if (
+            context.autoCompactSent &&
+            internalCompactPrompt !== undefined &&
+            ((update.sessionUpdate === "user_message" &&
+              Equal.equals(update.content, [{ type: "text", text: internalCompactPrompt }])) ||
+              (update.sessionUpdate === "user_message_chunk" &&
+                update.content.type === "text" &&
+                update.content.text === internalCompactPrompt))
+          )
+            return;
           if (
             context.outgoingPrompt !== undefined &&
             (update.sessionUpdate === "user_message" ||
@@ -8229,7 +8317,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         yield* setActiveSessionSetup(started);
         rememberTerminalEnvironment(started.sessionId, yield* readMcpContext(input.threadId));
         yield* runtime.drainEvents;
-        const steersWithPrompt = flavor.steersWithPrompt?.(started.initializeResult) === true;
+        steersWithPrompt = flavor.steersWithPrompt?.(started.initializeResult) === true;
         const capabilities = negotiatedCapabilities(
           yield* readCapabilities,
           started,
@@ -9410,6 +9498,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           },
         ): Effect.Effect<void> => {
           const sequence = ++context.promptSequence;
+          const promptResult =
+            flavor.autoCompact === undefined
+              ? undefined
+              : Deferred.makeUnsafe<EffectAcpSchema.PromptResponse, EffectAcpErrors.AcpError>();
+          context.promptResult = promptResult;
           const superseded = () => context.promptSequence !== sequence;
           const rollbackOfferedAppContext = () => {
             if (
@@ -9432,6 +9525,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   ? Effect.void
                   : Deferred.succeed(context.promptWireSettled, undefined).pipe(Effect.asVoid);
               }),
+            ),
+            Effect.onExit((exit) =>
+              promptResult === undefined ? Effect.void : Deferred.done(promptResult, exit),
             ),
             Effect.tap(() => options.testHooks?.afterPromptWireSettled?.() ?? Effect.void),
             Effect.flatMap((result) =>
@@ -9860,6 +9956,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               promptDispatched,
               foregroundIdle: yield* Deferred.make<void>(),
               promptSequence: 0,
+              promptResult: undefined,
+              latestPromptDispatched: promptDispatched,
+              manualCompact: isCompactCommand(turnInput.message),
+              autoCompactPending: false,
+              autoCompactSent: false,
               outcomeResumed: false,
               promptSentAt: null,
               promptStarted,
@@ -10094,6 +10195,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
 
         const steerWithPrompt = Effect.fn("AcpAdapterV2.steerWithPrompt")(function* (
           turnInput: ProviderAdapter.ProviderAdapterV2SteerInput,
+          autoCompactSequence?: number,
         ) {
           const isNativeSlashCommand = turnInput.message.text.trimStart().startsWith("/");
           const text = yield* providerMessageTextWithAttachmentPaths({
@@ -10130,6 +10232,20 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 generation,
                 Effect.gen(function* () {
                   if (context.finalized || context.interrupted) return false;
+                  const previousPrompt = context.promptResult;
+                  if (
+                    autoCompactSequence !== undefined &&
+                    (context.promptSequence !== autoCompactSequence ||
+                      context.manualCompact ||
+                      context.promptSettled ||
+                      previousPrompt === undefined ||
+                      (yield* Deferred.isDone(previousPrompt)))
+                  )
+                    return false;
+                  context.latestPromptDispatched = dispatched;
+                  context.manualCompact =
+                    autoCompactSequence === undefined && isCompactCommand(turnInput.message);
+                  if (autoCompactSequence !== undefined) context.autoCompactSent = true;
                   const compactionMarker = (yield* Ref.get(compactionMarkers)).get(
                     context.nativeThreadId,
                   );
@@ -10198,10 +10314,34 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       sendPromptWhenIdle(
                         context,
                         () =>
-                          runtime.prompt(
-                            { prompt: steerPrompt },
-                            { dispatched, released: releasedForSteer },
-                          ),
+                          runtime
+                            .prompt(
+                              { prompt: steerPrompt },
+                              { dispatched, released: releasedForSteer },
+                            )
+                            .pipe(
+                              Effect.catch((error) => {
+                                if (
+                                  autoCompactSequence === undefined ||
+                                  previousPrompt === undefined
+                                ) {
+                                  return Effect.fail(error);
+                                }
+                                // A refused internal steer must not replace the still-running prompt's outcome.
+                                return Effect.logWarning(
+                                  "ACP automatic compaction steer failed; retaining the previous prompt.",
+                                  {
+                                    driver,
+                                    error: error._tag,
+                                  },
+                                ).pipe(
+                                  Effect.andThen(Deferred.succeed(dispatched, undefined)),
+                                  Effect.andThen(Deferred.await(previousPrompt)),
+                                  // The previous prompt already contributed its usage.
+                                  Effect.map(({ usage: _usage, ...response }) => response),
+                                );
+                              }),
+                            ),
                         superseded,
                       ),
                     {

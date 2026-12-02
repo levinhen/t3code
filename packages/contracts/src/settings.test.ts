@@ -12,6 +12,7 @@ import {
   ClientSettingsPatch,
   ClientServerSettingsPatch,
   ClaudeSettings,
+  AntigravitySettings,
   DEFAULT_SERVER_SETTINGS,
   globalIdleCompaction,
   idleCompactionPatch,
@@ -245,6 +246,22 @@ describe("ServerSettings secret providers", () => {
       expect(() =>
         decodeServerSettings({ providerInstances: providerInstances(invalid) }),
       ).toThrow();
+    }
+  });
+});
+
+describe("provider auto-compact window", () => {
+  it.each([
+    { provider: "Claude", schema: ClaudeSettings },
+    { provider: "Antigravity", schema: AntigravitySettings },
+  ])("$provider validates an optional token threshold", ({ schema }) => {
+    const decode = Schema.decodeUnknownSync(schema);
+    expect(decode({}).autoCompactWindow).toBe("");
+    for (const value of ["", "100000", "300000", "1000000", " 300000 "]) {
+      expect(decode({ autoCompactWindow: value }).autoCompactWindow).toBe(value.trim());
+    }
+    for (const value of ["99999", "1000001", "300k", "1e5", "0100000", 300000]) {
+      expect(() => decode({ autoCompactWindow: value })).toThrow();
     }
   });
 });

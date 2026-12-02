@@ -1332,6 +1332,12 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
   options?: {
     readonly profileDirectory?: string;
     readonly initialToolCalls?: ReadonlyArray<EffectAcpSchema.SessionUpdate>;
+    readonly autoCompact?: {
+      readonly window: string;
+      readonly advertise: boolean;
+      readonly reject?: boolean;
+      readonly initialMessage?: string;
+    };
   },
 ) {
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -1360,6 +1366,8 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
   }> = [];
   const steered = yield* Deferred.make<void>();
   const releaseSteer = yield* Deferred.make<void>();
+  const promptStarts = yield* Queue.unbounded<number>();
+  const releaseFirst = yield* Deferred.make<void>();
   let terminate: AntigravityAdapterV2RuntimeInput["onTermination"];
   const usage = { sessionUpdate: "usage_update", used: 9000, size: 1048576 } as const;
   const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
@@ -1409,6 +1417,13 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
               }
               if (prompts.length > 1) {
                 yield* Deferred.succeed(steered, undefined);
+                yield* Queue.offer(promptStarts, prompts.length);
+                if (options?.autoCompact?.reject === true) {
+                  return yield* new EffectAcpErrors.AcpRequestError({
+                    code: -32602,
+                    errorMessage: "compact rejected",
+                  });
+                }
                 yield* Deferred.await(releaseSteer);
                 return { stopReason: "end_turn" as const };
               }
@@ -1435,7 +1450,18 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
                 content: { type: "text", text: "I'll render once the fetch finishes." },
               });
               yield* send(usage);
-              if (steering?.holdsFirstPrompt === true) yield* Deferred.await(steered);
+              if (options?.autoCompact !== undefined) {
+                yield* send({
+                  sessionUpdate: "available_commands_update",
+                  availableCommands: options.autoCompact.advertise
+                    ? [{ name: "compact", description: "Compact context" }]
+                    : [],
+                });
+                yield* Queue.offer(promptStarts, 1);
+                yield* options.autoCompact.reject
+                  ? Deferred.await(releaseFirst)
+                  : Effect.raceFirst(Deferred.await(releaseFirst), Deferred.await(steered));
+              } else if (steering?.holdsFirstPrompt === true) yield* Deferred.await(steered);
               return { stopReason: "end_turn" as const };
             }),
         })),
@@ -1443,6 +1469,9 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
     },
     withProcess: (_stop, task) => task,
     defaultModel: Effect.undefined,
+    ...(options?.autoCompact === undefined
+      ? {}
+      : { autoCompactWindow: options.autoCompact.window }),
     ...(profileDirectory === undefined ? {} : { profileDirectory }),
   };
   const adapter =
@@ -1534,7 +1563,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
           ? { createdBy: "agent" as const, creationSource: "provider" as const }
           : { createdBy: "user" as const, creationSource: "web" as const }),
         messageId: MessageId.make(`message-antigravity-wake-${ordinal}`),
-        text: "chart the throughput",
+        text: options?.autoCompact?.initialMessage ?? "chart the throughput",
         attachments: [],
       },
       modelSelection,
@@ -1565,6 +1594,8 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
         : requestPermission(...args),
     cancels: () => cancels,
     prompts,
+    promptStarts,
+    releaseFirst: Deferred.succeed(releaseFirst, undefined),
     releaseSteer: Deferred.succeed(releaseSteer, undefined),
     runtimeDies: Effect.suspend(
       () =>
@@ -1573,6 +1604,113 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
         ) ?? Effect.die("the adapter must watch its runtime"),
     ),
   };
+});
+
+describe("AntigravityAdapterV2 automatic compaction", () => {
+  it.effect("steers at the threshold and only re-arms after context falls below it", () =>
+    Effect.gen(function* () {
+      const opened = yield* openSessionWithRunningCommand(
+        {},
+        undefined,
+        { agentVersion: "1.5.21", holdsFirstPrompt: true },
+        { initialToolCalls: [], autoCompact: { window: "100000", advertise: true } },
+      );
+      yield* opened.startTurn(1, false);
+      assert.equal(yield* Queue.take(opened.promptStarts), 1);
+      const usage = (used: number) => opened.send({ ...opened.usage, used });
+      yield* usage(99999);
+      yield* usage(100000);
+      assert.equal(yield* Queue.take(opened.promptStarts), 2);
+      assert.lengthOf(opened.prompts, 2);
+      const usedAtThreshold = yield* opened.until(
+        (event) =>
+          event.type === "provider_thread.updated" &&
+          event.providerThread.contextUsage?.usedTokens === 100000,
+      );
+      const usageEvent = usedAtThreshold.at(-1);
+      assert.equal(
+        usageEvent?.type === "provider_thread.updated" &&
+          usageEvent.providerThread.contextUsage?.autoCompactThreshold,
+        100000,
+      );
+      const command = opened.prompts[1]!.prompt[0];
+      assert.isTrue(
+        command?.type === "text" &&
+          command.text.startsWith("/compact ") &&
+          command.text.includes("continue where you left off"),
+      );
+      if (command?.type === "text") {
+        yield* opened.send({ sessionUpdate: "user_message_chunk", content: command });
+      }
+      yield* usage(150000);
+      yield* usage(200000);
+      assert.lengthOf(opened.prompts, 2);
+      yield* usage(50000);
+      yield* usage(120000);
+      assert.equal(yield* Queue.take(opened.promptStarts), 3);
+      yield* usage(140000);
+      yield* opened.releaseSteer;
+      const events = yield* opened.throughTerminal;
+      const terminal = events.at(-1);
+      assert.equal(terminal?.type === "turn.terminal" && terminal.status, "completed");
+      assert.lengthOf(opened.prompts, 3);
+      assert.notInclude(JSON.stringify(events), "/compact Context reached");
+      yield* usage(50000);
+      yield* usage(200000);
+      assert.lengthOf(opened.prompts, 3);
+      assert.equal(opened.cancels(), 0);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect.each([
+    { window: "", advertise: true },
+    { window: "100000", advertise: false },
+    { window: "100000", advertise: true, initialMessage: "/compact Preserve context" },
+  ])(
+    "does not steer with $window / advertised=$advertise / manual=$initialMessage",
+    (autoCompact) =>
+      Effect.gen(function* () {
+        const opened = yield* openSessionWithRunningCommand(
+          {},
+          undefined,
+          { agentVersion: "1.5.21", holdsFirstPrompt: true },
+          { initialToolCalls: [], autoCompact },
+        );
+        yield* opened.startTurn(1, false);
+        assert.equal(yield* Queue.take(opened.promptStarts), 1);
+        yield* opened.send({ ...opened.usage, used: 150000 });
+        yield* opened.releaseFirst;
+        yield* opened.throughTerminal;
+        assert.lengthOf(opened.prompts, 1);
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("keeps the running prompt when the automatic steer is rejected", () =>
+    Effect.gen(function* () {
+      const opened = yield* openSessionWithRunningCommand(
+        {},
+        undefined,
+        { agentVersion: "1.5.21", holdsFirstPrompt: true },
+        { initialToolCalls: [], autoCompact: { window: "100000", advertise: true, reject: true } },
+      );
+      yield* opened.startTurn(1, false);
+      assert.equal(yield* Queue.take(opened.promptStarts), 1);
+      yield* opened.send({ ...opened.usage, used: 150000 });
+      assert.equal(yield* Queue.take(opened.promptStarts), 2);
+      yield* opened.send({ ...opened.usage, used: 160000 });
+      yield* opened.send({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Original task completed." },
+      });
+      yield* opened.releaseFirst;
+      const events = yield* opened.throughTerminal;
+      const terminal = events.at(-1);
+      assert.equal(terminal?.type === "turn.terminal" && terminal.status, "completed");
+      assert.include(JSON.stringify(events), "Original task completed.");
+      assert.lengthOf(opened.prompts, 2);
+      assert.equal(opened.cancels(), 0);
+    }).pipe(Effect.provide(layerSession)),
+  );
 });
 
 describe("AntigravityAdapterV2 work after the prompt ends", () => {

@@ -94,6 +94,7 @@ export interface AntigravityAdapterV2Options {
   >;
   readonly withProcess: AntigravityAuth["withProcess"];
   readonly defaultModel: Effect.Effect<string | undefined>;
+  readonly autoCompactWindow?: string;
   readonly supportsNativeGoals?: Effect.Effect<boolean>;
   readonly onSessionStarted?: (
     started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
@@ -295,6 +296,15 @@ export function makeAntigravityAcpAdapterFlavor(
     extractSubagentUpdate: extractAntigravitySubagentUpdate,
     supportsImagePrompts: true,
     compactViaAdvertisedCommand: true,
+    ...(options.autoCompactWindow
+      ? {
+          autoCompact: {
+            threshold: Number(options.autoCompactWindow),
+            prompt:
+              "/compact Context reached the configured limit. Preserve key decisions, file paths, and active task state, then continue where you left off.",
+          },
+        }
+      : {}),
     requiresSignIn: isAntigravitySignInRequiredError,
     checksVersionAtHandshake: true,
     // Antigravity can leave a prompt open without updates; long tools and approvals pause this.
