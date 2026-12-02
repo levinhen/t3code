@@ -2493,8 +2493,10 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   itemCount: NonNegativeInt,
   visibleItemCount: NonNegativeInt,
   /**
-   * The thread's own runs, leaving out rolled-back runs, runs cancelled before they started and
-   * T3 Code's idle compactions, counted up to THREAD_SHELL_RUN_COUNT_CAP. Absent from older servers.
+   * The thread's own runs, leaving out rolled-back runs, runs cancelled before they started,
+   * T3 Code's idle compactions and runs that carry on a turn (restarts, Resume, usage-limit
+   * retries, background and delegated task wake-ups), counted up to THREAD_SHELL_RUN_COUNT_CAP.
+   * Absent from older servers.
    */
   runCount: Schema.optional(NonNegativeInt),
   createdAt: Schema.DateTimeUtc,

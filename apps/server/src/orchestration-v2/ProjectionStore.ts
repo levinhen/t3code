@@ -1867,6 +1867,30 @@ const linkCardStillAsks = (
   latestUserAuthoredMessageAt === null ||
   !DateTime.isGreaterThan(latestUserAuthoredMessageAt, item.startedAt ?? item.updatedAt);
 
+// Restarts, Resume, usage-limit retries and background or delegated task wake-ups carry on a
+// turn rather than start a new one, so they stay out of the shell's run count.
+function countShellRuns(
+  runs: OrchestrationV2ThreadProjection["runs"],
+  messages: OrchestrationV2ThreadProjection["messages"],
+): number {
+  const automaticPromptIds = new Set(
+    messages
+      .filter(
+        (message) =>
+          message.notification !== undefined || message.delegatedCompletion !== undefined,
+      )
+      .map((message) => message.id),
+  );
+  const count = runs.filter(
+    (run) =>
+      run.status !== "rolled_back" &&
+      !(run.status === "cancelled" && run.startedAt === null) &&
+      run.usageLimitContinuationOfRunId === undefined &&
+      !automaticPromptIds.has(run.userMessageId),
+  ).length;
+  return Math.min(count, THREAD_SHELL_RUN_COUNT_CAP);
+}
+
 export function threadShellFromProjection(
   projection: OrchestrationV2ThreadProjection,
 ): OrchestrationV2ThreadShell {
@@ -2028,13 +2052,7 @@ export function threadShellFromProjection(
     ),
     itemCount: activeLocalTurnItems(projection).length,
     visibleItemCount: projection.visibleTurnItems.length,
-    runCount: Math.min(
-      runs.filter(
-        (run) =>
-          run.status !== "rolled_back" && !(run.status === "cancelled" && run.startedAt === null),
-      ).length,
-      THREAD_SHELL_RUN_COUNT_CAP,
-    ),
+    runCount: countShellRuns(runs, projection.messages),
     createdAt: projection.thread.createdAt,
     updatedAt: projection.thread.updatedAt,
     archivedAt: projection.thread.archivedAt,
@@ -8804,7 +8822,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         WHERE totals.thread_id IN (SELECT value FROM json_each(${encodeIdList(threadIds)}))
       `;
 
-    // Mirrors the runCount filter in threadShellFromProjection.
+    // Mirrors countShellRuns.
     const selectShellRunCounts = (threadIds: ReadonlyArray<ThreadId>) =>
       sql<ShellRunCountRow>`
         SELECT ids.value AS thread_id, (
@@ -8816,6 +8834,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               AND r.status <> 'rolled_back'
               AND NOT (
                 r.status = 'cancelled' AND json_extract(r.payload_json, '$.startedAt') IS NULL
+              )
+              AND json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') IS NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM orchestration_v2_projection_messages prompt
+                WHERE prompt.message_id = json_extract(r.payload_json, '$.userMessageId')
+                  AND (
+                    json_extract(prompt.payload_json, '$.notification') IS NOT NULL
+                    OR json_extract(prompt.payload_json, '$.delegatedCompletion') IS NOT NULL
+                  )
               )
               AND NOT ${isSilentShellRun("r")}
             LIMIT ${THREAD_SHELL_RUN_COUNT_CAP}

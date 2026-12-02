@@ -8372,13 +8372,56 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
 
       // The helper's only run was rolled back.
       assert.deepStrictEqual(yield* runCounts, [0, 0, 0]);
-      for (const [ordinal, expected] of [
-        [2, 1],
-        [3, 2],
-        [4, 3],
-        [5, 3],
+      // Runs that carry on a turn (a restart, a delegated task's wake-up, a usage-limit retry)
+      // leave the count where the user's own turns put it.
+      for (const [ordinal, expected, resumes] of [
+        [2, 1, undefined],
+        [3, 1, "restart"],
+        [4, 1, "delegated"],
+        [5, 1, "usage-limit"],
+        [6, 2, undefined],
+        [7, 3, undefined],
+        [8, 3, undefined],
       ] as const) {
         const runId = RunId.make(`run:shell-run-count:${ordinal}`);
+        const userMessageId = MessageId.make(`message:shell-run-count:${ordinal}`);
+        if (resumes === "restart" || resumes === "delegated") {
+          yield* projectionStore.apply({
+            id: EventId.make(`event:shell-run-count:message-${ordinal}`),
+            type: "message.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              createdBy: "agent",
+              creationSource: "server",
+              ...(resumes === "restart"
+                ? {
+                    notification: {
+                      source: { kind: "system" as const },
+                      outcome: "updated" as const,
+                      summary: "T3 Code restarted and resumed this turn",
+                    },
+                  }
+                : {
+                    delegatedCompletion: {
+                      parentRunId: RunId.make(`run:shell-run-count:${ordinal - 1}`),
+                      generation: 1,
+                      taskIds: [],
+                    },
+                  }),
+              id: userMessageId,
+              threadId,
+              runId,
+              nodeId: null,
+              role: "user",
+              text: "Continue",
+              attachments: [],
+              streaming: false,
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+        }
         yield* projectionStore.apply({
           id: EventId.make(`event:shell-run-count:run-${ordinal}`),
           type: "run.created",
@@ -8393,7 +8436,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             providerInstanceId,
             modelSelection,
             providerThreadId: null,
-            userMessageId: MessageId.make(`message:shell-run-count:${ordinal}`),
+            userMessageId,
             rootNodeId: null,
             activeAttemptId: null,
             status: "completed",
@@ -8402,6 +8445,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             completedAt: now,
             checkpointId: null,
             contextHandoffId: null,
+            ...(resumes === "usage-limit"
+              ? { usageLimitContinuationOfRunId: RunId.make(`run:shell-run-count:${ordinal - 1}`) }
+              : {}),
           },
         });
         assert.deepStrictEqual(yield* runCounts, [expected, expected, expected], `run ${ordinal}`);
