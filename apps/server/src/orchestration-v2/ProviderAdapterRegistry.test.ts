@@ -18,6 +18,7 @@ import * as Stream from "effect/Stream";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import type { ProviderAuthController } from "../provider/ProviderAuthService.ts";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import * as SecretVault from "../secrets/SecretVault.ts";
 import * as ModelManifest from "../provider/ModelManifest.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
@@ -76,6 +77,7 @@ const layerInstanceRegistry = Layer.succeed(ProviderInstanceRegistry.ProviderIns
 });
 const layerRegistry = ProviderAdapterRegistry.layerFromProviderInstanceRegistry.pipe(
   Layer.provide(ModelManifest.layerTest),
+  Layer.provide(Layer.mock(SecretVault.SecretVault)({ agentEnvironment: Effect.succeed({}) })),
 );
 const layerTest = layerRegistry.pipe(Layer.provide(layerInstanceRegistry));
 
@@ -110,6 +112,56 @@ const openOn = Effect.fn("openOn")(function* (instance: ProviderInstance) {
     })
     .pipe(Effect.exit);
 });
+
+it.effect("reads current saved secrets at agent launch and not at adapter discovery", () =>
+  Effect.gen(function* () {
+    let value = "fixture-v1";
+    let reads = 0;
+    const observed: NodeJS.ProcessEnv[] = [];
+    const opened = {
+      ...personalAdapter,
+      openSession: (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
+        Effect.gen(function* () {
+          if (input.agentEnvironment) observed.push(yield* input.agentEnvironment);
+          return {} as never;
+        }),
+    };
+    const instance = makeInstance(personalId, opened);
+    const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2.pipe(
+      Effect.provide(
+        ProviderAdapterRegistry.layerFromProviderInstanceRegistry.pipe(
+          Layer.provide(ModelManifest.layerTest),
+          Layer.provide(
+            Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+              getInstance: () => Effect.succeed(instance),
+            }),
+          ),
+          Layer.provide(
+            Layer.mock(SecretVault.SecretVault)({
+              agentEnvironment: Effect.sync(() => {
+                reads++;
+                return { SERVICE_TOKEN: value };
+              }),
+            }),
+          ),
+        ),
+      ),
+    );
+    const adapter = yield* registry.get(personalId);
+    assert.equal(reads, 0);
+    const open = adapter.openSession({
+      threadId: ThreadId.make("gated-thread"),
+      providerSessionId: ProviderSessionId.make("gated-session"),
+      modelSelection: { instanceId: personalId, model: "test-model" },
+      runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: "/workspace" },
+    });
+    yield* open;
+    value = "fixture-v2";
+    yield* open;
+    assert.deepEqual(observed, [{ SERVICE_TOKEN: "fixture-v1" }, { SERVICE_TOKEN: "fixture-v2" }]);
+    assert.equal(reads, 2);
+  }),
+);
 
 it.effect("refuses a session only when a fresh probe still rates the version broken", () =>
   Effect.gen(function* () {

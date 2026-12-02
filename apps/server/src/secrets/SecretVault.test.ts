@@ -91,6 +91,76 @@ it.effect("keys come from the tags unless the user gives one, and never repeat",
   ),
 );
 
+it.effect("only opted-in saved secrets are available to new agent processes", () =>
+  withVault(new Map(), KEY_A, (vault) =>
+    Effect.gen(function* () {
+      const saved = yield* vault.save({ value: "dummy-v1", tags: ["github", "token"] });
+      yield* vault.save({ value: "dummy-password", tags: ["sudo"] });
+      assert.isFalse(saved.injectOnStart);
+      assert.deepEqual(yield* vault.agentEnvironment, {});
+      const enabled = yield* vault.save({
+        id: saved.id,
+        tags: saved.tags,
+        injectOnStart: true,
+      });
+      assert.isTrue(enabled.injectOnStart);
+      assert.notInclude(JSON.stringify(yield* vault.list), "dummy-v1");
+      assert.deepEqual(yield* vault.agentEnvironment, { GITHUB_TOKEN: "dummy-v1" });
+      // Older clients omitting the flag leave the opt-in unchanged.
+      yield* vault.save({ id: saved.id, tags: saved.tags, value: "dummy-v2" });
+      assert.deepEqual(yield* vault.agentEnvironment, { GITHUB_TOKEN: "dummy-v2" });
+      assert.equal(
+        (yield* vault
+          .save({ id: saved.id, tags: saved.tags, key: "github.token", injectOnStart: true })
+          .pipe(Effect.flip)).reason,
+        "invalid_environment_key",
+      );
+      assert.equal(
+        (yield* vault
+          .save({ id: saved.id, tags: saved.tags, value: "bad\0value", injectOnStart: true })
+          .pipe(Effect.flip)).reason,
+        "invalid_environment_value",
+      );
+      yield* vault.save({ id: saved.id, tags: saved.tags, injectOnStart: false });
+      assert.deepEqual(yield* vault.agentEnvironment, {});
+      yield* vault.save({ id: saved.id, tags: saved.tags, injectOnStart: true });
+      yield* vault.remove({ id: saved.id });
+      assert.deepEqual(yield* vault.agentEnvironment, {});
+    }),
+  ),
+);
+
+it.effect("vault entries written before auto-injection remain opted out", () =>
+  withVault(
+    new Map([
+      [
+        "secret-vault",
+        new TextEncoder().encode(
+          "T3V0" +
+            JSON.stringify({
+              entries: [
+                {
+                  id: "legacy",
+                  key: "LEGACY_TOKEN",
+                  tags: [],
+                  value: "dummy",
+                  createdAt: "2026-11-01T00:00:00Z",
+                  updatedAt: "2026-11-01T00:00:00Z",
+                },
+              ],
+            }),
+        ),
+      ],
+    ]),
+    undefined,
+    (vault) =>
+      Effect.gen(function* () {
+        assert.isFalse((yield* vault.list).entries[0]?.injectOnStart);
+        assert.deepEqual(yield* vault.agentEnvironment, {});
+      }),
+  ),
+);
+
 it.effect("values are sealed with the desktop's key, and stay locked without it", () =>
   Effect.gen(function* () {
     const stored = new Map<string, Uint8Array>();

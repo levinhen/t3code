@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { mergeProviderInstanceEnvironment } from "./instanceEnvironment.ts";
+import { mergeProviderInstanceEnvironment, withAgentEnvironment } from "./instanceEnvironment.ts";
 
 describe("mergeProviderInstanceEnvironment", () => {
   it.effect.each([
@@ -156,5 +156,25 @@ describe("mergeProviderInstanceEnvironment", () => {
         PATH: "/bin",
       });
     }),
+  );
+});
+
+describe("withAgentEnvironment", () => {
+  it.effect.each(["darwin", "win32"] as const)("adds only defaults on %s", (platform) =>
+    Effect.gen(function* () {
+      const base = { TOKEN: "", path: "/bin", AUTH: "configured" };
+      const defaults = Effect.succeed({
+        TOKEN: "secret",
+        PATH: "other",
+        AUTH: "secret",
+        SERVICE_KEY: "fixture",
+      });
+      expect(yield* withAgentEnvironment(base, defaults)).toEqual({
+        ...base,
+        ...(platform === "win32" ? {} : { PATH: "other" }),
+        SERVICE_KEY: "fixture",
+      });
+      expect(base).toEqual({ TOKEN: "", path: "/bin", AUTH: "configured" });
+    }).pipe(Effect.provideService(HostProcess.Platform, platform)),
   );
 });

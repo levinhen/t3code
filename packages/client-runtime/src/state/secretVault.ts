@@ -1,5 +1,6 @@
 import {
   assignSecretVaultKeys,
+  isSecretVaultEnvironmentKey,
   normalizeSecretVaultTag,
   SECRET_VAULT_MAX_TAGS,
   WS_METHODS,
@@ -118,6 +119,7 @@ export interface SecretVaultDraft {
   readonly key: string;
   readonly tags: ReadonlyArray<string>;
   readonly tagText: string;
+  readonly injectOnStart: boolean;
 }
 
 export const EMPTY_SECRET_VAULT_DRAFT: SecretVaultDraft = {
@@ -125,11 +127,18 @@ export const EMPTY_SECRET_VAULT_DRAFT: SecretVaultDraft = {
   key: "",
   tags: [],
   tagText: "",
+  injectOnStart: false,
 };
 
 /** An edit starts without the value, which never comes back from the server. */
 export function secretVaultDraftFromEntry(entry: SecretVaultEntry): SecretVaultDraft {
-  return { value: "", key: entry.customKey ? entry.key : "", tags: entry.tags, tagText: "" };
+  return {
+    value: "",
+    key: entry.customKey ? entry.key : "",
+    tags: entry.tags,
+    tagText: "",
+    injectOnStart: entry.injectOnStart ?? false,
+  };
 }
 
 export function secretVaultDraftTags(draft: SecretVaultDraft): ReadonlyArray<string> {
@@ -146,6 +155,9 @@ export function secretVaultDraftKeyError(
   resolve: MFunctionType = mFallback,
 ): string | null {
   const key = draft.key.trim();
+  if (draft.injectOnStart && key !== "" && !isSecretVaultEnvironmentKey(key)) {
+    return resolve(msg("Use a valid environment variable name to inject this secret."));
+  }
   if (key === "" || (key.length <= 64 && KEY_PATTERN.test(key))) return null;
   return resolve(msg("Use letters, digits, _ . or -, starting with a letter or _."));
 }
@@ -164,6 +176,7 @@ export function secretVaultSaveInput(
     ...(value === "" ? {} : { value }),
     key: key === "" ? null : key,
     tags: secretVaultDraftTags(draft),
+    injectOnStart: draft.injectOnStart,
   };
 }
 
@@ -174,6 +187,8 @@ const VAULT_FAILURE_MESSAGES = {
   not_found: msg("That saved secret no longer exists."),
   key_taken: msg("Another saved secret already uses that key."),
   value_required: msg("Enter the secret's value."),
+  invalid_environment_key: msg("Use a valid environment variable name to inject this secret."),
+  invalid_environment_value: msg("An environment variable cannot contain a null character."),
   store_failed: msg("Could not save the secret."),
   read_failed: msg("Could not read saved secrets."),
 } as const;

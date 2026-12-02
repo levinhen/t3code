@@ -1,3 +1,4 @@
+import { withAgentEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { MspError, type ProcessExit, type SendUserTurnOptions } from "@muse-code/sdk";
 import {
   MUSE_DEFAULT_MODEL,
@@ -1778,7 +1779,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         const epoch = ++hostEpoch;
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const environment = McpProviderSession.withAgentDeviceEnvironment(
-          options.environment,
+          yield* withAgentEnvironment(options.environment, input.agentEnvironment),
           mcpSession,
         );
         const launch = yield* agentScope.wrap({

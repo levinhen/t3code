@@ -19,6 +19,7 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { useEnvironmentQuery } from "../../state/query";
 import { secretVaultEnvironment } from "../../state/secretVault";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { SecretVaultFields } from "../secrets/SecretVaultFields";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -127,6 +128,11 @@ function EnvironmentSecrets(props: {
                 <Text className="font-mono text-sm text-foreground" selectable>
                   {entry.key}
                 </Text>
+                {entry.injectOnStart ? (
+                  <Text className="font-sans text-xs text-foreground-muted">
+                    {gt("Auto-inject")}
+                  </Text>
+                ) : null}
                 <Text className="font-sans text-xs text-foreground-muted">
                   {entry.tags.length === 0 ? gt("No tags") : entry.tags.join(" · ")}
                 </Text>
@@ -210,6 +216,15 @@ function SecretEditor(props: {
         entries={props.entries}
         {...(props.editing === undefined ? {} : { editingId: props.editing.id })}
         disabled={busy}
+      />
+      <ListToggleRow
+        label={gt("Inject at agent startup")}
+        description={gt(
+          "Make this secret available as an environment variable to new supported agent processes in this environment. Running processes keep their current value.",
+        )}
+        value={draft.injectOnStart}
+        disabled={busy}
+        onValueChange={(injectOnStart) => setDraft({ ...draft, injectOnStart })}
       />
       {error !== null ? (
         <Text accessibilityRole="alert" className="font-sans text-sm text-danger-foreground">

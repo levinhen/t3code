@@ -3,6 +3,7 @@
 // server started without one stores it in the owner-only secret store as is.
 import {
   assignSecretVaultKeys,
+  isSecretVaultEnvironmentKey,
   normalizeSecretVaultTag,
   SecretVaultEntryId,
   SecretVaultError,
@@ -39,6 +40,7 @@ const StoredEntry = Schema.Struct({
   id: Schema.String,
   key: Schema.optional(Schema.String),
   tags: Schema.Array(Schema.String),
+  injectOnStart: Schema.optionalKey(Schema.Boolean),
   value: Schema.String,
   createdAt: Schema.String,
   updatedAt: Schema.String,
@@ -65,6 +67,7 @@ export class SecretVault extends Context.Service<
     readonly search: (
       query: string,
     ) => Effect.Effect<ReadonlyArray<SecretVaultMatch>, SecretVaultError>;
+    readonly agentEnvironment: Effect.Effect<NodeJS.ProcessEnv, SecretVaultError>;
     readonly readByKey: (key: string) => Effect.Effect<Option.Option<string>, SecretVaultError>;
     /** The key a secret with these tags and no custom key would get if saved now. */
     readonly previewKey: (tags: ReadonlyArray<string>) => Effect.Effect<string, SecretVaultError>;
@@ -95,6 +98,7 @@ const toEntries = (stored: ReadonlyArray<StoredEntry>): ReadonlyArray<SecretVaul
     key: keys[index]!,
     customKey: entry.key !== undefined,
     tags: entry.tags,
+    injectOnStart: entry.injectOnStart ?? false,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
   }));
@@ -301,14 +305,22 @@ const make = Effect.gen(function* () {
       id,
       ...(key === undefined ? {} : { key }),
       tags,
+      injectOnStart: input.injectOnStart ?? previous?.injectOnStart ?? false,
       value,
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
     };
     const next =
       index === -1 ? [...stored, entry] : stored.map((old, at) => (at === index ? entry : old));
+    const metadata = toEntries(next).find((candidate) => candidate.id === id)!;
+    if (metadata.injectOnStart && !isSecretVaultEnvironmentKey(metadata.key)) {
+      return yield* new SecretVaultError({ reason: "invalid_environment_key" });
+    }
+    if (metadata.injectOnStart && value.includes("\0")) {
+      return yield* new SecretVaultError({ reason: "invalid_environment_value" });
+    }
     yield* writeStored(next);
-    return toEntries(next).find((candidate) => candidate.id === id)!;
+    return metadata;
   }, writeLock.withPermits(1));
 
   const remove: SecretVault["Service"]["remove"] = Effect.fn("SecretVault.remove")(function* (
@@ -327,6 +339,21 @@ const make = Effect.gen(function* () {
       yield* Effect.annotateCurrentSpan({ "secret_vault.matches": matches.length });
       return matches.map((entry) => ({ entry, value: values.get(entry.id)! }));
     },
+  );
+
+  const agentEnvironment = readStored.pipe(
+    Effect.map((stored) =>
+      Object.fromEntries(
+        toEntries(stored).flatMap((entry, index) =>
+          entry.injectOnStart &&
+          isSecretVaultEnvironmentKey(entry.key) &&
+          !stored[index]!.value.includes("\0")
+            ? [[entry.key, stored[index]!.value]]
+            : [],
+        ),
+      ),
+    ),
+    Effect.withSpan("SecretVault.agentEnvironment"),
   );
 
   const readByKey: SecretVault["Service"]["readByKey"] = Effect.fn("SecretVault.readByKey")(
@@ -348,7 +375,7 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  return SecretVault.of({ list, save, remove, search, readByKey, previewKey });
+  return SecretVault.of({ list, save, remove, search, agentEnvironment, readByKey, previewKey });
 });
 
 export const layer = Layer.effect(SecretVault, make);

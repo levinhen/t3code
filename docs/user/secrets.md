@@ -14,7 +14,22 @@ also give it a key, the name agents see. Without one, T3 Code makes one from the
 `CLOUDFLARE_API_TOKEN`.
 
 Agents search your saved secrets by tag and key. A match reaches the agent as a private file its
-commands can read for about 24 hours. The value never appears in the conversation.
+commands can read for about 24 hours. T3 Code does not put the value in the conversation.
+
+For credentials that commands normally read from the environment (such as `GITHUB_TOKEN`), enable
+**Inject at agent startup** when adding or editing a saved secret. It is off by default, including
+for previously saved secrets. Use a valid environment variable name as the key. Set an explicit key if your scripts rely on its
+name, rather than letting T3 Code derive one from the tags. T3 Code adds the
+value under that key when starting an agent process, without replacing an existing provider or host
+environment variable. The agent's own shell and sandbox policies still apply. The opt-in applies to
+agents on this environment, including scheduled tasks and delegated agents, so use it only for
+credentials you want those agents and their subprocesses to have. Do not enable it for a one-time
+code or a credential that should only be used for a particular task.
+
+Edits, disabling injection, and deletion apply to new processes; already running processes keep
+their original environment until stopped. T3 Code cannot inject into an externally managed OpenCode
+server; agents there can still search for saved secrets on demand. If the vault is locked, new agents
+can start without injected secrets.
 
 Saved secrets belong to the environment you are connected to. The desktop app seals them with a key
 kept in your computer's keychain. A server without the desktop app keeps them in a file only your

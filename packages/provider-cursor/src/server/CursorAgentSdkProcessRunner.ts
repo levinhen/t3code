@@ -1,3 +1,7 @@
+import {
+  sameAgentEnvironment,
+  withAgentEnvironment,
+} from "@t3tools/provider-core/server/instanceEnvironment";
 import type { AgentMessage, InteractionUpdate, RunResult, SteerAckOutcome } from "@cursor/sdk";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { AgentScope } from "@t3tools/shared/AgentScope";
@@ -144,10 +148,10 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
     );
 
     const spawnWorker = Effect.fn("CursorAgentSdkProcessRunner.spawnWorker")(
-      function* (): Effect.fn.Return<
-        SpawnedCursorWorker,
-        CursorAgentSdk.CursorAgentSdkRunnerError
-      > {
+      // A worker carries the environment from its launch for its entire lifetime.
+      function* (
+        agentEnvironment: NodeJS.ProcessEnv,
+      ): Effect.fn.Return<SpawnedCursorWorker, CursorAgentSdk.CursorAgentSdkRunnerError> {
         const workerScope = yield* Scope.make();
         let activeCleanup: Effect.Effect<void> = Scope.close(workerScope, Exit.void).pipe(
           Effect.ignore,
@@ -168,11 +172,10 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
           Effect.onError(() => teardownScope()),
           Effect.mapError((cause) => toRunnerError("worker.launch", cause)),
         );
-        const env: NodeJS.ProcessEnv = {
-          ...hostEnvironment,
-          ...launch.env,
-          ELECTRON_RUN_AS_NODE: "1",
-        };
+        const env = yield* withAgentEnvironment(
+          { ...hostEnvironment, ...launch.env, ELECTRON_RUN_AS_NODE: "1" },
+          Effect.succeed(agentEnvironment),
+        );
         const wrapped = yield* agentScope.wrap({
           command: launch.command,
           args: launch.args,
@@ -719,36 +722,41 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
       },
     );
 
-    // Every session and text generation shares one worker: a process per session duplicates the
-    // SDK's ~250 MB baseline and pages the host under concurrent threads. Idle, the worker exits.
+    // Use one worker per environment snapshot, keeping text generation and old credentials separate.
     interface WorkerLease {
       readonly worker: SpawnedCursorWorker;
+      readonly environment: NodeJS.ProcessEnv;
       users: number;
     }
-    let shared: WorkerLease | undefined;
+    const shared = new Set<WorkerLease>();
     const sharedLock = yield* Semaphore.make(1);
-    const acquireWorker = sharedLock.withPermits(1)(
-      Effect.suspend(() => {
-        if (shared !== undefined && shared.worker.isAlive()) {
-          shared.users += 1;
-          return Effect.succeed(shared);
-        }
-        return spawnWorker().pipe(
-          Effect.map((worker) => {
-            const lease: WorkerLease = { worker, users: 1 };
-            shared = lease;
-            return lease;
-          }),
-        );
-      }),
-    );
+    const acquireWorker = (environment: NodeJS.ProcessEnv = {}) =>
+      sharedLock.withPermits(1)(
+        Effect.suspend(() => {
+          const existing = [...shared].find(
+            (lease) =>
+              lease.worker.isAlive() && sameAgentEnvironment(lease.environment, environment),
+          );
+          if (existing !== undefined) {
+            existing.users += 1;
+            return Effect.succeed(existing);
+          }
+          return spawnWorker(environment).pipe(
+            Effect.map((worker) => {
+              const lease: WorkerLease = { worker, environment, users: 1 };
+              shared.add(lease);
+              return lease;
+            }),
+          );
+        }),
+      );
     const releaseWorker = (lease: WorkerLease) =>
       sharedLock
         .withPermits(1)(
           Effect.sync(() => {
             lease.users -= 1;
             if (lease.users > 0) return false;
-            if (shared === lease) shared = undefined;
+            shared.delete(lease);
             return true;
           }),
         )
@@ -773,7 +781,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
           },
         });
 
-        const lease = yield* acquireWorker;
+        const lease = yield* acquireWorker(input.agentEnvironment);
         const { worker } = lease;
         const sessionId = worker.nextId();
         if (protocolLogger !== undefined) {
@@ -1135,7 +1143,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
         );
       }),
       textGenerate: Effect.fn("CursorAgentSdkProcessRunner.textGenerate")(function* (input) {
-        const lease = yield* acquireWorker;
+        const lease = yield* acquireWorker();
         const { worker } = lease;
         const textGenerateId = worker.nextId();
         return yield* worker

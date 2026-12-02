@@ -1,9 +1,16 @@
+import {
+  sameAgentEnvironment,
+  withAgentEnvironment,
+} from "@t3tools/provider-core/server/instanceEnvironment";
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-// One OpenCode 2 process serves all directories; share it across instance threads.
+// OpenCode 2 serves all directories; share each environment snapshot across instance threads.
 import type { OpenCodeClient } from "@opencode/client/effect";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as P from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
@@ -30,6 +37,7 @@ export class OpenCode2Server extends Context.Service<
   {
     readonly withConnection: <A, E, R>(
       use: (connection: OpenCode2Connection) => Effect.Effect<A, E, R>,
+      agentEnvironment?: NodeJS.ProcessEnv,
     ) => Effect.Effect<A, E | OpenCodeRuntime.OpenCodeRuntimeError, R>;
     /** Drops a configured server's verified connection, so the next use reads its version again. */
     readonly forget: Effect.Effect<void>;
@@ -165,19 +173,91 @@ export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
     });
   }
 
-  const password = yield* generatePassword;
-  const owner = yield* OpenCodeServerOwner.make({
-    binaryPath: input.binaryPath,
-    directory: input.directory,
-    environment: serverEnvironment(input.environment, password),
-    verify: (url) => connectTo(url, password, false).pipe(Effect.flatMap(remember)),
+  const ownerScope = yield* Effect.scope;
+  const runtime = yield* OpenCodeRuntime.OpenCodeRuntime;
+  const random = yield* SecureRandom.SecureRandom;
+  const makeOwner = Effect.fnUntraced(function* (environment: NodeJS.ProcessEnv, publish: boolean) {
+    const password = yield* generatePassword.pipe(
+      Effect.provideService(SecureRandom.SecureRandom, random),
+    );
+    let current: OpenCode2Connection | undefined;
+    const owner = yield* OpenCodeServerOwner.make({
+      binaryPath: input.binaryPath,
+      directory: input.directory,
+      environment: serverEnvironment(environment, password),
+      verify: (url) =>
+        connectTo(url, password, false).pipe(
+          Effect.tap((connection) =>
+            Effect.sync(() => {
+              current = connection;
+            }),
+          ),
+          Effect.flatMap((connection) =>
+            publish ? remember(connection) : Effect.succeed(connection.version),
+          ),
+        ),
+    }).pipe(Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, runtime));
+    return { owner, connection: () => current };
   });
+  // Probes and text generation use the unmodified owner; opted-in credentials stay with agent leases.
+  const normal = yield* makeOwner(input.environment, true);
+  type Owner = typeof normal;
+  interface AgentLease {
+    readonly environment: NodeJS.ProcessEnv;
+    readonly scope: Scope.Closeable;
+    readonly live: Owner;
+    users: number;
+  }
+  const leases = new Set<AgentLease>();
+  const lock = yield* Semaphore.make(1);
+  const acquireAgent = (environment: NodeJS.ProcessEnv) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        const existing = [...leases].find((lease) =>
+          sameAgentEnvironment(lease.environment, environment),
+        );
+        if (existing !== undefined) {
+          existing.users++;
+          return existing;
+        }
+        const scope = yield* Scope.fork(ownerScope);
+        const live = yield* makeOwner(environment, false).pipe(
+          Effect.provideService(Scope.Scope, scope),
+        );
+        const lease: AgentLease = { environment, scope, live, users: 1 };
+        leases.add(lease);
+        return lease;
+      }),
+    );
+  const releaseAgent = (lease: AgentLease) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        if (--lease.users > 0) return;
+        leases.delete(lease);
+        yield* Scope.close(lease.scope, Exit.void);
+      }),
+    );
+  const useOwner = <A, E, R>(
+    live: Owner,
+    use: (connection: OpenCode2Connection) => Effect.Effect<A, E, R>,
+  ) =>
+    live.owner.withServer((server) => {
+      const connection = live.connection();
+      return connection?.url === server.url
+        ? use({ ...connection, processExit: server.exitCode.pipe(Effect.asVoid) })
+        : Effect.die(new Error("OpenCode 2 server was lent before verification."));
+    });
   return OpenCode2Server.of({
-    withConnection: Effect.fn("OpenCode2Server.withConnection")(function (use) {
-      return owner.withServer((server) =>
-        latest?.url === server.url
-          ? use({ ...latest, processExit: server.exitCode.pipe(Effect.asVoid) })
-          : Effect.die(new Error("OpenCode 2 server was lent before verification.")),
+    withConnection: Effect.fn("OpenCode2Server.withConnection")(function* (use, agentEnvironment) {
+      const environment = yield* withAgentEnvironment(
+        input.environment,
+        agentEnvironment === undefined ? undefined : Effect.succeed(agentEnvironment),
+      );
+      if (sameAgentEnvironment(environment, input.environment)) return yield* useOwner(normal, use);
+      return yield* Effect.acquireUseRelease(
+        acquireAgent(environment),
+        (lease) => useOwner(lease.live, use),
+        releaseAgent,
       );
     }),
     forget: Effect.void,

@@ -36,6 +36,8 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Skeleton } from "../ui/skeleton";
+import { Label } from "../ui/label";
+import { Switch } from "../ui/switch";
 import { SecretVaultFields } from "./SecretVaultFields";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -105,7 +107,16 @@ export function SavedSecretsSection({
     return entries.map((entry) => (
       <SettingsRow
         key={entry.id}
-        title={<span className="font-mono text-sm wrap-anywhere">{entry.key}</span>}
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-sm wrap-anywhere">{entry.key}</span>
+            {entry.injectOnStart ? (
+              <Badge variant="outline">
+                <T>Auto-inject</T>
+              </Badge>
+            ) : null}
+          </span>
+        }
         description={
           entry.tags.length === 0 ? (
             <T>No tags</T>
@@ -227,8 +238,8 @@ function SecretVaultDialog({
           </DialogTitle>
           <DialogDescription>
             <T>
-              Agents in this environment can find it with search_secrets. They get it as a private
-              file their commands read, never in the chat.
+              Agents in this environment can find it with search_secrets, or receive it as an
+              environment variable if enabled. The value is never added to the chat.
             </T>
           </DialogDescription>
         </DialogHeader>
@@ -249,6 +260,26 @@ function SecretVaultDialog({
               disabled={busy}
               autoFocusValue
             />
+            <div className="mt-4 flex items-start gap-3 rounded-lg border border-border p-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <Label htmlFor="secret-vault-auto-inject">
+                  <T>Inject at agent startup</T>
+                </Label>
+                <p id="secret-vault-auto-inject-help" className="text-xs text-muted-foreground">
+                  <T>
+                    Make this secret available as an environment variable to new supported agent
+                    processes in this environment. Running processes keep their current value.
+                  </T>
+                </p>
+              </div>
+              <Switch
+                id="secret-vault-auto-inject"
+                aria-describedby="secret-vault-auto-inject-help"
+                checked={draft.injectOnStart}
+                disabled={busy}
+                onCheckedChange={(injectOnStart) => setDraft({ ...draft, injectOnStart })}
+              />
+            </div>
             {error !== null ? (
               <p role="alert" className="mt-3 text-xs text-destructive">
                 {error}

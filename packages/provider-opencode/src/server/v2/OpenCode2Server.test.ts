@@ -214,7 +214,7 @@ const server = createServer((request, response) => {
     return;
   }
   response.writeHead(200, { "content-type": "application/json" });
-  response.end(JSON.stringify({ version: "2.0.18", pid: process.pid, urls: [], paths: { tmp: "/tmp" } }));
+  response.end(JSON.stringify({ version: process.env.T3_TEST_INJECTED_SECRET === "fixture-v1" ? "2.0.19" : process.env.T3_TEST_INJECTED_SECRET === "fixture-v2" ? "2.0.20" : "2.0.18", pid: process.pid, urls: [], paths: { tmp: "/tmp" } }));
 });
 server.listen(0, "127.0.0.1", () => {
   process.stdout.write("server listening on http://127.0.0.1:" + server.address().port + "\\n");
@@ -253,6 +253,31 @@ describe("OpenCode2Server spawned server", () => {
       assert.strictEqual(first.version, "2.0.18");
       assert.strictEqual(first.external, false);
       assert.strictEqual(second.client, first.client);
+      yield* server.withConnection(
+        (v1) =>
+          Effect.gen(function* () {
+            assert.equal(v1.version, "2.0.19");
+            assert.notEqual(v1.url, first.url);
+            yield* server.withConnection(
+              (same) => Effect.sync(() => assert.equal(same.url, v1.url)),
+              {
+                T3_TEST_INJECTED_SECRET: "fixture-v1",
+              },
+            );
+            yield* server.withConnection(
+              (v2) =>
+                Effect.sync(() => {
+                  assert.equal(v2.version, "2.0.20");
+                  assert.notEqual(v2.url, v1.url);
+                }),
+              { T3_TEST_INJECTED_SECRET: "fixture-v2" },
+            );
+            yield* server.withConnection((normal) =>
+              Effect.sync(() => assert.equal(normal.url, first.url)),
+            );
+          }),
+        { T3_TEST_INJECTED_SECRET: "fixture-v1" },
+      );
       if (first.processExit === undefined)
         return yield* Effect.die("Missing owned process lifetime");
       return first.processExit;

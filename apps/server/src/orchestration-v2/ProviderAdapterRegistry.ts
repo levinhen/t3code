@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
+import * as SecretVault from "../secrets/SecretVault.ts";
 import * as ModelManifest from "../provider/ModelManifest.ts";
 import { brokenRuntimeError } from "../provider/providerCompatibility.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
@@ -65,12 +66,20 @@ export class ProviderAdapterRegistryV2 extends Context.Service<
 export const layerFromProviderInstanceRegistry: Layer.Layer<
   ProviderAdapterRegistryV2,
   never,
-  ProviderInstanceRegistry.ProviderInstanceRegistry | ModelManifest.ModelManifest
+  | ProviderInstanceRegistry.ProviderInstanceRegistry
+  | ModelManifest.ModelManifest
+  | SecretVault.SecretVault
 > = Layer.effect(
   ProviderAdapterRegistryV2,
   Effect.gen(function* () {
     const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const manifest = yield* ModelManifest.ModelManifest;
+    const vault = yield* SecretVault.SecretVault;
+    const agentEnvironment = vault.agentEnvironment.pipe(
+      Effect.catch(() =>
+        Effect.logWarning("Could not read saved secrets for agent startup.").pipe(Effect.as({})),
+      ),
+    );
     return ProviderAdapterRegistryV2.of({
       get: Effect.fn("ProviderAdapterRegistryV2.get")(function (instanceId) {
         return instances.getInstance(instanceId).pipe(
@@ -96,6 +105,7 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
             return Effect.succeed({
               ...adapter,
               openSession: (input) => {
+                const sessionInput = { ...input, agentEnvironment };
                 const open = Effect.gen(function* () {
                   if (!adapter.checksVersionAtHandshake) {
                     let refused = yield* refuseBroken(yield* instance.snapshot.getSnapshot);
@@ -103,7 +113,7 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
                     if (refused) refused = yield* refuseBroken(yield* instance.snapshot.refresh);
                     if (refused) return yield* refused;
                   }
-                  if (!auth) return yield* adapter.openSession(input);
+                  if (!auth) return yield* adapter.openSession(sessionInput);
                   const binding = auth.credentialBinding;
                   const related = binding
                     ? (yield* instances.listInstances).filter(
@@ -127,7 +137,7 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
                     ProviderAdapter.ProviderAdapterV2SessionRuntime,
                     ProviderAdapter.ProviderAdapterV2Error | ProviderSetupError,
                     Scope.Scope
-                  > = adapter.openSession(input);
+                  > = adapter.openSession(sessionInput);
                   // Shared credential changes must interrupt a peer's startup too.
                   for (const peer of related) {
                     if (peer.auth?.withAccess) admitted = peer.auth.withAccess(admitted);

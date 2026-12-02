@@ -28,6 +28,7 @@ export const SecretVaultEntry = Schema.Struct({
   /** False when the key was made from the tags because the user gave none. */
   customKey: Schema.Boolean,
   tags: Schema.Array(SecretVaultTag),
+  injectOnStart: Schema.optionalKey(Schema.Boolean),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -54,6 +55,7 @@ export const SecretVaultSaveInput = Schema.Struct({
   /** `null` or absent: the key is made from the tags. */
   key: Schema.optional(Schema.NullOr(SecretVaultKey)),
   tags: SecretVaultTags,
+  injectOnStart: Schema.optionalKey(Schema.Boolean),
 });
 export type SecretVaultSaveInput = typeof SecretVaultSaveInput.Type;
 
@@ -66,6 +68,8 @@ const SECRET_VAULT_FAILURE_MESSAGES = {
   not_found: "That saved secret no longer exists.",
   key_taken: "Another saved secret already uses that key.",
   value_required: "Enter the secret's value.",
+  invalid_environment_key: "Use a valid environment variable name to inject this secret.",
+  invalid_environment_value: "An environment variable cannot contain a null character.",
   store_failed: "Could not save the secret.",
   read_failed: "Could not read saved secrets.",
 } as const;
@@ -133,4 +137,8 @@ export function assignSecretVaultKeys(
     taken.add(candidate.toUpperCase());
     return candidate;
   });
+}
+
+export function isSecretVaultEnvironmentKey(key: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key);
 }

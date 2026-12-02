@@ -1132,9 +1132,15 @@ describe("CodexAdapterV2 process exit", () => {
       Layer.provide(
         Layer.succeed(
           ChildProcessSpawner.ChildProcessSpawner,
-          ChildProcessSpawner.make(() =>
-            Effect.succeed(
-              ChildProcessSpawner.makeHandle({
+          ChildProcessSpawner.make((command) =>
+            Effect.sync(() => {
+              assert.isTrue(ChildProcess.isStandardCommand(command));
+              if (ChildProcess.isStandardCommand(command)) {
+                assert.equal(command.options.env?.SERVICE_TOKEN, "fixture-value");
+                assert.equal(command.options.env?.EXPLICIT_TOKEN, "provider-value");
+                assert.notInclude(command.args.join(" "), "fixture-value");
+              }
+              return ChildProcessSpawner.makeHandle({
                 pid: ChildProcessSpawner.ProcessId(999_999_999),
                 exitCode: Effect.never,
                 isRunning: Effect.succeed(true),
@@ -1146,8 +1152,8 @@ describe("CodexAdapterV2 process exit", () => {
                 all: Stream.empty,
                 getInputFd: () => Sink.drain,
                 getOutputFd: () => Stream.empty,
-              }),
-            ),
+              });
+            }),
           ),
         ),
       ),
@@ -1162,7 +1168,11 @@ describe("CodexAdapterV2 process exit", () => {
             providerSessionId: ProviderSessionId.make("session-codex-agent"),
             runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
             settings: DEFAULT_CODEX_SETTINGS,
-            environment: {},
+            environment: { EXPLICIT_TOKEN: "provider-value" },
+            agentEnvironment: Effect.succeed({
+              SERVICE_TOKEN: "fixture-value",
+              EXPLICIT_TOKEN: "vault-value",
+            }),
           })
           .pipe(Effect.tap(() => Effect.sync(() => assert.equal(runningAgents, 1)))),
       );

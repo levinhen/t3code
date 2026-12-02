@@ -1512,7 +1512,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "saved-secrets",
     title: msg("Saved secrets"),
     to: "/settings/secrets",
-    searchTerms: [msg("api key token password agents search tags keychain vault")],
+    searchTerms: [
+      msg("api key token password agents search tags keychain vault"),
+      msg("Inject at agent startup"),
+      msg("Auto-inject"),
+    ],
     secretVaultOnly: true,
   },
   {

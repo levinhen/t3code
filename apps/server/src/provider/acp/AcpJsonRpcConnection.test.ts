@@ -578,6 +578,10 @@ describe("AcpSessionRuntime", () => {
         );
         const runtime = yield* AcpSessionRuntime.make({
           ...mockRuntimeOptions,
+          agentEnvironment: Effect.succeed({
+            T3_ACP_RUNTIME_INJECTED: "fixture",
+            T3_ACP_RUNTIME_EXPLICIT: "must-not-override",
+          }),
           spawn: {
             command: process.execPath,
             args: mockAgentArgs,
@@ -589,6 +593,7 @@ describe("AcpSessionRuntime", () => {
         expect(yield* runtime.request("_test/environment", {})).toEqual({
           inherited: false,
           explicit: true,
+          injected: true,
         });
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );

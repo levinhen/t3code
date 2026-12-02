@@ -150,8 +150,12 @@ const layerContextHandoffServiceProvided = ContextHandoffService.layer.pipe(
   Layer.provide(IdAllocator.layer),
 );
 
+const layerProviderAdapterRegistry = ProviderAdapterRegistry.layerFromProviderInstanceRegistry.pipe(
+  Layer.provide(SecretVault.layer),
+);
+
 const layerProviderSwitchServiceProvided = ProviderSwitchService.layer.pipe(
-  Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
+  Layer.provide(layerProviderAdapterRegistry),
 );
 
 const layerCommandOutputHubProvided = CommandOutputHub.layer.pipe(
@@ -162,7 +166,7 @@ const layerProviderSessionManagerProvided = ProviderSessionManager.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerCommandOutputHubProvided,
-      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
+      layerProviderAdapterRegistry,
       layerEventSink,
       IdAllocator.layer,
       layerProviderEventIngestorProvided,
@@ -263,7 +267,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
       IdAllocator.layer,
       ProjectStore.layer,
       TaskFolderStore.layer,
-      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
+      layerProviderAdapterRegistry,
       // Reuse the continuation worker's layer reference so memoization shares one request queue.
       ProviderContinuationRequests.layer,
       layerProviderEventIngestorProvided,
@@ -289,7 +293,7 @@ const layerAgentSessionImporterProvided = AgentSessionImporter.layer.pipe(
       layerEventSink,
       IdAllocator.layer,
       ProviderSessionRuntime.layer,
-      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
+      layerProviderAdapterRegistry,
       ThreadCommandExecutor.layer,
     ),
   ),

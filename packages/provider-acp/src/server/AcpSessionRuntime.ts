@@ -1,3 +1,4 @@
+import { withAgentEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -111,6 +112,7 @@ const spawnExtendsEnv = (spawn: AcpSpawnInput): boolean =>
 
 export interface AcpSessionRuntimeOptions {
   readonly spawn: AcpSpawnInput;
+  readonly agentEnvironment?: Effect.Effect<NodeJS.ProcessEnv>;
   readonly cwd: string;
   readonly resumeSessionId?: string;
   readonly resumeMethod?: "load" | "resume";
@@ -1536,11 +1538,15 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           ...wrapCommandForLinuxCgroup(linuxCgroupLease, containedTargetCommand, spawnCommand.args),
           shell: false,
         };
+  const agentEnvironment =
+    options.agentEnvironment === undefined
+      ? options.spawn.env
+      : yield* withAgentEnvironment(commandLookupEnv, options.agentEnvironment);
   const spawnEnvironment =
     linuxCgroupLease === undefined
-      ? options.spawn.env
+      ? agentEnvironment
       : {
-          ...options.spawn.env,
+          ...agentEnvironment,
           ELECTRON_RUN_AS_NODE: "1",
           T3_ACP_CGROUP_WRAPPER: "1",
         };

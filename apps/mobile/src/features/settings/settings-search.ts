@@ -79,6 +79,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg("password", { $context: "settings search keyword" }),
     msg("secrets", { $context: "settings search keyword" }),
     msg("keychain", { $context: "settings search keyword" }),
+    msg("Inject at agent startup"),
+    msg("Auto-inject"),
   ],
   SettingsScheduledTasks: [
     msg("automations", { $context: "settings search keyword" }),

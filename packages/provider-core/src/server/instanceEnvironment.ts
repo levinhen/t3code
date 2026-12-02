@@ -34,3 +34,29 @@ export const mergeProviderInstanceEnvironment = Effect.fn(function* (
   }
   return next;
 });
+
+/** Saved secrets supply defaults; an existing provider or host setting always wins. */
+export const withAgentEnvironment = Effect.fnUntraced(function* (
+  base: NodeJS.ProcessEnv,
+  agentEnvironment?: Effect.Effect<NodeJS.ProcessEnv>,
+) {
+  if (agentEnvironment === undefined) return base;
+  const defaults = yield* agentEnvironment;
+  const windows = (yield* HostProcess.Platform) === "win32";
+  const names = new Set(
+    Object.keys(base)
+      .filter((key) => base[key] !== undefined)
+      .map((key) => (windows ? key.toUpperCase() : key)),
+  );
+  return {
+    ...base,
+    ...Object.fromEntries(
+      Object.entries(defaults).filter(([key]) => !names.has(windows ? key.toUpperCase() : key)),
+    ),
+  };
+});
+
+export function sameAgentEnvironment(a: NodeJS.ProcessEnv, b: NodeJS.ProcessEnv): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}

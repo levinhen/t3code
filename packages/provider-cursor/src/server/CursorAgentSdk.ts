@@ -87,6 +87,7 @@ export const isCursorAgentSdkRunnerError = Schema.is(CursorAgentSdkRunnerError);
 
 export interface CursorAgentSdkOpenInput {
   readonly operation: "create" | "resume";
+  readonly agentEnvironment?: NodeJS.ProcessEnv;
   readonly agentId?: string;
   readonly storeCwd?: string;
   readonly options: AgentOptions;

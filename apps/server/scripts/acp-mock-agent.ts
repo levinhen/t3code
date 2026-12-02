@@ -2134,6 +2134,7 @@ const program = Effect.gen(function* () {
       return Effect.succeed({
         inherited: process.env.T3_ACP_RUNTIME_AMBIENT === "sentinel",
         explicit: process.env.T3_ACP_RUNTIME_EXPLICIT === "kept",
+        injected: process.env.T3_ACP_RUNTIME_INJECTED === "fixture",
       });
     }
     if (method === "_test/finish-cancel") {

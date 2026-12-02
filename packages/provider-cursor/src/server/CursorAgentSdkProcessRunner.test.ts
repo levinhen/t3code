@@ -50,7 +50,7 @@ rl.on("line", (line) => {
       return;
     }
     rawWrite("non-json noise that must be ignored\\n");
-    send({ type: "response", id: req.id, ok: true, result: { agentId: "agent-worker-1" } });
+    send({ type: "response", id: req.id, ok: true, result: { agentId: process.env.T3_TEST_INJECTED_SECRET === "fixture-v1" ? "fixture-v1" : process.env.T3_TEST_INJECTED_SECRET === "fixture-v2" ? "fixture-v2" : "agent-worker-1" } });
     return;
   }
   if (req.type === "send") {
@@ -376,6 +376,50 @@ describe("CursorAgentSdkProcessRunner", () => {
           assert.include(protocolEvents, "agent.close");
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("shares workers only when saved secret environments match", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scriptPath = yield* writeFakeWorker;
+        const executable = yield* HostProcess.ExecutablePath;
+        const pids: number[] = [];
+        const runner = yield* CursorAgentSdkProcessRunner.makeCursorAgentSdkProcessRunner({
+          resolveLaunch: Effect.succeed({
+            command: executable,
+            args: [scriptPath],
+            registerProcess: (pid) => {
+              pids.push(pid);
+              return () => {};
+            },
+          }),
+          protocolLoggerFor: () => undefined,
+        });
+        const v1 = yield* runner.open({
+          ...openInput,
+          agentEnvironment: { T3_TEST_INJECTED_SECRET: "fixture-v1" },
+        });
+        const same = yield* runner.open({
+          ...openInput,
+          agentEnvironment: { T3_TEST_INJECTED_SECRET: "fixture-v1" },
+        });
+        const v2 = yield* runner.open({
+          ...openInput,
+          agentEnvironment: { T3_TEST_INJECTED_SECRET: "fixture-v2" },
+        });
+        const disabled = yield* runner.open(openInput);
+        assert.equal(v1.agentId, "fixture-v1");
+        assert.equal(same.agentId, "fixture-v1");
+        assert.equal(v2.agentId, "fixture-v2");
+        assert.equal(disabled.agentId, "agent-worker-1");
+        assert.lengthOf(pids, 3);
+        yield* v2.close;
+        assert.isTrue(v1.isAlive?.());
+        yield* same.close;
+        yield* v1.close;
+        yield* disabled.close;
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.live(
