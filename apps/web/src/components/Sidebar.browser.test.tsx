@@ -202,6 +202,74 @@ describe("sidebar project folder new thread", () => {
   });
 });
 
+// regression: quick delete only reached card rows, so folder and settled rows lost it
+describe("sidebar quick delete", () => {
+  it("offers delete on short folder and settled rows, not on longer threads", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    const web = project("web");
+    const thread = (title: string, runCount: number, settled = false) =>
+      makeThreadFixture({
+        environmentId: web.environmentId,
+        projectId: web.id,
+        id: ThreadId.make(title),
+        title,
+        runCount,
+        ...(settled
+          ? { settledOverride: "settled" as const, settledAt: "2026-01-01T00:00:00.000Z" }
+          : {}),
+      });
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useProjects).mockReturnValue([web]);
+    using _serverConfigs = vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          web.environmentId,
+          {
+            scratchWorkspaceRoot: null,
+            shellThreadFamilies: false,
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      thread("quick question", 1),
+      thread("long task", 3),
+      thread("settled question", 2, true),
+    ]);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: scopeProjectRef(web.environmentId, web.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const deleteIn = (testId: string, title: string) =>
+      screen
+        .getByTestId(testId)
+        .filter({ hasText: title })
+        .getByRole("button", { name: "Delete thread" });
+
+    await expect.element(deleteIn("sidebar-row-folder", "quick question")).toBeInTheDocument();
+    const shelf = screen.container.querySelector<HTMLElement>(
+      '[data-sidebar-row="shelf:settled"]',
+    )!;
+    if (shelf.getAttribute("aria-expanded") === "false") await act(() => shelf.click());
+    await expect.element(deleteIn("sidebar-row-slim", "settled question")).toBeInTheDocument();
+    await expect.element(deleteIn("sidebar-row-folder", "long task")).not.toBeInTheDocument();
+  });
+});
+
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them
 describe("sidebar numbered jumps", () => {
   it("numbers the unsent draft at the top before the threads below it", async () => {
