@@ -271,16 +271,16 @@ const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
   readonly label: string;
   readonly description: string;
 }> = [
-  { mode: "off", label: msg("Off"), description: msg("Agents send no feedback to the T3 team.") },
+  { mode: "off", label: msg("Off"), description: msg("Agents save no feedback.") },
   {
     mode: "on-request",
     label: msg("When I ask"),
-    description: msg("When you ask, you see a short report and send it if you approve."),
+    description: msg("When you ask, you see a short report and save it if you approve."),
   },
   {
     mode: "auto",
     label: msg("Automatic"),
-    description: msg("Agents also report T3 Code problems they hit on their own."),
+    description: msg("Agents also save reports about T3 Code problems they hit on their own."),
   },
 ];
 
@@ -339,9 +339,10 @@ function AgentFeedbackSection() {
       })}
       <Text className="px-2 text-sm text-foreground-muted">
         <T>
-          Reports go to the T3 team. A report you ask for is shown to you first in a card, with an
-          outline of recent turns. Turn on Include the conversation there to add the messages of the
-          turns the report is about.
+          Reports stay on the machine and are sent nowhere. A report you ask for is shown to you
+          first in a card, with an outline of recent turns. Turn on Include the conversation there
+          to add the messages of the turns the report is about. To have an agent analyze new
+          reports, choose a project in the Labs settings on desktop or web.
         </T>
       </Text>
     </View>

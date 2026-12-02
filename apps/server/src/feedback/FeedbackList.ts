@@ -7,9 +7,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Settings from "../serverSettings.ts";
 import {
   FeedbackOffError,
-  type FeedbackReport,
   FeedbackStorageError,
   FeedbackTrace,
+  type ListedFeedbackReport,
 } from "./FeedbackReport.ts";
 
 const LIST_LIMIT = 50;
@@ -27,25 +27,25 @@ export const readFeedbackReports = Effect.gen(function* () {
   );
   if ((table?.count ?? 0) === 0) return [];
   const rows = yield* sql<
-    Omit<FeedbackReport, "sent" | "userRequested" | "trace"> & {
-      readonly sent: number;
+    Omit<ListedFeedbackReport, "userRequested" | "trace"> & {
       readonly userRequested: number;
       readonly trace: string | null;
     }
   >`
-    SELECT id, thread_id AS "threadId", created_at AS "createdAt", kind, subject,
-      expected, actual, workaround, user_requested AS "userRequested", trace, source, sent
-    FROM agent_feedback ORDER BY rowid DESC LIMIT ${LIST_LIMIT}`.pipe(
+    SELECT f.id, f.thread_id AS "threadId", f.created_at AS "createdAt", f.kind, f.subject,
+      f.expected, f.actual, f.workaround, f.user_requested AS "userRequested", f.trace, f.source,
+      a.thread_id AS "analysisThreadId", a.started_at AS "analysisStartedAt"
+    FROM agent_feedback f LEFT JOIN fork_agent_feedback_analysis a ON a.report_id = f.id
+    ORDER BY f.rowid DESC LIMIT ${LIST_LIMIT}`.pipe(
     Effect.mapError((cause) => new FeedbackStorageError({ cause })),
   );
   return yield* Effect.forEach(rows, (row) =>
     decodeTrace(row.trace).pipe(
       Effect.mapError((cause) => new FeedbackStorageError({ cause })),
-      Effect.map((trace): FeedbackReport => ({
+      Effect.map((trace): ListedFeedbackReport => ({
         ...row,
         trace,
         userRequested: row.userRequested === 1,
-        sent: row.sent === 1,
       })),
     ),
   );

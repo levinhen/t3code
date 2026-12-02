@@ -1171,6 +1171,10 @@ export type ResponseStreamingMode = typeof ResponseStreamingMode.Type;
 export const AgentFeedbackMode = Schema.Literals(["off", "on-request", "auto"]);
 export type AgentFeedbackMode = typeof AgentFeedbackMode.Type;
 
+/** How often new local reports may start an analysis thread. */
+export const AgentFeedbackAnalysisInterval = Schema.Literals(["daily", "weekly"]);
+export type AgentFeedbackAnalysisInterval = typeof AgentFeedbackAnalysisInterval.Type;
+
 const StorageRetentionDays = Schema.NullOr(
   Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 })),
 );
@@ -1423,7 +1427,22 @@ export const ServerSettings = Schema.Struct({
   ),
   agentFeedback: Schema.Struct({
     mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
-  }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),
+    /** The project whose agent analyzes new reports; null analyzes none. */
+    analysisProjectId: Schema.NullOr(ProjectId).pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed(null)),
+    ),
+    analysisInterval: AgentFeedbackAnalysisInterval.pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed("weekly" as const)),
+    ),
+  }).pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed({
+        mode: "off" as const,
+        analysisProjectId: null,
+        analysisInterval: "weekly" as const,
+      }),
+    ),
+  ),
   enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   continueThreadsAfterServerUpdate: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
@@ -1902,7 +1921,13 @@ export const ServerSettingsPatch = Schema.Struct({
   worktreesDirectory: Schema.optionalKey(TrimmedString),
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
-  agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
+  agentFeedback: Schema.optionalKey(
+    Schema.Struct({
+      mode: Schema.optionalKey(AgentFeedbackMode),
+      analysisProjectId: Schema.optionalKey(Schema.NullOr(ProjectId)),
+      analysisInterval: Schema.optionalKey(AgentFeedbackAnalysisInterval),
+    }),
+  ),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),

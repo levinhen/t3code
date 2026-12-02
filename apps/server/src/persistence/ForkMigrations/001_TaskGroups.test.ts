@@ -10,6 +10,7 @@ const FORK_HISTORY = [
   { migration_id: 3, name: "Rooms" },
   { migration_id: 4, name: "RoomsPhase2" },
   { migration_id: 5, name: "RoomNotice" },
+  { migration_id: 6, name: "AgentFeedbackAnalysis" },
 ];
 
 const upstreamHistory = Effect.gen(function* () {
@@ -84,7 +85,7 @@ const restoreOldForkIndexes = Effect.gen(function* () {
   yield* sql`DROP INDEX fork_orchestration_events_application_high_water`;
 });
 
-// Fork builds before rooms had none of their tables.
+// Fork builds before rooms had none of their tables, nor any fork table added after them.
 const dropRooms = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   for (const table of [
@@ -94,6 +95,7 @@ const dropRooms = Effect.gen(function* () {
     "fork_room_members",
     "fork_room_wakes",
     "fork_room_deliveries",
+    "fork_agent_feedback_analysis",
   ]) {
     yield* sql`DROP TABLE ${sql(table)}`;
   }

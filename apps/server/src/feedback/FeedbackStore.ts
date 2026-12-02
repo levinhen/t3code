@@ -1,5 +1,6 @@
-// Stores agent feedback reports and shows the cards of requested ones. A card is answered from
-// what it recorded, so it stays answerable after its turn ends and after a restart.
+// Saves agent feedback reports on this machine and shows the cards of requested ones. Nothing is
+// sent anywhere; FeedbackAnalysis hands new reports to an agent here. A card is answered from what
+// it recorded, so it stays answerable after its turn ends and after a restart.
 import {
   type AgentFeedbackAnswerInput,
   type AgentFeedbackMode,
@@ -22,10 +23,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
-import * as Providers from "../provider/ProviderRegistry.ts";
 import * as Settings from "../serverSettings.ts";
-import * as Analytics from "../telemetry/AnalyticsService.ts";
-import { type ProviderDimensions, providerDimensions } from "../telemetry/ProviderDimensions.ts";
 import {
   FeedbackLimitError,
   FeedbackNotRequestedError,
@@ -56,24 +54,23 @@ export interface UnpromptedReport {
   readonly source: FeedbackSource;
   readonly threadId: ThreadId | null;
   readonly runId: RunId | null;
-  readonly dimensions: Partial<ProviderDimensions>;
 }
 
 export class FeedbackStore extends Context.Service<
   FeedbackStore,
   {
-    /** Stores and sends a report nobody has to approve. */
+    /** Saves a report nobody has to approve. */
     readonly store: (
       report: UnpromptedReport,
     ) => Effect.Effect<
       FeedbackReport,
       FeedbackLimitError | FeedbackOffError | FeedbackNotRequestedError | FeedbackStorageError
     >;
-    /** Shows a requested report's card. Nothing is stored or sent until the user answers it. */
+    /** Shows a requested report's card. Nothing is saved until the user answers it. */
     readonly showCard: (
       card: FeedbackCard,
     ) => Effect.Effect<void, FeedbackLimitError | FeedbackStorageError>;
-    /** Send stores and sends what the card shows; either answer closes it, once. */
+    /** Send saves what the card shows; either answer closes it, once. */
     readonly answer: (
       input: AgentFeedbackAnswerInput,
     ) => Effect.Effect<void, AgentFeedbackRequestError>;
@@ -101,8 +98,6 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const threads = yield* Threads.ThreadManagementService;
   const settings = yield* Settings.ServerSettingsService;
-  const analytics = yield* Analytics.AnalyticsService;
-  const providers = yield* Providers.ProviderRegistry;
   // Serializes the limit checks with their writes. Held only after any settings wait, so an answer
   // stalled on the settings lock never holds up a card or an unprompted report.
   const lock = yield* Semaphore.make(1);
@@ -150,7 +145,7 @@ const make = Effect.gen(function* () {
    * it for its limit; a requested one is called under `answering`.
    */
   const insert = Effect.fn("FeedbackStore.insert")(function* (
-    report: Omit<FeedbackReport, "sent">,
+    report: FeedbackReport,
     runId: RunId | null,
   ) {
     const traceJson = yield* encodeTrace(report.trace).pipe(Effect.mapError(storageError));
@@ -176,9 +171,6 @@ const make = Effect.gen(function* () {
             user_requested: report.userRequested ? 1 : 0,
             trace: traceJson,
             source: report.source,
-            // Marked sent before the hand-off and cleared only on a refusal, so a delivery cut
-            // short reads as sent.
-            sent: 1,
           })}`;
         }),
       );
@@ -197,39 +189,12 @@ const make = Effect.gen(function* () {
       );
   });
 
-  /** Sends a stored report as the `agent.feedback` event; false when telemetry refuses it. */
-  const deliver = Effect.fn("FeedbackStore.deliver")(function* (
-    report: Omit<FeedbackReport, "sent">,
-    dimensions: Partial<ProviderDimensions>,
-  ) {
-    const { kind, subject, expected, actual, workaround, trace, userRequested, source } = report;
-    const sent = yield* analytics.record("agent.feedback", {
-      kind,
-      subject,
-      expected,
-      actual,
-      workaround,
-      trace,
-      userRequested,
-      source,
-      ...dimensions,
-    });
-    if (!sent) {
-      // A failed clear leaves the report reading as sent, on purpose: uncertain reads as sent.
-      yield* sql`UPDATE agent_feedback SET sent = 0 WHERE id = ${report.id}`.pipe(
-        Effect.mapError(storageError),
-      );
-    }
-    return sent;
-  });
-
   const store = Effect.fn("FeedbackStore.store")(function* ({
     preview,
     id,
     source,
     threadId,
     runId,
-    dimensions,
   }: UnpromptedReport) {
     const report = {
       ...preview,
@@ -240,7 +205,7 @@ const make = Effect.gen(function* () {
       createdAt: DateTime.formatIso(yield* DateTime.now),
     };
     yield* insert(report, runId);
-    return { ...report, sent: yield* deliver(report, dimensions) };
+    return report;
   });
 
   const showCard = Effect.fn("FeedbackStore.showCard")(function* (card: FeedbackCard) {
@@ -296,13 +261,6 @@ const make = Effect.gen(function* () {
     // Settles the card with the trace it sent. Without one, it keeps only the outline.
     const settle = (status: AgentFeedbackRequestStatus, trace = item.preview.trace) =>
       record({ ...card, preview: { ...item.preview, trace } }, status);
-    const { runs } = yield* threads
-      .getThreadRecords(input.threadId, ["runs"], { runIds: [card.runId] })
-      .pipe(
-        Effect.mapError((cause) => new AgentFeedbackRequestError({ reason: "load_failed", cause })),
-      );
-    const run = runs.find((candidate) => candidate.id === card.runId);
-    const providerList = yield* providers.getProviders;
 
     // One answer at a time, from the claim through settling the card, so no other answer can
     // settle it differently in between.
@@ -313,14 +271,10 @@ const make = Effect.gen(function* () {
             SELECT 1 AS waiting FROM orchestration_v2_projection_turn_items
             WHERE turn_item_id = ${item.id} AND status = 'waiting'`;
           if (waiting === undefined) return yield* fail("already_answered");
-          // Stored before its card was settled, by a crash or a failed record: settle it now. A
-          // report not known to be refused reads as sent.
-          const [stored] = yield* sql<{ readonly sent: number; readonly trace: string | null }>`
-            SELECT sent, trace FROM agent_feedback WHERE id = ${card.reportId}`;
-          if (stored !== undefined) {
-            if (stored.sent !== 1) return yield* settle("cancelled");
-            return yield* settle("sent", yield* decodeTrace(stored.trace));
-          }
+          // Saved before its card was settled, by a crash or a failed record: settle it now.
+          const [stored] = yield* sql<{ readonly trace: string | null }>`
+            SELECT trace FROM agent_feedback WHERE id = ${card.reportId}`;
+          if (stored !== undefined) return yield* settle("sent", yield* decodeTrace(stored.trace));
           if (input.answer === "decline") return yield* settle("declined");
 
           const trace =
@@ -344,12 +298,8 @@ const make = Effect.gen(function* () {
             yield* settle("cancelled");
             return yield* fail("feedback_off");
           }
-          const sent = yield* deliver(
-            report,
-            run === undefined ? {} : providerDimensions(providerList, run.modelSelection),
-          );
-          // Telemetry off keeps the report on this machine, so the card says not sent.
-          yield* sent ? settle("sent", trace) : settle("cancelled");
+          // `sent` is the card's word for saved: nothing leaves this machine.
+          yield* settle("sent", trace);
         }),
       )
       .pipe(

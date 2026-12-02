@@ -74,6 +74,7 @@ import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as SecretVault from "../secrets/SecretVault.ts";
+import * as FeedbackAnalysis from "../feedback/FeedbackAnalysis.ts";
 import * as FeedbackStore from "../feedback/FeedbackStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
@@ -496,6 +497,7 @@ export const layerProduction = Layer.mergeAll(
   layerScratchThreadPromotionProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
+  FeedbackAnalysis.layer.pipe(Layer.provide(layerThreadLaunchProvided)),
   GuestShareService.layer.pipe(
     Layer.provide(
       Layer.mergeAll(layerOrchestratorProvided, layerCommandOutputHubProvided, layerRoomsProvided),

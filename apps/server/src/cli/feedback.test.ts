@@ -186,11 +186,17 @@ it.effect("points to Labs only when the server hides the feedback tool", () =>
     database
       .prepare(
         `INSERT INTO agent_feedback (id, thread_id, run_id, created_at, kind, subject, expected,
-          actual, workaround, user_requested, trace, source, sent)
+          actual, workaround, user_requested, trace, source)
         VALUES ('r1', 't1', 'run1', '2026-11-17T00:00:00.000Z', 'bug', 't3_thread_read', 'a', 'b',
-          '', 1, ?, 'mcp', 1)`,
+          '', 1, ?, 'mcp')`,
       )
       .run(JSON.stringify(trace));
+    database
+      .prepare(
+        `INSERT INTO fork_agent_feedback_analysis (report_id, thread_id, started_at)
+        VALUES ('r1', 't2', '2026-11-18T00:00:00.000Z')`,
+      )
+      .run();
     database.close();
     expect(yield* listJson(baseDir)).toEqual([
       {
@@ -205,7 +211,8 @@ it.effect("points to Labs only when the server hides the feedback tool", () =>
         userRequested: true,
         trace,
         source: "mcp",
-        sent: true,
+        analysisThreadId: "t2",
+        analysisStartedAt: "2026-11-18T00:00:00.000Z",
       },
     ]);
   }).pipe(
