@@ -10,3 +10,7 @@
 - Both apps share `~/.t3/userdata` and the Electron profile, so only one runs at a time.
 - A dev server (`vp run dev`) can start under the `mac` runner's sandbox (using `~/.t3/dev` or the worktree's `.t3`, never `~/.t3/userdata`): `/bin/ps` is allowed, and blocked reads of `~/.claude` / `~/.claude.json` / `~/.codex` only log non-fatal provider/telemetry warnings (the "Replay (dev)" provider works without them).
 - `scripts/fork-backup.sh install` sets up a launchd job that copies `statev2.sqlite` to `~/.t3/backups/daily` at most once a day, keeping 7. `uninstall` removes it. The `mac` runner can write `~/Library/LaunchAgents/local.t3code-*.plist` and run `launchctl bootout` (`uninstall` works), but `launchd` blocks `launchctl bootstrap` from inside any Seatbelt sandbox (`Input/output error`), so `install` (loading the job) still needs to run from Mac Terminal. To restore, quit T3 Code, delete `statev2.sqlite-wal` and `statev2.sqlite-shm` (a stale WAL would be replayed onto the restored file), then copy a backup over `statev2.sqlite`.
+
+## Fork: languages
+
+This overrides the **Languages** entry in AGENTS.md. The fork only translates into Chinese. Wrap user-facing copy as usual (`gt()` / `<T>` / `msg()`, English in source) and run `vp run i18n:generate` in each app you touched (`apps/web`, `apps/mobile`, `apps/desktop`). Then translate the new keys in `zh.json` only. Leave the other locales with the English that generate fills in, and skip `apps/marketing`. `vp run i18n:check` only compares keys, so it still passes.
