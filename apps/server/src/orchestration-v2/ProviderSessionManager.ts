@@ -674,7 +674,8 @@ export const layerWithOptions = (
                   }
                   dropMcpCredentialReservation(threadId, existing.providerSessionId);
                 }
-                yield* mcpSessionRegistry.revokeThread(threadId);
+                // An agent adopted across a hot swap keeps the token it launched with.
+                yield* mcpSessionRegistry.revokeThread(threadId, { keepHandedOver: true });
                 const credential = yield* mcpSessionRegistry.issue({
                   threadId,
                   providerInstanceId,
@@ -701,6 +702,7 @@ export const layerWithOptions = (
               .revokeThread(threadId)
               .pipe(Effect.tap(() => mcpSessions.clear(threadId)))
           : mcpSessionRegistry.revokeProviderSession(mcpCredentialId).pipe(
+              Effect.andThen(mcpSessionRegistry.revokeHandedOver(threadId)),
               Effect.tap(() =>
                 Effect.gen(function* () {
                   if ((yield* mcpSessions.read(threadId))?.providerSessionId === mcpCredentialId) {

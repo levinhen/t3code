@@ -2755,6 +2755,54 @@ it.effect(
     }),
 );
 
+it.effect(
+  "ProviderSessionManagerV2 keeps a hot-swapped agent's MCP token until its session closes",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const mcpConfigs = yield* Ref.make<
+        ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
+      >([]);
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const registry = yield* McpSessionRegistry.McpSessionRegistry;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-provider-session-manager-mcp-hot-swap");
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+
+        // The previous server issued this token to the agent it held; this server only has its hash.
+        const held = yield* registry.issue({
+          threadId,
+          providerInstanceId: modelSelection.instanceId,
+        });
+        const heldToken = held.config.authorizationHeader.replace(/^Bearer\s+/, "");
+        const handoff = yield* registry.exportForHandoff;
+        yield* registry.revokeAll;
+        yield* registry.importFromHandoff(handoff);
+
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+        const issued = (yield* Ref.get(mcpConfigs))[0];
+        const issuedToken = issued?.authorizationHeader.replace(/^Bearer\s+/, "");
+        assert.isDefined(yield* registry.resolve(issuedToken!));
+        assert.equal((yield* registry.resolve(heldToken))?.thread.threadId, threadId);
+
+        yield* manager.close(providerSessionId);
+        assert.isUndefined(yield* registry.resolve(issuedToken!));
+        assert.isUndefined(yield* registry.resolve(heldToken));
+      });
+
+      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs })));
+    }),
+);
+
 it.effect.each([
   { relationshipToParent: null, subagent: false },
   { relationshipToParent: "subagent", subagent: true },

@@ -42,7 +42,12 @@ export interface McpSessionRegistryShape {
   ) => Effect.Effect<McpInvocationContext.McpThreadInvocationScope | undefined>;
   readonly touch: (threadId: ThreadId) => Effect.Effect<void>;
   readonly revokeProviderSession: (providerSessionId: string) => Effect.Effect<void>;
-  readonly revokeThread: (threadId: ThreadId) => Effect.Effect<void>;
+  readonly revokeThread: (
+    threadId: ThreadId,
+    options?: { readonly keepHandedOver?: boolean },
+  ) => Effect.Effect<void>;
+  /** Revokes the thread's credentials a previous server handed over with its held agents. */
+  readonly revokeHandedOver: (threadId: ThreadId) => Effect.Effect<void>;
   readonly revokeAll: Effect.Effect<void>;
   /** Live thread credentials, for a hot swap that leaves their agents running. */
   readonly exportForHandoff: Effect.Effect<ReadonlyArray<McpHandoffCredential>>;
@@ -67,6 +72,8 @@ interface CredentialRecord {
   readonly lastAlive: AliveMark;
   /** Set when a request finds the token idle; only `touch` clears it, whatever the clocks do. */
   readonly expired: boolean;
+  /** Imported from a hot swap: an adopted agent still holds it and cannot be given a new one. */
+  readonly handedOver: boolean;
 }
 
 interface RegistryState {
@@ -160,7 +167,13 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
       };
       yield* SynchronizedRef.update(state, ({ records }) => {
         const next = new Map(records);
-        next.set(tokenHash, { tokenHash, scope, lastAlive: issuedAlive, expired: false });
+        next.set(tokenHash, {
+          tokenHash,
+          scope,
+          lastAlive: issuedAlive,
+          expired: false,
+          handedOver: false,
+        });
         return { records: next };
       });
       return {
@@ -227,8 +240,17 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
         yield* revokeWhere((record) => record.scope.thread.providerSessionId === providerSessionId);
       },
     ),
-    revokeThread: Effect.fn("McpSessionRegistry.revokeThread")(function* (threadId) {
-      yield* revokeWhere((record) => record.scope.thread.threadId === threadId);
+    revokeThread: Effect.fn("McpSessionRegistry.revokeThread")(function* (threadId, options) {
+      yield* revokeWhere(
+        (record) =>
+          record.scope.thread.threadId === threadId &&
+          !(options?.keepHandedOver === true && record.handedOver),
+      );
+    }),
+    revokeHandedOver: Effect.fn("McpSessionRegistry.revokeHandedOver")(function* (threadId) {
+      yield* revokeWhere(
+        (record) => record.scope.thread.threadId === threadId && record.handedOver,
+      );
     }),
     revokeAll: SynchronizedRef.set(state, { records: new Map() }),
     exportForHandoff: SynchronizedRef.get(state).pipe(
@@ -266,6 +288,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
             },
             lastAlive: alive,
             expired: false,
+            handedOver: true,
           });
         }
         return { records: next };
