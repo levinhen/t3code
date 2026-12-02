@@ -165,8 +165,10 @@ To keep them in view on web and desktop, turn on **Usage limits** in **Settings 
 The bottom of the thread details card then shows how much is left in each limit window of the
 current provider account. Some windows, such as a weekly Opus limit, count only one model. Hover a
 row to see when it resets and your pace. **Context window**, on by default, shows the thread's
-context use against the model's limit. A tick on the bar marks where the provider compacts
-automatically, when it reports that point. With Claude, click it to see what fills the context:
+context use against its limit: the compaction window when one is set, such as Claude's **Auto-compact
+after**, or the model's context window otherwise. A tick on the bar marks where the provider
+compacts automatically, when that comes before the limit (Claude compacts a little short of its
+window). With Claude, click it to see what fills the context:
 the system prompt, tools, MCP tools, memory files, skills, and messages.
 
 OpenCode Go reports its session, weekly, and monthly allowance when OpenCode runs locally in

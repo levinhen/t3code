@@ -110,9 +110,15 @@ function isRetiredProviderThreadItem(
   );
 }
 
+interface ContextWindowLimits {
+  readonly maxTokens: number | null;
+  readonly autoCompactThreshold: number | null;
+  readonly autoCompactWindow: number | null;
+}
+
 function compactionSnapshot(
   item: CompactionItem,
-  maxTokens: number | null,
+  { maxTokens, autoCompactThreshold, autoCompactWindow }: ContextWindowLimits,
   updatedAt: string,
 ): ContextWindowSnapshot | null {
   const usedTokens = asFiniteNumber(item.afterTokenCount);
@@ -138,7 +144,8 @@ function compactionSnapshot(
     toolUses: null,
     durationMs: null,
     compactsAutomatically: true,
-    autoCompactThreshold: null,
+    autoCompactThreshold,
+    autoCompactWindow,
     cost: null,
     updatedAt,
   };
@@ -167,9 +174,15 @@ export function deriveLatestContextWindowSnapshot(
     // Usage reported before the compaction describes the context it just discarded; usage at
     // the same instant is the provider's own post-compaction report.
     if (usageUpdatedAt === null || Date.parse(compactedAt) > Date.parse(usageUpdatedAt)) {
+      const limits = liveUsage ?? providerThread?.contextUsage;
       return compactionSnapshot(
         latestCompletedCompaction,
-        liveUsage?.maxTokens ?? asFiniteNumber(providerThread?.contextUsage?.maxTokens),
+        {
+          maxTokens:
+            liveUsage?.maxTokens ?? asFiniteNumber(providerThread?.contextUsage?.maxTokens),
+          autoCompactThreshold: limits?.autoCompactThreshold ?? null,
+          autoCompactWindow: limits?.autoCompactWindow ?? null,
+        },
         compactedAt,
       );
     }
@@ -203,6 +216,7 @@ export function deriveLatestContextWindowSnapshot(
       durationMs: null,
       compactsAutomatically: true,
       autoCompactThreshold: liveUsage.autoCompactThreshold ?? null,
+      autoCompactWindow: liveUsage.autoCompactWindow ?? null,
       cost: null,
       updatedAt: liveUsage.updatedAt,
     };
@@ -239,6 +253,7 @@ export function deriveLatestContextWindowSnapshot(
       compactsAutomatically: providerUsage.compactsAutomatically ?? null,
       cost: providerUsage.cost ?? null,
       autoCompactThreshold: providerUsage.autoCompactThreshold ?? null,
+      autoCompactWindow: providerUsage.autoCompactWindow ?? null,
       updatedAt: DateTime.formatIso(providerUsageUpdatedAt),
     };
   }
@@ -249,7 +264,7 @@ export function deriveLatestContextWindowSnapshot(
     }
     const snapshot = compactionSnapshot(
       item,
-      null,
+      { maxTokens: null, autoCompactThreshold: null, autoCompactWindow: null },
       DateTime.formatIso(item.startedAt ?? item.updatedAt),
     );
     if (snapshot !== null) return snapshot;

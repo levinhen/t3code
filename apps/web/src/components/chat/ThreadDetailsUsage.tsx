@@ -149,20 +149,26 @@ export function ThreadDetailsContext({
   readonly breakdown: OrchestrationV2ContextBreakdown | null;
 }) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
-  const used =
-    maxTokens !== null && usage.usedPercentage !== null
-      ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
-      : null;
   const threshold = usage.autoCompactThreshold ?? null;
+  // Context runs out where it compacts, so a compaction window below the model's is the limit.
+  const limit =
+    [usage.autoCompactWindow, threshold].find(
+      (tokens): tokens is number =>
+        tokens != null && tokens > 0 && (maxTokens === null || tokens < maxTokens),
+    ) ?? maxTokens;
+  const used =
+    limit !== null
+      ? Math.round(Math.max(0, Math.min(100, (usage.usedTokens / limit) * 100)))
+      : null;
   const tick =
-    maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
-      ? (threshold / maxTokens) * 100
+    limit !== null && threshold !== null && threshold > 0 && threshold < limit
+      ? (threshold / limit) * 100
       : null;
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
   const usedTokens = formatContextWindowTokens(usage.usedTokens);
-  const rows = contextBreakdownRows(usage.usedTokens, maxTokens, breakdown);
+  const rows = contextBreakdownRows(usage.usedTokens, limit, breakdown);
   const share = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   const [expanded, setExpanded] = useState(false);
   return (
@@ -181,7 +187,11 @@ export function ThreadDetailsContext({
           {...(rows !== null
             ? { expanded, onToggle: () => setExpanded((current) => !current) }
             : {})}
-          value={used !== null ? `${used}%` : usedTokens}
+          value={
+            used !== null && limit !== null
+              ? `${used}% · ${usedTokens}/${formatContextWindowTokens(limit)}`
+              : usedTokens
+          }
           ariaValue={
             used !== null
               ? gt("{used}% used", { used })
@@ -194,11 +204,11 @@ export function ThreadDetailsContext({
                   ? gt("Context: {used}% used", { used })
                   : gt("Context: {usedTokens} tokens used", { usedTokens })}
               </span>
-              {maxTokens !== null ? (
+              {limit !== null ? (
                 <span className="text-muted-foreground">
                   {gt("{used} of {max} tokens", {
                     used: usage.usedTokens.toLocaleString(locale),
-                    max: maxTokens.toLocaleString(locale),
+                    max: limit.toLocaleString(locale),
                   })}
                 </span>
               ) : null}

@@ -11143,10 +11143,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.deepEqual(
         harness.events.flatMap((event) =>
           event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-            ? [event.providerTurn.tokenUsage.autoCompactThreshold]
+            ? [
+                [
+                  event.providerTurn.tokenUsage.autoCompactThreshold,
+                  event.providerTurn.tokenUsage.autoCompactWindow,
+                ],
+              ]
             : [],
         ),
-        [117_000, 117_000, 117_000, 117_000],
+        Array.from({ length: 4 }, () => [117_000, 150_000]),
       );
     }).pipe(
       Effect.provide(

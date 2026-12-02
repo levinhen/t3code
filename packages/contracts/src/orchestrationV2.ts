@@ -301,6 +301,8 @@ export const OrchestrationV2ProviderTurnTokenUsage = Schema.Struct({
   reasoningOutputTokens: Schema.optional(NonNegativeInt),
   promptCacheTtlMs: Schema.optional(PositiveInt),
   autoCompactThreshold: Schema.optional(PositiveInt),
+  /** A compaction window smaller than the model's; the provider may compact short of it. */
+  autoCompactWindow: Schema.optional(PositiveInt),
   promptCacheExpiresAt: Schema.optional(Schema.String),
   contextBreakdown: Schema.optional(OrchestrationV2ContextBreakdown),
   updatedAt: Schema.String,
