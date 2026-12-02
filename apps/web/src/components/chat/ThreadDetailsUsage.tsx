@@ -16,7 +16,8 @@ import {
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { msg, useGT, useLocale, useMessages } from "gt-react";
-import type { ReactNode } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -138,7 +139,7 @@ function InstanceRows({
 
 /**
  * The thread's context window. The bar fills as context is used; the tick marks auto-compaction.
- * The tooltip splits the window by what fills it when the provider reports that.
+ * When the provider reports what fills it, the row expands to split the window by that.
  */
 export function ThreadDetailsContext({
   usage,
@@ -163,6 +164,7 @@ export function ThreadDetailsContext({
   const usedTokens = formatContextWindowTokens(usage.usedTokens);
   const rows = contextBreakdownRows(usage.usedTokens, maxTokens, breakdown);
   const share = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
+  const [expanded, setExpanded] = useState(false);
   return (
     <ThreadDetailsSection
       headingId="thread-details-context-heading"
@@ -176,6 +178,9 @@ export function ThreadDetailsContext({
           tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
           tick={tick}
           muted
+          {...(rows !== null
+            ? { expanded, onToggle: () => setExpanded((current) => !current) }
+            : {})}
           value={used !== null ? `${used}%` : usedTokens}
           ariaValue={
             used !== null
@@ -197,39 +202,6 @@ export function ThreadDetailsContext({
                   })}
                 </span>
               ) : null}
-              {rows !== null ? (
-                <>
-                  <span aria-hidden className="my-1.5 flex h-1.5 w-full min-w-48 gap-0.5">
-                    {rows.map((row) => (
-                      <span
-                        key={row.id}
-                        className={cn(
-                          "min-w-0.5 first:rounded-s-full last:rounded-e-full",
-                          CONTEXT_ROW_COLOR[row.id],
-                        )}
-                        style={{ flex: `${row.tokens} 1 0` }}
-                      />
-                    ))}
-                  </span>
-                  <span className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-x-2 tabular-nums">
-                    {rows.map((row) => (
-                      <span key={row.id} className="col-span-4 grid grid-cols-subgrid items-center">
-                        <span
-                          aria-hidden
-                          className={cn("size-2 rounded-full", CONTEXT_ROW_COLOR[row.id])}
-                        />
-                        <span className="text-foreground">{m(CONTEXT_ROW_LABEL[row.id])}</span>
-                        <span className="text-end text-foreground">
-                          {formatContextWindowTokens(row.tokens)}
-                        </span>
-                        <span className="text-end text-muted-foreground">
-                          {share.format(row.share)}
-                        </span>
-                      </span>
-                    ))}
-                  </span>
-                </>
-              ) : null}
               {threshold !== null && threshold > 0 ? (
                 <span className="text-muted-foreground">
                   {formatContextWindowCompactionMessage(threshold, m)}
@@ -239,6 +211,39 @@ export function ThreadDetailsContext({
           }
         />
       </div>
+      {expanded && rows !== null ? (
+        <div data-thread-details-context-breakdown className="px-2.5 pt-2 pb-0.5 text-xs">
+          <div aria-hidden className="mb-2 flex h-1.5 gap-0.5">
+            {rows.map((row) => (
+              <span
+                key={row.id}
+                className={cn(
+                  "min-w-0.5 first:rounded-s-full last:rounded-e-full",
+                  CONTEXT_ROW_COLOR[row.id],
+                )}
+                style={{ flex: `${row.tokens} 1 0` }}
+              />
+            ))}
+          </div>
+          <dl className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-x-2 gap-y-1 tabular-nums">
+            {rows.map((row) => (
+              <div key={row.id} className="col-span-3 grid grid-cols-subgrid items-center">
+                <dt className="flex min-w-0 items-center gap-2 text-muted-foreground">
+                  <span
+                    aria-hidden
+                    className={cn("size-2 shrink-0 rounded-full", CONTEXT_ROW_COLOR[row.id])}
+                  />
+                  <span className="truncate">{m(CONTEXT_ROW_LABEL[row.id])}</span>
+                </dt>
+                <dd className="text-end font-medium text-foreground/80">
+                  {formatContextWindowTokens(row.tokens)}
+                </dd>
+                <dd className="text-end text-muted-foreground">{share.format(row.share)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
     </ThreadDetailsSection>
   );
 }
@@ -350,7 +355,10 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
   );
 }
 
-/** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
+/**
+ * One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage`
+ * it links to the usage page; with `onToggle` it expands what follows it.
+ */
 function UsageRow({
   label,
   fill,
@@ -361,6 +369,8 @@ function UsageRow({
   tooltip,
   muted = false,
   opensUsage = false,
+  expanded,
+  onToggle,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -373,13 +383,15 @@ function UsageRow({
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
   readonly opensUsage?: boolean;
+  readonly expanded?: boolean;
+  readonly onToggle?: () => void;
 }) {
   const gt = useGT();
   const rowProps = {
     "aria-label": gt("{label}: {value}", { label, value: ariaValue }),
     className: cn(
       "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
-      opensUsage
+      opensUsage || onToggle
         ? "group cursor-pointer active:bg-black/[0.06] dark:active:bg-white/[0.12]"
         : "cursor-default",
     ),
@@ -388,11 +400,23 @@ function UsageRow({
     <Tooltip>
       <TooltipTrigger
         render={
-          opensUsage ? <Link to="/usage" {...rowProps} /> : <div tabIndex={0} {...rowProps} />
+          opensUsage ? (
+            <Link to="/usage" {...rowProps} />
+          ) : onToggle ? (
+            <button type="button" aria-expanded={expanded} onClick={onToggle} {...rowProps} />
+          ) : (
+            <div tabIndex={0} {...rowProps} />
+          )
         }
       >
-        <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
-          {label}
+        <span className="flex max-w-28 min-w-0 items-center gap-0.5 text-muted-foreground group-hover:text-foreground">
+          <span className="truncate">{label}</span>
+          {onToggle ? (
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-3 shrink-0 transition-transform", expanded && "rotate-180")}
+            />
+          ) : null}
         </span>
         {fill !== null ? (
           <span className="relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20">

@@ -322,7 +322,7 @@ Earlier messages and diffs stay in the thread. Dismiss the notice above the
 composer to keep the current session instead.
 
 On web and desktop, the thread details card shows context usage once the
-provider reports it. With Claude, hover the **Context** row to see what fills it.
+provider reports it. With Claude, click the **Context** row to see what fills it.
 
 Claude instances can also compact idle threads for you. See
 [compact long conversations](./providers-claude.md#compact-long-conversations).
