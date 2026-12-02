@@ -31,13 +31,19 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
     return;
   }
   const product = packager.appInfo.productFilename;
+  const builtApp = path.join(appOutDir, `${product}.app`);
+  // A fork build runs here as the app it installs, renamed, re-identified and signed outside the
+  // t3code staging folder, so tools watching for the official app never see an unsigned copy.
+  const forkName = electronPlatformName === "darwin" && process.env.T3CODE_FORK_APP_NAME;
+  const forkDir = forkName ? fs.mkdtempSync(path.join(os.tmpdir(), "fork-app-")) : undefined;
+  const macApp = forkDir ? path.join(forkDir, `${forkName}.app`) : builtApp;
   const resources =
     electronPlatformName === "darwin"
-      ? path.join(appOutDir, `${product}.app`, "Contents", "Resources")
+      ? path.join(macApp, "Contents", "Resources")
       : path.join(appOutDir, "resources");
   const executable =
     electronPlatformName === "darwin"
-      ? path.join(appOutDir, `${product}.app`, "Contents", "MacOS", product)
+      ? path.join(macApp, "Contents", "MacOS", product)
       : path.join(
           appOutDir,
           electronPlatformName === "win32" ? `${product}.exe` : packager.executableName,
@@ -55,6 +61,16 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
   env.T3CODE_HOME = state;
   let result;
   try {
+    if (forkDir) {
+      fs.renameSync(builtApp, macApp);
+      const branded = spawnSync(
+        "bash",
+        [path.join(__dirname, "fork-desktop-install.sh"), "brand", macApp],
+        { encoding: "utf8" },
+      );
+      if (branded.status !== 0)
+        throw new Error(`Branding the fork app failed: ${branded.error || branded.stderr}`);
+    }
     // Run a script file, not -e: -e defines a global __filename of "[eval]", which
     // @effect/platform-node passes to createRequire and fails on.
     const runner = path.join(state, "prepare-server-compile-cache-runner.cjs");
@@ -65,6 +81,10 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
     result = spawnSync(executable, [runner], { env, encoding: "utf8", timeout: 120000 });
   } finally {
     fs.rmSync(state, { recursive: true, force: true });
+    if (forkDir) {
+      if (fs.existsSync(macApp)) fs.renameSync(macApp, builtApp);
+      fs.rmSync(forkDir, { recursive: true, force: true });
+    }
   }
   if (result.status !== 0)
     throw new Error(`Server compile cache generation failed: ${result.error || result.stderr}`);

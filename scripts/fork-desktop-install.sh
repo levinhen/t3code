@@ -119,6 +119,17 @@ swap() {
   swap_bundle "$bundle"
 }
 
+brand() {
+  # $1 bundle: give it the installed app's identity and signature. The packaging hook brands the
+  # copy it runs as well (scripts/prepare-server-compile-cache.cjs).
+  local plist="$1/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.t3tools.t3code.fork" "$plist"
+  # Leave CFBundleName alone: Electron finds "<CFBundleName> Helper.app" at startup and aborts if it is missing.
+  /usr/libexec/PlistBuddy -c "Delete :CFBundleDisplayName" "$plist" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $app_name" "$plist"
+  bash "$repo/scripts/fork-sign.sh" "$1"
+}
+
 extract_client() {
   # $1 bundle, $2 destination: the web client inside the bundle's app.asar, as plain files.
   (cd "$repo/scripts" && node --input-type=module -e '
@@ -140,7 +151,7 @@ extract_client() {
 }
 
 case "${1:-}" in
-  apply | swap)
+  apply | swap | brand)
     step="$1"
     shift
     "$step" "$@"
@@ -175,7 +186,8 @@ if ! command -v cargo >/dev/null 2>&1; then
 fi
 
 rm -rf "$out"
-(cd "$repo" && T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR=$reuse_monitor node scripts/build-desktop-artifact.ts \
+(cd "$repo" && T3CODE_FORK_APP_NAME="$app_name" \
+  T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR=$reuse_monitor node scripts/build-desktop-artifact.ts \
   --platform mac --target dir --arch arm64 --build-version "$build_version" --output-dir "$out")
 built="$(ls -d "$out"/mac-arm64/*.app | head -1)"
 # What a running app keeps across a warm install: Electron and the desktop main process bundle,
@@ -199,15 +211,11 @@ rm -rf "$out/staged"
 mkdir -p "$out/staged"
 ditto "$built" "$staged"
 plist="$staged/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.t3tools.t3code.fork" "$plist"
-# Leave CFBundleName alone: Electron finds "<CFBundleName> Helper.app" at startup and aborts if it is missing.
-/usr/libexec/PlistBuddy -c "Delete :CFBundleDisplayName" "$plist" 2>/dev/null || true
-/usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $app_name" "$plist"
 # scripts/fork-deploy.sh skips commits the installed build already contains.
 /usr/libexec/PlistBuddy -c "Add :T3ForkCommit string $commit" "$plist"
 # A running app with the same shell installs this build without quitting.
 /usr/libexec/PlistBuddy -c "Add :T3ForkShell string $shell" "$plist"
-bash "$repo/scripts/fork-sign.sh" "$staged"
+brand "$staged"
 
 id="$(date +%Y%m%d%H%M%S)-$$"
 mkdir -p -m 700 "$deploy_dir"
