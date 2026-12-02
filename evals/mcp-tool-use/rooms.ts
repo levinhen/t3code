@@ -135,13 +135,11 @@ export const roomResult = (
     const others = room.members.filter((member) => member.handle !== room.you);
     const mentions = input.mentions;
     const named =
-      input.kind !== "request"
-        ? []
-        : mentions === "all"
-          ? others.map((member) => member.handle)
-          : Array.isArray(mentions)
-            ? mentions.map((handle) => String(handle).replace(/^@/u, ""))
-            : [];
+      mentions === "all"
+        ? others.map((member) => member.handle)
+        : Array.isArray(mentions)
+          ? mentions.map((handle) => String(handle).replace(/^@/u, ""))
+          : [];
     const request = room.messages.find((message) => message.seq === input.replyTo);
     const asker =
       request !== undefined && kindOf(request) === "request" && request.from !== "user"

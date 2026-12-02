@@ -79,8 +79,9 @@ export const RoomStatus = Schema.Literals(["open", "closed"]);
 export type RoomStatus = typeof RoomStatus.Type;
 
 /**
- * What a member's post is: `notify` wakes no one; `request` wakes the members it mentions and
- * expects their reply. The user's posts have no kind; they always wake someone.
+ * What a member's post is: `request` wakes the members it mentions and expects their reply;
+ * `notify` wakes the members it mentions without expecting one. The user's posts have no kind; they
+ * always wake someone.
  */
 export const RoomPostKind = Schema.Literals(["notify", "request"]);
 export type RoomPostKind = typeof RoomPostKind.Type;

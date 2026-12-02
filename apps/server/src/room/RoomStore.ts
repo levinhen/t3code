@@ -98,7 +98,7 @@ export interface RoomPostRecord {
   readonly text: string;
   /** Already claimed for the room; only the user attaches files. */
   readonly attachments?: ReadonlyArray<ChatAttachment>;
-  /** Members whose thread is settled: a broadcast passes them by, as it does muted ones. */
+  /** Members whose thread is settled, which broadcasts and members' notifies pass by. */
   readonly settledThreadIds?: ReadonlyArray<ThreadId>;
   readonly now: string;
 }
@@ -881,9 +881,8 @@ const make = Effect.gen(function* () {
           threadId: member.threadId,
           generation: member.generation,
           handle: member.handle,
-          muted:
-            member.mutedAt !== null ||
-            (record.settledThreadIds?.includes(member.threadId) ?? false),
+          muted: member.mutedAt !== null,
+          settled: record.settledThreadIds?.includes(member.threadId) ?? false,
         }));
         const wakeAuthor =
           author.type === "agent"

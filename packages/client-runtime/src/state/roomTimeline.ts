@@ -17,7 +17,8 @@ import type { RoomViewState } from "./rooms.ts";
  */
 /**
  * How far a woken member got. A member's request ends `replied` or `ended`; the user's message is
- * answered in the member's run, so it ends `done`, `interrupted` or `failed` with that run.
+ * answered in the member's run, and a notify asks for nothing, so both end `done`, `interrupted`
+ * or `failed` with that run.
  */
 export type RoomRequestState =
   | "waiting"
@@ -90,8 +91,8 @@ export function roomRequestRecipients(
       threadId: wake.threadId,
       handle: handleOf(room, wake.threadId),
       state:
-        message.author.type === "user"
-          ? userMessageState(wake, delivery, runs)
+        message.author.type === "user" || message.kind === "notify"
+          ? runEndState(wake, delivery, runs)
           : replied
             ? "replied"
             : wakeState(wake, delivery),
@@ -101,8 +102,8 @@ export function roomRequestRecipients(
   });
 }
 
-/** The user's message is done when the run its delivery started, or a continuation of it, is. */
-function userMessageState(
+/** A message that asks for no reply is done when the run its delivery started, or its continuation, is. */
+function runEndState(
   wake: RoomWake,
   delivery: RoomDelivery | undefined,
   runs: ReadonlyArray<OrchestrationV2Run>,

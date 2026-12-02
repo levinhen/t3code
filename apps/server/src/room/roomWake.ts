@@ -11,6 +11,8 @@ export interface WakeMember {
   readonly generation: number;
   readonly handle: string;
   readonly muted: boolean;
+  /** Its thread is settled: broadcasts and notifies pass it by, and members' requests wait. */
+  readonly settled: boolean;
 }
 
 export type WakeAuthor =
@@ -40,9 +42,10 @@ export type WakeRecipientsResult =
 const authorThreadId = (author: WakeAuthor) => (author.type === "agent" ? author.threadId : null);
 
 /**
- * Who a post wakes. A member's request wakes whom it mentions, its reply to a request wakes the
- * asker, and its notify wakes no one else. The user's post wakes whom it mentions, else the member
- * it replies to, else every unmuted member. Mentions in the text never count.
+ * Who a post wakes. A member's request or notify wakes whom it mentions, and its reply to a request
+ * wakes the asker; a notify that mentions no one wakes no one else. The user's post wakes whom it
+ * mentions, else the member it replies to, else every member. A broadcast passes muted and settled
+ * members by, and a member's notify passes settled ones by. Mentions in the text never count.
  */
 export function wakeRecipients(
   post: WakePost,
@@ -88,16 +91,15 @@ export function wakeRecipients(
       ? others.find((member) => member.threadId === replyTo.authorThreadId)
       : undefined;
   const recipients = new Map<ThreadId, WakeMember>();
-  if (fromUser || post.kind === "request") {
-    const broadcast =
-      post.mentions === "all" || (fromUser && !mentionsSomeone && requester === undefined);
-    if (broadcast) {
-      for (const member of others) if (!member.muted) recipients.set(member.threadId, member);
-    } else {
-      for (const member of others) {
-        if (named.includes(member.handle)) recipients.set(member.threadId, member);
-      }
-    }
+  const broadcast =
+    post.mentions === "all" || (fromUser && !mentionsSomeone && requester === undefined);
+  // A notify asks nothing, so a settled member is not held for the user to wake.
+  const notifies = !fromUser && post.kind === "notify";
+  for (const member of others) {
+    const wanted = broadcast
+      ? !member.muted && !member.settled
+      : named.includes(member.handle) && !(notifies && member.settled);
+    if (wanted) recipients.set(member.threadId, member);
   }
   if (requester !== undefined) recipients.set(requester.threadId, requester);
   return { type: "ok", recipients: [...recipients.values()] };

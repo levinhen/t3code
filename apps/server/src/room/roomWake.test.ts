@@ -6,10 +6,12 @@ import { assignWakeBudget, postBatchSeq, wakeRecipients, type WakeMember } from 
 const claude = ThreadId.make("thread-claude");
 const codex = ThreadId.make("thread-codex");
 const gemini = ThreadId.make("thread-gemini");
+const grok = ThreadId.make("thread-grok");
 const members: ReadonlyArray<WakeMember> = [
-  { threadId: claude, generation: 1, handle: "claude", muted: false },
-  { threadId: codex, generation: 1, handle: "codex", muted: false },
-  { threadId: gemini, generation: 2, handle: "gemini", muted: true },
+  { threadId: claude, generation: 1, handle: "claude", muted: false, settled: false },
+  { threadId: codex, generation: 1, handle: "codex", muted: false, settled: false },
+  { threadId: gemini, generation: 2, handle: "gemini", muted: true, settled: false },
+  { threadId: grok, generation: 1, handle: "grok", muted: false, settled: true },
 ];
 const request = (seq: number, authorThreadId: ThreadId | null, batchSeq = 1) => ({
   seq,
@@ -24,14 +26,49 @@ const woken = (result: ReturnType<typeof wakeRecipients>) =>
 describe("wakeRecipients", () => {
   it.each([
     {
-      name: "a user's request with no mentions wakes every unmuted member",
+      name: "a user's request with no mentions wakes every member not muted or settled",
       post: { author: { type: "user" }, kind: "request", mentions: [], replyTo: null },
       expected: ["claude", "codex"],
     },
     {
-      name: "a user's request wakes only whom it mentions, muted or not",
-      post: { author: { type: "user" }, kind: "request", mentions: ["gemini"], replyTo: null },
-      expected: ["gemini"],
+      name: "a user's request wakes only whom it mentions, muted or settled or not",
+      post: {
+        author: { type: "user" },
+        kind: "request",
+        mentions: ["gemini", "grok"],
+        replyTo: null,
+      },
+      expected: ["gemini", "grok"],
+    },
+    {
+      name: "a member's notify wakes whom it mentions, passing a settled member by",
+      post: {
+        author: { type: "agent", threadId: claude },
+        kind: "notify",
+        mentions: ["codex", "grok"],
+        replyTo: null,
+      },
+      expected: ["codex"],
+    },
+    {
+      name: "a member's notify that mentions no one wakes no one",
+      post: {
+        author: { type: "agent", threadId: claude },
+        kind: "notify",
+        mentions: [],
+        replyTo: null,
+      },
+      expected: [],
+    },
+    {
+      name: "a member's request still reaches a settled member, to wait for the user",
+      post: {
+        author: { type: "agent", threadId: claude },
+        kind: "request",
+        mentions: ["grok"],
+        replyTo: null,
+      },
+      expected: ["grok"],
     },
     {
       name: "a user's reply to a member's notify wakes only that member",
@@ -121,7 +158,7 @@ describe("wakeRecipients", () => {
         mentions: ["bard"],
         replyTo: null,
       },
-      problem: "No member has the handle @bard. Members: @codex, @gemini.",
+      problem: "No member has the handle @bard. Members: @codex, @gemini, @grok.",
     },
     {
       name: "a member's request that asks no one",

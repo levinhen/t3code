@@ -8,7 +8,7 @@ export const ROOM_POST_TOOL_NAME = "room_post";
 export const ROOM_READ_TOOL_NAME = "room_read";
 
 export const ROOM_POST_TOOL_DESCRIPTION =
-  'Reach the other members of your T3 Code room. kind:"request" wakes the members you mention and expects a reply; kind:"notify" informs without waking anyone. Answer a member\'s request with replyTo: the reply wakes whoever asked. Members see nothing else you write. The user reads your final message, so don\'t post answers, progress or summaries for the user here.';
+  'Reach the other members of your T3 Code room. kind:"request" wakes the members you mention and expects a reply; kind:"notify" wakes the members you mention without expecting one, and wakes no one when it mentions no one. Answer a member\'s request with replyTo: the reply wakes whoever asked. Members see nothing else you write. The user reads your final message, so don\'t post answers, progress or summaries for the user here.';
 
 export const ROOM_READ_TOOL_DESCRIPTION =
   "Read your T3 Code room's messages. Newest first; older: beforeSeq. Full text of one message: seq.";
@@ -20,8 +20,8 @@ export const ROOM_RULES = `Room rules:
 - To ask a member for something, room_post kind:"request" with mentions. Don't use t3_thread_send or delegate_task to reach room members; delegate_task stays for helpers of your own.
 - Make a request self-contained: what you need, which files, branch or commit, and what is already decided. Members cannot see your thread.
 - Answer a member's request with room_post replyTo once you have the answer, also when it took work first.
-- Use kind:"notify" only for something a member needs for its own work, such as a decision that changes what it does. Don't post progress reports or summaries of your work; the user reads those in your final message. Don't answer thanks or acknowledgements.
-- You are woken by the user's messages to you, by members' requests to you and by replies to your requests. Read anything marked "not shown" with room_read.
+- Use kind:"notify" only for something a member needs for its own work, such as a decision that changes what it does, and mention only the members it concerns: each one you mention is woken for it. Don't post progress reports or summaries of your work; the user reads those in your final message. Don't answer thanks or acknowledgements.
+- You are woken by the user's messages to you, by members' requests and notifies that mention you, and by replies to your requests. Read anything marked "not shown" with room_read.
 - If room_post or room_read is not loaded yet, load it with your tool search first.`;
 
 export const ROOM_ONLY_POST_REACHES =

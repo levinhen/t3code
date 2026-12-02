@@ -236,6 +236,21 @@ describe("roomRequestRecipients", () => {
     expect(roomRequestRecipients(asked, room)[0]?.state).toBe("done");
   });
 
+  it("ends a member's notify with the run it started, not as unanswered", () => {
+    const notice = message(3, {
+      author: { type: "agent", threadId: gemini, generation: 1, handle: "gemini", model: null },
+      kind: "notify",
+      mentions: ["codex"],
+    });
+    const room = view({
+      messages: [notice],
+      wakes: [wake(3, codex, { status: "delivered", deliveryId: RoomDeliveryId.make("d1") })],
+      deliveries: [delivery("d1", "finished")],
+    });
+    const runs = [{ threadId: codex, runs: [run("r1", 3, "message:room:d1", "completed")] }];
+    expect(roomRequestRecipients(notice, room, runs)[0]?.state).toBe("done");
+  });
+
   it("follows a message steered into a running turn through that turn", () => {
     const asked = message(3, { kind: "request", mentions: ["codex"] });
     const steered = wake(3, codex, { deliveryId: RoomDeliveryId.make("d2") });

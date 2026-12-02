@@ -159,6 +159,22 @@ describe("buildRoomDigest", () => {
     expect(digest).not.toContain("#3 @codex");
   });
 
+  it("says a notify that mentions the member needs no reply", () => {
+    const notice = message(2, "claude", {
+      mentions: ["codex"],
+      text: "SESSION_TTL is now SESSION_TTL_MS.",
+    });
+    const digest = buildRoomDigest({
+      ...base,
+      deliveredSeq: 1,
+      triggers: [notice],
+      visible: [goal, notice],
+    });
+    expect(digest).toContain("Woken by @claude's notify #2, which needs no reply.");
+    expect(digest).toContain("#2 @claude [notify → @codex]: SESSION_TTL is now SESSION_TTL_MS.");
+    expect(digest).not.toContain("Answer #2");
+  });
+
   it("sends the rules and the member's own posts again after its context was lost", () => {
     const mine = message(2, "codex", { text: "Pushed feat/auth." });
     const digest = buildRoomDigest({

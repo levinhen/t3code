@@ -333,6 +333,47 @@ describe("room deliveries", () => {
     }).pipe(Effect.provide(layerFor(fake)));
   });
 
+  it.effect("a notify wakes whom it mentions without asking, and passes settled members by", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Room");
+    const claude = fake.addThread("thread-claude", {
+      taskGroupId: room,
+      model: "claude-opus-5-5",
+      worktreePath: "/w/claude",
+    });
+    const codex = fake.addThread("thread-codex", { taskGroupId: room, worktreePath: "/w/codex" });
+    // Named codex-2, after its model.
+    const settledCodex = fake.addThread("thread-codex-2", {
+      taskGroupId: room,
+      worktreePath: "/w/codex-2",
+    });
+    return Effect.gen(function* () {
+      const { rooms } = yield* services;
+      yield* rooms.open({ roomId: room });
+      fake.setShell(settledCodex, { settledOverride: "settled" });
+
+      const notice = yield* memberPosts(claude, {
+        kind: "notify",
+        mentions: ["codex", "codex-2"],
+        text: "SESSION_TTL is now SESSION_TTL_MS on feat/session.",
+      });
+      expect(notice.woken).toEqual([{ handle: "codex", outcome: "queued" }]);
+      yield* settle;
+      expect(fake.deliveries(settledCodex)).toHaveLength(0);
+      const text = fake.deliveries(codex)[0]!.text;
+      expect(text).toContain(
+        `Woken by @claude's notify #${notice.message.seq}, which needs no reply.`,
+      );
+      expect(text).not.toContain(`Answer #${notice.message.seq}`);
+
+      // Its turn ends without a reply, and nothing reminds it.
+      fake.finish(codex);
+      yield* settle;
+      yield* settle;
+      expect(fake.deliveries(codex)).toHaveLength(1);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+
   it.effect("past the budget the room pauses; nothing goes out until the user continues", () => {
     const fake = makeFakeRoomThreads();
     fake.addGroup(room, "Room");

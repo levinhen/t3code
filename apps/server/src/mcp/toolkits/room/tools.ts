@@ -35,7 +35,7 @@ const RoomPostTool = Tool.make(ROOM_POST_TOOL_NAME, {
     kind: Schema.Literals(["notify", "request"]),
     mentions: Schema.optionalKey(
       Schema.Union([Schema.Literal("all"), Schema.Array(Schema.String)]).annotate({
-        description: 'Handles to ask, without "@", or "all". Text mentions wake no one.',
+        description: 'Handles to wake, without "@", or "all". Text mentions wake no one.',
       }),
     ),
     replyTo: Schema.optionalKey(

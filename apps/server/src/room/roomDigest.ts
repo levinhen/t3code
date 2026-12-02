@@ -71,11 +71,9 @@ function tagOf(message: RoomMessage): string {
     } else if (message.replyTo === null) {
       parts.push("to all");
     }
-  } else if (message.kind === "request") {
-    const to = message.mentions.length === 0 ? null : audienceOf(message.mentions);
-    parts.push(to === null ? "request" : `request → ${to}`);
   } else {
-    parts.push(message.kind);
+    const to = message.mentions.length === 0 ? null : audienceOf(message.mentions);
+    parts.push(to === null ? message.kind : `${message.kind} → ${to}`);
   }
   if (message.replyTo !== null) parts.push(`reply to #${message.replyTo}`);
   return `[${parts.join(", ")}]`;
@@ -131,8 +129,11 @@ function wokenBy(input: DigestInput, bySeq: Map<number, RoomMessage>): string {
     if (trigger.author.type !== "agent") return `the user's message #${trigger.seq}`;
     const who = `@${trigger.author.handle}'s`;
     const repliesTo = isReplyToYou(trigger, input, bySeq);
-    return repliesTo !== null && !asksYou(trigger, input)
-      ? `${who} reply #${trigger.seq} to your request #${repliesTo}`
+    if (repliesTo !== null && !asksYou(trigger, input)) {
+      return `${who} reply #${trigger.seq} to your request #${repliesTo}`;
+    }
+    return trigger.kind === "notify"
+      ? `${who} notify #${trigger.seq}, which needs no reply`
       : `${who} request #${trigger.seq}`;
   });
   return parts.length === 0 ? "" : ` Woken by ${parts.join(" and ")}.`;
