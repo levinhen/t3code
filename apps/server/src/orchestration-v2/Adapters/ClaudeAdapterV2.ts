@@ -2189,10 +2189,12 @@ export const layerQueryRunner: Layer.Layer<
           try: () => queryRuntime.mcpServerStatus(),
           catch: (cause) => queryRunnerError(cause, "mcpServerStatus"),
         }),
+        // Parsed inside the request: an answer without categories fails it instead of the turn.
         contextBreakdown: Effect.tryPromise({
-          try: () => queryRuntime.getContextUsage({ detail: "summary" }),
+          try: async () =>
+            claudeContextBreakdown(await queryRuntime.getContextUsage({ detail: "summary" })),
           catch: (cause) => queryRunnerError(cause, "getContextUsage"),
-        }).pipe(Effect.map(claudeContextBreakdown)),
+        }),
         readMcpResource: ({ server, uri }) =>
           Effect.tryPromise({
             try: () => queryRuntime.readMcpResource(server, uri),
