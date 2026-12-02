@@ -402,4 +402,101 @@ describe("makeClaudeHandoffShim", () => {
     ]);
     expect(refuseClaudeControl(line({ type: "user", uuid: PROMPT_UUID }))).toEqual([]);
   });
+
+  describe("an idle CLI running background shells", () => {
+    const CONTINUATION_UUID = "66666666-6666-4666-8666-666666666666";
+    const roster = (tasks: ReadonlyArray<Record<string, unknown>>) =>
+      line({ type: "system", subtype: "background_tasks_changed", tasks, session_id: SESSION });
+    const shellRoster = roster([
+      { task_id: "shell-1", task_type: "local_bash", description: "Deploy" },
+    ]);
+    const continuation = line({
+      type: "user",
+      parent_tool_use_id: null,
+      uuid: CONTINUATION_UUID,
+      message: { role: "user", content: [{ type: "text", text: "Background work was cancelled" }] },
+    });
+    const idleWithShell = () => {
+      const shim = runningTurn();
+      shim.fromAgent(shellRoster);
+      shim.fromAgent(resultFrame());
+      return shim;
+    };
+
+    it("is held only while no turn runs and every task is a shell", () => {
+      const shim = idleWithShell();
+      expect(shim.holdable()).toBe(true);
+
+      // A turn the CLI starts by itself (a wake) is not held.
+      shim.fromAgent(initFrame);
+      expect(shim.holdable()).toBe(false);
+      shim.fromAgent(resultFrame(undefined, { origin: { kind: "task-notification" } }));
+      expect(shim.holdable()).toBe(true);
+
+      // A background subagent's frames could not be placed by the next server.
+      shim.fromAgent(
+        roster([
+          { task_id: "shell-1", task_type: "local_bash" },
+          { task_id: "agent-1", task_type: "local_agent" },
+        ]),
+      );
+      expect(shim.holdable()).toBe(false);
+
+      // Nothing left in the background: an idle CLI has nothing to keep.
+      shim.fromAgent(roster([]));
+      expect(shim.holdable()).toBe(false);
+    });
+
+    it("answers a joined continuation at once and replays the roster before queued output", () => {
+      const next = adopt(idleWithShell());
+      const progress = line({
+        type: "system",
+        subtype: "task_progress",
+        task_id: "shell-1",
+        description: "still deploying",
+        session_id: SESSION,
+      });
+      expect(next.fromAgent(progress).toClient).toEqual([]);
+
+      expect(next.inFlightPromptUuid?.(SESSION)).toBeUndefined();
+      expect(next.continueInFlightPrompt(SESSION)).toBe(true);
+      const joined = next.fromClient(continuation);
+      expect(joined.toAgent).toEqual([]);
+      const [replayedRoster, answer, queued, ...rest] = joined.toClient;
+      expect(rest).toEqual([]);
+      expect(replayedRoster).toBe(shellRoster);
+      expect(JSON.parse(answer!)).toMatchObject({
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        num_turns: 0,
+        result: "",
+        session_id: SESSION,
+        origin: { kind: "human" },
+        user_message_uuids: [CONTINUATION_UUID],
+      });
+      expect(queued).toBe(progress);
+
+      // Later output passes straight through, and the CLI is idle with its shell again.
+      expect(next.fromAgent(progress).toClient).toEqual([progress]);
+      expect(next.holdable()).toBe(true);
+    });
+
+    it("forwards a prompt that did not join, after what the CLI sent meanwhile", () => {
+      const next = adopt(idleWithShell());
+      const notification = line({
+        type: "system",
+        subtype: "task_notification",
+        task_id: "shell-1",
+        status: "completed",
+        session_id: SESSION,
+      });
+      expect(next.fromAgent(notification).toClient).toEqual([]);
+
+      const forwarded = next.fromClient(continuation);
+      expect(forwarded.toAgent).toEqual([continuation]);
+      expect(forwarded.toClient).toEqual([shellRoster, notification]);
+      expect(next.holdable()).toBe(true);
+    });
+  });
 });

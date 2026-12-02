@@ -654,6 +654,8 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly providerTurnOrdinal: number;
   readonly nativeThreadHasTurns?: boolean;
   readonly resume?: boolean;
+  /** For a restart continuation: the background tasks its source run awaited. */
+  readonly restartAwaitedBackgroundTaskIds?: ReadonlyArray<string>;
   readonly loadInheritedBackgroundTurnItems?: () => Effect.Effect<
     ReadonlyArray<InheritedBackgroundTurnItemRoute>,
     unknown
@@ -765,9 +767,9 @@ export const layer: Layer.Layer<
               occurredAt: now,
               payload: {
                 ...notice,
-                summary: "T3 Code updated while this turn kept running",
+                summary: "T3 Code updated while the agent kept running",
                 detail:
-                  "The agent kept working through the update, so it was not asked to continue.",
+                  "The agent kept running through the update, so it was not asked to continue.",
                 keptRunning: true,
                 updatedAt: now,
               },
@@ -2383,6 +2385,10 @@ export const layer: Layer.Layer<
             : {
                 restartContinuationOfRunId: input.run.restartContinuationOfRunId,
                 continueInFlight: true as const,
+                ...(input.restartAwaitedBackgroundTaskIds === undefined ||
+                input.restartAwaitedBackgroundTaskIds.length === 0
+                  ? {}
+                  : { awaitedBackgroundTaskIds: input.restartAwaitedBackgroundTaskIds }),
               }),
           attemptId: input.attemptId,
           rootNodeId: input.rootNode.id,

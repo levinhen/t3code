@@ -2,8 +2,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - a standalone mock process.
 /**
  * Minimal Claude Code CLI (`--version` + stream-json control protocol) for hot-swap tests.
- * Env: CLAUDE_MOCK_WAIT_FOR_SIGUSR2, CLAUDE_MOCK_REQUEST_LOG, CLAUDE_MOCK_PID_PATH,
- * CLAUDE_MOCK_ECHO_MODE=early|result_only|none, CLAUDE_MOCK_CALL_STOP_HOOK=1.
+ * Env: CLAUDE_MOCK_WAIT_FOR_SIGUSR2, CLAUDE_MOCK_REQUEST_LOG, CLAUDE_MOCK_PID_PATH, CLAUDE_MOCK_ECHO_MODE,
+ * CLAUDE_MOCK_CALL_STOP_HOOK=1, CLAUDE_MOCK_BACKGROUND_SHELL=1 (a shell that ends on SIGUSR2).
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -30,6 +30,8 @@ const requestLog = process.env.CLAUDE_MOCK_REQUEST_LOG;
 const pidPath = process.env.CLAUDE_MOCK_PID_PATH;
 const echoMode = (process.env.CLAUDE_MOCK_ECHO_MODE ?? "early") as "early" | "result_only" | "none";
 const callStopHook = process.env.CLAUDE_MOCK_CALL_STOP_HOOK === "1";
+const backgroundShell = process.env.CLAUDE_MOCK_BACKGROUND_SHELL === "1";
+const SHELL_TASK_ID = "mockshell1";
 
 const sessionId = flagValue("--resume") ?? flagValue("--session-id") ?? NodeCrypto.randomUUID();
 const model = flagValue("--model") ?? "claude-haiku-4-5-20251001";
@@ -57,6 +59,7 @@ const logRequest = (entry: Record<string, unknown>) => {
 };
 
 let sentInit = false;
+let shellStarted = false;
 let stopHookCallbackId: string | undefined;
 let runningTurn: { interrupted: boolean } | undefined;
 const pendingHookAnswers = new Map<string, () => void>();
@@ -169,6 +172,70 @@ const emitTextChunk = (messageId: string, text: string, promptUuid?: string) => 
   });
 };
 
+const writeInit = (promptUuid: string | undefined) =>
+  write({
+    type: "system",
+    subtype: "init",
+    session_id: sessionId,
+    uuid: NodeCrypto.randomUUID(),
+    cwd: process.cwd(),
+    tools: ["Bash", "Read"],
+    mcp_servers: [],
+    model,
+    permissionMode,
+    apiKeySource: "ANTHROPIC_API_KEY",
+    claude_code_version: "2.1.332",
+    slash_commands: [],
+    output_style: "default",
+    ...(echoMode === "early" && promptUuid !== undefined
+      ? { user_message_uuids: [promptUuid] }
+      : {}),
+  });
+
+const writeRoster = (tasks: ReadonlyArray<Record<string, unknown>>) =>
+  write({
+    type: "system",
+    subtype: "background_tasks_changed",
+    tasks,
+    uuid: NodeCrypto.randomUUID(),
+    session_id: sessionId,
+  });
+
+/** Like Claude Code: the shell's end empties the roster, notifies, and wakes the idle CLI. */
+const finishShellOnSignal = async () => {
+  await released();
+  writeRoster([]);
+  write({
+    type: "system",
+    subtype: "task_notification",
+    task_id: SHELL_TASK_ID,
+    status: "completed",
+    output_file: `/tmp/${SHELL_TASK_ID}.output`,
+    summary: 'Background command "Mock shell" completed (exit code 0)',
+    uuid: NodeCrypto.randomUUID(),
+    session_id: sessionId,
+  });
+  writeInit(undefined);
+  emitTextChunk(`msg_${NodeCrypto.randomUUID()}`, "shell done");
+  write({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    duration_ms: 10,
+    duration_api_ms: 5,
+    num_turns: 1,
+    result: "shell done",
+    stop_reason: "end_turn",
+    session_id: sessionId,
+    total_cost_usd: 0,
+    usage: { input_tokens: 10, output_tokens: 10 },
+    modelUsage: {},
+    permission_denials: [],
+    uuid: NodeCrypto.randomUUID(),
+    origin: { kind: "task-notification" },
+  });
+};
+
 const playTurn = async (promptUuid: string | undefined) => {
   const turn = { interrupted: false };
   runningTurn = turn;
@@ -178,24 +245,22 @@ const playTurn = async (promptUuid: string | undefined) => {
   }
   if (!sentInit) {
     sentInit = true;
+    writeInit(promptUuid);
+  }
+  if (backgroundShell && !shellStarted) {
+    shellStarted = true;
+    writeRoster([{ task_id: SHELL_TASK_ID, task_type: "local_bash", description: "Mock shell" }]);
     write({
       type: "system",
-      subtype: "init",
-      session_id: sessionId,
+      subtype: "task_started",
+      task_id: SHELL_TASK_ID,
+      description: "Mock shell",
+      is_backgrounded: true,
+      task_type: "local_bash",
       uuid: NodeCrypto.randomUUID(),
-      cwd: process.cwd(),
-      tools: ["Bash", "Read"],
-      mcp_servers: [],
-      model,
-      permissionMode,
-      apiKeySource: "ANTHROPIC_API_KEY",
-      claude_code_version: "2.1.332",
-      slash_commands: [],
-      output_style: "default",
-      ...(echoMode === "early" && promptUuid !== undefined
-        ? { user_message_uuids: [promptUuid] }
-        : {}),
+      session_id: sessionId,
     });
+    void finishShellOnSignal();
   }
   let body = "";
   if (waitsForSignal) {

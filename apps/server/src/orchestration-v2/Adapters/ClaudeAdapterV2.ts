@@ -14095,6 +14095,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 if (yield* keeper.value.continueInFlightPrompt(nativeThreadId)) {
                   joinedInFlight = true;
                   joinedPromptUuid = inFlightUuid;
+                  // The handoff replays the roster without the marks this server never saw.
+                  yield* addTaskIdsToNativeThreadSet(
+                    awaitedBackgroundTasksByNativeThread,
+                    nativeThreadId,
+                    turnInput.awaitedBackgroundTaskIds ?? [],
+                  );
                 }
               }
             }

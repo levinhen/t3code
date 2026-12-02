@@ -22,6 +22,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
@@ -70,6 +71,7 @@ const makeTurnInput = (input: {
   readonly model?: string;
   readonly restartContinuationOfRunId?: RunId;
   readonly continueInFlight?: true;
+  readonly awaitedBackgroundTaskIds?: ReadonlyArray<string>;
 }): ProviderAdapter.ProviderAdapterV2TurnInput => {
   const now = DateTime.nowUnsafe();
   const modelSelection = {
@@ -112,6 +114,9 @@ const makeTurnInput = (input: {
       ? {}
       : { restartContinuationOfRunId: input.restartContinuationOfRunId }),
     ...(input.continueInFlight === undefined ? {} : { continueInFlight: input.continueInFlight }),
+    ...(input.awaitedBackgroundTaskIds === undefined
+      ? {}
+      : { awaitedBackgroundTaskIds: input.awaitedBackgroundTaskIds }),
     attemptId: input.attemptId,
     rootNodeId: NodeId.make(`node:${input.runId}`),
     providerThread: {
@@ -161,6 +166,13 @@ const startServer = (input: {
   readonly completed?: Deferred.Deferred<string>;
   readonly echoMode?: "early" | "result_only" | "none";
   readonly callStopHook?: boolean;
+  readonly backgroundShell?: boolean;
+  readonly onWake?: (
+    request: ProviderContinuationRequests.ProviderContinuationRequest,
+  ) => Effect.Effect<void>;
+  readonly onProviderThread?: (
+    providerThread: ProviderAdapter.ProviderAdapterV2TurnInput["providerThread"],
+  ) => Effect.Effect<void>;
 }) =>
   Effect.gen(function* () {
     const keeper = yield* ProviderKeeper.make().pipe(Scope.provide(input.scope));
@@ -185,11 +197,15 @@ const startServer = (input: {
       environment: {
         ...process.env,
         CLAUDE_CONFIG_DIR: NodePath.join(input.baseDir, "claude-config"),
-        CLAUDE_MOCK_WAIT_FOR_SIGUSR2: "1",
         CLAUDE_MOCK_REQUEST_LOG: input.requestLogPath,
         CLAUDE_MOCK_ECHO_MODE: input.echoMode ?? "early",
         ...(input.callStopHook ? { CLAUDE_MOCK_CALL_STOP_HOOK: "1" } : {}),
+        // The shell, not the turn, waits for the test's signal.
+        ...(input.backgroundShell
+          ? { CLAUDE_MOCK_BACKGROUND_SHELL: "1" }
+          : { CLAUDE_MOCK_WAIT_FOR_SIGUSR2: "1" }),
       },
+      ...(input.onWake === undefined ? {} : { continuationRequests: { offer: input.onWake } }),
       attachmentsDir: NodePath.join(input.baseDir, "attachments"),
       fileSystem: yield* FileSystem.FileSystem,
       path: yield* Path.Path,
@@ -220,6 +236,9 @@ const startServer = (input: {
       );
     yield* session.events.pipe(
       Stream.runForEach((event) => {
+        if (event.type === "provider_thread.updated") {
+          return input.onProviderThread?.(event.providerThread) ?? Effect.void;
+        }
         if (event.type === "message.updated" && event.message.role === "assistant") {
           const text = event.message.text;
           if (text.length > 0 && input.texts.at(-1) !== text) {
@@ -335,6 +354,107 @@ describe("ProviderKeeper with Claude", () => {
       const entries = received(requestLogPath);
       expect(entries.every((entry) => entry.pid === cli!.pid)).toBe(true);
       expect(entries.filter((entry) => entry.method === "initialize")).toHaveLength(2);
+      expect(entries.filter((entry) => entry.method === "user")).toHaveLength(1);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layer(baseDir)),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
+  });
+
+  it.live("hands an idle Claude CLI running a background shell to the next server", () => {
+    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-claude-idle-"));
+    return Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
+      );
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const socketPath = ProviderKeeper.keeperSocketPath(stateDir);
+      NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true });
+      const keeper = yield* Effect.promise(() => startKeeper(socketPath));
+      yield* Effect.addFinalizer(() => Effect.sync(() => keeper.close()));
+      const requestLogPath = NodePath.join(baseDir, "requests.ndjson");
+
+      const firstScope = yield* Scope.make();
+      const firstCompleted = yield* Deferred.make<string>();
+      const first = yield* startServer({
+        scope: firstScope,
+        baseDir,
+        requestLogPath,
+        texts: [],
+        completed: firstCompleted,
+        backgroundShell: true,
+      });
+      yield* first.session
+        .startTurn(
+          makeTurnInput({
+            runId: RunId.make("run:1"),
+            attemptId: RunAttemptId.make("attempt:1"),
+            providerTurnOrdinal: 1,
+            text: "start a shell in the background",
+            cwd: baseDir,
+          }),
+        )
+        .pipe(Effect.provideService(ProcessKeeper.ProcessKeeper, first.keeper.processKeeper));
+      // The turn ends while its shell runs on.
+      expect(yield* Deferred.await(firstCompleted)).toBe("completed");
+      const [cli] = keeper.processes();
+      expect(cli).toBeDefined();
+
+      expect(yield* first.keeper.holdRunningAgents(new Set([THREAD]))).toBe(1);
+      yield* Scope.close(firstScope, Exit.void);
+      expect(keeper.processes()).toEqual([{ pid: cli!.pid, held: true }]);
+
+      const nextScope = yield* Scope.make();
+      yield* Effect.addFinalizer(() => Scope.close(nextScope, Exit.void));
+      const nextCompleted = yield* Deferred.make<string>();
+      const wake = yield* Deferred.make<ProviderContinuationRequests.ProviderContinuationRequest>();
+      const shellAwaited = yield* Deferred.make<void>();
+      const next = yield* startServer({
+        scope: nextScope,
+        baseDir,
+        requestLogPath,
+        texts: [],
+        completed: nextCompleted,
+        backgroundShell: true,
+        onWake: (request) => Deferred.succeed(wake, request).pipe(Effect.asVoid),
+        onProviderThread: (providerThread) =>
+          providerThread.pendingBackgroundTasks?.some(
+            (task) => task.taskId === "mockshell1" && task.awaited === true,
+          )
+            ? Deferred.succeed(shellAwaited, undefined).pipe(Effect.asVoid)
+            : Effect.void,
+      });
+      const joined = yield* next.keeper.processKeeper.watchJoin!(NATIVE_SESSION_ID);
+      yield* next.session
+        .startTurn(
+          makeTurnInput({
+            runId: RunId.make("run:2"),
+            attemptId: RunAttemptId.make("attempt:2"),
+            providerTurnOrdinal: 2,
+            text: "Note: the T3 server restarted, and this background work was cancelled.",
+            cwd: baseDir,
+            restartContinuationOfRunId: RunId.make("run:1"),
+            continueInFlight: true,
+            awaitedBackgroundTaskIds: ["mockshell1"],
+          }),
+        )
+        .pipe(Effect.provideService(ProcessKeeper.ProcessKeeper, next.keeper.processKeeper));
+      expect(yield* joined).toBe(true);
+      // The continuation ends at once without telling the agent its shell was cancelled.
+      expect(yield* Deferred.await(nextCompleted)).toBe("completed");
+      expect(keeper.processes()).toEqual([{ pid: cli!.pid, held: false }]);
+      // The agent awaited the shell before the swap, so the thread keeps waiting on it.
+      yield* Deferred.await(shellAwaited);
+
+      // The shell finishes under the next server, which learned of it from the replayed roster.
+      process.kill(cli!.pid, "SIGUSR2");
+      const offered = yield* Deferred.await(wake);
+      expect(offered.threadId).toBe(THREAD);
+      expect(offered.notification).toBeDefined();
+
+      const entries = received(requestLogPath);
+      expect(entries.every((entry) => entry.pid === cli!.pid)).toBe(true);
       expect(entries.filter((entry) => entry.method === "user")).toHaveLength(1);
     }).pipe(
       Effect.scoped,

@@ -88,5 +88,10 @@ the agent, the continuation starts cold as before.
   on continuation join, `ClaudeAdapterV2` adopts the running turn's prompt uuid from the shim
   snapshot and marks it started so echoed frames and `command_lifecycle` settle cleanly. Turns with
   a queued steer, an in-flight control request, or in-process SDK MCP servers take the cold path.
+- An idle Claude CLI whose background roster holds only shells is held too, when its thread is
+  continued (the agent awaited a shell). The shim answers the continuation with an empty result and
+  replays the CLI's last roster, so the next adapter wakes when a shell ends. Startup recovery has
+  already cleared the awaited marks, so the continuation carries them (`awaitedBackgroundTaskIds`).
+  A background subagent keeps an idle CLI on the cold path: its frames need state the next server lacks.
 - Linux keeps agents in their cgroup lease and Windows has no process groups, so both still run
   agents as server children.

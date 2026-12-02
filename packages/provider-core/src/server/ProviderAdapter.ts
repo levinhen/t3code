@@ -603,6 +603,11 @@ export interface ProviderAdapterV2TurnInput {
    * survives a continuation that is sent as a prompt (one about cancelled background work).
    */
   readonly continueInFlight?: true;
+  /**
+   * With continueInFlight: background tasks the agent awaited before the restart. If the agent is
+   * joined it still runs them, so they stay awaited.
+   */
+  readonly awaitedBackgroundTaskIds?: ReadonlyArray<string>;
   readonly resume?: true;
   readonly attemptId: RunAttemptId;
   readonly rootNodeId: NodeId;

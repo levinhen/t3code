@@ -1108,8 +1108,8 @@ it.effect("says a restart continuation's turn kept running when the agent was ha
       assert.deepInclude(event?.payload, {
         id: notice.id,
         type: "notification",
-        summary: "T3 Code updated while this turn kept running",
-        detail: "The agent kept working through the update, so it was not asked to continue.",
+        summary: "T3 Code updated while the agent kept running",
+        detail: "The agent kept running through the update, so it was not asked to continue.",
         keptRunning: true,
       });
     }).pipe(Effect.provide(layerTest));

@@ -1,9 +1,12 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- a line filter with no Effect runtime mints the joined prompt's result id.
+import * as NodeCrypto from "node:crypto";
+
 import type { HandoffLaunch, HandoffShim, HandoffShimOutput } from "./handoffProtocol.ts";
 
 /**
  * Lets a successor take over a live Claude Code CLI (stream-json). The CLI accepts repeated
- * `initialize` and `mcp_set_servers` mid-turn; this shim queues turn output until the continuation
- * joins it and drops the continuation prompt so the CLI never sees a second prompt.
+ * `initialize` and `mcp_set_servers` mid-turn; this shim queues output until the continuation joins
+ * and drops its prompt, which a running turn never sees and an idle CLI answers with an empty result.
  */
 
 type Json = Record<string, unknown>;
@@ -29,6 +32,8 @@ export interface ClaudeHandoffSnapshot {
   readonly initialized: boolean;
   readonly hasSdkMcpServers: boolean;
   readonly launch: ClaudeLaunchFingerprint | undefined;
+  /** The CLI's last `background_tasks_changed` level, which a successor's roster starts from. */
+  readonly backgroundTasks?: Json | undefined;
 }
 
 const DECLINED = "The turn ended when its server was replaced.";
@@ -71,6 +76,32 @@ const isEmptyTaskNotificationResult = (message: Json): boolean => {
     message.type === "result" && origin?.kind === "task-notification" && message.num_turns === 0
   );
 };
+
+const rosterTasks = (level: Json | undefined): ReadonlyArray<Json> =>
+  Array.isArray(level?.tasks) ? level.tasks.flatMap((task) => record(task) ?? []) : [];
+
+/** The answer a joined idle CLI gives the continuation prompt it never sees. */
+const joinedIdleResult = (sessionId: string | undefined, promptUuid: string | undefined) =>
+  line({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    duration_ms: 0,
+    duration_api_ms: 0,
+    num_turns: 0,
+    result: "",
+    stop_reason: null,
+    session_id: sessionId,
+    total_cost_usd: 0,
+    usage: { input_tokens: 0, output_tokens: 0 },
+    modelUsage: {},
+    permission_denials: [],
+    uuid: NodeCrypto.randomUUID(),
+    origin: { kind: "human" },
+    ...(promptUuid === undefined
+      ? {}
+      : { user_message_uuid: promptUuid, user_message_uuids: [promptUuid] }),
+  });
 
 const readFlagValue = (args: ReadonlyArray<string>, flag: string): string | undefined => {
   const prefix = `${flag}=`;
@@ -150,14 +181,19 @@ export const makeClaudeHandoffShim = (
   const unanswered = new Set(adopted?.unanswered ?? []);
   let initialized = adopted?.initialized ?? false;
   let hasSdkMcpServers = adopted?.hasSdkMcpServers ?? false;
+  let backgroundTasks = adopted?.backgroundTasks;
+  /** Whether the CLI is running a turn, including one it started by itself. */
+  let turnOpen = false;
   const launchFingerprint =
     input.launch !== undefined ? claudeLaunchFingerprint(input.launch.args) : adopted?.launch;
   /** Control requests this server sent and the CLI has not answered (request_id -> subtype). */
   const sent = new Map<string, string>();
   /** Control requests the CLI sent and this server has not answered (request_id -> subtype). */
   const asked = new Map<string, string>();
-  // A successor sees the running turn only once its continuation joins it.
-  let awaiting = adopted !== undefined && pendingPrompts.length > 0;
+  // A successor sees the running turn, or the idle CLI's background output, only once its
+  // continuation joins it.
+  let awaiting =
+    adopted !== undefined && (pendingPrompts.length > 0 || rosterTasks(backgroundTasks).length > 0);
   let joining = false;
   const waiting: Array<{ readonly line: string; readonly message: Json }> = [];
   /** Prompts held back until the orphaned turn's interrupt lands. */
@@ -198,9 +234,17 @@ export const makeClaudeHandoffShim = (
         if (message.subtype === "init") {
           init = message;
           sessionId = text(message.session_id) ?? sessionId;
+          turnOpen = true;
+        } else if (message.subtype === "background_tasks_changed" && Array.isArray(message.tasks)) {
+          backgroundTasks = message;
         }
         return;
+      case "assistant":
+      case "stream_event":
+        if (message.parent_tool_use_id == null) turnOpen = true;
+        return;
       case "result":
+        if (!isEmptyTaskNotificationResult(message)) turnOpen = false;
         applyResult(message);
         return;
       case "control_request": {
@@ -217,14 +261,33 @@ export const makeClaudeHandoffShim = (
     }
   };
 
-  const release = (): Array<string> => {
+  /**
+   * Hands the successor what it missed: the running turn's init (an idle CLI's last init belongs to
+   * a finished turn), the background roster, `joined` (what answers its prompt), then the queue.
+   */
+  const release = (options: { readonly withInit: boolean; readonly joined?: string }) => {
     const queued = waiting.splice(0);
-    const hasQueuedInit = queued.some(
+    const queuedInit = queued.some(
       ({ message }) => message.type === "system" && message.subtype === "init",
     );
-    const prefix = init !== undefined && !hasQueuedInit ? [line(init)] : [];
+    const replayed = [
+      ...(options.withInit && init !== undefined && !queuedInit ? [line(init)] : []),
+      ...(backgroundTasks === undefined ? [] : [line(backgroundTasks)]),
+      ...(options.joined === undefined ? [] : [options.joined]),
+    ];
     for (const { message } of queued) observe(message);
-    return [...prefix, ...queued.map((entry) => entry.line)];
+    return [...replayed, ...queued.map((entry) => entry.line)];
+  };
+
+  // Only shells and Monitors: a background subagent streams frames a successor cannot place.
+  const idleWithBackgroundShells = () => {
+    const tasks = rosterTasks(backgroundTasks);
+    return (
+      pendingPrompts.length === 0 &&
+      !turnOpen &&
+      tasks.length > 0 &&
+      tasks.every((task) => task.task_type === "local_bash")
+    );
   };
 
   /** Declines CLI control requests that were queued while awaiting and never cancelled. */
@@ -312,11 +375,27 @@ export const makeClaudeHandoffShim = (
       case "user": {
         if (message.parent_tool_use_id != null) return { toClient: [], toAgent: [raw] };
         const promptUuid = text(message.uuid);
+        if (awaiting && pendingPrompts.length === 0) {
+          awaiting = false;
+          if (joining) {
+            // The restart continuation joins an idle CLI: its prompt ends at once, unseen.
+            joining = false;
+            return {
+              toClient: release({
+                withInit: false,
+                joined: joinedIdleResult(sessionId, promptUuid),
+              }),
+              toAgent: [],
+            };
+          }
+          pendingPrompts.push(promptUuid);
+          return { toClient: release({ withInit: false }), toAgent: [raw] };
+        }
         if (awaiting && joining) {
           // The restart continuation joins the turn the CLI is still running.
           joining = false;
           awaiting = false;
-          return { toClient: release(), toAgent: [] };
+          return { toClient: release({ withInit: true }), toAgent: [] };
         }
         if (awaiting) {
           // No continuation joined the turn: it ends before this prompt reaches the CLI.
@@ -359,13 +438,14 @@ export const makeClaudeHandoffShim = (
       return true;
     },
     inFlightPromptUuid: (id) => (awaiting && id === sessionId ? pendingPrompts[0] : undefined),
-    // Hold only a settled-init single-prompt turn with no pending approvals/hooks/control requests
-    // and no in-process SDK MCP servers that would die with this server.
+    // Hold only a settled-init single-prompt turn, or an idle CLI running background shells, with no
+    // pending approvals/hooks/control requests and no in-process SDK MCP servers that would die with
+    // this server.
     holdable: () =>
       initialized &&
       !hasSdkMcpServers &&
       !awaiting &&
-      pendingPrompts.length === 1 &&
+      (pendingPrompts.length === 1 || idleWithBackgroundShells()) &&
       asked.size === 0 &&
       sent.size === 0,
     sessionIds: () => (sessionId === undefined ? [] : [sessionId]),
@@ -377,6 +457,7 @@ export const makeClaudeHandoffShim = (
       initialized,
       hasSdkMcpServers,
       launch: launchFingerprint,
+      backgroundTasks,
     }),
   };
 };

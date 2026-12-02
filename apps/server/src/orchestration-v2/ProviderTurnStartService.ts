@@ -2322,7 +2322,14 @@ export const layer: Layer.Layer<
       const deliverySession = carriesPendingContext
         ? makeDeliverySession(session, startWithHandoffs)
         : session;
+      const restartSource =
+        run.restartContinuationOfRunId === undefined
+          ? undefined
+          : projection.runs.find((source) => source.id === run.restartContinuationOfRunId);
       return runExecution.startRootRun({
+        restartAwaitedBackgroundTaskIds: (
+          restartSource?.restartCancelledBackgroundWork ?? []
+        ).flatMap((work) => (work.awaited === true && work.id !== undefined ? [work.id] : [])),
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,
         providerSessionId,
