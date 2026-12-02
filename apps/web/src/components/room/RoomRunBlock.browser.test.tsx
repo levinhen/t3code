@@ -153,41 +153,58 @@ it("expands a member's run into its timeline", async () => {
     .toBeVisible();
 });
 
-/** A run whose timeline shows one progress message of `lines` paragraphs above its reply. */
-function progressThenReply(lines: number): OrchestrationV2ProjectedTurnItem[] {
-  const texts = [
-    Array.from({ length: lines }, (_, line) => `Progress line ${line}`).join("\n\n"),
-    "Reply",
-  ];
-  return texts.map((text, position) => {
+type TurnItemFields =
+  | { readonly type: "assistant_message"; readonly text: string }
+  | { readonly type: "command_execution"; readonly input: string };
+
+/** The run's items in order, each completed a second after the last. */
+function runItems(fields: ReadonlyArray<TurnItemFields>): OrchestrationV2ProjectedTurnItem[] {
+  return fields.map((field, position) => {
     const at = DateTime.makeUnsafe(new Date(Date.UTC(2026, 11, 1, 0, 0, position)).toISOString());
+    const base = {
+      id: TurnItemId.make(`item-${position}`),
+      threadId: run.threadId,
+      runId: run.id,
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: position,
+      status: "completed" as const,
+      title: null,
+      startedAt: at,
+      completedAt: at,
+      updatedAt: at,
+    };
     return {
       position,
       visibility: "local",
       sourceThreadId: run.threadId,
-      sourceItemId: TurnItemId.make(`item-${position}`),
-      item: {
-        id: TurnItemId.make(`item-${position}`),
-        threadId: run.threadId,
-        runId: run.id,
-        nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
-        nativeItemRef: null,
-        parentItemId: null,
-        ordinal: position,
-        status: "completed",
-        title: null,
-        startedAt: at,
-        completedAt: at,
-        updatedAt: at,
-        type: "assistant_message",
-        messageId: MessageId.make(`message-${position}`),
-        text,
-        streaming: false,
-      },
+      sourceItemId: base.id,
+      item:
+        field.type === "assistant_message"
+          ? {
+              ...base,
+              type: "assistant_message",
+              messageId: MessageId.make(`message-${position}`),
+              text: field.text,
+              streaming: false,
+            }
+          : { ...base, type: "command_execution", input: field.input, output: "", exitCode: 0 },
     };
   });
+}
+
+/** A run whose timeline shows one progress message of `lines` paragraphs above its reply. */
+function progressThenReply(lines: number): OrchestrationV2ProjectedTurnItem[] {
+  return runItems([
+    {
+      type: "assistant_message",
+      text: Array.from({ length: lines }, (_, line) => `Progress line ${line}`).join("\n\n"),
+    },
+    { type: "assistant_message", text: "Reply" },
+  ]);
 }
 
 it("sizes an expanded run to its timeline and scrolls a long one", async () => {
@@ -218,4 +235,40 @@ it("sizes an expanded run to its timeline and scrolls a long one", async () => {
   await screen.rerender(block(40));
   await expect.poll(() => scroller().clientHeight).toBe(384);
   expect(scroller().scrollHeight).toBeGreaterThan(384);
+});
+
+it("opens a run's work without another click, and lets it fold again", async () => {
+  await page.viewport(1400, 900);
+  await using screen = await render(
+    <RoomRunBlock
+      environmentId={EnvironmentId.make("environment-test")}
+      entry={entry}
+      projection={{
+        ...makeThreadProjectionFixture(),
+        runs: [run],
+        visibleTurnItems: runItems([
+          { type: "command_execution", input: "curl https://api.example.com/jet" },
+          { type: "command_execution", input: "curl https://api.example.com/jet/score" },
+          { type: "assistant_message", text: "Checked the scores" },
+          { type: "assistant_message", text: "Reply" },
+        ]),
+      }}
+      speaker={speaker}
+      renderPost={() => null}
+      onMention={() => {}}
+      onShowBeside={() => {}}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Show this run" }));
+  const command = screen.getByText("curl https://api.example.com/jet/score");
+  await expect.element(command).toBeVisible();
+  // Both commands show, so the group they form opened too.
+  await expect
+    .element(screen.getByText("curl https://api.example.com/jet", { exact: true }))
+    .toBeVisible();
+  const fold = screen.getByRole("button", { name: /^Worked for/ });
+  await expect.element(fold).toHaveAttribute("aria-expanded", "true");
+  await fold.click();
+  await expect.element(command).not.toBeInTheDocument();
+  await expect.element(fold).toHaveAttribute("aria-expanded", "false");
 });

@@ -91,6 +91,7 @@ import {
   resolveTimelineMinimapHitStripWidth,
   TIMELINE_MINIMAP_TARGET_OFFSET,
   timelineTurnFoldRunIdsByEntryId,
+  workGroupId,
   liveAnswerPreview,
   type MessagesTimelineRow,
   type TimelineLatestRun,
@@ -334,6 +335,8 @@ interface MessagesTimelineProps {
   emptyPlaceholderInset: number;
   topFadeEnabled?: boolean;
   historyControls?: MessagesTimelineHistoryControls | undefined;
+  /** Opens each turn's folded work and tool groups as they appear; the user can fold them again. */
+  openWork?: boolean;
   findExpanded?: boolean;
   findQuery?: string;
   activeFindMatch?: ThreadFindMatch | null;
@@ -432,6 +435,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   emptyPlaceholderInset,
   topFadeEnabled = false,
   historyControls,
+  openWork = false,
 }: MessagesTimelineProps) {
   const gt = useGT();
   const listIdentityKey = displayThreadKey ?? routeThreadKey;
@@ -451,6 +455,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const [expandedAttemptIds, setExpandedAttemptIds] = useState<ReadonlySet<RunAttemptId>>(
     () => listState.rememberedPosition?.disclosures?.attempts ?? new Set(),
   );
+  // What `openWork` opened already, so a fold the user closes again stays closed.
+  const [openedWork, setOpenedWork] = useState<ReadonlySet<string>>(() => new Set());
   // A list that opens on a thread with find open takes the opening step below,
   // so the restore runs and releases follow once for find.
   const [positionedThreadKey, setPositionedThreadKey] = useState<string | null>(() =>
@@ -489,6 +495,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setExpandedRunIds(paintedExpandedRunIds);
     setExpandedWorkGroupIds(paintedExpandedWorkGroupIds);
     setExpandedAttemptIds(paintedExpandedAttemptIds);
+    setOpenedWork(new Set());
   }
   const citationThreadRef = parseScopedThreadKey(routeThreadKey);
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
@@ -721,6 +728,31 @@ const ConversationTimeline = memo(function ConversationTimeline({
       setExpandedAttemptIds((previous) =>
         previous.has(citedAttempt.id) ? previous : new Set(previous).add(citedAttempt.id),
       );
+    }
+  }
+  if (openWork) {
+    const foldRunIds = (
+      findFoldRunIds ??
+      timelineTurnFoldRunIdsByEntryId({
+        timelineEntries,
+        latestRun,
+        runningRunId,
+        isWorking,
+        runlessWorkActive,
+        toolCallVisibility,
+        revealedMessageId,
+      })
+    ).values();
+    const newRunIds = new Set([...foldRunIds].filter((runId) => !openedWork.has(runId)));
+    const newGroupIds = timelineEntries.flatMap((entry) =>
+      entry.kind === "work" && !openedWork.has(workGroupId(entry.id))
+        ? [workGroupId(entry.id)]
+        : [],
+    );
+    if (newRunIds.size > 0 || newGroupIds.length > 0) {
+      setOpenedWork(new Set([...openedWork, ...newRunIds, ...newGroupIds]));
+      setExpandedRunIds((previous) => new Set([...previous, ...newRunIds]));
+      setExpandedWorkGroupIds((previous) => new Set([...previous, ...newGroupIds]));
     }
   }
   const visibleExpandedRunIds =

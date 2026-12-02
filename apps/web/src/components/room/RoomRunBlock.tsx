@@ -237,6 +237,7 @@ export function RoomRunBlock(props: {
             threadKey={`room-run-${entry.run.id}`}
             projection={runProjection(projection, entry, reply)}
             historyControls={undefined}
+            openWork
             turnItemSource={turnItemSourceFor(props.environmentId)}
             attachmentUrls={noAttachmentUrls}
             onImageExpand={ignore}
