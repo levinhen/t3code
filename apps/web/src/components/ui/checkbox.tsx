@@ -74,15 +74,17 @@ function Checkbox({
 function CheckboxMark({
   checked,
   variant = "default",
+  className,
 }: {
   checked: boolean;
   variant?: CheckboxVariant;
+  className?: string;
 }) {
   const state = checked ? { "data-checked": "" } : { "data-unchecked": "" };
   return (
     <span
       aria-hidden
-      className={cn(rootClassName, variantClassNames[variant])}
+      className={cn(rootClassName, variantClassNames[variant], className)}
       data-slot="checkbox"
       {...state}
     >
