@@ -45,7 +45,8 @@ const authorThreadId = (author: WakeAuthor) => (author.type === "agent" ? author
  * Who a post wakes. A member's request or notify wakes whom it mentions, and its reply to a request
  * wakes the asker; a notify that mentions no one wakes no one else. The user's post wakes whom it
  * mentions, else the member it replies to, else every member. A broadcast passes muted and settled
- * members by, and a member's notify passes settled ones by. Mentions in the text never count.
+ * members by, and a member's notify passes settled ones by. `mentions` are the handles the text
+ * starts with; later ones in the text never count.
  */
 export function wakeRecipients(
   post: WakePost,
@@ -79,7 +80,8 @@ export function wakeRecipients(
   ) {
     return {
       type: "invalid",
-      problem: "A request needs mentions or replyTo, so someone is asked to answer it.",
+      problem:
+        "A request asks someone: start its text with the @handles of the members it asks, or answer a request with replyTo.",
     };
   }
 

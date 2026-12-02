@@ -311,8 +311,7 @@ it.effect(
           rooms.post({
             roomId: room,
             messageId: RoomMessageId.make(`ask-${++asked}`),
-            text,
-            mentions: ["claude"],
+            text: `@claude ${text}`,
           });
         const projection = () => orchestrator.getThreadProjection(claude);
         const statuses = () =>

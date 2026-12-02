@@ -119,28 +119,13 @@ export function mentionQueryAt(
   return { start: caret - match[2]!.length - 1, query: match[2]! };
 }
 
-/** The members' handles typed out in full as `@handle`, which ask them like a picked mention. */
-export function typedMentions(text: string, handles: ReadonlyArray<string>): ReadonlyArray<string> {
-  const typed = new Set(
-    [...text.matchAll(/(?:^|\s)@([a-z0-9-]+)(?![a-z0-9-])/gu)].map((match) => match[1]!),
-  );
-  return handles.filter((handle) => typed.has(handle));
-}
-
-/**
- * A system message in the reader's language; `text` is the server's English fallback.
- * `currentHandle` is the joined member's handle now, which a rename may have changed.
- */
-export function roomSystemText(
-  message: RoomMessage,
-  resolve: MessageResolver = m,
-  currentHandle?: string,
-): string {
+/** A system message in the reader's language; `text` is the server's English fallback. */
+export function roomSystemText(message: RoomMessage, resolve: MessageResolver = m): string {
   const args = message.systemArgs ?? {};
   const handle = args.handle ?? "";
   switch (message.systemKind) {
     case "member-joined":
-      return resolve(msg("@{handle} joined the room.", { handle: currentHandle ?? handle }));
+      return resolve(msg("@{handle} joined the room.", { handle }));
     case "member-left":
       return resolve(msg("@{handle} left the room.", { handle }));
     case "paused":
@@ -167,6 +152,18 @@ export function roomSystemText(
       return resolve(msg("You closed the room."));
     case "reopened":
       return resolve(msg("You reopened the room."));
+    case "notice-changed": {
+      const cleared = (args.text ?? "").length === 0;
+      if (args.editor === "user") {
+        return cleared
+          ? resolve(msg("You cleared the room notice."))
+          : resolve(msg("You updated the room notice."));
+      }
+      const editor = args.editor ?? "";
+      return cleared
+        ? resolve(msg("@{handle} cleared the room notice.", { handle: editor }))
+        : resolve(msg("@{handle} updated the room notice.", { handle: editor }));
+    }
     case undefined:
       return message.text;
   }

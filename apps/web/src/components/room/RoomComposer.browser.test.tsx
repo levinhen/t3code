@@ -67,7 +67,6 @@ const state = (fields: Partial<RoomState> = {}): RoomState => ({
   lastSeq: 3,
   pausedAt: null,
   pauseReason: null,
-  goalSeq: null,
   budgetPerBatch: 8,
   readSeq: 0,
   batch: null,
@@ -89,12 +88,12 @@ const composer = (fields: Partial<Parameters<typeof RoomComposer>[0]> = {}) => (
   />
 );
 
-it("picks a member with @ as a chip that names it and sends its handle", async () => {
+it("picks a member with @ as a chip, and one the message starts with asks that member", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(composer({ onSend }));
   const input = screen.getByRole("textbox", { name: "Message the room" });
   await userEvent.click(input);
-  await userEvent.keyboard("please review, @co");
+  await userEvent.keyboard("@co");
   await expect
     .element(page.getByRole("option", { name: "GPT-6.2 high (Review the room…) @codex" }))
     .toBeVisible();
@@ -103,15 +102,34 @@ it("picks a member with @ as a chip that names it and sends its handle", async (
   await expect
     .element(screen.getByRole("button", { name: "Remove GPT-6.2 high (Review the room…)" }))
     .toBeVisible();
-  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("please review{Enter}");
   expect(onSend).toHaveBeenCalledWith({
-    text: "please review, @codex",
-    mentions: ["codex"],
+    text: "@codex please review",
     replyTo: null,
     attachments: [],
     invites: [],
   });
   await expect.element(input).toHaveTextContent("");
+});
+
+it("a member mentioned later in the message is only referred to", async () => {
+  const onSend = vi.fn(async () => true);
+  await using screen = await render(composer({ onSend }));
+  const input = screen.getByRole("textbox", { name: "Message the room" });
+  await userEvent.click(input);
+  await userEvent.keyboard("please review, @co{Tab}");
+  await expect.element(input.getByText("GPT-6.2 high (Review the room…)")).toBeVisible();
+  await expect.element(screen.getByText("Wakes every member")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Remove GPT-6.2 high (Review the room…)" }))
+    .not.toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
+  expect(onSend).toHaveBeenCalledWith({
+    text: "please review, @codex",
+    replyTo: null,
+    attachments: [],
+    invites: [],
+  });
 });
 
 it("finds a member by its thread title", async () => {
@@ -126,14 +144,13 @@ it("finds a member by its thread title", async () => {
   await userEvent.keyboard("{Tab}go{Enter}");
   expect(onSend).toHaveBeenCalledWith({
     text: "@claude go",
-    mentions: ["claude"],
     replyTo: null,
     attachments: [],
     invites: [],
   });
 });
 
-it("a handle typed out in full asks that member", async () => {
+it("a handle typed out in full at the start asks that member", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(
     composer({ speakers: [member("alpha"), member("beta")], onSend }),
@@ -141,40 +158,39 @@ it("a handle typed out in full asks that member", async () => {
   await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
   await userEvent.keyboard("@beta check the banner");
   await expect.element(screen.getByRole("button", { name: "Remove beta" })).toBeVisible();
-  await userEvent.keyboard("{Enter}");
-  expect(onSend).toHaveBeenCalledWith({
-    text: "@beta check the banner",
-    mentions: ["beta"],
-    replyTo: null,
-    attachments: [],
-    invites: [],
-  });
+  await userEvent.click(screen.getByRole("button", { name: "Remove beta" }));
+  await expect.element(screen.getByRole("textbox", { name: "Message the room" })).toHaveTextContent(
+    "check the banner",
+  );
 });
 
-it("a reply asks the member it answers until the user takes it off", async () => {
+it("a reply asks the member it answers", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(
     composer({ reply: { seq: 2, author: "Opus 5.5 xh", mention: "claude" }, onSend }),
   );
-  const remove = screen.getByRole("button", { name: "Remove Opus 5.5 xh (实现群聊 Phase 2)" });
-  await expect.element(remove).toBeVisible();
-  await userEvent.click(remove);
-  await expect.element(screen.getByText("Wakes every member")).toBeVisible();
+  await expect.element(screen.getByText("Opus 5.5 xh (实现群聊 Phase 2)")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Remove Opus 5.5 xh (实现群聊 Phase 2)" }))
+    .not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
   await userEvent.keyboard("thanks");
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(onSend).toHaveBeenCalledWith({
     text: "thanks",
-    mentions: [],
     replyTo: 2,
     attachments: [],
     invites: [],
   });
 });
 
-it("picks recipients from the To menu, and mentions a member from outside the composer", async () => {
+it("the To menu puts members at the start of the message, as mentioning one from outside does", async () => {
   const ref: { current: RoomComposerHandle | null } = { current: null };
-  await using screen = await render(composer({ ref }));
+  const onSend = vi.fn(async () => true);
+  await using screen = await render(composer({ ref, onSend }));
+  const input = screen.getByRole("textbox", { name: "Message the room" });
+  await userEvent.click(input);
+  await userEvent.keyboard("ship it");
   await userEvent.click(screen.getByRole("button", { name: /To:/u }));
   await userEvent.click(page.getByRole("menuitemcheckbox", { name: /GPT-6\.2 high/u }));
   await userEvent.keyboard("{Escape}");
@@ -182,16 +198,14 @@ it("picks recipients from the To menu, and mentions a member from outside the co
     .element(screen.getByRole("button", { name: "Remove GPT-6.2 high (Review the room…)" }))
     .toBeVisible();
   ref.current?.mention("claude");
-  await expect
-    .element(
-      screen
-        .getByRole("textbox", { name: "Message the room" })
-        .getByText("Opus 5.5 xh (实现群聊 Phase 2)"),
-    )
-    .toBeVisible();
-  await expect
-    .element(screen.getByRole("button", { name: "Remove Opus 5.5 xh (实现群聊 Phase 2)" }))
-    .toBeVisible();
+  await expect.element(input.getByText("Opus 5.5 xh (实现群聊 Phase 2)")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(onSend).toHaveBeenCalledWith({
+    text: "@claude @codex ship it",
+    replyTo: null,
+    attachments: [],
+    invites: [],
+  });
 });
 
 it("offers to continue a room paused at its budget", async () => {
@@ -222,7 +236,6 @@ it("sends the files attached to a message", async () => {
   await userEvent.keyboard("see the notes{Enter}");
   expect(onSend).toHaveBeenCalledWith({
     text: "see the notes",
-    mentions: [],
     replyTo: null,
     attachments: [
       {
@@ -262,7 +275,6 @@ it("brings in a model the room lacks, under a handle no member holds", async () 
   await userEvent.keyboard("review the diff{Enter}");
   expect(onSend).toHaveBeenCalledWith({
     text: "@codex-2 review the diff",
-    mentions: ["codex-2"],
     replyTo: null,
     attachments: [],
     invites: [
@@ -281,9 +293,15 @@ it("drops a model whose chip the user deleted", async () => {
   await userEvent.keyboard("@sol{Tab}{Backspace}{Backspace}never mind{Enter}");
   expect(onSend).toHaveBeenCalledWith({
     text: "never mind",
-    mentions: [],
     replyTo: null,
     attachments: [],
     invites: [],
   });
+});
+
+it("offers new models only where the mention would ask them", async () => {
+  await using screen = await render(composer({ findModels: () => [sol] }));
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.keyboard("see @sol");
+  await expect.element(page.getByRole("option", { name: /new member/u })).not.toBeInTheDocument();
 });

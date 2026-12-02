@@ -1,20 +1,28 @@
 // @effect-diagnostics globalFetch:off
 /**
  * The replay agent's "room" scenario: a scripted room member that answers deliveries through
- * T3's real `room_post` tool, so a room walkthrough runs ask → reply → revise without a paid model.
+ * T3's real room tools, so a room walkthrough runs plan → ask → reply → revise without a paid
+ * model.
  */
 
 export interface RoomPostArgs {
   readonly kind: "notify" | "request";
+  /** Starts with the handles it wakes. */
   readonly text: string;
-  readonly mentions?: ReadonlyArray<string>;
   readonly replyTo?: number;
 }
 
+export type RoomToolCall =
+  | { readonly tool: "room_post"; readonly args: RoomPostArgs }
+  | {
+      readonly tool: "room_set_notice";
+      readonly args: { readonly text: string; readonly expectedRevision: number };
+    };
+
 export interface RoomMemberAction {
   readonly thought: string;
-  /** What it posts for other members, if anything; the user reads `message`. */
-  readonly post: RoomPostArgs | null;
+  /** The room tools it calls, in order; the user reads `message`. */
+  readonly calls: ReadonlyArray<RoomToolCall>;
   /** The final message, the member's reply to the user. */
   readonly message: string;
 }
@@ -26,9 +34,9 @@ export interface T3McpServer {
 
 /**
  * What the member does for a delivery, read from its header. It answers a member's request with
- * room_post; it asks another member to review the room's goal; everything else, such as a
- * revision after that review or a later message from the user, it tells the user in its final
- * message.
+ * room_post; for the user's first message it records the plan in the room notice and asks another
+ * member to review; everything else, such as a revision after that review or a later message from
+ * the user, it tells the user in its final message.
  */
 export function roomMemberAction(prompt: string): RoomMemberAction | null {
   const header =
@@ -38,17 +46,23 @@ export function roomMemberAction(prompt: string): RoomMemberAction | null {
   const others = [...roster.matchAll(/@([a-z0-9-]+) \(/gu)]
     .map((match) => match[1]!)
     .filter((handle) => handle !== self);
-  const goalSeq = Number(/Room goal \(#(\d+)/u.exec(prompt)?.[1] ?? Number.NaN);
+  const firstUserSeq = Number(/^#(\d+) user /mu.exec(prompt)?.[1] ?? Number.NaN);
+  const noticeRevision = Number(/Room notice \(revision (\d+);/u.exec(prompt)?.[1] ?? 0);
 
   const request = /@([a-z0-9-]+)'s request #(\d+)/u.exec(wokenBy);
   if (request !== null) {
     return {
       thought: `@${request[1]} asked me to look at #${request[2]}.`,
-      post: {
-        kind: "notify",
-        replyTo: Number(request[2]),
-        text: `Reviewed #${request[2]}: it reads well. One note: name the error case explicitly.`,
-      },
+      calls: [
+        {
+          tool: "room_post",
+          args: {
+            kind: "notify",
+            replyTo: Number(request[2]),
+            text: `Reviewed #${request[2]}: it reads well. One note: name the error case explicitly.`,
+          },
+        },
+      ],
       message: `Reviewed @${request[1]}'s #${request[2]} and sent my note.`,
     };
   }
@@ -56,7 +70,7 @@ export function roomMemberAction(prompt: string): RoomMemberAction | null {
   if (reply !== null) {
     return {
       thought: `@${reply[1]} answered my request #${reply[3]}.`,
-      post: null,
+      calls: [],
       message: `Revised the draft after @${reply[1]}'s note in #${reply[2]}. It is ready.`,
     };
   }
@@ -64,20 +78,31 @@ export function roomMemberAction(prompt: string): RoomMemberAction | null {
   if (fromUser === null) return null;
   const seq = Number(fromUser[1]);
   const reviewer = others[0];
-  if (seq === goalSeq && reviewer !== undefined) {
+  if (seq === firstUserSeq && reviewer !== undefined) {
     return {
-      thought: `The user set the goal in #${seq}; I'll draft it and ask @${reviewer} to review.`,
-      post: {
-        kind: "request",
-        mentions: [reviewer],
-        text: `@${reviewer} I drafted a first pass for #${seq}. Could you review it?`,
-      },
+      thought: `The user set the task in #${seq}; I'll draft it and ask @${reviewer} to review.`,
+      calls: [
+        {
+          tool: "room_set_notice",
+          args: {
+            text: `Task from #${seq}. @${self} drafts; @${reviewer} reviews the draft.`,
+            expectedRevision: noticeRevision,
+          },
+        },
+        {
+          tool: "room_post",
+          args: {
+            kind: "request",
+            text: `@${reviewer} I drafted a first pass for #${seq}. Could you review it?`,
+          },
+        },
+      ],
       message: `Drafted a first pass for #${seq} and asked @${reviewer} to review it.`,
     };
   }
   return {
     thought: `The user added #${seq}.`,
-    post: null,
+    calls: [],
     message: `Folded #${seq} into my draft.`,
   };
 }

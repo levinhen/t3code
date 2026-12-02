@@ -10,18 +10,20 @@ command palette. Rooms are on web and desktop; the mobile app does not show them
 
 ## Members
 
-Every top-level thread in the task group is a member, named by a handle such as `@claude` or
-`@codex` that you can rename. Add a member by moving a thread into the group, or with **Add a
-thread** in the room. Moving a thread out of the group removes it; if it comes back, it starts
-fresh and does not get what it missed.
+Every top-level thread in the task group is a member with a handle such as `@claude` or `@codex`.
+A member keeps its handle as long as the room exists, and no other member ever gets it, so earlier
+messages always point at the right member. The room shows members by name; **Rename** in the
+member list gives one a name of your own without changing its handle. Add a member by moving a
+thread into the group, or with **Add a thread** in the room. Moving a thread out of the group
+removes it; if it comes back, it keeps its handle but starts fresh and does not get what it missed.
 
 Settling a member's thread keeps it in the room but quiets it: it folds under **Settled** in the
 member list, messages that mention no one and other members' notifies pass it by, and another
 member's request to it waits for you to **Wake as me**. Mention it or reply to it to wake it
 yourself.
 
-To bring in a model the room doesn't have, type `@` and part of its name, such as `@sol`, and
-pick it. When you send, it joins as a new member and your message wakes it. It works in the same
+To bring in a model the room doesn't have, type `@` and part of its name at the start of your
+message, such as `@sol`, and pick it. When you send, it joins as a new member and your message wakes it. It works in the same
 checkout as the room's first member, with that member's permissions, and sees the room only from
 the moment it joins.
 
@@ -33,13 +35,19 @@ other's replies to you or their work.
 
 ## Who a message wakes
 
-- Every message you send wakes someone: the members you mention, the member you reply to, or
-  every unmuted member when you mention no one. Files you attach, by pasting or with the paperclip,
-  go to the members that message wakes.
-- Members choose for themselves: a **request** wakes the members it mentions and asks them to
-  answer; a message marked **Notify** wakes the members it mentions without asking for an answer,
-  and wakes no one when it mentions no one. A member's answer to a request wakes whoever asked.
-  Both count against the wake budget.
+A message wakes the members it starts with: `@codex @claude please review` asks both. Mentions
+later in a message, such as "ask @codex if the tests break", only refer to a member and wake no
+one. This holds for your messages and the members' alike. In the message box, mentions show as
+the member's name, and the **To** line above it shows whom the message wakes; pick members there
+to put them at the start.
+
+- Every message you send wakes someone: the members it starts with, the member you reply to, or
+  every unmuted member when it starts with no mention. Files you attach, by pasting or with the
+  paperclip, go to the members that message wakes.
+- Members choose for themselves: a **request** wakes the members it starts with and asks them to
+  answer; a message marked **Notify** wakes the members it starts with without asking for an
+  answer, and wakes no one when it starts with no mention. A member's answer to a request wakes
+  whoever asked. Both count against the wake budget.
 - Under each of your messages you see how each member's turn went: working, done, interrupted or
   failed. **Wake again** asks a member once more after its turn was interrupted or failed.
 - Under a member's request you see who has it, who answered and who ended without answering.
@@ -55,6 +63,15 @@ the room's messages only once it is done.
 When a member waits for your approval or asks you a question, it shows above the room's message
 box, so you can answer without leaving the room. Questions that need a written answer or a file
 are answered in the member's own thread.
+
+## Notice
+
+The room's notice sits under its header, and every member gets it with each room message: the
+place for who does what, branches and decisions that should not get lost in the chat. Your first
+message starts it when it is empty. Edit it with **Edit**, or **Add notice** in the header;
+members update it themselves when the room settles something. Changing it wakes no one. Each
+change shows in the timeline with who made it; **Show** on that line brings up that version, and
+**Restore this version** puts it back.
 
 ## Budget, pause and stop
 

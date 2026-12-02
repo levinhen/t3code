@@ -44,6 +44,7 @@ const base: DigestInput = {
     {
       threadId: claude,
       handle: "claude",
+      displayName: null,
       model: "Opus 5.5",
       workspace: "project checkout",
       sharesCheckoutWith: [],
@@ -52,13 +53,14 @@ const base: DigestInput = {
     {
       threadId: codex,
       handle: "codex",
+      displayName: null,
       model: "GPT-6.2",
       workspace: "worktree feat/auth",
       sharesCheckoutWith: [],
       writer: true,
     },
   ],
-  goal,
+  notice: { text: "Refactor session handling.", revision: 1 },
   triggers: [],
   visible: [],
   deliveredSeq: 1,
@@ -86,7 +88,7 @@ describe("buildRoomDigest", () => {
     expect(digest).toBe(
       [
         '[T3 Code room "Auth refactor". You are @codex. Woken by @claude\'s request #5.\n Members: @claude (Opus 5.5, project checkout, writer), user.]',
-        "Room goal (#1 user): Refactor session handling.",
+        "Room notice (revision 1; room_set_notice changes it):\nRefactor session handling.",
         [
           "Unread since your last turn:",
           "#3 user [to @claude]: Split session.ts?",

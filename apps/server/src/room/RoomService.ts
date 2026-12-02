@@ -6,6 +6,7 @@ import {
   isListedThreadLineage,
   type OrchestrationV2ThreadShell,
   ROOM_MESSAGE_MAX_CHARS,
+  ROOM_NOTICE_MAX_CHARS,
   ROOM_PAGE_MESSAGES,
   ROOM_WIRE_TEXT_MAX_BYTES,
   type RoomControlInput,
@@ -18,12 +19,13 @@ import {
   type RoomIdInput,
   type RoomMarkReadInput,
   type RoomMember,
-  type RoomMentions,
   type RoomMessage,
   type RoomMessageId,
+  type RoomNotice,
   type RoomPostInput,
   type RoomPostKind,
   type RoomPostResult,
+  type RoomSetNoticeInput,
   type RoomSnapshot,
   type RoomState,
   type RoomStreamItem,
@@ -35,6 +37,7 @@ import {
   type ThreadId,
   isRoomError,
   roomHandleFor,
+  roomLeadingMentions,
   roomRunOwner,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -54,9 +57,9 @@ import * as RoomThreads from "./RoomThreads.ts";
 export interface MemberPostInput {
   readonly threadId: ThreadId;
   readonly messageId: RoomMessageId;
+  /** Asks the members whose `@handle`s it starts with. */
   readonly text: string;
   readonly kind: RoomPostKind;
-  readonly mentions: RoomMentions;
   readonly replyTo: number | null;
   readonly sourceRunId: RunId | null;
   readonly senderLimits: RoomStore.ModeLimits;
@@ -76,6 +79,7 @@ export interface MemberPostResult {
 
 export interface MemberReadResult {
   readonly roomTitle: string;
+  readonly notice: RoomNotice;
   readonly messages: ReadonlyArray<RoomMessage>;
   readonly earlierSeq: number | null;
 }
@@ -90,6 +94,14 @@ export class RoomService extends Context.Service<
     readonly post: (input: RoomPostInput) => Effect.Effect<RoomPostResult, RoomError>;
     /** A member's `room_post`: authored by its thread and generation, never by name. */
     readonly postAsMember: (input: MemberPostInput) => Effect.Effect<MemberPostResult, RoomError>;
+    /** The user's edit of the room notice. */
+    readonly setNotice: (input: RoomSetNoticeInput) => Effect.Effect<RoomNotice, RoomError>;
+    /** A member's `room_set_notice`, recorded under its handle. */
+    readonly setNoticeAsMember: (input: {
+      readonly threadId: ThreadId;
+      readonly text: string;
+      readonly expectedRevision: number;
+    }) => Effect.Effect<RoomNotice, RoomError>;
     /** A member's `room_read`: what it may see, from when it joined. */
     readonly readAsMember: (input: {
       readonly threadId: ThreadId;
@@ -136,6 +148,19 @@ export function forWire(message: RoomMessage): RoomMessage {
   if (bytes.length <= ROOM_WIRE_TEXT_MAX_BYTES) return message;
   const text = decoder.decode(bytes.slice(0, ROOM_WIRE_TEXT_MAX_BYTES)).replace(/�$/u, "");
   return { ...message, text, truncated: true };
+}
+
+/** The text with its leading mentions of invited members under the handles they joined with. */
+function renameLeadingMentions(text: string, joined: ReadonlyMap<string, string>): string {
+  const { bodyStart } = roomLeadingMentions(text);
+  if (bodyStart === 0 || joined.size === 0) return text;
+  const head = text
+    .slice(0, bodyStart)
+    .replace(
+      /@([A-Za-z0-9][A-Za-z0-9-]*)(?![A-Za-z0-9-])/gu,
+      (mention, handle: string) => `@${joined.get(handle.toLowerCase()) ?? handle}`,
+    );
+  return head + text.slice(bodyStart);
 }
 
 const eligibleRoomOf = (shell: OrchestrationV2ThreadShell | null): TaskGroupId | null =>
@@ -413,6 +438,7 @@ const make = Effect.gen(function* () {
   ) {
     if (outcome.replayed) return;
     yield* publishMessages(roomId, [outcome.message, ...outcome.notices]);
+    if (outcome.notice !== null) yield* publish(roomId, [{ type: "notice", notice: outcome.notice }]);
     yield* publishWakes(roomId, outcome.wakes);
     yield* publishRoom(roomId, { state: true });
     if (outcome.wakes.some((wake) => wake.status === "reserved")) yield* requestWork;
@@ -504,15 +530,10 @@ const make = Effect.gen(function* () {
       ),
     );
     const joined = yield* invite(input);
+    const text = renameLeadingMentions(input.text, joined);
+    const leading = roomLeadingMentions(text).mentions;
     const mentions =
-      input.mentions === "all"
-        ? input.mentions
-        : [
-            ...new Set([
-              ...input.mentions.map((handle) => joined.get(handle) ?? handle),
-              ...joined.values(),
-            ]),
-          ];
+      leading === "all" ? leading : [...new Set([...leading, ...joined.values()])];
     const outcome = yield* store
       .post({
         roomId: input.roomId,
@@ -521,7 +542,7 @@ const make = Effect.gen(function* () {
         kind: "request",
         mentions,
         replyTo: input.replyTo ?? null,
-        text: input.text,
+        text,
         ...(attachments.length === 0 ? {} : { attachments }),
         settledThreadIds: yield* settledMembers(input.roomId),
         now: yield* now,
@@ -571,7 +592,7 @@ const make = Effect.gen(function* () {
           senderLimits: input.senderLimits,
         },
         kind: input.kind,
-        mentions: input.mentions,
+        mentions: roomLeadingMentions(input.text).mentions,
         replyTo: input.replyTo,
         text: input.text,
         settledThreadIds: yield* settledMembers(member.roomId),
@@ -617,14 +638,14 @@ const make = Effect.gen(function* () {
   }) {
     const member = yield* requireMember(input.threadId);
     const roomId = member.roomId;
-    const state = yield* requireState(roomId);
     const group = yield* threads.getGroup(roomId).pipe(Effect.orElseSucceed(() => null));
     const roomTitle = group?.title ?? "Room";
+    const notice = yield* requireNotice(roomId);
     if (input.seq !== undefined) {
-      const visible = input.seq > member.joinedSeq || input.seq === state.goalSeq;
-      const message = visible
-        ? yield* store.getMessage(roomId, input.seq).pipe(Effect.mapError(unavailable(roomId)))
-        : null;
+      const message =
+        input.seq > member.joinedSeq
+          ? yield* store.getMessage(roomId, input.seq).pipe(Effect.mapError(unavailable(roomId)))
+          : null;
       if (message === null) {
         return yield* new RoomError({
           roomId,
@@ -632,7 +653,7 @@ const make = Effect.gen(function* () {
           problem: `#${input.seq} is not a message you can read in this room.`,
         });
       }
-      return { roomTitle, messages: [message], earlierSeq: null };
+      return { roomTitle, notice, messages: [message], earlierSeq: null };
     }
     const limit = Math.min(input.limit ?? 20, ROOM_PAGE_MESSAGES);
     const page = yield* store
@@ -643,19 +664,12 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError(unavailable(roomId)));
     const visible = page.filter((message) => message.seq > member.joinedSeq);
-    const goal =
-      state.goalSeq !== null &&
-      state.goalSeq <= member.joinedSeq &&
-      (input.beforeSeq === undefined || visible.length < page.length)
-        ? yield* store.getMessage(roomId, state.goalSeq).pipe(Effect.mapError(unavailable(roomId)))
-        : null;
-    const messages = goal === null ? visible : [goal, ...visible];
     const oldest = visible[0]?.seq;
     const earlierSeq =
       oldest !== undefined && visible.length === page.length && oldest - 1 > member.joinedSeq
         ? oldest
         : null;
-    return { roomTitle, messages: messages.toReversed(), earlierSeq };
+    return { roomTitle, notice, messages: visible.toReversed(), earlierSeq };
   });
 
   const control = Effect.fn("RoomService.control")(function* (input: RoomControlInput) {
@@ -693,11 +707,9 @@ const make = Effect.gen(function* () {
     switch (input.action.type) {
       case "rename": {
         const renamed = yield* store
-          .rename({ roomId, threadId, handle: input.action.handle })
+          .setDisplayName({ roomId, threadId, displayName: input.action.displayName })
           .pipe(Effect.mapError(unavailable(roomId)));
-        if (!renamed) {
-          return yield* fail("invalid", `Another member already has @${input.action.handle}.`);
-        }
+        if (!renamed) return yield* fail("not-member");
         yield* publishRoom(roomId, { members: true });
         break;
       }
@@ -731,6 +743,69 @@ const make = Effect.gen(function* () {
       }
     }
     return { ok: true } as const;
+  });
+
+  const requireNotice = Effect.fn("RoomService.requireNotice")(function* (roomId: RoomId) {
+    const notice = yield* store.getNotice(roomId).pipe(Effect.mapError(unavailable(roomId)));
+    if (notice === null) return yield* new RoomError({ roomId, reason: "not-found" });
+    return notice;
+  });
+
+  const applyNotice = Effect.fn("RoomService.applyNotice")(function* (input: {
+    readonly roomId: RoomId;
+    readonly text: string;
+    readonly expectedRevision: number;
+    readonly editor: RoomStore.RoomNoticeEditor;
+  }) {
+    const { roomId } = input;
+    if (input.text.length > ROOM_NOTICE_MAX_CHARS) {
+      return yield* new RoomError({
+        roomId,
+        reason: "invalid",
+        problem: `The room notice holds at most ${ROOM_NOTICE_MAX_CHARS} characters; this one has ${input.text.length}.`,
+      });
+    }
+    const outcome = yield* store
+      .setNotice({ ...input, now: yield* now })
+      .pipe(Effect.mapError(unavailable(roomId)));
+    if (outcome === null) return yield* new RoomError({ roomId, reason: "not-found" });
+    if (outcome.type === "stale") {
+      return yield* new RoomError({
+        roomId,
+        reason: "invalid",
+        problem: `The notice changed after revision ${input.expectedRevision}; it is at revision ${outcome.notice.revision} now. Read it again and edit that.`,
+      });
+    }
+    if (outcome.message !== null) {
+      yield* publishMessages(roomId, [outcome.message]);
+      yield* publish(roomId, [{ type: "notice", notice: outcome.notice }]);
+      yield* publishRoom(roomId, { state: true });
+      yield* requestWork;
+    }
+    return outcome.notice;
+  });
+
+  const setNotice = Effect.fn("RoomService.setNotice")(function* (input: RoomSetNoticeInput) {
+    return yield* applyNotice({ ...input, editor: { type: "user" } });
+  });
+
+  const setNoticeAsMember = Effect.fn("RoomService.setNoticeAsMember")(function* (input: {
+    readonly threadId: ThreadId;
+    readonly text: string;
+    readonly expectedRevision: number;
+  }) {
+    const member = yield* requireMember(input.threadId);
+    return yield* applyNotice({
+      roomId: member.roomId,
+      text: input.text,
+      expectedRevision: input.expectedRevision,
+      editor: {
+        type: "agent",
+        threadId: input.threadId,
+        generation: member.generation,
+        handle: member.handle,
+      },
+    });
   });
 
   const markRead = Effect.fn("RoomService.markRead")(function* (input: RoomMarkReadInput) {
@@ -784,6 +859,7 @@ const make = Effect.gen(function* () {
     ].map(RoomStore.publicWake);
     return {
       state,
+      notice: yield* requireNotice(roomId),
       members: publicMembers(
         yield* store.listMembers(roomId).pipe(Effect.mapError(unavailable(roomId))),
       ),
@@ -886,6 +962,8 @@ const make = Effect.gen(function* () {
     close,
     post,
     postAsMember,
+    setNotice,
+    setNoticeAsMember,
     readAsMember,
     control,
     updateMember,

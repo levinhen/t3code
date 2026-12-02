@@ -5,6 +5,7 @@ import {
   type RoomHistoryResult,
   type RoomMember,
   type RoomMessage,
+  type RoomNotice,
   type RoomState,
   type RoomStreamItem,
   type RoomWake,
@@ -23,6 +24,7 @@ import {
 /** A room as its view holds it: the live stream folded, plus older pages the user loaded. */
 export interface RoomViewState {
   readonly state: RoomState;
+  readonly notice: RoomNotice;
   readonly members: ReadonlyArray<RoomMember>;
   /** By seq, oldest first. */
   readonly messages: ReadonlyArray<RoomMessage>;
@@ -74,6 +76,7 @@ export function reduceRoomStream(
     const kept = (current?.messages ?? []).filter((message) => message.seq < firstSeq);
     return {
       state: snapshot.state,
+      notice: snapshot.notice,
       members: snapshot.members,
       messages: mergeRoomMessages(kept, snapshot.messages),
       wakes: upsertBy(current?.wakes ?? [], snapshot.wakes, wakeKey),
@@ -87,6 +90,10 @@ export function reduceRoomStream(
       return { ...current, messages: mergeRoomMessages(current.messages, [item.message]) };
     case "state":
       return { ...current, state: item.state };
+    case "notice":
+      return item.notice.revision < current.notice.revision
+        ? current
+        : { ...current, notice: item.notice };
     case "members":
       return { ...current, members: item.members };
     case "wakes":
@@ -148,6 +155,10 @@ export function createRoomEnvironmentAtoms<R, E>(
       command("update-member", WS_METHODS.roomUpdateMember),
     ),
     markRead: createEnvironmentRpcCommand(runtime, command("mark-read", WS_METHODS.roomMarkRead)),
+    setNotice: createEnvironmentRpcCommand(
+      runtime,
+      command("set-notice", WS_METHODS.roomSetNotice),
+    ),
     history: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:commands:room:history",
       tag: WS_METHODS.roomHistory,

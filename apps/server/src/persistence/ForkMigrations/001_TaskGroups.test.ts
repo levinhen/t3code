@@ -9,6 +9,7 @@ const FORK_HISTORY = [
   { migration_id: 2, name: "OwnIndexes" },
   { migration_id: 3, name: "Rooms" },
   { migration_id: 4, name: "RoomsPhase2" },
+  { migration_id: 5, name: "RoomNotice" },
 ];
 
 const upstreamHistory = Effect.gen(function* () {

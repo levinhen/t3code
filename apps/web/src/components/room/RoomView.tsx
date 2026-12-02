@@ -17,14 +17,13 @@ import {
   type ModelSelection,
   type RoomControlAction,
   type RoomHistoryResult,
-  type RoomMentions,
   RoomMessageId,
   type TaskGroupId,
   type ThreadId,
   roomRunOwner,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { PauseIcon, PlayIcon, SquareIcon, UsersIcon, XIcon } from "lucide-react";
+import { MegaphoneIcon, PauseIcon, PlayIcon, SquareIcon, UsersIcon, XIcon } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
@@ -67,6 +66,7 @@ import {
 } from "./room.logic";
 import { RoomMemberPane } from "./RoomMemberPane";
 import { RoomMemberRequests } from "./RoomMemberRequests";
+import { RoomNoticeBar, type RoomNoticeDraft } from "./RoomNoticeBar";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
 
 import { RoomTimeline } from "./RoomTimeline";
@@ -151,6 +151,7 @@ function LoadedRoomView(props: {
   const [rosterOpen, setRosterOpen] = useState(true);
   // A member's thread shown beside the room, in the roster's place.
   const [besideThreadId, setBesideThreadId] = useState<ThreadId | null>(null);
+  const [noticeDraft, setNoticeDraft] = useState<RoomNoticeDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const composerRef = useRef<RoomComposerHandle | null>(null);
   const room = older.reduce(mergeRoomHistory, props.room);
@@ -173,6 +174,7 @@ function LoadedRoomView(props: {
   const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: true,
   });
+  const setNotice = useOrchestrationCommand(roomEnvironment.setNotice, { reportFailure: true });
   const markRead = useAtomCommand(roomEnvironment.markRead);
   const loadHistory = useAtomCommand(roomEnvironment.history);
   const loadMessage = useAtomCommand(roomEnvironment.getMessage);
@@ -195,7 +197,9 @@ function LoadedRoomView(props: {
     return {
       threadId,
       handle,
-      name: current === null ? `@${handle}` : roomSpeakerModelName(current, provider),
+      name:
+        room.members[joinIndex]?.displayName ??
+        (current === null ? `@${handle}` : roomSpeakerModelName(current, provider)),
       title: shell?.title ?? null,
       provider,
       tone: joinIndex === -1 ? null : joinIndex,
@@ -295,9 +299,13 @@ function LoadedRoomView(props: {
     reportFailure(result, gt("The room could not be changed. Try again."));
     return result._tag === "Success";
   };
+  const saveNotice = async (text: string, expectedRevision: number) => {
+    const result = await setNotice({ environmentId, input: { roomId, text, expectedRevision } });
+    reportFailure(result, gt("The notice was not saved. Try again."));
+    return result._tag === "Success";
+  };
   const send = async (input: {
     readonly text: string;
-    readonly mentions: RoomMentions;
     readonly replyTo: number | null;
     readonly attachments: ReadonlyArray<ChatAttachment>;
     readonly invites: ReadonlyArray<RoomComposerInvite>;
@@ -308,7 +316,6 @@ function LoadedRoomView(props: {
         roomId,
         messageId: RoomMessageId.make(randomUUID()),
         text: input.text,
-        mentions: input.mentions,
         ...(input.replyTo === null ? {} : { replyTo: input.replyTo }),
         ...(input.attachments.length === 0 ? {} : { attachments: input.attachments }),
         ...(input.invites.length === 0
@@ -377,6 +384,16 @@ function LoadedRoomView(props: {
           </div>
           {canOperate && open ? (
             <div className="flex shrink-0 items-center gap-1">
+              {room.notice.text.length === 0 && noticeDraft === null ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => setNoticeDraft({ text: "", revision: room.notice.revision })}
+                >
+                  <MegaphoneIcon aria-hidden />
+                  <T>Add notice</T>
+                </Button>
+              ) : null}
               {state.pausedAt === null ? (
                 <Button
                   size="xs"
@@ -441,6 +458,13 @@ function LoadedRoomView(props: {
             <UsersIcon aria-hidden />
           </Button>
         </WorkspacePageHeader>
+        <RoomNoticeBar
+          notice={room.notice}
+          canOperate={canOperate && open}
+          draft={open ? noticeDraft : null}
+          onDraftChange={setNoticeDraft}
+          onSave={saveNotice}
+        />
         {error === null ? null : (
           <div className="border-b px-4 py-2">
             <Alert variant="error">
@@ -458,6 +482,11 @@ function LoadedRoomView(props: {
           waitingLabelOf={waitingLabelOf}
           onMention={
             canOperate && open ? (handle) => composerRef.current?.mention(handle) : undefined
+          }
+          onRestoreNotice={
+            canOperate && open
+              ? (text) => void saveNotice(text, room.notice.revision)
+              : undefined
           }
           canOperate={canOperate && open}
           hasEarlier={room.hasEarlier}
@@ -521,11 +550,11 @@ function LoadedRoomView(props: {
           roomId={roomId}
           members={roster}
           canOperate={canOperate && open}
-          onRename={(threadId, handle) =>
+          onRename={(threadId, displayName) =>
             void updateMember({
               environmentId,
-              input: { roomId, threadId, action: { type: "rename", handle } },
-            }).then((result) => reportFailure(result, gt("That handle could not be used.")))
+              input: { roomId, threadId, action: { type: "rename", displayName } },
+            }).then((result) => reportFailure(result, gt("That name could not be used.")))
           }
           onMute={(threadId, muted) =>
             void updateMember({

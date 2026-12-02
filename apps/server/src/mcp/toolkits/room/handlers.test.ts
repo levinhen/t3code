@@ -76,9 +76,8 @@ it.effect("posts as the calling member and reads what it may see", () => {
     const rooms = yield* RoomService.RoomService;
     yield* rooms.open({ roomId: room });
     const posted = yield* call(dev, "room_post", {
-      text: "Please review src/session/expiry.ts on feat/session.",
+      text: "@claude Please review src/session/expiry.ts on feat/session.",
       kind: "request",
-      mentions: ["claude"],
       clientRequestId: "ask-1",
     });
     expect(posted).toMatchObject({
@@ -86,9 +85,8 @@ it.effect("posts as the calling member and reads what it may see", () => {
       message: expect.stringContaining("@claude gets it now"),
     });
     const again = yield* call(dev, "room_post", {
-      text: "Please review src/session/expiry.ts on feat/session.",
+      text: "@claude Please review src/session/expiry.ts on feat/session.",
       kind: "request",
-      mentions: ["claude"],
       clientRequestId: "ask-1",
     });
     expect(again).toMatchObject({ seq: (posted as { seq: number }).seq });
@@ -98,14 +96,40 @@ it.effect("posts as the calling member and reads what it may see", () => {
       you: "@claude",
       // It joined after @codex, so it reads from its own arrival on.
       messages: [
-        expect.stringContaining("@codex [request → @claude]: Please review"),
+        expect.stringContaining("@codex [request → @claude]: @claude Please review"),
         "#2 system: @claude joined the room.",
       ],
     });
 
+    // Only the handles the text starts with wake anyone.
+    expect(
+      yield* call(dev, "room_post", {
+        text: "Merged the fix @claude suggested on feat/session.",
+        kind: "notify",
+      }),
+    ).toMatchObject({ woken: [], message: expect.stringContaining("It wakes no one.") });
+
+    expect(
+      yield* call(reviewer, "room_set_notice", {
+        text: "@codex writes feat/session; @claude reviews.",
+        expectedRevision: 0,
+      }),
+    ).toMatchObject({ revision: 1 });
+    expect(yield* call(dev, "room_read", { limit: 1 })).toMatchObject({
+      notice: { text: "@codex writes feat/session; @claude reviews.", revision: 1 },
+      messages: [expect.stringContaining("system: @claude updated the room notice.")],
+    });
+    expect(
+      yield* call(dev, "room_set_notice", { text: "Something else.", expectedRevision: 0 }),
+    ).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("it is at revision 1 now"),
+    });
+
     expect(yield* call(dev, "room_post", { text: "x", kind: "request" })).toMatchObject({
       code: "invalid_request",
-      message: "A request needs mentions or replyTo, so someone is asked to answer it.",
+      message:
+        "A request asks someone: start its text with the @handles of the members it asks, or answer a request with replyTo.",
     });
     expect(yield* call(outsider, "room_post", { text: "hello", kind: "notify" })).toMatchObject({
       code: "capability_denied",

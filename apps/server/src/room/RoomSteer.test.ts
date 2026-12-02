@@ -32,9 +32,13 @@ const layerFor = (fake: Fake) =>
     Layer.provide(SqlitePersistence.layerMemory),
   );
 
+/** A text that asks these members: their handles lead it. */
+const asking = (mentions: ReadonlyArray<string>, text: string) =>
+  [...mentions.map((handle) => `@${handle}`), text].join(" ");
+
 const userAsks = (mentions: ReadonlyArray<string>, text = "Please look at session.ts.") =>
   Effect.flatMap(RoomService.RoomService, (rooms) =>
-    rooms.post({ roomId: room, messageId: nextId(), text, mentions }),
+    rooms.post({ roomId: room, messageId: nextId(), text: asking(mentions, text) }),
   );
 
 const memberPosts = (
@@ -50,9 +54,8 @@ const memberPosts = (
     rooms.postAsMember({
       threadId,
       messageId: nextId(),
-      text: fields.text,
+      text: asking(fields.mentions ?? [], fields.text),
       kind: fields.kind,
-      mentions: fields.mentions ?? [],
       replyTo: fields.replyTo ?? null,
       sourceRunId: null,
       senderLimits: fullAccess,
@@ -278,8 +281,7 @@ describe("room steers", () => {
         yield* rooms.post({
           roomId: other,
           messageId: nextId(),
-          text: "Welcome; what are you on?",
-          mentions: ["claude"],
+          text: "@claude Welcome; what are you on?",
         });
         yield* settle;
         expect(fake.steers(claude)).toHaveLength(0);
@@ -388,8 +390,7 @@ describe("room steers", () => {
         const posted = yield* rooms.post({
           roomId: room,
           messageId: nextId(),
-          text: "This is the error after login.",
-          mentions: ["claude"],
+          text: "@claude This is the error after login.",
           attachments: [screenshot],
         });
         expect(posted.message.attachments?.map((attachment) => attachment.name)).toEqual([
@@ -408,8 +409,7 @@ describe("room steers", () => {
         yield* rooms.post({
           roomId: room,
           messageId: nextId(),
-          text: "And this one is from Safari.",
-          mentions: ["claude"],
+          text: "@claude And this one is from Safari.",
           attachments: [
             { ...screenshot, id: ChatAttachmentId.make("room-c3d4"), name: "safari.png" },
           ],

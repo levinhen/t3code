@@ -84,6 +84,39 @@ export function RoomSpeakerChip(props: { readonly speaker: RoomSpeaker }) {
   );
 }
 
+/**
+ * A mention as a chip: the member's avatar and name, with its handle on hover. A handle no member
+ * holds any more shows as `@handle`.
+ */
+export function RoomMentionPill(props: {
+  readonly handle: string;
+  readonly speaker: RoomSpeaker | undefined;
+  readonly className?: string;
+}) {
+  const { speaker } = props;
+  return (
+    <span
+      title={`@${props.handle}`}
+      className={cn(
+        "inline-flex max-w-64 items-center gap-1 rounded-full bg-secondary py-px pe-2 align-middle text-xs font-medium text-secondary-foreground",
+        speaker === undefined ? "ps-2" : "ps-0.5",
+        props.className,
+      )}
+    >
+      {speaker === undefined ? (
+        `@${props.handle}`
+      ) : (
+        <>
+          <RoomAvatar speaker={speaker} size="xs" />
+          <span className={cn("truncate", roomNameColor(speaker))}>
+            {roomSpeakerLabel(speaker)}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
 /** A model a mention can bring in, named like the member it would become. */
 export function RoomModelChip(props: { readonly candidate: RoomModelCandidate }) {
   const { candidate } = props;

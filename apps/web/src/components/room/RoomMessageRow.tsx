@@ -1,7 +1,13 @@
 import type { RoomRequestRecipient } from "@t3tools/client-runtime/state/room-timeline";
-import { type EnvironmentId, type RoomMessage, ThreadId } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type RoomMessage,
+  ThreadId,
+  roomLeadingMentions,
+} from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { CornerUpLeftIcon } from "lucide-react";
+import { useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
@@ -9,8 +15,14 @@ import { formatShortTimestamp } from "~/timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { roomRequestStateLabel, roomSystemText } from "./room.logic";
+import {
+  type RoomSpeaker,
+  roomRequestStateLabel,
+  roomSpeakerLabel,
+  roomSystemText,
+} from "./room.logic";
 import { RoomMessageAttachments } from "./RoomAttachments";
+import { RoomMentionPill } from "./RoomSpeaker";
 
 const STATE_BADGE = {
   waiting: "secondary",
@@ -38,10 +50,12 @@ export function RoomMessageRow(props: {
   readonly message: RoomMessage;
   readonly replyTarget: RoomMessage | undefined;
   readonly recipients: ReadonlyArray<RoomRequestRecipient>;
-  /** For a system line about a member: its handle now. */
-  readonly currentHandle: string | undefined;
-  /** What the room calls the member with this handle, such as "Opus 5.5 xh (实现群聊…)". */
-  readonly nameOf: (handle: string) => string;
+  /** The member a handle names, while it is in the room. */
+  readonly speakerOf: (handle: string) => RoomSpeaker | undefined;
+  /** The room's notice now, so an earlier version can be put back. */
+  readonly notice: string;
+  /** Puts an earlier version of the notice back; absent when the user cannot. */
+  readonly onRestoreNotice: ((text: string) => void) | undefined;
   readonly waitingLabelOf: (threadId: ThreadId) => string | null;
   readonly canOperate: boolean;
   readonly onReadWhole: (seq: number) => void;
@@ -52,15 +66,42 @@ export function RoomMessageRow(props: {
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const [showNotice, setShowNotice] = useState(false);
+  const nameOf = (handle: string) => {
+    const speaker = props.speakerOf(handle);
+    return speaker === undefined ? `@${handle}` : roomSpeakerLabel(speaker);
+  };
   if (message.author.type === "system") {
     const args = message.systemArgs ?? {};
     const blockedThread = message.systemKind === "wake-blocked" ? args.threadId : undefined;
+    const noticeVersion =
+      message.systemKind === "notice-changed" && (args.text ?? "").length > 0 ? args.text! : null;
     return (
       <div
         className="flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground"
         data-room-seq={message.seq}
       >
-        <span>{roomSystemText(message, m, props.currentHandle)}</span>
+        <span>{roomSystemText(message, m)}</span>
+        {noticeVersion === null ? null : (
+          <Button size="xs" variant="link" onClick={() => setShowNotice((current) => !current)}>
+            {showNotice ? <T>Hide</T> : <T context="show a version of the room notice">Show</T>}
+          </Button>
+        )}
+        {noticeVersion !== null && showNotice ? (
+          <div className="flex w-full max-w-xl flex-col gap-1.5 rounded-lg border bg-card px-3 py-2 text-start text-sm text-foreground">
+            <p className="whitespace-pre-wrap wrap-anywhere">{noticeVersion}</p>
+            {props.onRestoreNotice !== undefined && noticeVersion !== props.notice ? (
+              <Button
+                size="xs"
+                variant="outline"
+                className="self-end"
+                onClick={() => props.onRestoreNotice?.(noticeVersion)}
+              >
+                <T>Restore this version</T>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         {blockedThread !== undefined && args.seq !== undefined && props.canOperate ? (
           <Button
             size="xs"
@@ -78,12 +119,22 @@ export function RoomMessageRow(props: {
     );
   }
   const fromUser = message.author.type === "user";
+  // The members a message asks lead its text; older messages named them apart from it.
+  const leading = roomLeadingMentions(message.text);
+  const body = message.text.slice(leading.bodyStart);
   const audience =
-    message.mentions === "all"
+    leading.bodyStart > 0
+      ? null
+      : message.mentions === "all"
+        ? gt("everyone")
+        : message.mentions.length > 0
+          ? message.mentions.map(nameOf).join(", ")
+          : null;
+  const header = fromUser
+    ? audience === null && leading.bodyStart === 0 && message.replyTo === null
       ? gt("everyone")
-      : message.mentions.length > 0
-        ? message.mentions.map(props.nameOf).join(", ")
-        : null;
+      : audience
+    : null;
   return (
     <div
       className={cn("group/room-message flex w-full flex-col gap-1", fromUser && "items-end")}
@@ -97,7 +148,9 @@ export function RoomMessageRow(props: {
           )}
         >
           {fromUser ? (
-            <span className="text-xs text-muted-foreground">{`→ ${audience ?? gt("everyone")}`}</span>
+            header === null ? null : (
+              <span className="text-xs text-muted-foreground">{`→ ${header}`}</span>
+            )
           ) : message.kind === "request" ? (
             <Badge variant="info" className="self-start">
               {audience === null ? gt("Request") : gt("Request → {audience}", { audience })}
@@ -112,15 +165,30 @@ export function RoomMessageRow(props: {
               <span className="font-medium">
                 {gt("Reply to #{seq}", { seq: props.replyTarget.seq })}
               </span>{" "}
-              <span className="line-clamp-1">{props.replyTarget.text}</span>
+              <span className="line-clamp-1">
+                {props.replyTarget.text.slice(roomLeadingMentions(props.replyTarget.text).bodyStart)}
+              </span>
             </div>
           ) : null}
-          <ChatMarkdown
-            text={message.text}
-            cwd={undefined}
-            environmentId={props.environmentId}
-            lineBreaks
-          />
+          {leading.bodyStart === 0 ? null : (
+            <div className="flex flex-wrap gap-1">
+              {leading.mentions === "all" ? (
+                <RoomMentionPill handle="all" speaker={undefined} />
+              ) : (
+                leading.mentions.map((handle) => (
+                  <RoomMentionPill key={handle} handle={handle} speaker={props.speakerOf(handle)} />
+                ))
+              )}
+            </div>
+          )}
+          {body.trim().length === 0 ? null : (
+            <ChatMarkdown
+              text={body}
+              cwd={undefined}
+              environmentId={props.environmentId}
+              lineBreaks
+            />
+          )}
           {message.attachments === undefined || message.attachments.length === 0 ? null : (
             <RoomMessageAttachments
               environmentId={props.environmentId}
@@ -159,7 +227,7 @@ export function RoomMessageRow(props: {
           {props.recipients.map((recipient) => (
             <span key={recipient.threadId} className="inline-flex items-center gap-1">
               <Badge variant={STATE_BADGE[recipient.state]}>
-                {props.nameOf(recipient.handle)} ·{" "}
+                {nameOf(recipient.handle)} ·{" "}
                 {(recipient.state === "waiting"
                   ? props.waitingLabelOf(recipient.threadId)
                   : null) ?? roomRequestStateLabel(recipient.state, m)}

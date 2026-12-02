@@ -2,9 +2,8 @@ import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { createContext, use } from "react";
 
-import { cn } from "~/lib/utils";
-import { type RoomSpeaker, roomSpeakerLabel } from "./room.logic";
-import { RoomAvatar, roomNameColor } from "./RoomSpeaker";
+import type { RoomSpeaker } from "./room.logic";
+import { RoomMentionPill } from "./RoomSpeaker";
 
 export const ROOM_MENTION_NODE = "roomMention";
 
@@ -18,19 +17,10 @@ function RoomMentionView({ node }: NodeViewProps) {
   return (
     <NodeViewWrapper
       as="span"
-      className="mx-0.5 inline-flex max-w-64 items-center gap-1 rounded-full bg-secondary py-px ps-0.5 pe-2 align-middle text-xs font-medium text-secondary-foreground [.ProseMirror-selectednode>&]:ring-2 [.ProseMirror-selectednode>&]:ring-ring"
+      className="mx-0.5 inline-flex rounded-full align-middle [.ProseMirror-selectednode>&]:ring-2 [.ProseMirror-selectednode>&]:ring-ring"
       data-room-mention={handle}
     >
-      {speaker === undefined ? (
-        `@${handle}`
-      ) : (
-        <>
-          <RoomAvatar speaker={speaker} size="xs" />
-          <span className={cn("truncate", roomNameColor(speaker))}>
-            {roomSpeakerLabel(speaker)}
-          </span>
-        </>
-      )}
+      <RoomMentionPill handle={handle} speaker={speaker} />
     </NodeViewWrapper>
   );
 }

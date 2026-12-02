@@ -3,10 +3,11 @@ import {
   ChatAttachmentId,
   type EnvironmentId,
   ROOM_MAX_INVITES,
-  type RoomMentions,
   type RoomState,
   ThreadId,
+  roomLeadingMentions,
 } from "@t3tools/contracts";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, type Editor, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -48,7 +49,6 @@ import {
   type RoomSpeaker,
   roomInviteFor,
   roomSpeakerLabel,
-  typedMentions,
 } from "./room.logic";
 import {
   ROOM_MENTION_NODE,
@@ -86,12 +86,12 @@ function draftFileOf(file: File): DraftFile {
 export interface RoomComposerReply {
   readonly seq: number;
   readonly author: string;
-  /** The handle a reply to a member asks by default. */
+  /** The member a reply asks, whatever the text starts with. */
   readonly mention: string | null;
 }
 
 export interface RoomComposerHandle {
-  /** Mentions a member at the caret, as typing `@` and picking it would. */
+  /** Asks a member: puts its chip at the start of the message unless it is there already. */
   readonly mention: (handle: string) => void;
 }
 
@@ -123,8 +123,16 @@ interface RoomDraft {
   /** The message as sent: each mention chip reads `@handle`. */
   readonly text: string;
   readonly chips: ReadonlyArray<string>;
-  /** The `@` mention being typed before the caret, with the document range it replaces. */
-  readonly query: { readonly query: string; readonly from: number; readonly to: number } | null;
+  /**
+   * The `@` mention being typed before the caret, with the document range it replaces; `leading`
+   * when only mentions come before it, so it would ask the member it names.
+   */
+  readonly query: {
+    readonly query: string;
+    readonly from: number;
+    readonly to: number;
+    readonly leading: boolean;
+  } | null;
 }
 
 const EMPTY_DRAFT: RoomDraft = { text: "", chips: [], query: null };
@@ -141,17 +149,77 @@ function readDraft(editor: Editor): RoomDraft {
     ? $from.parent.textBetween(0, $from.parentOffset, undefined, "￼")
     : null;
   const token = before === null ? null : mentionQueryAt(before, before.length);
+  const from = token === null ? 0 : $from.start() + token.start;
+  const prefix = editor.state.doc.textBetween(0, from, "\n", (leaf) =>
+    leaf.type.name === ROOM_MENTION_NODE ? `@${String(leaf.attrs.handle)}` : "",
+  );
   return {
     text: editor.getText({ blockSeparator: "\n" }),
     chips,
     query:
       token === null
         ? null
-        : { query: token.query, from: $from.start() + token.start, to: $from.pos },
+        : {
+            query: token.query,
+            from,
+            to: $from.pos,
+            leading:
+              prefix.trim().length === 0 || roomLeadingMentions(prefix).bodyStart === prefix.length,
+          },
   };
 }
 
-const unique = (values: ReadonlyArray<string>) => [...new Set(values)];
+const LEADING_SEPARATORS = /^[\s,，、]*/u;
+const LEADING_TOKEN = /^@([A-Za-z0-9][A-Za-z0-9-]*)(?![A-Za-z0-9-])/u;
+
+/** The chips and typed `@handle`s the message starts with, which ask members, by document range. */
+function leadingMentionRanges(
+  doc: ProseMirrorNode,
+): ReadonlyArray<{ readonly handle: string; readonly from: number; readonly to: number }> {
+  const ranges: Array<{ handle: string; from: number; to: number }> = [];
+  const first = doc.firstChild;
+  if (first === null || !first.isTextblock) return ranges;
+  let ended = false;
+  first.forEach((child, offset) => {
+    if (ended) return;
+    const start = offset + 1;
+    if (child.type.name === ROOM_MENTION_NODE) {
+      ranges.push({ handle: String(child.attrs.handle), from: start, to: start + 1 });
+      return;
+    }
+    const text = child.isText ? (child.text ?? "") : null;
+    if (text === null) {
+      ended = true;
+      return;
+    }
+    let index = 0;
+    for (;;) {
+      index += LEADING_SEPARATORS.exec(text.slice(index))![0].length;
+      if (index >= text.length) return;
+      const token = LEADING_TOKEN.exec(text.slice(index));
+      if (token === null) {
+        ended = true;
+        return;
+      }
+      const from = start + index;
+      ranges.push({ handle: token[1]!.toLowerCase(), from, to: from + token[0].length });
+      index += token[0].length;
+    }
+  });
+  return ranges;
+}
+
+/** Takes the member's mentions off the start of the message, with the space after each. */
+function removeLeadingMention(view: EditorView, handle: string | null) {
+  const { doc } = view.state;
+  let tr = view.state.tr;
+  for (const range of leadingMentionRanges(doc).toReversed()) {
+    if (handle !== null && range.handle !== handle) continue;
+    const spaced = doc.textBetween(range.to, Math.min(range.to + 1, doc.content.size)) === " ";
+    tr = tr.delete(range.from, spaced ? range.to + 1 : range.to);
+  }
+  if (tr.docChanged) view.dispatch(tr);
+}
 
 type Suggestion =
   | { readonly type: "member"; readonly speaker: RoomSpeaker }
@@ -178,9 +246,10 @@ function clearDraft(view: EditorView) {
 }
 
 /**
- * Writes to the room. A mention is a chip that names the member and sends its handle; the line
- * above says whom the message wakes and opens a picker, so the members need not all be listed.
- * Mentioning a model the room lacks brings it in as a new member when the message is sent.
+ * Writes to the room. A mention is a chip that names the member and sends its handle; the ones the
+ * message starts with ask those members, and later ones only refer to them. The line above says
+ * whom the message wakes and edits those leading mentions, so the members need not all be listed.
+ * Mentioning a model the room lacks, at the start, brings it in as a new member when it is sent.
  */
 export function RoomComposer({
   ref,
@@ -199,7 +268,6 @@ export function RoomComposer({
   readonly onContinue: () => void;
   readonly onSend: (input: {
     readonly text: string;
-    readonly mentions: RoomMentions;
     readonly replyTo: number | null;
     readonly attachments: ReadonlyArray<ChatAttachment>;
     readonly invites: ReadonlyArray<RoomComposerInvite>;
@@ -209,10 +277,7 @@ export function RoomComposer({
   const m = useMessages();
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
   const [draft, setDraft] = useState<RoomDraft>(EMPTY_DRAFT);
-  const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
-  /** Members the user took off this message, even though the text or the reply mentions them. */
-  const [excluded, setExcluded] = useState<ReadonlyArray<string>>([]);
-  /** Models picked from the `@` list; each one counts only while its chip is in the text. */
+  /** Models picked from the `@` list; each one counts only while its chip leads the text. */
   const [invites, setInvites] = useState<ReadonlyArray<RoomComposerInvite>>([]);
   const [active, setActive] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
@@ -223,18 +288,23 @@ export function RoomComposer({
   const uploaded = getUploadedAttachments({ environmentId: props.environmentId, images: files });
 
   const handles = props.speakers.map((speaker) => speaker.handle);
-  const mentions = unique([
-    ...picked,
-    ...draft.chips,
-    ...typedMentions(draft.text, handles),
-    ...(props.reply?.mention == null ? [] : [props.reply.mention]),
-  ]).filter((handle) => handles.includes(handle) && !excluded.includes(handle));
+  const leading = roomLeadingMentions(draft.text).mentions;
+  const asked = leading === "all" ? [] : leading;
+  const replied =
+    props.reply?.mention != null && handles.includes(props.reply.mention)
+      ? props.reply.mention
+      : null;
   const liveInvites = invites.filter((invite) => draft.chips.includes(invite.speaker.handle));
-  const sentInvites = liveInvites.filter((invite) => !excluded.includes(invite.speaker.handle));
-  const recipients = [
-    ...props.speakers.filter((speaker) => mentions.includes(speaker.handle)),
-    ...sentInvites.map((invite) => invite.speaker),
-  ];
+  const sentInvites = liveInvites.filter((invite) => asked.includes(invite.speaker.handle));
+  const recipients =
+    leading === "all"
+      ? []
+      : [
+          ...props.speakers.filter(
+            (speaker) => asked.includes(speaker.handle) || speaker.handle === replied,
+          ),
+          ...sentInvites.map((invite) => invite.speaker),
+        ];
   const query = draft.query !== null && draft.query.from !== dismissedAt ? draft.query : null;
   const suggestions: ReadonlyArray<Suggestion> =
     query === null
@@ -244,19 +314,16 @@ export function RoomComposer({
             .filter((speaker) => matchesMentionQuery(speaker, query.query))
             .slice(0, 6)
             .map((speaker) => ({ type: "member" as const, speaker })),
-          ...(liveInvites.length < ROOM_MAX_INVITES ? props.findModels(query.query) : []).map(
-            (candidate) => ({ type: "model" as const, candidate }),
-          ),
+          ...(query.leading && liveInvites.length < ROOM_MAX_INVITES
+            ? props.findModels(query.query)
+            : []
+          ).map((candidate) => ({ type: "model" as const, candidate })),
         ].slice(0, MAX_SUGGESTIONS);
   const highlighted = suggestions[Math.min(active, suggestions.length - 1)];
 
-  const include = (handle: string) => {
-    setExcluded((current) => current.filter((value) => value !== handle));
-    setPicked((current) => (current.includes(handle) ? current : [...current, handle]));
-  };
-  const exclude = (handle: string) => {
-    setPicked((current) => current.filter((value) => value !== handle));
-    setExcluded((current) => (current.includes(handle) ? current : [...current, handle]));
+  const ask = (view: EditorView, handle: string) => {
+    if (leadingMentionRanges(view.state.doc).some((range) => range.handle === handle)) return;
+    insertMention(view, handle, { from: 1, to: 1 });
   };
   const insertChip = (
     view: EditorView,
@@ -264,7 +331,6 @@ export function RoomComposer({
     range: { readonly from: number; readonly to: number } | null,
   ) => {
     insertMention(view, handle, range);
-    setExcluded((current) => current.filter((value) => value !== handle));
     setActive(0);
   };
   const pick = (
@@ -305,7 +371,6 @@ export function RoomComposer({
     setSending(true);
     const sent = await props.onSend({
       text,
-      mentions: [...mentions, ...sentInvites.map((invite) => invite.speaker.handle)],
       replyTo: props.reply?.seq ?? null,
       attachments: uploaded,
       invites: sentInvites,
@@ -313,8 +378,6 @@ export function RoomComposer({
     setSending(false);
     if (!sent) return;
     clearDraft(view);
-    setPicked([]);
-    setExcluded([]);
     setInvites([]);
     // The room keeps its own copies, so the uploads can go.
     for (const file of files) dropFile(file);
@@ -379,7 +442,7 @@ export function RoomComposer({
   }, [editor, props.disabled]);
   useImperativeHandle(ref, () => ({
     mention: (handle) => {
-      if (editor !== null) insertChip(editor.view, handle, null);
+      if (editor !== null) ask(editor.view, handle);
     },
   }));
 
@@ -449,8 +512,7 @@ export function RoomComposer({
               <MenuCheckboxItem
                 checked={recipients.length === 0}
                 onCheckedChange={() => {
-                  setPicked([]);
-                  setExcluded([...handles, ...liveInvites.map((invite) => invite.speaker.handle)]);
+                  if (editor !== null) removeLeadingMention(editor.view, null);
                 }}
               >
                 <T>Everyone</T>
@@ -459,10 +521,13 @@ export function RoomComposer({
               {props.speakers.map((speaker) => (
                 <MenuCheckboxItem
                   key={speaker.threadId}
-                  checked={mentions.includes(speaker.handle)}
-                  onCheckedChange={(checked) =>
-                    checked ? include(speaker.handle) : exclude(speaker.handle)
-                  }
+                  checked={recipients.includes(speaker)}
+                  disabled={speaker.handle === replied}
+                  onCheckedChange={(checked) => {
+                    if (editor === null) return;
+                    if (checked) ask(editor.view, speaker.handle);
+                    else removeLeadingMention(editor.view, speaker.handle);
+                  }}
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <RoomAvatar speaker={speaker} size="sm" />
@@ -488,15 +553,21 @@ export function RoomComposer({
                 <PlusIcon aria-hidden className="ms-1 size-3 shrink-0 text-muted-foreground" />
               )}
               <RoomSpeakerChip speaker={speaker} />
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label={gt("Remove {name}", { name: roomSpeakerLabel(speaker) })}
-                disabled={props.disabled}
-                onClick={() => exclude(speaker.handle)}
-              >
-                <XIcon aria-hidden />
-              </Button>
+              {speaker.handle === replied && !asked.includes(speaker.handle) ? (
+                <span className="pe-2" />
+              ) : (
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={gt("Remove {name}", { name: roomSpeakerLabel(speaker) })}
+                  disabled={props.disabled}
+                  onClick={() => {
+                    if (editor !== null) removeLeadingMention(editor.view, speaker.handle);
+                  }}
+                >
+                  <XIcon aria-hidden />
+                </Button>
+              )}
             </span>
           ))}
           {recipients.length === 0 ? (

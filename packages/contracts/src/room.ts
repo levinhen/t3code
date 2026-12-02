@@ -75,6 +75,33 @@ export const freeRoomHandle = (raw: string, taken: ReadonlySet<string>): string 
   return handle;
 };
 
+const LEADING_MENTION = /^[\s,，、]*@([A-Za-z0-9][A-Za-z0-9-]*)(?![A-Za-z0-9-])/u;
+
+/**
+ * Whom a message asks: the `@handle`s its text starts with, as in `@codex @claude, please…`.
+ * Mentions later in the text only refer to members. `bodyStart` is where the rest of the text
+ * begins, past the mentions and the separators after them.
+ */
+export function roomLeadingMentions(text: string): {
+  readonly mentions: RoomMentions;
+  readonly bodyStart: number;
+} {
+  const handles: Array<string> = [];
+  let offset = 0;
+  for (;;) {
+    const match = LEADING_MENTION.exec(text.slice(offset));
+    if (match === null) break;
+    handles.push(match[1]!.toLowerCase());
+    offset += match[0].length;
+  }
+  if (handles.length === 0) return { mentions: [], bodyStart: 0 };
+  const separators = /^[\s,，、:：]*/u.exec(text.slice(offset))![0];
+  return {
+    mentions: handles.includes("all") ? "all" : [...new Set(handles)],
+    bodyStart: offset + separators.length,
+  };
+}
+
 export const RoomStatus = Schema.Literals(["open", "closed"]);
 export type RoomStatus = typeof RoomStatus.Type;
 
@@ -115,6 +142,7 @@ export const RoomSystemKind = Schema.Literals([
   "wake-blocked",
   "closed",
   "reopened",
+  "notice-changed",
 ]);
 export type RoomSystemKind = typeof RoomSystemKind.Type;
 
@@ -146,7 +174,10 @@ export const RoomMember = Schema.Struct({
   threadId: ThreadId,
   /** Leaving and joining again starts a new generation; nothing of the old one carries over. */
   generation: PositiveInt,
+  /** How messages mention it; it keeps it for the room's life and no other thread gets it. */
   handle: Schema.String,
+  /** The name the user gave it; clients name it by its model otherwise. */
+  displayName: Schema.NullOr(Schema.String),
   mutedAt: Schema.NullOr(IsoDateTime),
   /** The room's last seq when it joined: what it can read starts after it. */
   joinedSeq: NonNegativeInt,
@@ -239,7 +270,6 @@ export const RoomState = Schema.Struct({
   lastSeq: NonNegativeInt,
   pausedAt: Schema.NullOr(IsoDateTime),
   pauseReason: Schema.NullOr(RoomPauseReason),
-  goalSeq: Schema.NullOr(PositiveInt),
   budgetPerBatch: PositiveInt,
   batch: Schema.NullOr(RoomBatch),
   /** The user has read the room through this seq, on any device. */
@@ -247,8 +277,24 @@ export const RoomState = Schema.Struct({
 });
 export type RoomState = typeof RoomState.Type;
 
+export const ROOM_NOTICE_MAX_CHARS = 4_000;
+
+/** The notice a user's message seeds when the room has none: its text after the leading mentions. */
+export const roomNoticeSeed = (text: string): string =>
+  text.slice(roomLeadingMentions(text).bodyStart).trim().slice(0, ROOM_NOTICE_MAX_CHARS);
+
+/** The room's notice: what every member is told on each delivery, written by the user or a member. */
+export const RoomNotice = Schema.Struct({
+  text: Schema.String,
+  /** Rises with every change, from 0 before the first; an edit names the revision it read. */
+  revision: NonNegativeInt,
+  updatedAt: Schema.NullOr(IsoDateTime),
+});
+export type RoomNotice = typeof RoomNotice.Type;
+
 export const RoomSnapshot = Schema.Struct({
   state: RoomState,
+  notice: RoomNotice,
   members: Schema.Array(RoomMember),
   /** Open wakes and the wakes of the messages sent. */
   wakes: Schema.Array(RoomWake),
@@ -263,6 +309,7 @@ export const RoomStreamItem = Schema.Union([
   Schema.Struct({ type: Schema.Literal("snapshot"), snapshot: RoomSnapshot }),
   Schema.Struct({ type: Schema.Literal("message"), message: RoomMessage }),
   Schema.Struct({ type: Schema.Literal("state"), state: RoomState }),
+  Schema.Struct({ type: Schema.Literal("notice"), notice: RoomNotice }),
   Schema.Struct({ type: Schema.Literal("members"), members: Schema.Array(RoomMember) }),
   /** Upserts, keyed by seq, thread, and generation. */
   Schema.Struct({ type: Schema.Literal("wakes"), wakes: Schema.Array(RoomWake) }),
@@ -319,11 +366,16 @@ export const RoomPostInput = Schema.Struct({
   roomId: RoomId,
   /** Chosen by the client, so a retry posts once and a changed retry is refused. */
   messageId: RoomMessageId,
+  /**
+   * Asks the members whose `@handle`s it starts with. With none, it asks the author of the member
+   * message it replies to, else every unmuted member.
+   */
   text: TrimmedNonEmptyString,
-  /** Who it asks. With no one, it asks the author of the member message it replies to, else every unmuted member. */
-  mentions: RoomMentions,
   replyTo: Schema.optionalKey(PositiveInt),
-  /** New members, working where the room's first member works; the message asks them too. */
+  /**
+   * New members, working where the room's first member works. The text starts with their handles
+   * and asks them; one that joins under another handle is renamed in the text.
+   */
   invites: Schema.optionalKey(Schema.Array(RoomInvite).check(Schema.isMaxLength(ROOM_MAX_INVITES))),
   /** Uploaded with `attachments.createUploadUrl`; the room keeps its own copy. */
   attachments: Schema.optionalKey(
@@ -345,7 +397,6 @@ export const RoomControlAction = Schema.Union([
     type: Schema.Literal("set-budget"),
     budgetPerBatch: PositiveInt.check(Schema.isLessThanOrEqualTo(ROOM_MAX_BUDGET_PER_BATCH)),
   }),
-  Schema.Struct({ type: Schema.Literal("set-goal"), seq: Schema.NullOr(PositiveInt) }),
 ]);
 export type RoomControlAction = typeof RoomControlAction.Type;
 
@@ -358,8 +409,16 @@ export const RoomControlInput = Schema.Struct({
 });
 export type RoomControlInput = typeof RoomControlInput.Type;
 
+export const ROOM_DISPLAY_NAME_MAX_CHARS = 40;
+
 export const RoomMemberAction = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("rename"), handle: RoomHandle }),
+  /** Names the member in clients; null goes back to its model's name. Its handle never changes. */
+  Schema.Struct({
+    type: Schema.Literal("rename"),
+    displayName: Schema.NullOr(
+      TrimmedNonEmptyString.check(Schema.isMaxLength(ROOM_DISPLAY_NAME_MAX_CHARS)),
+    ),
+  }),
   Schema.Struct({ type: Schema.Literal("mute") }),
   Schema.Struct({ type: Schema.Literal("unmute") }),
   /** Delivers a wake the sender's modes could not, with the user's authority. */
@@ -375,6 +434,15 @@ export const RoomUpdateMemberInput = Schema.Struct({
   action: RoomMemberAction,
 });
 export type RoomUpdateMemberInput = typeof RoomUpdateMemberInput.Type;
+
+export const RoomSetNoticeInput = Schema.Struct({
+  roomId: RoomId,
+  /** Replaces the whole notice; empty clears it. */
+  text: Schema.String.check(Schema.isMaxLength(ROOM_NOTICE_MAX_CHARS)),
+  /** The revision the edit started from; a newer one refuses it, so no change is lost. */
+  expectedRevision: NonNegativeInt,
+});
+export type RoomSetNoticeInput = typeof RoomSetNoticeInput.Type;
 
 export const RoomActionResult = Schema.Struct({ ok: Schema.Literal(true) });
 

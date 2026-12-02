@@ -3,8 +3,7 @@ import type { RoomMemberStatus } from "@t3tools/client-runtime/state/room-timeli
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   type EnvironmentId,
-  ROOM_HANDLE_PATTERN,
-  ROOM_RESERVED_HANDLES,
+  ROOM_DISPLAY_NAME_MAX_CHARS,
   type RoomMember,
   type TaskGroupId,
   type ThreadId,
@@ -48,7 +47,8 @@ export function RoomRoster(props: {
   readonly roomId: TaskGroupId;
   readonly members: ReadonlyArray<RoomRosterMember>;
   readonly canOperate: boolean;
-  readonly onRename: (threadId: ThreadId, handle: string) => void;
+  /** Names the member; null goes back to its model's name. */
+  readonly onRename: (threadId: ThreadId, displayName: string | null) => void;
   readonly onMute: (threadId: ThreadId, muted: boolean) => void;
   readonly onRemove: (threadId: ThreadId) => void;
   readonly onAdd: (threadId: ThreadId) => void;
@@ -148,7 +148,8 @@ function RosterRow(props: {
   readonly environmentId: EnvironmentId;
   readonly entry: RoomRosterMember;
   readonly canOperate: boolean;
-  readonly onRename: (threadId: ThreadId, handle: string) => void;
+  /** Names the member; null goes back to its model's name. */
+  readonly onRename: (threadId: ThreadId, displayName: string | null) => void;
   readonly onMute: (threadId: ThreadId, muted: boolean) => void;
   readonly onRemove: (threadId: ThreadId) => void;
   readonly onStop: (threadId: ThreadId) => void;
@@ -159,8 +160,7 @@ function RosterRow(props: {
   const gt = useGT();
   const m = useMessages();
   const [renaming, setRenaming] = useState(false);
-  const [handle, setHandle] = useState(member.handle);
-  const validHandle = ROOM_HANDLE_PATTERN.test(handle) && !ROOM_RESERVED_HANDLES.has(handle);
+  const [name, setName] = useState("");
   const workspace =
     shell === null
       ? null
@@ -188,18 +188,22 @@ function RosterRow(props: {
               className="flex min-w-0 flex-1 items-center gap-1"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!validHandle) return;
                 setRenaming(false);
-                if (handle !== member.handle) props.onRename(member.threadId, handle);
+                const next = name.trim() === "" ? null : name.trim();
+                if (next !== member.displayName) props.onRename(member.threadId, next);
               }}
             >
               <Input
                 size="sm"
                 autoFocus
-                value={handle}
-                aria-label={gt("Handle")}
-                aria-invalid={!validHandle}
-                onChange={(event) => setHandle(event.target.value.toLowerCase())}
+                value={name}
+                maxLength={ROOM_DISPLAY_NAME_MAX_CHARS}
+                placeholder={gt("Name, or empty for its model's")}
+                aria-label={gt("Name")}
+                onChange={(event) => setName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setRenaming(false);
+                }}
                 onBlur={() => setRenaming(false)}
               />
             </form>
@@ -238,11 +242,11 @@ function RosterRow(props: {
                 ) : null}
                 <MenuItem
                   onClick={() => {
-                    setHandle(member.handle);
+                    setName(member.displayName ?? "");
                     setRenaming(true);
                   }}
                 >
-                  <T>Rename handle</T>
+                  <T context="give a room member a name of your own">Rename</T>
                 </MenuItem>
                 <MenuItem onClick={() => props.onMute(member.threadId, member.mutedAt === null)}>
                   {member.mutedAt === null ? <T>Mute in broadcasts</T> : <T>Unmute</T>}

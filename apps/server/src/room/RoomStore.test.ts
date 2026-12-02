@@ -31,9 +31,7 @@ const setup = Effect.gen(function* () {
   const store = yield* RoomStore.RoomStore;
   yield* store.open(roomId, now);
   const a = yield* store.join({ roomId, threadId: claude, handle: "claude", now });
-  const b = yield* store.join({ roomId, threadId: codex, handle: "claude", now });
-  assert.strictEqual(b?.member.handle, "claude-2");
-  yield* store.rename({ roomId, threadId: codex, handle: "codex" });
+  const b = yield* store.join({ roomId, threadId: codex, handle: "codex", now });
   return { store, claudeGen: a!.member.generation, codexGen: b!.member.generation };
 });
 
@@ -72,12 +70,20 @@ const agentPost = (
   now,
 });
 
-it.effect("a user request opens a batch, becomes the goal and wakes every member", () =>
+it.effect("a user request opens a batch, seeds the notice and wakes every member", () =>
   Effect.gen(function* () {
     const { store } = yield* setup;
-    const { message, wakes } = yield* store.post(userPost("u1"));
+    const { message, wakes, notice } = yield* store.post({
+      ...userPost("u1"),
+      text: "@all Make session expiry configurable.",
+    });
     const state = (yield* store.getState(roomId))!;
-    assert.strictEqual(state.goalSeq, message.seq);
+    assert.deepStrictEqual(notice, {
+      text: "Make session expiry configurable.",
+      revision: 1,
+      updatedAt: now,
+    });
+    assert.deepStrictEqual(yield* store.getNotice(roomId), notice);
     assert.deepStrictEqual(state.batch, { seq: message.seq, granted: 8, used: 0 });
     assert.deepStrictEqual(
       wakes.map((wake) => [wake.threadId, wake.status, wake.batchSeq]),
@@ -168,7 +174,7 @@ it.effect("member wakes spend the batch, hold past it, and continue after resume
 it.effect("the user answering a notice in a paused room wakes its author in a new round", () =>
   Effect.gen(function* () {
     const { store } = yield* setup;
-    const goal = yield* store.post(userPost("u1", ["claude"]));
+    yield* store.post(userPost("u1", ["claude"]));
     const notice = yield* store.post(agentPost("a1", claude, "claude", { kind: "notify" }));
     yield* store.control({
       roomId,
@@ -184,7 +190,6 @@ it.effect("the user answering a notice in a paused room wakes its author in a ne
     );
     const state = (yield* store.getState(roomId))!;
     assert.strictEqual(state.pausedAt, null);
-    assert.strictEqual(state.goalSeq, goal.message.seq);
     assert.deepStrictEqual(state.batch, { seq: reply.message.seq, granted: 8, used: 0 });
   }).pipe(Effect.provide(layer)),
 );
@@ -298,8 +303,9 @@ it.effect("leaving releases a member's wakes and joining again starts a new gene
       granted: 8,
       used: 0,
     });
-    const back = yield* store.join({ roomId, threadId: codex, handle: "codex", now });
+    const back = yield* store.join({ roomId, threadId: codex, handle: "gpt", now });
     assert.strictEqual(back?.member.generation, 2);
+    assert.strictEqual(back?.member.handle, "codex");
     assert.strictEqual(back?.member.deliveredSeq, back?.member.joinedSeq);
     assert.deepStrictEqual(yield* store.pendingMembers(), [
       { roomId, threadId: claude, generation: 1 },
@@ -327,5 +333,103 @@ it.effect("another member's message leaves the room unread until the user reads 
     yield* store.markRead({ roomId, throughSeq: 1 });
     assert.strictEqual((yield* store.getState(roomId))!.readSeq, answered.message.seq);
     assert.strictEqual(yield* store.isUnread(roomId), false);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("a handle stays with its thread: no other thread takes it, even after it left", () =>
+  Effect.gen(function* () {
+    const { store } = yield* setup;
+    const third = ThreadId.make("thread-third");
+    const clash = yield* store.join({ roomId, threadId: third, handle: "claude", now });
+    assert.strictEqual(clash?.member.handle, "claude-2");
+    yield* store.leave({ roomId, threadId: codex, now });
+    const fourth = ThreadId.make("thread-fourth");
+    const after = yield* store.join({ roomId, threadId: fourth, handle: "codex", now });
+    assert.strictEqual(after?.member.handle, "codex-2");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("a display name names the member without changing its handle", () =>
+  Effect.gen(function* () {
+    const { store } = yield* setup;
+    assert.isTrue(yield* store.setDisplayName({ roomId, threadId: codex, displayName: "Reviewer" }));
+    const member = (yield* store.listMembers(roomId)).find((entry) => entry.threadId === codex);
+    assert.deepStrictEqual([member?.handle, member?.displayName], ["codex", "Reviewer"]);
+    yield* store.leave({ roomId, threadId: codex, now });
+    const back = yield* store.join({ roomId, threadId: codex, handle: "codex", now });
+    assert.strictEqual(back?.member.displayName, "Reviewer");
+    yield* store.setDisplayName({ roomId, threadId: codex, displayName: null });
+    assert.strictEqual((yield* store.memberOf(codex))?.displayName, null);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("the notice changes only from the revision it was read at, and records who changed it", () =>
+  Effect.gen(function* () {
+    const { store, claudeGen } = yield* setup;
+    assert.deepStrictEqual(yield* store.getNotice(roomId), {
+      text: "",
+      revision: 0,
+      updatedAt: null,
+    });
+    const versionBefore = (yield* store.getState(roomId))!.version;
+    const set = yield* store.setNotice({
+      roomId,
+      text: "  @claude writes, @codex reviews.  ",
+      expectedRevision: 0,
+      editor: { type: "agent", threadId: claude, generation: claudeGen, handle: "claude" },
+      now,
+    });
+    assert.strictEqual(set?.type, "applied");
+    if (set?.type !== "applied") return;
+    assert.deepStrictEqual(set.notice, {
+      text: "@claude writes, @codex reviews.",
+      revision: 1,
+      updatedAt: now,
+    });
+    assert.strictEqual(set.message?.systemKind, "notice-changed");
+    assert.deepStrictEqual(set.message?.systemArgs, {
+      editor: "claude",
+      threadId: claude,
+      revision: "1",
+      text: "@claude writes, @codex reviews.",
+    });
+    assert.strictEqual((yield* store.getState(roomId))!.version, versionBefore + 1);
+    // A member's edit is news to the user; the user's own is not.
+    assert.strictEqual(yield* store.isUnread(roomId), true);
+
+    const stale = yield* store.setNotice({
+      roomId,
+      text: "Something else.",
+      expectedRevision: 0,
+      editor: { type: "user" },
+      now,
+    });
+    assert.deepStrictEqual(stale, { type: "stale", notice: set.notice });
+
+    // A retry of the edit that made the current revision changes nothing.
+    const retry = yield* store.setNotice({
+      roomId,
+      text: "@claude writes, @codex reviews.",
+      expectedRevision: 0,
+      editor: { type: "user" },
+      now,
+    });
+    assert.deepStrictEqual(retry, { type: "applied", notice: set.notice, message: null });
+
+    yield* store.markRead({ roomId, throughSeq: (yield* store.getState(roomId))!.lastSeq });
+    const cleared = yield* store.setNotice({
+      roomId,
+      text: "",
+      expectedRevision: 1,
+      editor: { type: "user" },
+      now,
+    });
+    assert.strictEqual(cleared?.type === "applied" ? cleared.message?.text : null, "The user cleared the room notice.");
+    assert.strictEqual(yield* store.isUnread(roomId), false);
+
+    // The user's first message seeds only a notice that was never set.
+    const posted = yield* store.post({ ...userPost("u1"), text: "@codex Ship it." });
+    assert.strictEqual(posted.notice, null);
+    assert.strictEqual((yield* store.getNotice(roomId))?.revision, 2);
   }).pipe(Effect.provide(layer)),
 );

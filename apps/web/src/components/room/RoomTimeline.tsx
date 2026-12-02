@@ -16,7 +16,7 @@ import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { RoomMessageRow } from "./RoomMessageRow";
 import { RoomRunBlock } from "./RoomRunBlock";
-import { type RoomSpeaker, roomSpeakerLabel } from "./room.logic";
+import type { RoomSpeaker } from "./room.logic";
 import { RoomSpeakerGroup } from "./RoomSpeaker";
 
 /**
@@ -41,6 +41,8 @@ export function RoomTimeline(props: {
   readonly waitingLabelOf: (threadId: ThreadId) => string | null;
   /** Mentions a member in the composer; absent when the user cannot post. */
   readonly onMention: ((handle: string) => void) | undefined;
+  /** Puts an earlier version of the notice back; absent when the user cannot. */
+  readonly onRestoreNotice: ((text: string) => void) | undefined;
   readonly canOperate: boolean;
   readonly hasEarlier: boolean;
   readonly loadingEarlier: boolean;
@@ -54,10 +56,8 @@ export function RoomTimeline(props: {
   const handles = new Map<string, string>(
     props.room.members.map((member) => [member.threadId, member.handle]),
   );
-  const nameOf = (handle: string) => {
-    const speaker = props.speakers.find((candidate) => candidate.handle === handle);
-    return speaker === undefined ? `@${handle}` : roomSpeakerLabel(speaker);
-  };
+  const speakerOfHandle = (handle: string) =>
+    props.speakers.find((candidate) => candidate.handle === handle);
   // Only a member still in the room can be mentioned.
   const mentionOf = (threadId: ThreadId) => {
     const handle = handles.get(threadId);
@@ -71,8 +71,9 @@ export function RoomTimeline(props: {
       message={entry.message}
       replyTarget={entry.message.replyTo === null ? undefined : bySeq.get(entry.message.replyTo)}
       recipients={entry.recipients}
-      currentHandle={handles.get(entry.message.systemArgs?.threadId ?? "")}
-      nameOf={nameOf}
+      speakerOf={speakerOfHandle}
+      notice={props.room.notice.text}
+      onRestoreNotice={props.onRestoreNotice}
       waitingLabelOf={props.waitingLabelOf}
       canOperate={props.canOperate}
       onReadWhole={props.onReadWhole}
@@ -102,8 +103,8 @@ export function RoomTimeline(props: {
         {props.entries.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             <T>
-              Ask the room something. Your message wakes the members you mention, or every member
-              when you mention no one.
+              Ask the room something. Your message wakes the members you mention at its start, or
+              every member when it starts with no mention.
             </T>
           </p>
         ) : null}

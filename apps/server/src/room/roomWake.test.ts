@@ -168,7 +168,8 @@ describe("wakeRecipients", () => {
         mentions: [],
         replyTo: null,
       },
-      problem: "A request needs mentions or replyTo, so someone is asked to answer it.",
+      problem:
+        "A request asks someone: start its text with the @handles of the members it asks, or answer a request with replyTo.",
     },
     {
       name: "a member's reply to something that is not a request",

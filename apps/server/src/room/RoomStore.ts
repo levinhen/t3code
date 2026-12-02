@@ -20,6 +20,7 @@ import {
   type RoomMessage,
   RoomMessageId,
   type RoomMessageKind,
+  type RoomNotice,
   type RoomPauseReason,
   type RoomPostKind,
   type RoomState,
@@ -32,6 +33,7 @@ import {
   ThreadId,
   freeRoomHandle,
   roomDeliveryMessageId,
+  roomNoticeSeed,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
@@ -108,8 +110,24 @@ export interface RoomPostOutcome {
   readonly wakes: ReadonlyArray<RoomWake>;
   /** System messages the post caused, such as hitting the budget. */
   readonly notices: ReadonlyArray<RoomMessage>;
+  /** The room notice, when the post started it: the user's first message seeds an empty one. */
+  readonly notice: RoomNotice | null;
   readonly replayed: boolean;
 }
+
+/** Who edits the room notice: the user, or a member, by its thread and generation. */
+export type RoomNoticeEditor =
+  | { readonly type: "user" }
+  | {
+      readonly type: "agent";
+      readonly threadId: ThreadId;
+      readonly generation: number;
+      readonly handle: string;
+    };
+
+export type NoticeOutcome =
+  | { readonly type: "applied"; readonly notice: RoomNotice; readonly message: RoomMessage | null }
+  | { readonly type: "stale"; readonly notice: RoomNotice };
 
 export interface CurrentMember extends RoomMember {
   readonly roomId: RoomId;
@@ -163,7 +181,9 @@ interface StateRow {
   readonly last_seq: number;
   readonly paused_at: string | null;
   readonly pause_reason: RoomPauseReason | null;
-  readonly goal_seq: number | null;
+  readonly notice: string;
+  readonly notice_revision: number;
+  readonly notice_updated_at: string | null;
   readonly budget_per_batch: number;
   readonly read_seq: number;
   readonly activity_seq: number;
@@ -199,6 +219,7 @@ interface MemberRow {
   readonly thread_id: string;
   readonly generation: number;
   readonly handle: string;
+  readonly display_name: string | null;
   readonly joined_seq: number;
   readonly delivered_seq: number;
   readonly muted_at: string | null;
@@ -241,13 +262,18 @@ const toState = (row: StateRow): RoomState => ({
   lastSeq: row.last_seq,
   pausedAt: row.paused_at,
   pauseReason: row.pause_reason,
-  goalSeq: row.goal_seq,
   budgetPerBatch: row.budget_per_batch,
   readSeq: row.read_seq,
   batch:
     row.batch_seq === null
       ? null
       : { seq: row.batch_seq, granted: row.granted ?? 0, used: row.used ?? 0 },
+});
+
+const toNotice = (row: StateRow): RoomNotice => ({
+  text: row.notice,
+  revision: row.notice_revision,
+  updatedAt: row.notice_updated_at,
 });
 
 const parseMentions = (json: string): RoomMentions =>
@@ -291,6 +317,7 @@ const toMember = (row: MemberRow): CurrentMember => ({
   threadId: ThreadId.make(row.thread_id),
   generation: row.generation,
   handle: row.handle,
+  displayName: row.display_name,
   mutedAt: row.muted_at,
   joinedSeq: row.joined_seq,
   deliveredSeq: row.delivered_seq,
@@ -346,16 +373,18 @@ export const publicDelivery = ({
 }: StoredDelivery): RoomDelivery => delivery;
 
 /**
- * Messages that make the room unread: what members post, and notices that wait for the user.
- * The rest (joins, pauses, closing) follow what the user did.
+ * Messages that make the room unread: what members post or change, and notices that wait for the
+ * user. The rest (joins, pauses, closing, the user's own edits) follow what the user did.
  */
 const needsReading = (input: {
   readonly author: { readonly type: RoomAuthor["type"] };
   readonly systemKind: RoomSystemKind | null;
+  readonly systemArgs: Readonly<Record<string, string>> | null;
 }) =>
   input.author.type === "agent" ||
   input.systemKind === "budget-reached" ||
-  input.systemKind === "wake-blocked";
+  input.systemKind === "wake-blocked" ||
+  (input.systemKind === "notice-changed" && input.systemArgs?.editor !== "user");
 
 /** What a retry must repeat; the text is compared on its own. */
 const postKey = (record: RoomPostRecord) =>
@@ -375,6 +404,15 @@ export class RoomStore extends Context.Service<
   RoomStore,
   {
     readonly getState: (roomId: RoomId) => Effect.Effect<RoomState | null, RoomStoreError>;
+    readonly getNotice: (roomId: RoomId) => Effect.Effect<RoomNotice | null, RoomStoreError>;
+    /** Replaces the notice when it is still at `expectedRevision`, and records who changed it. */
+    readonly setNotice: (input: {
+      readonly roomId: RoomId;
+      readonly text: string;
+      readonly expectedRevision: number;
+      readonly editor: RoomNoticeEditor;
+      readonly now: string;
+    }) => Effect.Effect<NoticeOutcome | null, RoomError | RoomStoreError>;
     readonly listStates: () => Effect.Effect<ReadonlyArray<RoomState>, RoomStoreError>;
     /** Turns room chat on, or back on for a closed room; `changed` is false when it was on. */
     readonly open: (
@@ -444,10 +482,10 @@ export class RoomStore extends Context.Service<
       } | null,
       RoomStoreError
     >;
-    readonly rename: (input: {
+    readonly setDisplayName: (input: {
       readonly roomId: RoomId;
       readonly threadId: ThreadId;
-      readonly handle: string;
+      readonly displayName: string | null;
     }) => Effect.Effect<boolean, RoomStoreError>;
     readonly setMuted: (input: {
       readonly roomId: RoomId;
@@ -537,8 +575,8 @@ const make = Effect.gen(function* () {
   const readStateRow = (roomId: string) =>
     sql<StateRow>`
       SELECT s.task_group_id, s.status, s.version, s.last_operation_id, s.last_seq, s.paused_at,
-        s.pause_reason, s.goal_seq, s.budget_per_batch, s.read_seq, s.activity_seq, b.batch_seq,
-        b.granted, b.used
+        s.pause_reason, s.notice, s.notice_revision, s.notice_updated_at, s.budget_per_batch,
+        s.read_seq, s.activity_seq, b.batch_seq, b.granted, b.used
       FROM fork_room_state s
       LEFT JOIN fork_room_batches b ON b.task_group_id = s.task_group_id
         AND b.batch_seq = (
@@ -554,6 +592,11 @@ const make = Effect.gen(function* () {
     const row = yield* readStateRow(roomId).pipe(NodeSqliteClient.readOnly);
     return row === null ? null : toState(row);
   }, storeError("getState"));
+
+  const getNotice = Effect.fn("RoomStore.getNotice")(function* (roomId: RoomId) {
+    const row = yield* readStateRow(roomId).pipe(NodeSqliteClient.readOnly);
+    return row === null ? null : toNotice(row);
+  }, storeError("getNotice"));
 
   const listStates = Effect.fn("RoomStore.listStates")(function* () {
     const ids = yield* sql<{ readonly task_group_id: string }>`
@@ -643,8 +686,8 @@ const make = Effect.gen(function* () {
 
   const currentMembers = (roomId: string) =>
     sql<MemberRow>`
-      SELECT task_group_id, thread_id, generation, handle, joined_seq, delivered_seq, muted_at,
-        joined_at
+      SELECT task_group_id, thread_id, generation, handle, display_name, joined_seq, delivered_seq,
+        muted_at, joined_at
       FROM fork_room_members
       WHERE task_group_id = ${roomId} AND left_at IS NULL
       ORDER BY joined_at, thread_id
@@ -795,12 +838,6 @@ const make = Effect.gen(function* () {
               WHERE task_group_id = ${roomId}
             `;
             break;
-          case "set-goal":
-            yield* sql`
-              UPDATE fork_room_state SET goal_seq = ${input.action.seq}
-              WHERE task_group_id = ${roomId}
-            `;
-            break;
         }
         yield* sql`
           UPDATE fork_room_state
@@ -846,6 +883,7 @@ const make = Effect.gen(function* () {
             message: toMessage(existing[0]),
             wakes: yield* readWakesOfMessage(record.roomId, existing[0].seq),
             notices: [],
+            notice: null,
             replayed: true,
           } satisfies RoomPostOutcome;
         }
@@ -941,10 +979,17 @@ const make = Effect.gen(function* () {
             yield* bumpVersion(record.roomId, record.now);
           }
         }
-        if (author.type === "user" && state.goal_seq === null) {
-          yield* sql`
-            UPDATE fork_room_state SET goal_seq = ${message.seq} WHERE task_group_id = ${record.roomId}
-          `;
+        let notice: RoomNotice | null = null;
+        if (author.type === "user" && state.notice_revision === 0) {
+          const seed = roomNoticeSeed(record.text);
+          if (seed.length > 0) {
+            yield* sql`
+              UPDATE fork_room_state
+              SET notice = ${seed}, notice_revision = 1, notice_updated_at = ${record.now}
+              WHERE task_group_id = ${record.roomId}
+            `;
+            notice = { text: seed, revision: 1, updatedAt: record.now };
+          }
         }
 
         const [batch] = yield* sql<{ readonly granted: number; readonly used: number }>`
@@ -1000,11 +1045,78 @@ const make = Effect.gen(function* () {
           message: toMessage(rows[0]!),
           wakes: yield* readWakesOfMessage(record.roomId, message.seq),
           notices,
+          notice,
           replayed: false,
         } satisfies RoomPostOutcome;
       }),
     );
   }, mapError("post"));
+
+  const setNotice = Effect.fn("RoomStore.setNotice")(function* (input: {
+    readonly roomId: RoomId;
+    readonly text: string;
+    readonly expectedRevision: number;
+    readonly editor: RoomNoticeEditor;
+    readonly now: string;
+  }) {
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const state = yield* readStateRow(input.roomId);
+        if (state === null) return null;
+        if (state.status !== "open") {
+          return yield* new RoomError({ roomId: input.roomId, reason: "closed" });
+        }
+        const text = input.text.trim();
+        // A retry of the edit that made this revision changes nothing more.
+        if (text === state.notice) {
+          return { type: "applied", notice: toNotice(state), message: null } satisfies NoticeOutcome;
+        }
+        if (state.notice_revision !== input.expectedRevision) {
+          return { type: "stale", notice: toNotice(state) } satisfies NoticeOutcome;
+        }
+        const { editor } = input;
+        if (
+          editor.type === "agent" &&
+          (yield* sql`
+            SELECT 1 FROM fork_room_members
+            WHERE task_group_id = ${input.roomId} AND thread_id = ${editor.threadId}
+              AND generation = ${editor.generation} AND left_at IS NULL
+          `).length === 0
+        ) {
+          return yield* new RoomError({ roomId: input.roomId, reason: "not-member" });
+        }
+        const revision = state.notice_revision + 1;
+        yield* sql`
+          UPDATE fork_room_state
+          SET notice = ${text}, notice_revision = ${revision}, notice_updated_at = ${input.now}
+          WHERE task_group_id = ${input.roomId}
+        `;
+        // A delivery claimed against the old version would carry the old notice.
+        yield* bumpVersion(input.roomId, input.now);
+        const who = editor.type === "user" ? "The user" : `@${editor.handle}`;
+        const message = yield* insertSystem({
+          roomId: input.roomId,
+          systemKind: "notice-changed",
+          args: {
+            editor: editor.type === "user" ? "user" : editor.handle,
+            ...(editor.type === "agent" ? { threadId: editor.threadId } : {}),
+            revision: String(revision),
+            text,
+          },
+          text:
+            text.length === 0
+              ? `${who} cleared the room notice.`
+              : `${who} updated the room notice.`,
+          now: input.now,
+        });
+        return {
+          type: "applied",
+          notice: { text, revision, updatedAt: input.now },
+          message,
+        } satisfies NoticeOutcome;
+      }),
+    );
+  }, mapError("setNotice"));
 
   const appendSystem = Effect.fn("RoomStore.appendSystem")(function* (input: {
     readonly roomId: RoomId;
@@ -1070,8 +1182,8 @@ const make = Effect.gen(function* () {
 
   const memberOf = Effect.fn("RoomStore.memberOf")(function* (threadId: ThreadId) {
     const rows = yield* sql<MemberRow>`
-      SELECT m.task_group_id, m.thread_id, m.generation, m.handle, m.joined_seq, m.delivered_seq,
-        m.muted_at, m.joined_at
+      SELECT m.task_group_id, m.thread_id, m.generation, m.handle, m.display_name, m.joined_seq,
+        m.delivered_seq, m.muted_at, m.joined_at
       FROM fork_room_members m
       JOIN fork_room_state s ON s.task_group_id = m.task_group_id
       WHERE m.thread_id = ${threadId} AND m.left_at IS NULL AND s.status = 'open'
@@ -1094,24 +1206,32 @@ const make = Effect.gen(function* () {
           WHERE thread_id = ${input.threadId} AND left_at IS NULL
         `;
         if (current[0] !== undefined) return null;
+        // Old messages name members by handle, so a thread keeps its handle across generations
+        // and no other thread ever takes it.
+        const [previous] = yield* sql<MemberRow>`
+          SELECT * FROM fork_room_members
+          WHERE task_group_id = ${input.roomId} AND thread_id = ${input.threadId}
+          ORDER BY generation DESC LIMIT 1
+        `;
         const taken = new Set(
           (yield* sql<{ readonly handle: string }>`
-            SELECT handle FROM fork_room_members
-            WHERE task_group_id = ${input.roomId} AND left_at IS NULL
+            SELECT DISTINCT handle FROM fork_room_members
+            WHERE task_group_id = ${input.roomId} AND thread_id <> ${input.threadId}
           `).map((row) => row.handle),
         );
-        const handle = freeRoomHandle(input.handle, taken);
-        const generation = (yield* sql<{ readonly generation: number }>`
-          SELECT COALESCE(MAX(generation), 0) + 1 AS generation FROM fork_room_members
-          WHERE task_group_id = ${input.roomId} AND thread_id = ${input.threadId}
-        `)[0]!.generation;
+        const handle =
+          previous !== undefined && !taken.has(previous.handle)
+            ? previous.handle
+            : freeRoomHandle(input.handle, taken);
+        const generation = (previous?.generation ?? 0) + 1;
         yield* sql`
           INSERT INTO fork_room_members (
-            task_group_id, thread_id, generation, handle, joined_seq, delivered_seq, muted_at,
-            joined_at, left_at
+            task_group_id, thread_id, generation, handle, display_name, joined_seq, delivered_seq,
+            muted_at, joined_at, left_at
           ) VALUES (
-            ${input.roomId}, ${input.threadId}, ${generation}, ${handle}, ${state.last_seq},
-            ${state.last_seq}, NULL, ${input.now}, NULL
+            ${input.roomId}, ${input.threadId}, ${generation}, ${handle},
+            ${previous?.display_name ?? null}, ${state.last_seq}, ${state.last_seq}, NULL,
+            ${input.now}, NULL
           )
         `;
         const notice = yield* insertSystem({
@@ -1201,29 +1321,18 @@ const make = Effect.gen(function* () {
     );
   }, storeError("leave"));
 
-  const rename = Effect.fn("RoomStore.rename")(function* (input: {
+  const setDisplayName = Effect.fn("RoomStore.setDisplayName")(function* (input: {
     readonly roomId: RoomId;
     readonly threadId: ThreadId;
-    readonly handle: string;
+    readonly displayName: string | null;
   }) {
-    return yield* sql.withTransaction(
-      Effect.gen(function* () {
-        const clash = yield* sql`
-          SELECT 1 FROM fork_room_members
-          WHERE task_group_id = ${input.roomId} AND handle = ${input.handle} AND left_at IS NULL
-            AND thread_id <> ${input.threadId}
-        `;
-        if (clash.length > 0) return false;
-        const updated = yield* sql`
-          UPDATE fork_room_members SET handle = ${input.handle}
-          WHERE task_group_id = ${input.roomId} AND thread_id = ${input.threadId}
-            AND left_at IS NULL
-          RETURNING thread_id
-        `;
-        return updated.length > 0;
-      }),
-    );
-  }, storeError("rename"));
+    const updated = yield* sql`
+      UPDATE fork_room_members SET display_name = ${input.displayName}
+      WHERE task_group_id = ${input.roomId} AND thread_id = ${input.threadId} AND left_at IS NULL
+      RETURNING thread_id
+    `;
+    return updated.length > 0;
+  }, storeError("setDisplayName"));
 
   const setMuted = Effect.fn("RoomStore.setMuted")(function* (input: {
     readonly roomId: RoomId;
@@ -1593,6 +1702,8 @@ const make = Effect.gen(function* () {
 
   return RoomStore.of({
     getState,
+    getNotice,
+    setNotice,
     listStates,
     open,
     close,
@@ -1606,7 +1717,7 @@ const make = Effect.gen(function* () {
     memberOf,
     join,
     leave,
-    rename,
+    setDisplayName,
     setMuted,
     rewake,
     remind,

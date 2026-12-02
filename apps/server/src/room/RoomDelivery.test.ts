@@ -46,9 +46,13 @@ const services = Effect.gen(function* () {
   };
 });
 
+/** A text that asks these members: their handles lead it. */
+const asking = (mentions: ReadonlyArray<string>, text: string) =>
+  [...mentions.map((handle) => `@${handle}`), text].join(" ");
+
 const userAsks = (mentions: ReadonlyArray<string>, text = "Please look at session.ts.") =>
   Effect.flatMap(RoomService.RoomService, (rooms) =>
-    rooms.post({ roomId: room, messageId: nextId(), text, mentions }),
+    rooms.post({ roomId: room, messageId: nextId(), text: asking(mentions, text) }),
   );
 
 const memberPosts = (
@@ -65,9 +69,8 @@ const memberPosts = (
     rooms.postAsMember({
       threadId,
       messageId: nextId(),
-      text: fields.text ?? `${threadId} says hi`,
+      text: asking(fields.mentions ?? [], fields.text ?? `${threadId} says hi`),
       kind: fields.kind,
-      mentions: fields.mentions ?? [],
       replyTo: fields.replyTo ?? null,
       sourceRunId: null,
       senderLimits: fields.limits ?? fullAccess,
@@ -583,7 +586,6 @@ describe("room deliveries", () => {
           roomId: room,
           messageId: nextId(),
           text: index === 0 ? long : `note ${index}`,
-          mentions: [],
         });
       }
       const first = yield* rooms.subscribe({ roomId: room }).pipe(Stream.take(1), Stream.runHead);
@@ -610,7 +612,6 @@ describe("inviting a model", () => {
     roomId: room,
     messageId: nextId(),
     text: `@${handle} review expiry.ts`,
-    mentions: [],
     invites: [
       {
         threadId: ThreadId.make(`thread-invited-${handle}`),
@@ -667,10 +668,11 @@ describe("inviting a model", () => {
       const { rooms, store } = yield* services;
       yield* rooms.open({ roomId: room });
       const input = invitation("codex");
-      const posted = yield* rooms.post({ ...input, mentions: ["codex"] });
+      const posted = yield* rooms.post(input);
 
       expect((yield* store.memberOf(input.invites![0]!.threadId))?.handle).toBe("codex-2");
       expect(posted.message.mentions).toEqual(["codex-2"]);
+      expect(posted.message.text).toBe("@codex-2 review expiry.ts");
       yield* settle;
       expect(fake.deliveries(codex)).toHaveLength(0);
     }).pipe(Effect.provide(layerFor(fake)));
@@ -685,6 +687,47 @@ describe("inviting a model", () => {
       const failure = yield* Effect.flip(rooms.post(invitation("codex")));
       expect(failure.reason).toBe("invalid");
       expect(fake.acceptedCount()).toBe(0);
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+});
+
+describe("the user's messages and the notice", () => {
+  it.effect("a mention later in the text wakes no one, and the room opens with its notice", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Auth refactor");
+    const claude = fake.addThread("thread-claude", { taskGroupId: room, model: "claude-opus-5-5" });
+    const codex = fake.addThread("thread-codex", { taskGroupId: room });
+    return Effect.gen(function* () {
+      const { rooms } = yield* services;
+      yield* rooms.open({ roomId: room });
+      const posted = yield* rooms.post({
+        roomId: room,
+        messageId: nextId(),
+        text: "@claude Split session.ts; ask @codex if the tests break.",
+      });
+      expect(posted.message.mentions).toEqual(["claude"]);
+      yield* settle;
+      expect(fake.deliveries(claude)).toHaveLength(1);
+      expect(fake.deliveries(codex)).toHaveLength(0);
+      expect(fake.deliveries(claude)[0]!.text).toContain(
+        "Room notice (revision 1; room_set_notice changes it):\nSplit session.ts; ask @codex if the tests break.",
+      );
+
+      const edited = yield* rooms.setNotice({
+        roomId: room,
+        text: "@claude splits session.ts.",
+        expectedRevision: 1,
+      });
+      expect(edited.revision).toBe(2);
+      const opened = yield* rooms.subscribe({ roomId: room }).pipe(Stream.take(1), Stream.runHead);
+      const snapshot = Option.getOrThrow(opened);
+      expect(snapshot.type === "snapshot" && snapshot.snapshot.notice.text).toBe(
+        "@claude splits session.ts.",
+      );
+      const stale = yield* Effect.flip(
+        rooms.setNotice({ roomId: room, text: "Other.", expectedRevision: 1 }),
+      );
+      expect(stale.reason).toBe("invalid");
     }).pipe(Effect.provide(layerFor(fake)));
   });
 });

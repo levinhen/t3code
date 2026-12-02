@@ -76,7 +76,7 @@ export const SCENARIOS = [
     name: "Command output",
     file: "./dev-replay/command_output_transcript.ndjson",
   },
-  // Not replayed: answers room deliveries live through room_post (see dev-replay/room-member.ts).
+  // Not replayed: answers room deliveries live through the room tools (see dev-replay/room-member.ts).
   { id: "room", name: "Room member", file: "./dev-replay/showcase_transcript.ndjson" },
 ] as const;
 
@@ -318,27 +318,28 @@ function runAgent(): void {
     }
     await streamText(sessionId, "agent_thought_chunk", action.thought, signal);
     if (signal.aborted) return;
-    let failure: string | undefined;
-    if (action.post !== null) {
+    const failures: Array<string> = [];
+    for (const call of action.calls) {
       const toolCallId = NodeCrypto.randomUUID();
       update(sessionId, {
         sessionUpdate: "tool_call",
         toolCallId,
         kind: "other",
-        title: "room_post",
+        title: call.tool,
         status: "pending",
-        rawInput: action.post,
+        rawInput: call.args,
       });
       let output: string;
+      let failure: string | undefined;
       try {
-        const result = (await callT3Tool(session.t3Mcp, "room_post", action.post)) as
+        const result = (await callT3Tool(session.t3Mcp, call.tool, call.args)) as
           | { isError?: boolean; structuredContent?: unknown; content?: unknown }
           | undefined;
         output = JSON.stringify(result?.structuredContent ?? result?.content ?? null);
-        if (result?.isError === true) failure = output;
+        if (result?.isError === true) failure = `${call.tool} failed: ${output}`;
       } catch (error) {
         output = String(error);
-        failure = output;
+        failure = `${call.tool} failed: ${output}`;
       }
       update(sessionId, {
         sessionUpdate: "tool_call_update",
@@ -346,11 +347,13 @@ function runAgent(): void {
         status: failure === undefined ? "completed" : "failed",
         content: [{ type: "content", content: { type: "text", text: output } }],
       });
+      if (failure !== undefined) failures.push(failure);
+      if (signal.aborted) return;
     }
     await streamText(
       sessionId,
       "agent_message_chunk",
-      failure === undefined ? action.message : `room_post failed: ${failure}`,
+      failures.length === 0 ? action.message : failures.join("\n"),
       signal,
     );
   };

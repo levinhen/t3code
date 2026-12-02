@@ -316,8 +316,7 @@ it.effect("delivers room messages through the orchestrator only to idle members"
       yield* rooms.post({
         roomId: room,
         messageId: RoomMessageId.make("ask"),
-        text: "Both of you: review session.ts.",
-        mentions: [busyHandle, idleHandle],
+        text: `@${busyHandle} @${idleHandle} Both of you: review session.ts.`,
       });
       yield* worker.sweep;
       yield* effects.drain();
@@ -366,7 +365,6 @@ it.effect("delivers room messages through the orchestrator only to idle members"
         roomId: room,
         messageId: RoomMessageId.make("invite"),
         text: "@claude-3 check the tests.",
-        mentions: [],
         invites: [
           { threadId: invited, modelSelection, handle: "claude-3", title: "Check the tests" },
         ],

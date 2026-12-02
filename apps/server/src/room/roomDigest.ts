@@ -1,8 +1,9 @@
-import type { RoomMessage, ThreadId } from "@t3tools/contracts";
+import type { RoomMessage, RoomNotice, ThreadId } from "@t3tools/contracts";
 import {
   ROOM_ONLY_POST_REACHES,
   ROOM_RULES,
   escapeRoomText,
+  roomNoticeLine,
   roomAnswerRequestLine,
   roomNotShownLine,
   roomRepliesLine,
@@ -13,13 +14,14 @@ export const DIGEST_MAX_CHARS = 24_000;
 const HEADER_MAX_CHARS = 1_000;
 const TRIGGER_MAX_CHARS = 4_000;
 const CHAIN_MAX_CHARS = 2_000;
-const GOAL_MAX_CHARS = 2_000;
 const REST_MAX_CHARS = 2_000;
 const CHAIN_DEPTH = 3;
 
 export interface RosterEntry {
   readonly threadId: ThreadId;
   readonly handle: string;
+  /** The name the user gave it, if any. */
+  readonly displayName: string | null;
   readonly model: string | null;
   /** Where it works, such as "worktree feat/auth-ui" or "project checkout". */
   readonly workspace: string;
@@ -31,7 +33,7 @@ export interface DigestInput {
   readonly roomTitle: string;
   readonly you: { readonly threadId: ThreadId; readonly handle: string };
   readonly roster: ReadonlyArray<RosterEntry>;
-  readonly goal: RoomMessage | null;
+  readonly notice: Pick<RoomNotice, "text" | "revision">;
   /** The requests and replies this delivery wakes the member for. */
   readonly triggers: ReadonlyArray<RoomMessage>;
   /** What the member may read, in seq order: from when it joined through this delivery. */
@@ -101,7 +103,8 @@ function rosterLine(entry: RosterEntry): string {
       : entry.workspace,
     entry.writer ? "writer" : "read-only",
   ].filter((trait): trait is string => trait !== null && trait.length > 0);
-  return `@${entry.handle} (${traits.join(", ")})`;
+  const name = entry.displayName === null ? "" : ` "${escapeRoomText(entry.displayName)}"`;
+  return `@${entry.handle}${name} (${traits.join(", ")})`;
 }
 
 function isReplyToYou(trigger: RoomMessage, input: DigestInput, bySeq: Map<number, RoomMessage>) {
@@ -141,7 +144,7 @@ function wokenBy(input: DigestInput, bySeq: Map<number, RoomMessage>): string {
 
 /**
  * The message a delivery sends: a header naming the room, the member and the roster, the room's
- * goal, then what the member has not seen, with whatever woke it in full and the rest packed
+ * notice, then what the member has not seen, with whatever woke it in full and the rest packed
  * newest first; anything left out folds into a `room_read` pointer.
  */
 export function buildRoomDigest(input: DigestInput): string {
@@ -156,10 +159,10 @@ export function buildRoomDigest(input: DigestInput): string {
     0,
   ).replace(roomTruncatedSuffix(0), " …]");
 
-  const goal =
-    input.goal === null
+  const notice =
+    input.notice.text.length === 0
       ? null
-      : `Room goal (#${input.goal.seq} ${authorLabel(input.goal, you)}): ${escapeRoomText(clip(input.goal.text, GOAL_MAX_CHARS, input.goal.seq))}`;
+      : roomNoticeLine(input.notice.revision, escapeRoomText(input.notice.text));
 
   const requestSeqs = input.triggers
     .filter((trigger) => asksYou(trigger, input))
@@ -177,7 +180,6 @@ export function buildRoomDigest(input: DigestInput): string {
   const candidates = input.visible.filter(
     (message) =>
       message.kind !== "system" &&
-      message.seq !== input.goal?.seq &&
       (input.reprime || message.seq > input.deliveredSeq) &&
       (input.reprime || message.author.type !== "agent" || message.author.threadId !== you),
   );
@@ -187,7 +189,7 @@ export function buildRoomDigest(input: DigestInput): string {
     ? "Room messages since you joined:"
     : "Unread since your last turn:";
   const lines = new Map<number, string>();
-  const fixed = [header, input.reprime ? ROOM_RULES : "", goal ?? "", footer, heading];
+  const fixed = [header, input.reprime ? ROOM_RULES : "", notice ?? "", footer, heading];
   let used = fixed.reduce((total, part) => total + part.length + 2, 0);
   const fits = (line: string) => used + line.length + 1 <= DIGEST_MAX_CHARS;
   const take = (seq: number, line: string) => {
@@ -248,7 +250,7 @@ export function buildRoomDigest(input: DigestInput): string {
   return [
     header,
     ...(input.reprime ? [ROOM_RULES] : []),
-    ...(goal === null ? [] : [goal]),
+    ...(notice === null ? [] : [notice]),
     ...(body.length === 0 ? [] : [`${heading}\n${body.join("\n")}`]),
     footer,
   ].join("\n\n");

@@ -391,7 +391,6 @@ const make = Effect.gen(function* () {
     readonly shells: ReadonlyMap<ThreadId, OrchestrationV2ThreadShell>;
     readonly wakes: ReadonlyArray<RoomStore.StoredWake>;
     readonly lastSeq: number;
-    readonly goalSeq: number | null;
     readonly title: string;
   }) {
     const { member } = input;
@@ -423,8 +422,7 @@ const make = Effect.gen(function* () {
       member.roomId,
       input.wakes.map((wake) => wake.seq),
     );
-    const goal =
-      input.goalSeq === null ? null : yield* store.getMessage(member.roomId, input.goalSeq);
+    const notice = (yield* store.getNotice(member.roomId)) ?? { text: "", revision: 0 };
     const checkouts = new Map<string, Array<string>>();
     for (const candidate of input.roster) {
       const candidateShell = input.shells.get(candidate.threadId);
@@ -442,6 +440,7 @@ const make = Effect.gen(function* () {
         {
           threadId: candidate.threadId,
           handle: candidate.handle,
+          displayName: candidate.displayName,
           model: candidateShell.modelSelection.model,
           workspace: workspaceOf(candidateShell),
           sharesCheckoutWith: sharing,
@@ -453,7 +452,7 @@ const make = Effect.gen(function* () {
       roomTitle: input.title,
       you: { threadId: member.threadId, handle: member.handle },
       roster,
-      goal,
+      notice,
       triggers,
       visible: page,
       deliveredSeq: member.deliveredSeq,
@@ -564,7 +563,6 @@ const make = Effect.gen(function* () {
           shells,
           wakes,
           lastSeq: current.lastSeq,
-          goalSeq: current.goalSeq,
           title: group.title,
         });
         const claimed = yield* store.claim({

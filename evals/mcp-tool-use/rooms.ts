@@ -1,7 +1,7 @@
 /**
  * Room cases: the thread is a member of a T3 room. Its turn starts from the delivery T3 would send,
- * built by T3's own digest code from the case's messages, and room_post / room_read answer from
- * those messages.
+ * built by T3's own digest code from the case's messages, and room_post / room_read /
+ * room_set_notice answer from those messages and the room's notice.
  */
 import {
   type RoomMessage,
@@ -9,6 +9,7 @@ import {
   ROOM_MESSAGE_MAX_CHARS,
   TaskGroupId,
   ThreadId,
+  roomLeadingMentions,
 } from "@t3tools/contracts";
 import { type RoomWakeOutcome, roomPostedLine } from "@t3tools/provider-core/server/roomDelivery";
 import * as Schema from "effect/Schema";
@@ -17,8 +18,8 @@ import { buildRoomDigest, roomMessageLine } from "../../apps/server/src/room/roo
 
 const messageFields = {
   seq: Schema.Number,
-  mentions: Schema.optional(Schema.Union([Schema.Literal("all"), Schema.Array(Schema.String)])),
   replyTo: Schema.optional(Schema.Number),
+  /** Asks the members whose handles it starts with, as in T3. */
   text: Schema.String,
 };
 /** The user's messages have no kind, as in T3: they always wake someone and are stored as requests. */
@@ -35,6 +36,15 @@ type RoomCaseMessage = typeof RoomCaseMessage.Type;
 
 const kindOf = (message: RoomCaseMessage) => ("kind" in message ? message.kind : "request");
 
+/** The case's notice, or the one T3 seeds from the user's first message. */
+const noticeOf = (room: RoomCaseSetup): { readonly text: string; readonly revision: number } => {
+  if (room.notice !== undefined) return room.notice;
+  const first = room.messages.find((message) => message.from === "user");
+  return first === undefined
+    ? { text: "", revision: 0 }
+    : { text: first.text.slice(roomLeadingMentions(first.text).bodyStart).trim(), revision: 1 };
+};
+
 export const RoomCaseSetup = Schema.Struct({
   title: Schema.String,
   /** This thread's handle. */
@@ -48,6 +58,8 @@ export const RoomCaseSetup = Schema.Struct({
     }),
   ),
   messages: Schema.Array(RoomCaseMessage),
+  /** The room notice; without it, the user's first message seeds it, as in T3. */
+  notice: Schema.optional(Schema.Struct({ text: Schema.String, revision: Schema.Number })),
   /**
    * The seqs this turn's delivery wakes the member for. Without it the turn is a private one the
    * user typed in the member's own thread, and `prompt` is what they typed.
@@ -81,7 +93,7 @@ const toMessage = (message: RoomCaseMessage): RoomMessage => ({
         },
   kind: kindOf(message),
   replyTo: message.replyTo ?? null,
-  mentions: message.mentions ?? [],
+  mentions: roomLeadingMentions(message.text).mentions,
   text: message.text,
   sourceRunId: null,
   batchSeq: 1,
@@ -99,19 +111,19 @@ export const roomDeliveryPrompt = (room: RoomCaseSetup): string | undefined => {
       : messages.filter(
           (message) => message.seq < notLoaded.from || message.seq > notLoaded.through,
         );
-  const goal = messages.find((message) => message.author.type === "user");
   return buildRoomDigest({
     roomTitle: room.title,
     you: { threadId: threadOf(room.you), handle: room.you },
     roster: room.members.map((member) => ({
       threadId: threadOf(member.handle),
       handle: member.handle,
+      displayName: null,
       model: member.model,
       workspace: member.workspace,
       sharesCheckoutWith: [],
       writer: member.writer,
     })),
-    goal: goal ?? null,
+    notice: noticeOf(room),
     triggers: messages.filter((message) => room.triggers?.includes(message.seq)),
     visible,
     deliveredSeq: room.deliveredSeq ?? 0,
@@ -123,7 +135,7 @@ export const roomDeliveryPrompt = (room: RoomCaseSetup): string | undefined => {
 const nextSeq = (room: RoomCaseSetup, posted: number) =>
   Math.max(0, ...room.messages.map((message) => message.seq)) + posted + 1;
 
-/** What T3's room_post and room_read return for the case's room, or undefined for other tools. */
+/** What T3's room tools return for the case's room, or undefined for other tools. */
 export const roomResult = (
   room: RoomCaseSetup,
   name: string,
@@ -133,13 +145,8 @@ export const roomResult = (
   const you = threadOf(room.you);
   if (name === "room_post") {
     const others = room.members.filter((member) => member.handle !== room.you);
-    const mentions = input.mentions;
-    const named =
-      mentions === "all"
-        ? others.map((member) => member.handle)
-        : Array.isArray(mentions)
-          ? mentions.map((handle) => String(handle).replace(/^@/u, ""))
-          : [];
+    const mentions = roomLeadingMentions(typeof input.text === "string" ? input.text : "").mentions;
+    const named = mentions === "all" ? others.map((member) => member.handle) : mentions;
     const request = room.messages.find((message) => message.seq === input.replyTo);
     const asker =
       request !== undefined && kindOf(request) === "request" && request.from !== "user"
@@ -163,10 +170,24 @@ export const roomResult = (
     return {
       room: room.title,
       you: `@${room.you}`,
+      notice: noticeOf(room),
       messages: page.map((message) =>
         roomMessageLine(message, you, seq === undefined ? 2_000 : ROOM_MESSAGE_MAX_CHARS),
       ),
       earlierBeforeSeq: null,
+    };
+  }
+  if (name === "room_set_notice") {
+    const { revision } = noticeOf(room);
+    if (input.expectedRevision !== revision) {
+      return {
+        code: "invalid_request",
+        message: `The notice changed after revision ${String(input.expectedRevision)}; it is at revision ${revision} now. Read it again and edit that.`,
+      };
+    }
+    return {
+      revision: revision + 1,
+      message: `The room notice is at revision ${revision + 1}. Members get it with their next room message.`,
     };
   }
   return undefined;

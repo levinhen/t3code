@@ -7,6 +7,7 @@ import {
   RoomHandle,
   roomDeliveryIdOfMessage,
   roomDeliveryMessageId,
+  roomLeadingMentions,
   roomRunOwner,
 } from "./room.ts";
 
@@ -43,6 +44,31 @@ const run = (id: string, userMessageId: string, fields: object = {}) => ({
   id: RunId.make(id),
   userMessageId: MessageId.make(userMessageId),
   ...fields,
+});
+
+describe("roomLeadingMentions", () => {
+  it.each([
+    ["@codex review this", ["codex"], "review this"],
+    ["  @codex @claude, please look", ["codex", "claude"], "please look"],
+    ["@Codex、@claude-2：看一下", ["codex", "claude-2"], "看一下"],
+    ["@codex你看一下", ["codex"], "你看一下"],
+    ["@codex @codex twice", ["codex"], "twice"],
+    ["@all @codex everyone", "all", "everyone"],
+    ["@codex", ["codex"], ""],
+  ] as const)("%s asks %j", (text, mentions, body) => {
+    const parsed = roomLeadingMentions(text);
+    expect(parsed.mentions).toEqual(mentions);
+    expect(text.slice(parsed.bodyStart)).toBe(body);
+  });
+
+  it.each([
+    "Thanks to @codex for the review",
+    "**@codex** look",
+    "email me at a@b.dev",
+    "",
+  ])("%j asks no one", (text) => {
+    expect(roomLeadingMentions(text)).toEqual({ mentions: [], bodyStart: 0 });
+  });
 });
 
 describe("roomRunOwner", () => {

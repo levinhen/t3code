@@ -45,7 +45,6 @@ const state: RoomState = {
   lastSeq: 10,
   pausedAt: null,
   pauseReason: null,
-  goalSeq: 1,
   budgetPerBatch: 8,
   readSeq: 0,
   batch: null,
@@ -55,6 +54,7 @@ const members = [
     threadId: codex,
     generation: 1,
     handle: "codex",
+    displayName: null,
     mutedAt: null,
     joinedSeq: 0,
     deliveredSeq: 0,
@@ -64,6 +64,7 @@ const members = [
     threadId: claude,
     generation: 1,
     handle: "claude",
+    displayName: null,
     mutedAt: null,
     joinedSeq: 0,
     deliveredSeq: 0,
@@ -98,8 +99,10 @@ const delivery = (
   updatedAt: at(3),
   ...fields,
 });
+const notice = { text: "", revision: 0, updatedAt: null };
 const view = (fields: Partial<RoomViewState>): RoomViewState => ({
   state,
+  notice,
   members,
   messages: [],
   wakes: [],
@@ -141,6 +144,7 @@ describe("reduceRoomStream", () => {
       type: "snapshot",
       snapshot: {
         state,
+        notice,
         members,
         wakes: [wake(3, codex)],
         deliveries: [],
@@ -161,6 +165,14 @@ describe("reduceRoomStream", () => {
     })!;
     expect(updated.wakes).toEqual([wake(3, codex, { status: "delivered" })]);
     expect(reduceRoomStream(null, { type: "message", message: message(5) })).toBeNull();
+  });
+
+  it("takes a newer notice and ignores one older than it holds", () => {
+    const current = view({ notice: { text: "v2", revision: 2, updatedAt: at(2) } });
+    const older = { text: "v1", revision: 1, updatedAt: at(1) };
+    expect(reduceRoomStream(current, { type: "notice", notice: older })!.notice.text).toBe("v2");
+    const newer = { text: "v3", revision: 3, updatedAt: at(3) };
+    expect(reduceRoomStream(current, { type: "notice", notice: newer })!.notice).toEqual(newer);
   });
 });
 

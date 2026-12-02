@@ -62,7 +62,6 @@ const handlers = {
           messageId: roomMessageIdForMcp(scope.requestNamespace, key),
           text: input.text,
           kind: input.kind,
-          mentions: input.mentions ?? [],
           replyTo: input.replyTo ?? null,
           sourceRunId: shell.activeRunId,
           senderLimits: { runtimeMode: shell.runtimeMode, interactionMode: shell.interactionMode },
@@ -93,8 +92,29 @@ const handlers = {
       return {
         room: read.roomTitle,
         you: `@${member?.handle ?? "member"}`,
+        notice: { text: read.notice.text, revision: read.notice.revision },
         messages: read.messages.map((message) => roomMessageLine(message, threadId, maxChars)),
         earlierBeforeSeq: read.earlierSeq,
+      };
+    }),
+  ),
+  room_set_notice: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* callerThread;
+      const rooms = yield* RoomService.RoomService;
+      const notice = yield* rooms
+        .setNoticeAsMember({
+          threadId: scope.thread.threadId,
+          text: input.text,
+          expectedRevision: input.expectedRevision,
+        })
+        .pipe(Effect.mapError(toFailure));
+      return {
+        revision: notice.revision,
+        message:
+          notice.text.length === 0
+            ? `The room notice is empty (revision ${notice.revision}).`
+            : `The room notice is at revision ${notice.revision}. Members get it with their next room message.`,
       };
     }),
   ),

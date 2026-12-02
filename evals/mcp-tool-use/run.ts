@@ -1438,7 +1438,10 @@ export const t3Default = (
   input: Readonly<Record<string, unknown>>,
 ) => {
   const room = sample.testCase.setup.room;
-  if (room !== undefined && (name === "room_post" || name === "room_read")) {
+  if (
+    room !== undefined &&
+    (name === "room_post" || name === "room_read" || name === "room_set_notice")
+  ) {
     const posted = roomPosts.get(sample) ?? 0;
     if (name === "room_post") roomPosts.set(sample, posted + 1);
     const result = roomResult(room, name, input, posted);

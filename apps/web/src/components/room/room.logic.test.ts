@@ -1,4 +1,10 @@
-import { ProviderDriverKind, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  RoomMessageId,
+  TaskGroupId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -8,8 +14,8 @@ import {
   roomInviteTitle,
   roomSpeakerModelName,
   roomTitlePrefix,
+  roomSystemText,
   rosterFoldsMember,
-  typedMentions,
 } from "./room.logic";
 
 describe("mentionQueryAt", () => {
@@ -24,11 +30,25 @@ describe("mentionQueryAt", () => {
   });
 });
 
-it("counts a member's handle typed out in full, but not a partial one or an email", () => {
-  const handles = ["beta", "beta-2", "alpha"];
-  expect(typedMentions("@beta check this, @alpha.", handles)).toEqual(["beta", "alpha"]);
-  expect(typedMentions("@bet and @beta-2x and me@alpha.dev", handles)).toEqual([]);
-  expect(typedMentions("ask @beta-2", handles)).toEqual(["beta-2"]);
+it("says who changed the room notice", () => {
+  const change = (editor: string, text: string) =>
+    roomSystemText({
+      id: RoomMessageId.make("m"),
+      roomId: TaskGroupId.make("room"),
+      seq: 4,
+      author: { type: "system" },
+      kind: "system",
+      replyTo: null,
+      mentions: [],
+      text: "",
+      sourceRunId: null,
+      batchSeq: null,
+      systemKind: "notice-changed",
+      systemArgs: { editor, revision: "2", text },
+      createdAt: "2026-12-02T00:00:00.000Z",
+    });
+  expect(change("user", "Ship Friday.")).toBe("You updated the room notice.");
+  expect(change("codex", "")).toBe("@codex cleared the room notice.");
 });
 
 it("says whom a message wakes when it mentions no one", () => {

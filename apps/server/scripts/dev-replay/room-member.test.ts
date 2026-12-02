@@ -36,12 +36,13 @@ const message = (
 const roster = (threadId: ThreadId, handle: string) => ({
   threadId,
   handle,
+  displayName: null,
   model: "Showcase",
   workspace: "project checkout",
   sharesCheckoutWith: [],
   writer: true,
 });
-const goal = message(1, "user", { mentions: ["claude"] });
+const task = message(1, "user", { mentions: ["claude"], text: "@claude Draft the intro." });
 const digest = (
   you: "claude" | "codex",
   triggers: ReadonlyArray<RoomMessage>,
@@ -51,9 +52,9 @@ const digest = (
     roomTitle: "Room",
     you: { threadId: you === "claude" ? claude : codex, handle: you },
     roster: [roster(claude, "claude"), roster(codex, "codex")],
-    goal,
+    notice: { text: "Draft the intro.", revision: 1 },
     triggers,
-    visible: [goal, ...earlier, ...triggers],
+    visible: [task, ...earlier, ...triggers],
     deliveredSeq: 0,
     reprime: false,
   };
@@ -61,21 +62,28 @@ const digest = (
 };
 
 describe("roomMemberAction", () => {
-  it("asks another member about the goal, answers a request, and tells the user the revision", () => {
-    const toAlpha = roomMemberAction(digest("claude", [goal]));
-    expect(toAlpha?.post).toEqual({
-      kind: "request",
-      mentions: ["codex"],
-      text: "@codex I drafted a first pass for #1. Could you review it?",
-    });
+  it("records the plan and asks another member about the task, answers a request, and tells the user the revision", () => {
+    const toAlpha = roomMemberAction(digest("claude", [task]));
+    expect(toAlpha?.calls).toEqual([
+      {
+        tool: "room_set_notice",
+        args: { text: "Task from #1. @claude drafts; @codex reviews the draft.", expectedRevision: 1 },
+      },
+      {
+        tool: "room_post",
+        args: {
+          kind: "request",
+          text: "@codex I drafted a first pass for #1. Could you review it?",
+        },
+      },
+    ]);
     const ask = message(2, "claude", { mentions: ["codex"] });
-    expect(roomMemberAction(digest("codex", [ask]))?.post).toMatchObject({
-      kind: "notify",
-      replyTo: 2,
-    });
+    expect(roomMemberAction(digest("codex", [ask]))?.calls).toMatchObject([
+      { tool: "room_post", args: { kind: "notify", replyTo: 2 } },
+    ]);
     const reply = message(3, "codex", { kind: "notify", replyTo: 2 });
     expect(roomMemberAction(digest("claude", [reply], [ask]))).toMatchObject({
-      post: null,
+      calls: [],
       message: "Revised the draft after @codex's note in #3. It is ready.",
     });
   });
@@ -83,7 +91,7 @@ describe("roomMemberAction", () => {
   it("answers a later message from the user in its final message", () => {
     const interjection = message(4, "user", { mentions: ["codex"] });
     expect(roomMemberAction(digest("codex", [interjection]))).toMatchObject({
-      post: null,
+      calls: [],
       message: "Folded #4 into my draft.",
     });
   });

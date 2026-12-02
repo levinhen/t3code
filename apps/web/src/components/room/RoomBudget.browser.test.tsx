@@ -14,7 +14,6 @@ const state: RoomState = {
   lastSeq: 9,
   pausedAt: null,
   pauseReason: null,
-  goalSeq: 1,
   budgetPerBatch: 8,
   batch: { seq: 1, granted: 8, used: 3 },
   readSeq: 9,
