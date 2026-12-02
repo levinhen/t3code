@@ -5,10 +5,12 @@ import {
   EnvironmentId,
   MessageId,
   NodeId,
+  type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2Run,
   ProviderInstanceId,
   RunId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";
@@ -149,4 +151,71 @@ it("expands a member's run into its timeline", async () => {
   await expect
     .element(screen.getByText("Only you see this run; other members see only room messages."))
     .toBeVisible();
+});
+
+/** A run whose timeline shows one progress message of `lines` paragraphs above its reply. */
+function progressThenReply(lines: number): OrchestrationV2ProjectedTurnItem[] {
+  const texts = [
+    Array.from({ length: lines }, (_, line) => `Progress line ${line}`).join("\n\n"),
+    "Reply",
+  ];
+  return texts.map((text, position) => {
+    const at = DateTime.makeUnsafe(new Date(Date.UTC(2026, 11, 1, 0, 0, position)).toISOString());
+    return {
+      position,
+      visibility: "local",
+      sourceThreadId: run.threadId,
+      sourceItemId: TurnItemId.make(`item-${position}`),
+      item: {
+        id: TurnItemId.make(`item-${position}`),
+        threadId: run.threadId,
+        runId: run.id,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: position,
+        status: "completed",
+        title: null,
+        startedAt: at,
+        completedAt: at,
+        updatedAt: at,
+        type: "assistant_message",
+        messageId: MessageId.make(`message-${position}`),
+        text,
+        streaming: false,
+      },
+    };
+  });
+}
+
+it("sizes an expanded run to its timeline and scrolls a long one", async () => {
+  await page.viewport(1400, 900);
+  const block = (lines: number) => (
+    <RoomRunBlock
+      environmentId={EnvironmentId.make("environment-test")}
+      entry={entry}
+      projection={{
+        ...makeThreadProjectionFixture(),
+        runs: [run],
+        visibleTurnItems: progressThenReply(lines),
+      }}
+      speaker={speaker}
+      renderPost={() => null}
+      onMention={() => {}}
+      onShowBeside={() => {}}
+    />
+  );
+  await using screen = await render(block(1));
+  await userEvent.click(screen.getByRole("button", { name: "Show this run" }));
+  await expect.element(screen.getByText("Progress line 0")).toBeVisible();
+  const scroller = () => screen.container.querySelector<HTMLElement>(".messages-timeline-scroll")!;
+  // A short run leaves no empty space under it.
+  await expect.poll(() => scroller().clientHeight).toBeLessThan(200);
+  expect(scroller().scrollHeight).toBe(scroller().clientHeight);
+
+  await screen.rerender(block(40));
+  await expect.poll(() => scroller().clientHeight).toBe(384);
+  expect(scroller().scrollHeight).toBeGreaterThan(384);
 });

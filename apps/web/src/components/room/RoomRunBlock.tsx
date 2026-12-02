@@ -152,9 +152,8 @@ export function RoomRunBlock(props: {
     <RoomSpeakerGroup speaker={props.speaker} onMention={props.onMention}>
       <div
         className={cn(
-          "rounded-xl border border-dashed bg-muted/30 text-xs text-muted-foreground",
+          "max-w-[85%] rounded-xl border border-dashed bg-muted/30 text-xs text-muted-foreground",
           running && "border-info/40",
-          expanded ? "w-full" : "max-w-[85%]",
         )}
         data-room-run={entry.run.id}
       >
@@ -198,7 +197,7 @@ export function RoomRunBlock(props: {
               <T context="a member's run the user started in its own thread">Private</T>
             </Badge>
           )}
-          <span className="ms-auto flex shrink-0 items-center gap-2 ps-3">
+          <span className="flex shrink-0 items-center gap-2 ps-3">
             <button
               type="button"
               // The pane needs a wide window, as the roster does; narrow ones open the thread.
@@ -221,32 +220,33 @@ export function RoomRunBlock(props: {
         {!expanded && running && latestText !== undefined ? (
           <p className="line-clamp-2 px-8 pb-2">{latestText}</p>
         ) : null}
-        {expanded ? (
-          projection === null ? (
-            <p className="px-8 pb-2">
-              <T>This run's thread is not loaded. Open the thread to see it.</T>
-            </p>
-          ) : (
-            <div className="flex h-96 flex-col border-t bg-background" data-chat-canvas>
-              <p className="border-b px-3 py-1 text-xs text-muted-foreground">
-                <T>Only you see this run; other members see only room messages.</T>
-              </p>
-              <ReadOnlyThreadTimeline
-                threadKey={`room-run-${entry.run.id}`}
-                projection={runProjection(projection, entry, reply)}
-                historyControls={undefined}
-                turnItemSource={turnItemSourceFor(props.environmentId)}
-                attachmentUrls={noAttachmentUrls}
-                onImageExpand={ignore}
-                onFileOpen={ignore}
-                renderHtmlRender={() => null}
-              >
-                {() => null}
-              </ReadOnlyThreadTimeline>
-            </div>
-          )
+        {expanded && projection === null ? (
+          <p className="px-8 pb-2">
+            <T>This run's thread is not loaded. Open the thread to see it.</T>
+          </p>
         ) : null}
       </div>
+      {expanded && projection !== null ? (
+        // The timeline sizes to the run and scrolls past a cap, so a short run leaves no gap. It
+        // keeps the panel's inset rather than a whole thread's side gutters.
+        <div className="w-full max-w-[85%] overflow-hidden rounded-xl border bg-background [&_.messages-timeline-scroll]:max-h-96 [&_.messages-timeline-scroll]:px-3">
+          <p className="px-3 pt-2 text-xs text-muted-foreground">
+            <T>Only you see this run; other members see only room messages.</T>
+          </p>
+          <ReadOnlyThreadTimeline
+            threadKey={`room-run-${entry.run.id}`}
+            projection={runProjection(projection, entry, reply)}
+            historyControls={undefined}
+            turnItemSource={turnItemSourceFor(props.environmentId)}
+            attachmentUrls={noAttachmentUrls}
+            onImageExpand={ignore}
+            onFileOpen={ignore}
+            renderHtmlRender={() => null}
+          >
+            {() => null}
+          </ReadOnlyThreadTimeline>
+        </div>
+      ) : null}
       {entry.posts.map(props.renderPost)}
       {replyText === undefined ? null : (
         <div className="max-w-[85%] rounded-2xl rounded-bl-md border bg-card px-3 py-2 text-sm">
