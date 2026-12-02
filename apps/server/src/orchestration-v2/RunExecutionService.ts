@@ -699,6 +699,12 @@ export interface RunExecutionServiceV2Shape {
    * Pass the returned effect to `startRootRun`, which awaits it before prompting the provider.
    */
   readonly forkBaseline: (input: RunBaselineInput) => Effect.Effect<Effect.Effect<void>>;
+  /**
+   * Waits for every run's provider event ingestion to end. Server shutdown awaits it after
+   * releasing provider sessions, so text a run still held back is stored before recovery
+   * closes the run.
+   */
+  readonly awaitIngestionEnded: Effect.Effect<void>;
 }
 
 // Adapters that send prompts from a forked fiber decide a join just after their turn start returns.
@@ -725,6 +731,8 @@ export const layer: Layer.Layer<
   RunExecutionServiceV2,
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
+    // Ingestion outlives the call that starts it, so it is tracked rather than scoped.
+    const ingestions = new Set<Fiber.Fiber<unknown, unknown>>();
     const checkpointService = yield* CheckpointService.CheckpointServiceV2;
     const eventSink = yield* EventSink.EventSinkV2;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -760,6 +768,7 @@ export const layer: Layer.Layer<
                 summary: "T3 Code updated while this turn kept running",
                 detail:
                   "The agent kept working through the update, so it was not asked to continue.",
+                keptRunning: true,
                 updatedAt: now,
               },
             },
@@ -1171,6 +1180,9 @@ export const layer: Layer.Layer<
     });
 
     return RunExecutionServiceV2.of({
+      awaitIngestionEnded: Effect.suspend(() => Fiber.awaitAll([...ingestions])).pipe(
+        Effect.asVoid,
+      ),
       forkBaseline: (input) =>
         captureRunBaseline(input).pipe(
           Effect.forkChild({ startImmediately: true }),
@@ -1859,9 +1871,15 @@ export const layer: Layer.Layer<
           return { event, accepted };
         });
         // Per-event ingestion avoids adding a span for every provider snapshot.
+        const runCurrent = {
+          runId: input.run.id,
+          activeAttemptId: input.attempt.id,
+          expectedStatus: "running" as const,
+        };
         const ingestDelivered = Effect.fnUntraced(function* (
           event: ProviderAdapter.ProviderAdapterV2Event,
           deliveredEvent: ProviderAdapter.ProviderAdapterV2Event,
+          onlyWhileRunCurrent = false,
         ) {
           const rootTerminalAlreadySeen = yield* Ref.get(rootTerminalSeen);
           const isRootProviderThreadUpdate =
@@ -1904,14 +1922,10 @@ export const layer: Layer.Layer<
                       expectedLastRunOrdinal: input.run.ordinal,
                     },
                   }
-                : {
-                    writeIfRunCurrent: {
-                      runId: input.run.id,
-                      activeAttemptId: input.attempt.id,
-                      expectedStatus: "running" as const,
-                    },
-                  }
-              : {}),
+                : { writeIfRunCurrent: runCurrent }
+              : onlyWhileRunCurrent
+                ? { writeIfRunCurrent: runCurrent }
+                : {}),
           });
           if (isRootProviderThreadUpdate && rootTerminalAlreadySeen && storedEvents.length === 0) {
             yield* Ref.set(providerThreadOwnerLost, true);
@@ -1973,6 +1987,24 @@ export const layer: Layer.Layer<
           }
           yield* scheduleIdleFlush;
         });
+        // Ingestion cut short, as by server shutdown, stores the text it held back, so the run's
+        // messages keep everything the agent sent before restart recovery closes them. The write
+        // is dropped once the run has settled, which closed those messages.
+        const storeHeldAssistantText = Effect.gen(function* () {
+          if (idleFlushClosed || (yield* Ref.get(rootRunFinalized))) return;
+          const routing = yield* Ref.get(eventRouting);
+          for (const event of assistantStreaming.takeHeld()) {
+            if (!routeProviderEvent(event, routeIdentity, routing)[0]) continue;
+            yield* ingestDelivered(event, event, true);
+          }
+        }).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("orchestration V2 failed to store held assistant text", {
+              runId: input.run.id,
+              cause,
+            }),
+          ),
+        );
         const ingestEvent = Effect.fnUntraced(function* ({
           event,
           accepted,
@@ -2104,7 +2136,7 @@ export const layer: Layer.Layer<
             { threadId: input.run.threadId, delegated: isDelegatedAppThread(input.appThread) },
           )
           .pipe(
-            Effect.ensuring(closeIdleFlush),
+            Effect.ensuring(Effect.andThen(storeHeldAssistantText, closeIdleFlush)),
             Effect.mapError((cause) => new RunExecutionIngestError({ runId: input.run.id, cause })),
             Effect.flatMap(() =>
               Effect.gen(function* () {
@@ -2320,6 +2352,8 @@ export const layer: Layer.Layer<
             Effect.ensuring(eventSubscription.close),
             Effect.forkDetach,
           );
+        ingestions.add(providerEventFiber);
+        providerEventFiber.addObserver(() => ingestions.delete(providerEventFiber));
 
         // A provider turn is a sign that the session is still alive. Keep
         // its already-issued MCP credential valid even when the agent goes

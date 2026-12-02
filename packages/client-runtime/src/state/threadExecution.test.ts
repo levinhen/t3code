@@ -12,6 +12,7 @@ import {
   RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ExecutionNode,
+  type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2RunStatus,
   type OrchestrationV2RuntimeRequest,
 } from "@t3tools/contracts";
@@ -20,7 +21,7 @@ import { createModelCapabilities, createModelSelection } from "@t3tools/shared/m
 import { usageLimitBlockedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { describe, expect, it } from "vite-plus/test";
 
-import { v2Projection } from "./orchestrationV2TestFixtures.ts";
+import { v2MessageRow, v2Projection } from "./orchestrationV2TestFixtures.ts";
 import {
   canResumeThread,
   deriveReportedModelSelection,
@@ -34,6 +35,7 @@ import {
   formatModelSelectionEffort,
   formatSubagentEffort,
   isBackgroundWorkStopPending,
+  joinKeptRunningReplies,
   presentPendingBackgroundWork,
   presentProviderGoal,
   presentRunStop,
@@ -913,5 +915,104 @@ describe("presentPendingBackgroundWork", () => {
       },
     ]);
     expect(presentation?.items[0]?.label).toBe("mv a.ts b.ts\ncat > b.ts <<'EOF'\nexport {};\nEOF");
+  });
+});
+
+describe("joinKeptRunningReplies", () => {
+  function row(
+    id: string,
+    runId: string,
+    item: Record<string, unknown>,
+  ): OrchestrationV2ProjectedTurnItem {
+    const base = v2MessageRow(id, 0);
+    return {
+      ...base,
+      item: { ...base.item, ...item, runId: RunId.make(runId) },
+    } as unknown as OrchestrationV2ProjectedTurnItem;
+  }
+  const reply = (id: string, runId: string, text: string, status = "completed") =>
+    row(id, runId, {
+      type: "assistant_message",
+      messageId: MessageId.make(id),
+      text,
+      streaming: false,
+      status,
+    });
+  const shutDown = (runId: string) =>
+    row(`${runId}:server-recovery`, runId, {
+      type: "system_notice",
+      message: "Cancelled because the server shut down before the provider work completed.",
+    });
+  const continued = (runId: string, keptRunning: boolean) =>
+    row(`${runId}:continuation`, runId, {
+      type: "notification",
+      source: { kind: "system" },
+      outcome: "updated",
+      summary: keptRunning
+        ? "T3 Code updated while this turn kept running"
+        : "T3 Code restarted and resumed this turn",
+      ...(keptRunning ? { keptRunning: true } : {}),
+    });
+  const shown = (rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) =>
+    rows.map(({ item }) =>
+      item.type === "assistant_message" ? `${item.id}: ${item.text}` : item.id,
+    );
+
+  it("joins a reply an update cut mid-table, after the restart notices", () => {
+    const rows = [
+      reply("before", "run:1", "| Model | Tokens |\n| :--- | ---: |\n| Opus | 10.", "cancelled"),
+      shutDown("run:1"),
+      continued("run:2", true),
+      reply("after", "run:2", "80M |\n"),
+    ];
+
+    expect(shown(joinKeptRunningReplies(rows))).toEqual([
+      "run:1:server-recovery",
+      "run:2:continuation",
+      "after: | Model | Tokens |\n| :--- | ---: |\n| Opus | 10.80M |\n",
+    ]);
+  });
+
+  it("joins every piece of a reply that kept running through two updates", () => {
+    const rows = [
+      reply("first", "run:1", "| a |\n| - |\n| 1", "cancelled"),
+      shutDown("run:1"),
+      continued("run:2", true),
+      reply("second", "run:2", " |\n| 2", "cancelled"),
+      shutDown("run:2"),
+      continued("run:3", true),
+      reply("third", "run:3", " |\n"),
+    ];
+
+    expect(shown(joinKeptRunningReplies(rows))).toEqual([
+      "run:1:server-recovery",
+      "run:2:continuation",
+      "run:2:server-recovery",
+      "run:3:continuation",
+      "third: | a |\n| - |\n| 1 |\n| 2 |\n",
+    ]);
+  });
+
+  it("leaves replies apart when the continuation prompted the agent again", () => {
+    const rows = [
+      reply("before", "run:1", "Partial", "cancelled"),
+      shutDown("run:1"),
+      continued("run:2", false),
+      reply("after", "run:2", "Picking up where I left off."),
+    ];
+
+    expect(joinKeptRunningReplies(rows)).toBe(rows);
+  });
+
+  it("leaves a reply apart when other work came between the update and its text", () => {
+    const rows = [
+      reply("before", "run:1", "Checking the build.", "cancelled"),
+      shutDown("run:1"),
+      continued("run:2", true),
+      row("thinking", "run:2", { type: "reasoning", text: "Thinking", streaming: false }),
+      reply("after", "run:2", "It passed."),
+    ];
+
+    expect(shown(joinKeptRunningReplies(rows))).toEqual(shown(rows));
   });
 });

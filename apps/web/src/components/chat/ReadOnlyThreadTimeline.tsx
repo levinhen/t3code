@@ -3,6 +3,7 @@ import {
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
   deriveThreadStructureRuntime,
+  joinKeptRunningReplies,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
 import {
@@ -62,7 +63,7 @@ export function ReadOnlyThreadTimeline(props: {
   const { resolvedTheme } = useTheme();
   // The rest is what ChatView derives from the same projection.
   const [projectQuestionHistory] = useState(() => createQuestionHistoryProjector());
-  const items = projectQuestionHistory(projection);
+  const items = joinKeptRunningReplies(projectQuestionHistory(projection));
   const entries = useIncrementalTimelineEntries(threadKey, {
     visibleTurnItems: items,
     optimisticMessages: NO_OPTIMISTIC_MESSAGES,

@@ -590,6 +590,73 @@ export function withoutUsageLimitNoticeRows<
   return rows.some(hidden) ? rows.filter((row) => !hidden(row)) : rows;
 }
 
+/**
+ * Joins a reply that an update split. A restart continuation that joined the turn the agent kept
+ * running leaves the earlier run's reply cut mid-text, and the agent's next text opens a message
+ * in the continuation. Shown apart, Markdown such as a table breaks, so the joined reply takes the
+ * later message's place, after the restart notices.
+ */
+export function joinKeptRunningReplies(
+  rows: OrchestrationV2ThreadProjection["visibleTurnItems"],
+): OrchestrationV2ThreadProjection["visibleTurnItems"] {
+  if (!rows.some(({ item }) => item.type === "notification" && item.keptRunning === true)) {
+    return rows;
+  }
+  const joined: Array<OrchestrationV2ThreadProjection["visibleTurnItems"][number]> = [];
+  for (const row of rows) {
+    const { item } = row;
+    const index = item.type === "assistant_message" ? cutReplyIndex(joined, row) : -1;
+    const earlier = joined[index]?.item;
+    if (item.type !== "assistant_message" || earlier?.type !== "assistant_message") {
+      joined.push(row);
+      continue;
+    }
+    const attachments = [...(earlier.attachments ?? []), ...(item.attachments ?? [])];
+    joined.splice(index, 1);
+    joined.push({
+      ...row,
+      item: {
+        ...item,
+        text: earlier.text + item.text,
+        ...(attachments.length === 0 ? {} : { attachments }),
+      },
+    });
+  }
+  return joined;
+}
+
+/** Where the reply that `row` goes on with sits in `rows`, or -1 when `row` starts its own. */
+function cutReplyIndex(
+  rows: OrchestrationV2ThreadProjection["visibleTurnItems"],
+  row: OrchestrationV2ThreadProjection["visibleTurnItems"][number],
+): number {
+  let index = rows.length - 1;
+  while (index >= 0 && rows[index]!.item.type === "checkpoint") index -= 1;
+  const notice = rows[index]?.item;
+  if (
+    row.item.runId === null ||
+    notice?.type !== "notification" ||
+    notice.keptRunning !== true ||
+    notice.runId !== row.item.runId
+  ) {
+    return -1;
+  }
+  // The earlier run ends with the notice that the server shut down under it.
+  index -= 1;
+  while (
+    index >= 0 &&
+    (rows[index]!.item.type === "checkpoint" || rows[index]!.item.type === "system_notice")
+  ) {
+    index -= 1;
+  }
+  const earlier = rows[index];
+  return earlier?.item.type === "assistant_message" &&
+    earlier.sourceThreadId === row.sourceThreadId &&
+    earlier.item.runId !== row.item.runId
+    ? index
+    : -1;
+}
+
 /** Whether a usage-limit recovery holds the thread's snooze, so its notice offers Wake now. */
 export function limitRecoveryOwnsSnooze(input: {
   readonly runId: RunId | null | undefined;

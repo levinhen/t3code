@@ -75,6 +75,13 @@ the agent, the continuation starts cold as before.
   that bypasses `process.kill` would kill handed-over agents.
 - A turn waiting on an approval, question, or other agent-initiated control request is not held. That
   request belongs to the old server's connection, so the turn takes the cold path.
+- The hold hands the next server only the agent output this server had not read, so this server must
+  store everything it read. Ingestion holds streamed text back until a Markdown boundary (or the
+  whole turn), so shutdown waits for ingestion to store that text after releasing sessions and
+  before reconciliation closes the runs.
+- A continuation that joins a held turn marks its notice `keptRunning`. The agent's next text then
+  continues the reply the earlier run left cut, and clients show the two as one message after the
+  restart notices (`joinKeptRunningReplies`), so a table or list is not split in two.
 - Claude Code CLIs are adopted by Claude session id with explicit launch compatibility checks
   (ignoring `--session-id` vs `--resume` while refusing forks, rollbacks, or model/permission/tool
   changes). The CLI accepts repeated `initialize` (replacing hooks) and `mcp_set_servers` mid-turn;

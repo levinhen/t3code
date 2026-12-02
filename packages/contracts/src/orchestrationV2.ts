@@ -1926,11 +1926,18 @@ const OrchestrationV2FeedbackRequestFields = {
   feedbackStatus: AgentFeedbackRequestStatus,
 } as const;
 
+/**
+ * A restart continuation that joined the turn its agent kept running across the restart, so the
+ * reply the earlier run left open goes on in this run.
+ */
+const NotificationKeptRunning = Schema.optional(Schema.Literal(true));
+
 export const OrchestrationV2TurnItem = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
     type: Schema.Literal("notification"),
     ...OrchestrationV2Notification.fields,
+    keptRunning: NotificationKeptRunning,
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
@@ -2877,6 +2884,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     ...OrchestrationV2TurnItemJsonBaseFields,
     type: Schema.Literal("notification"),
     ...OrchestrationV2Notification.fields,
+    keptRunning: NotificationKeptRunning,
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,

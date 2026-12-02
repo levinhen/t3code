@@ -10,6 +10,7 @@ import {
   type LinkedThreadFailure,
   type LinkedThreadTarget,
 } from "@t3tools/client-runtime/linked-thread";
+import { joinKeptRunningReplies } from "@t3tools/client-runtime/state/thread-execution";
 import {
   toolCallLines,
   turnItemDetailRevision,
@@ -276,7 +277,7 @@ export function LinkedThreadView(props: {
   const feed =
     projection === null
       ? []
-      : buildThreadFeed(projection.visibleTurnItems, {
+      : buildThreadFeed(joinKeptRunningReplies(projection.visibleTurnItems), {
           attempts: projection.attempts,
           nodes: projection.nodes,
           cache: feedCache,

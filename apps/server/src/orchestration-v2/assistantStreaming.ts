@@ -187,7 +187,17 @@ export function makeAssistantStreamingFilter(
         tracks.delete(key);
         return event;
       }
-      if (mode === "turn") return null;
+      if (mode === "turn") {
+        // Kept only for takeHeld; turn mode never flushes on idle.
+        tracks.set(key, {
+          text: "",
+          at: now,
+          held: event,
+          dueAt: Number.POSITIVE_INFINITY,
+          scan: EMPTY_SCAN,
+        });
+        return null;
+      }
       const previous = tracks.get(key);
       const delivered = previous?.text ?? "";
       const hold = (scan = previous?.scan ?? EMPTY_SCAN) => {
@@ -238,6 +248,15 @@ export function makeAssistantStreamingFilter(
         });
       }
       return due;
+    },
+    /** Returns every snapshot still held back, due or not, for ingestion that is ending. */
+    takeHeld(): ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event> {
+      const held = [...tracks.values()].flatMap((current) =>
+        current.held === null ? [] : [current.held],
+      );
+      tracks.clear();
+      nextDueAt = null;
+      return held;
     },
   };
 }

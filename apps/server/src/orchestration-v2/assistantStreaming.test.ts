@@ -39,6 +39,8 @@ type Step =
   | { readonly id: string; readonly at: number; readonly text: string; readonly shows: string }
   // Held snapshots due by `idle` ms, delivered whole.
   | { readonly idle: number; readonly shows: ReadonlyArray<string> }
+  // Every snapshot still held when ingestion ends, due or not.
+  | { readonly held: ReadonlyArray<string> }
   | { readonly dueAt: number | null };
 
 const createdAt = DateTime.makeUnsafe(0);
@@ -187,7 +189,25 @@ it.each<{ readonly name: string; readonly mode?: "turn"; readonly steps: Readonl
   {
     name: "turn mode",
     mode: "turn",
-    steps: [{ at: 0, text: "A\n\nB", shows: null }, { dueAt: null }],
+    steps: [
+      { at: 0, text: "A\n\nB", shows: null },
+      { dueAt: null },
+      { held: ["A\n\nB"] },
+      { held: [] },
+    ],
+  },
+  {
+    name: "a table row held when ingestion ends",
+    steps: [
+      { at: 0, text: "Intro.\n\n| a |\n|---|\n| 1", shows: "Intro.\n\n" },
+      { held: ["Intro.\n\n| a |\n|---|\n| 1"] },
+      { dueAt: null },
+      { held: [] },
+    ],
+  },
+  {
+    name: "a finished message when ingestion ends",
+    steps: [{ at: 0, text: "A\n\nB", shows: "A\n\n" }, { at: 100, final: "A\n\nB." }, { held: [] }],
   },
 ])("paragraph streaming holds and idle-delivers $name", ({ mode, steps }) => {
   const filter = makeAssistantStreamingFilter(mode ?? "paragraph", 800);
@@ -195,6 +215,7 @@ it.each<{ readonly name: string; readonly mode?: "turn"; readonly steps: Readonl
     if ("dueAt" in step) assert.equal(filter.nextIdleFlushAt(), step.dueAt);
     else if ("idle" in step)
       assert.deepEqual(filter.takeIdleFlushes(step.idle).map(shown), [...step.shows]);
+    else if ("held" in step) assert.deepEqual(filter.takeHeld().map(shown), [...step.held]);
     else if ("final" in step)
       assert.equal(shown(filter.filter(snapshot("m", step.final, false), step.at)), step.final);
     else

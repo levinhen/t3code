@@ -16,6 +16,7 @@ import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -36,6 +37,7 @@ import * as LegacyV1ThreadImporter from "./orchestration-v2/legacy/LegacyV1Threa
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as ProviderRuntimeRecovery from "./orchestration-v2/ProviderRuntimeRecoveryService.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as RunExecution from "./orchestration-v2/RunExecutionService.ts";
 import * as ThreadLaunch from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
@@ -458,6 +460,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
   const providerRuntimeRecovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const runExecution = yield* RunExecution.RunExecutionServiceV2;
   const agentAwarenessRelay = yield* AgentAwarenessRelay.AgentAwarenessRelay;
   const lifecycleEvents = yield* ServerLifecycleEvents.ServerLifecycleEvents;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -487,6 +490,15 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         // Only turns the next server continues are handed over; the rest stop with their sessions.
         Effect.flatMap(HotSwap.handOffRunningAgents),
         Effect.ensuring(providerSessions.shutdown),
+      );
+      // Released sessions end their runs' ingestion, which stores the text it held back. The
+      // reconciliation below closes those runs' messages, so it waits, within the launcher's deadline.
+      yield* runExecution.awaitIngestionEnded.pipe(
+        Effect.timeoutOrElse({
+          duration: Duration.seconds(1),
+          orElse: () =>
+            Effect.logWarning("Run ingestion did not end before shutdown reconciliation"),
+        }),
       );
       const reconciliation = yield* providerRuntimeRecovery.reconcile("shutdown");
       yield* Effect.logInfo("V2 orchestration shutdown reconciliation completed", reconciliation);

@@ -1110,6 +1110,7 @@ it.effect("says a restart continuation's turn kept running when the agent was ha
         type: "notification",
         summary: "T3 Code updated while this turn kept running",
         detail: "The agent kept working through the update, so it was not asked to continue.",
+        keptRunning: true,
       });
     }).pipe(Effect.provide(layerTest));
   }),
@@ -4802,7 +4803,7 @@ function runBackgroundItemScenario(
   options?: {
     readonly onIngest?: (
       event: ProviderAdapter.ProviderAdapterV2Event,
-      write: { readonly inSharedCommit: boolean },
+      write: { readonly inSharedCommit: boolean; readonly ifRunCurrent: boolean },
     ) => Effect.Effect<void>;
     // Consumes through the real commit coordinator, as the event sink does.
     readonly batched?: boolean;
@@ -4881,7 +4882,12 @@ function runBackgroundItemScenario(
             ingestNormalized: (input) => {
               const write = Effect.gen(function* () {
                 const event = input.event;
-                yield* options?.onIngest?.(event, { inSharedCommit }) ?? Effect.void;
+                yield* (
+                  options?.onIngest?.(event, {
+                    inSharedCommit,
+                    ifRunCurrent: input.writeIfRunCurrent !== undefined,
+                  }) ?? Effect.void
+                );
                 if (event.type === "turn_item.updated") {
                   yield* Ref.update(observed, (current) => [
                     ...current,
@@ -5189,6 +5195,55 @@ it.effect.each([
       'turn_item.updated:streaming:"First.\\n\\nWaiting on the build.\\n\\nRunning"',
       `message.updated:final:"First.\\n\\nWaiting on the build.\\n\\nRunning tests passed." in commit`,
       `turn_item.updated:final:"First.\\n\\nWaiting on the build.\\n\\nRunning tests passed." in commit`,
+    ]);
+  }),
+);
+
+// regression: a hot swap cut the reply mid-table; the old server dropped text it held back
+it.effect("stores the text it held back when server shutdown interrupts ingestion", () =>
+  Effect.gen(function* () {
+    const key = "held-text-shutdown";
+    const ids = backgroundScenarioIds(key);
+    const providerEvents = yield* Queue.unbounded<
+      ProviderAdapter.ProviderAdapterV2Event,
+      Cause.Done
+    >();
+    const written = yield* Ref.make<ReadonlyArray<string>>([]);
+    const firstWritten = yield* Deferred.make<void>();
+    const scenario = yield* runBackgroundItemScenario(key, () => Stream.fromQueue(providerEvents), {
+      onIngest: (event, write) => {
+        if (event.type !== "turn_item.updated" || event.turnItem.type !== "assistant_message") {
+          return Effect.void;
+        }
+        const entry = `${JSON.stringify(event.turnItem.text)}${write.ifRunCurrent ? " if run current" : ""}`;
+        return Ref.update(written, (current) => [...current, entry]).pipe(
+          Effect.andThen(Deferred.succeed(firstWritten, undefined)),
+        );
+      },
+    }).pipe(Effect.forkChild);
+
+    yield* Queue.offer(providerEvents, {
+      type: "turn_item.updated",
+      driver,
+      turnItem: {
+        ...makeLinkedChildTurnItemFixture({ ids, driver, type: "assistant_message" }),
+        id: ids.itemId,
+        threadId: ids.threadId,
+        runId: ids.runId,
+        nodeId: ids.rootNodeId,
+        providerTurnId: ids.rootProviderTurnId,
+        text: "Usage:\n\n| Model | Tokens |\n| :--- | ---: |\n| Opus | 10.",
+        streaming: true,
+      },
+    } as ProviderAdapter.ProviderAdapterV2Event);
+    yield* Deferred.await(firstWritten);
+    // Server shutdown interrupts session subscribers and leaves the run to restart recovery.
+    yield* Queue.interrupt(providerEvents);
+    yield* Fiber.join(scenario);
+
+    assert.deepEqual(yield* Ref.get(written), [
+      '"Usage:\\n\\n"',
+      '"Usage:\\n\\n| Model | Tokens |\\n| :--- | ---: |\\n| Opus | 10." if run current',
     ]);
   }),
 );
