@@ -268,6 +268,66 @@ describe("sidebar quick delete", () => {
     await expect.element(deleteIn("sidebar-row-slim", "settled question")).toBeInTheDocument();
     await expect.element(deleteIn("sidebar-row-folder", "long task")).not.toBeInTheDocument();
   });
+
+  it("keeps Delete and Settle clickable side by side on a hovered folder row", async () => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    const web = project("web");
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useProjects).mockReturnValue([web]);
+    using _serverConfigs = vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          web.environmentId,
+          {
+            scratchWorkspaceRoot: null,
+            shellThreadFamilies: false,
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      makeThreadFixture({
+        environmentId: web.environmentId,
+        projectId: web.id,
+        id: ThreadId.make("quick"),
+        title: "quick question",
+        runCount: 1,
+      }),
+    ]);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: scopeProjectRef(web.environmentId, web.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const row = screen.getByTestId("sidebar-row-folder").filter({ hasText: "quick question" });
+    await userEvent.hover(row);
+    // The hover swaps the time label out of flow; an invisible label over a button eats its clicks.
+    // Mid fade a button paints above the label anyway, so hit-test once it is fully shown.
+    for (const name of ["Delete thread", "Settle thread"]) {
+      const button = row.getByRole("button", { name }).element();
+      await vi.waitFor(() => expect(getComputedStyle(button).opacity).toBe("1"));
+      const box = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      expect(button.contains(hit), name).toBe(true);
+    }
+  });
 });
 
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them

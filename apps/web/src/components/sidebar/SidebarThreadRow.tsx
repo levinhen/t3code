@@ -1606,10 +1606,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     className={cn(
                       "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
                       !isWoke && "group-any-hover/sidebar-row:opacity-0",
-                      // Out of flow so the hidden label leaves room for Delete beside the action.
+                      // Out of flow so the hidden label leaves room for Delete beside the action;
+                      // positioned, it paints over the static buttons, so it must not take clicks.
                       showDeleteButton &&
                         !isWoke &&
-                        "group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
+                        "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                     )}
                   >
                     {variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
@@ -1670,7 +1671,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                             type="button"
                             aria-label={gt("Delete thread")}
                             onClick={handleDeleteClick}
-                            className="pointer-events-none absolute inset-y-0 right-0 inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-destructive-foreground focus-visible:pointer-events-auto focus-visible:static focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100"
+                            className="pointer-events-none absolute inset-y-0 right-0 inline-flex cursor-pointer items-center self-stretch rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-destructive-foreground focus-visible:pointer-events-auto focus-visible:static focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100"
                           />
                         }
                       >
@@ -1690,7 +1691,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                         onPointerDown={handleActionPointerDown}
                         className={cn(
                           "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                          (isWoke || showDeleteButton) && "group-any-hover/sidebar-row:static",
+                          (isWoke || showDeleteButton) &&
+                            "group-any-hover/sidebar-row:static group-any-hover/sidebar-row:self-stretch",
                         )}
                       >
                         <AlarmClockOffIcon className="mb-px size-3" />
@@ -1707,7 +1709,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                             onPointerDown={handleActionPointerDown}
                             className={cn(
                               "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                              (isWoke || showDeleteButton) && "group-any-hover/sidebar-row:static",
+                              (isWoke || showDeleteButton) &&
+                                "group-any-hover/sidebar-row:static group-any-hover/sidebar-row:self-stretch",
                             )}
                           />
                         }
@@ -1729,7 +1732,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                             onPointerDown={handleActionPointerDown}
                             className={cn(
                               "pointer-events-none absolute inset-y-0 right-0 -mr-2 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                              (isWoke || showDeleteButton) && "group-any-hover/sidebar-row:static",
+                              (isWoke || showDeleteButton) &&
+                                "group-any-hover/sidebar-row:static group-any-hover/sidebar-row:self-stretch",
                             )}
                           />
                         }
