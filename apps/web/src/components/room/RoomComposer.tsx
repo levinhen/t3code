@@ -56,7 +56,7 @@ import {
   RoomMentionSpeakersContext,
 } from "./RoomMentionNode";
 import { RoomDraftFiles } from "./RoomAttachments";
-import { RoomAvatar, RoomModelChip, RoomSpeakerChip } from "./RoomSpeaker";
+import { RoomAvatar, RoomModelChip, roomNameColor, RoomSpeakerChip } from "./RoomSpeaker";
 
 type DraftFile = ComposerImageAttachment | ComposerFileAttachment;
 
@@ -467,7 +467,7 @@ export function RoomComposer({
                   <span className="flex min-w-0 items-center gap-2">
                     <RoomAvatar speaker={speaker} size="sm" />
                     <span className="flex min-w-0 flex-col">
-                      <span className="truncate">{speaker.name}</span>
+                      <span className={cn("truncate", roomNameColor(speaker))}>{speaker.name}</span>
                       <span className="truncate text-xs text-muted-foreground">
                         {speaker.title === null
                           ? `@${speaker.handle}`

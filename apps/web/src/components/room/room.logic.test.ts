@@ -8,6 +8,7 @@ import {
   roomInviteTitle,
   roomSpeakerModelName,
   roomTitlePrefix,
+  rosterFoldsMember,
   typedMentions,
 } from "./room.logic";
 
@@ -73,6 +74,20 @@ it("names a member by its model and abbreviated effort, the default effort when 
   expect(roomSpeakerModelName({ ...selection(), model: "gone" }, provider)).toBe("gone");
 });
 
+it("folds a settled member away in the roster unless it works or waits on the user", () => {
+  expect(rosterFoldsMember(true, "idle")).toBe(true);
+  expect(rosterFoldsMember(true, "failed")).toBe(true);
+  expect(rosterFoldsMember(false, "idle")).toBe(false);
+  for (const status of [
+    "working",
+    "working-private",
+    "queued",
+    "needs-approval",
+    "asking",
+  ] as const)
+    expect(rosterFoldsMember(true, status)).toBe(false);
+});
+
 it("cuts a thread title to its first few characters, counting CJK as wide", () => {
   expect(roomTitlePrefix("实现群聊（Room）Phase 2")).toBe("实现群聊（Room）…");
   expect(roomTitlePrefix("Room member Alpha")).toBe("Room member Alph…");
@@ -95,6 +110,12 @@ describe("room invites", () => {
     expect(
       roomInviteFor(candidate("codex", "gpt-6.2-sol"), ["codex", "codex-2"], thread).speaker.handle,
     ).toBe("codex-3");
+  });
+
+  it("gives a new member the color after the members and invites before it", () => {
+    const thread = ThreadId.make("thread-new");
+    const invite = roomInviteFor(candidate("codex", "gpt-6.2-sol"), ["claude", "codex"], thread);
+    expect(invite.speaker.tone).toBe(2);
   });
 
   it("titles the new thread after the message, without its mentions", () => {

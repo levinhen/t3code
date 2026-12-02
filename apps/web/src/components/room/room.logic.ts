@@ -27,6 +27,11 @@ export interface RoomSpeaker {
   readonly name: string;
   readonly title: string | null;
   readonly provider: ProviderInstanceEntry | undefined;
+  /**
+   * Its place in the room's join order, which picks its name color: members of one model share a
+   * name, so the color tells them apart. Null for one no longer in the room.
+   */
+  readonly tone: number | null;
 }
 
 /** A model the user can bring into the room by mentioning it. */
@@ -45,7 +50,10 @@ export interface RoomComposerInvite {
   readonly selection: ModelSelection;
 }
 
-/** The member a picked model becomes, under the first handle no member or other invite holds. */
+/**
+ * The member a picked model becomes, under the first handle no member or other invite holds. It
+ * joins after them, so its color comes next.
+ */
 export function roomInviteFor(
   candidate: RoomModelCandidate,
   takenHandles: ReadonlyArray<string>,
@@ -60,7 +68,14 @@ export function roomInviteFor(
   );
   return {
     selection: candidate.selection,
-    speaker: { threadId, handle, name: candidate.name, title: null, provider: candidate.provider },
+    speaker: {
+      threadId,
+      handle,
+      name: candidate.name,
+      title: null,
+      provider: candidate.provider,
+      tone: takenHandles.length,
+    },
   };
 }
 
@@ -187,6 +202,11 @@ const MEMBER_STATUS_LABEL = {
 
 export function roomMemberStatusLabel(status: RoomMemberStatus, resolve: MessageResolver = m) {
   return resolve(MEMBER_STATUS_LABEL[status]);
+}
+
+/** Whether the roster folds a member away: its thread is settled and nothing of it is live. */
+export function rosterFoldsMember(settled: boolean, status: RoomMemberStatus): boolean {
+  return settled && (status === "idle" || status === "failed");
 }
 
 /** Whom the user's message wakes when it mentions no one. */

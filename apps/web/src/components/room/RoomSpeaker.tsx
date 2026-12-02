@@ -11,8 +11,29 @@ import {
 } from "./room.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
+// Literal class names, so Tailwind finds them. Ordered so the first members differ the most.
+const TONES = [
+  { name: "text-sky-600 dark:text-sky-400", ring: "border-sky-500" },
+  { name: "text-orange-600 dark:text-orange-400", ring: "border-orange-500" },
+  { name: "text-emerald-600 dark:text-emerald-400", ring: "border-emerald-500" },
+  { name: "text-fuchsia-600 dark:text-fuchsia-400", ring: "border-fuchsia-500" },
+  { name: "text-amber-700 dark:text-amber-400", ring: "border-amber-500" },
+  { name: "text-violet-600 dark:text-violet-400", ring: "border-violet-500" },
+  { name: "text-teal-600 dark:text-teal-400", ring: "border-teal-500" },
+  { name: "text-rose-600 dark:text-rose-400", ring: "border-rose-500" },
+  { name: "text-lime-700 dark:text-lime-400", ring: "border-lime-500" },
+  { name: "text-indigo-600 dark:text-indigo-400", ring: "border-indigo-500" },
+] as const;
+
+const toneOf = (tone: number | null) => (tone === null ? null : TONES[tone % TONES.length]!);
+
+/** The text color of a member's name; plain for one no longer in the room. */
+export function roomNameColor(speaker: Pick<RoomSpeaker, "tone">): string {
+  return toneOf(speaker.tone)?.name ?? "text-foreground";
+}
+
 export function RoomAvatar(props: {
-  readonly speaker: Pick<RoomSpeaker, "handle" | "provider">;
+  readonly speaker: Pick<RoomSpeaker, "handle" | "provider" | "tone">;
   readonly size?: "xs" | "sm";
   readonly className?: string;
 }) {
@@ -24,6 +45,7 @@ export function RoomAvatar(props: {
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full border bg-card",
         size === "xs" ? "size-4" : size === "sm" ? "size-5" : "size-8",
+        toneOf(props.speaker.tone)?.ring,
         props.className,
       )}
     >
@@ -55,7 +77,9 @@ export function RoomSpeakerChip(props: { readonly speaker: RoomSpeaker }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <RoomAvatar speaker={props.speaker} size="sm" />
-      <span className="truncate">{roomSpeakerLabel(props.speaker)}</span>
+      <span className={cn("truncate", roomNameColor(props.speaker))}>
+        {roomSpeakerLabel(props.speaker)}
+      </span>
     </span>
   );
 }
@@ -65,7 +89,10 @@ export function RoomModelChip(props: { readonly candidate: RoomModelCandidate })
   const { candidate } = props;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <RoomAvatar speaker={{ handle: candidate.name, provider: candidate.provider }} size="sm" />
+      <RoomAvatar
+        speaker={{ handle: candidate.name, provider: candidate.provider, tone: null }}
+        size="sm"
+      />
       <span className="truncate">{candidate.name}</span>
     </span>
   );
@@ -79,7 +106,7 @@ function RoomSpeakerName(props: {
   const gt = useGT();
   const content = (
     <>
-      <span className="shrink-0 font-medium text-foreground">{speaker.name}</span>
+      <span className={cn("shrink-0 font-medium", roomNameColor(speaker))}>{speaker.name}</span>
       {speaker.title === null ? null : (
         <span className="min-w-0 truncate text-muted-foreground">
           {`(${roomTitlePrefix(speaker.title)})`}

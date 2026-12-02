@@ -191,12 +191,14 @@ function LoadedRoomView(props: {
     const shell = shellOf(threadId);
     const current = selection ?? shell?.modelSelection ?? null;
     const provider = providers.find((entry) => entry.instanceId === current?.instanceId);
+    const joinIndex = room.members.findIndex((member) => member.threadId === threadId);
     return {
       threadId,
       handle,
       name: current === null ? `@${handle}` : roomSpeakerModelName(current, provider),
       title: shell?.title ?? null,
       provider,
+      tone: joinIndex === -1 ? null : joinIndex,
     };
   };
   const projectionOf = (threadId: ThreadId) =>

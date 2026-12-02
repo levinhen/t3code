@@ -18,11 +18,12 @@ import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { AddRoomMemberDialog } from "./AddRoomMemberDialog";
-import { roomMemberStatusLabel, type RoomSpeaker } from "./room.logic";
-import { RoomAvatar } from "./RoomSpeaker";
+import { roomMemberStatusLabel, rosterFoldsMember, type RoomSpeaker } from "./room.logic";
+import { RoomAvatar, roomNameColor } from "./RoomSpeaker";
 
 export interface RoomRosterMember {
   readonly member: RoomMember;
@@ -57,8 +58,27 @@ export function RoomRoster(props: {
 }) {
   const gt = useGT();
   const [adding, setAdding] = useState(false);
+  const [settledOpen, setSettledOpen] = useState(false);
   const newThread = useNewThreadHandler();
   const projectOf = props.members.find((entry) => entry.shell !== null)?.shell?.projectId ?? null;
+  const isFolded = (entry: RoomRosterMember) =>
+    rosterFoldsMember(entry.shell?.settledOverride === "settled", entry.status);
+  const shown = props.members.filter((entry) => !isFolded(entry));
+  const settled = props.members.filter(isFolded);
+  const row = (entry: RoomRosterMember) => (
+    <RosterRow
+      key={entry.member.threadId}
+      environmentId={props.environmentId}
+      entry={entry}
+      canOperate={props.canOperate}
+      onRename={props.onRename}
+      onMute={props.onMute}
+      onRemove={props.onRemove}
+      onStop={props.onStop}
+      onMention={props.onMention}
+      onShowBeside={props.onShowBeside}
+    />
+  );
   return (
     <aside
       className="hidden w-72 shrink-0 flex-col border-s bg-background lg:flex"
@@ -66,25 +86,22 @@ export function RoomRoster(props: {
     >
       <div className="flex h-(--workspace-header-height,3rem) items-center border-b px-3 text-sm font-medium">
         <T>Members</T>
-        <span className="ms-1.5 text-xs tabular-nums text-muted-foreground">
-          {props.members.length}
-        </span>
+        <span className="ms-1.5 text-xs tabular-nums text-muted-foreground">{shown.length}</span>
       </div>
       <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
-        {props.members.map((entry) => (
-          <RosterRow
-            key={entry.member.threadId}
-            environmentId={props.environmentId}
-            entry={entry}
-            canOperate={props.canOperate}
-            onRename={props.onRename}
-            onMute={props.onMute}
-            onRemove={props.onRemove}
-            onStop={props.onStop}
-            onMention={props.onMention}
-            onShowBeside={props.onShowBeside}
-          />
-        ))}
+        {shown.map(row)}
+        {settled.length === 0 ? null : (
+          <li>
+            <CollapsibleSectionHeader
+              expanded={settledOpen}
+              onClick={() => setSettledOpen((current) => !current)}
+              accessory={<span className="font-normal tabular-nums">{settled.length}</span>}
+            >
+              {gt("Settled", { $context: "sidebar section" })}
+            </CollapsibleSectionHeader>
+            {settledOpen ? <ul className="flex flex-col gap-1">{settled.map(row)}</ul> : null}
+          </li>
+        )}
         <li className="px-2 py-1 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">
             <T>You</T>
@@ -187,7 +204,9 @@ function RosterRow(props: {
               />
             </form>
           ) : (
-            <span className="min-w-0 truncate text-sm font-medium">{speaker.name}</span>
+            <span className={cn("min-w-0 truncate text-sm font-medium", roomNameColor(speaker))}>
+              {speaker.name}
+            </span>
           )}
           {member.mutedAt === null ? null : (
             <Badge variant="secondary">

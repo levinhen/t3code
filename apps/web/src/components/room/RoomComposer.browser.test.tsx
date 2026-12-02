@@ -56,6 +56,7 @@ const member = (handle: string, name = handle, title: string | null = null): Roo
   name,
   title,
   provider: undefined,
+  tone: 0,
 });
 const opus = member("claude", "Opus 5.5 xh", "实现群聊 Phase 2");
 const gpt = member("codex", "GPT-6.2 high", "Review the room UI");

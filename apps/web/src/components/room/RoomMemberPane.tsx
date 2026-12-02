@@ -3,11 +3,12 @@ import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ExternalLinkIcon, XIcon } from "lucide-react";
 
+import { cn } from "~/lib/utils";
 import { ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
 import { Button } from "../ui/button";
 import { ignore, noAttachmentUrls, turnItemSourceFor } from "./RoomRunBlock";
 import { type RoomSpeaker } from "./room.logic";
-import { RoomAvatar } from "./RoomSpeaker";
+import { RoomAvatar, roomNameColor } from "./RoomSpeaker";
 
 /**
  * A member's whole thread beside the room: every run, private ones included, as its own thread
@@ -30,7 +31,9 @@ export function RoomMemberPane(props: {
       <div className="flex h-(--workspace-header-height,3rem) shrink-0 items-center gap-2 border-b px-3">
         <RoomAvatar speaker={speaker} className="size-6" />
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium">{speaker.name}</span>
+          <span className={cn("truncate text-sm font-medium", roomNameColor(speaker))}>
+            {speaker.name}
+          </span>
           {speaker.title === null ? null : (
             <span className="truncate text-xs text-muted-foreground">{speaker.title}</span>
           )}

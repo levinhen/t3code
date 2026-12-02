@@ -57,6 +57,7 @@ const speaker = {
   name: "GPT xh",
   title: "Fix the build",
   provider: undefined,
+  tone: 0,
 };
 
 it("counts the files a run changed once its checkpoint lands", async () => {
@@ -141,6 +142,7 @@ it("expands a member's run into its timeline", async () => {
         name: "GPT xh",
         title: "Fix the build",
         provider: undefined,
+        tone: 0,
       }}
       onMention={undefined}
       renderPost={() => null}

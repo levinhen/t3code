@@ -14,6 +14,7 @@ const speaker = {
   name: "GPT 6.2 h",
   title: "Fix the build",
   provider: undefined,
+  tone: 0,
 };
 
 it("shows a member's thread beside the room until it is closed", async () => {

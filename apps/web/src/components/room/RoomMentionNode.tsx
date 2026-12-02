@@ -2,8 +2,9 @@ import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { createContext, use } from "react";
 
+import { cn } from "~/lib/utils";
 import { type RoomSpeaker, roomSpeakerLabel } from "./room.logic";
-import { RoomAvatar } from "./RoomSpeaker";
+import { RoomAvatar, roomNameColor } from "./RoomSpeaker";
 
 export const ROOM_MENTION_NODE = "roomMention";
 
@@ -25,7 +26,9 @@ function RoomMentionView({ node }: NodeViewProps) {
       ) : (
         <>
           <RoomAvatar speaker={speaker} size="xs" />
-          <span className="truncate">{roomSpeakerLabel(speaker)}</span>
+          <span className={cn("truncate", roomNameColor(speaker))}>
+            {roomSpeakerLabel(speaker)}
+          </span>
         </>
       )}
     </NodeViewWrapper>
