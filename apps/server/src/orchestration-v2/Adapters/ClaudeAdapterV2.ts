@@ -1033,6 +1033,10 @@ export interface ClaudeAgentSdkQueryRunnerShape {
     ForkSessionResult & { readonly headMessageId?: string },
     ClaudeAgentSdkQueryRunnerError
   >;
+  /** Whether resuming the session can start at this message; Claude drops history before a compaction. */
+  readonly canResumeAt: (
+    input: ClaudeAgentSdkResumePointInput,
+  ) => Effect.Effect<boolean, ClaudeAgentSdkQueryRunnerError>;
   readonly subagentLaunchToolUseId: (
     input: ClaudeAgentSdkSubagentLookupInput,
   ) => Effect.Effect<string | null, ClaudeAgentSdkQueryRunnerError>;
@@ -1054,6 +1058,12 @@ export interface ClaudeAgentSdkSessionForkInput {
   readonly environment: NodeJS.ProcessEnv;
   readonly threadId: ThreadId;
   readonly providerSessionId: OrchestrationV2ProviderSession["id"];
+}
+
+export interface ClaudeAgentSdkResumePointInput {
+  readonly sessionId: string;
+  readonly messageId: string;
+  readonly environment: NodeJS.ProcessEnv;
 }
 
 export interface ClaudeAgentSdkSubagentLookupInput {
@@ -2468,6 +2478,22 @@ export const layerQueryRunner: Layer.Layer<
             )
           : result.headMessageId;
         return headMessageId === undefined ? result : { ...result, headMessageId };
+      }),
+      canResumeAt: Effect.fn("ClaudeAgentSdkQueryRunner.canResumeAt")(function* (
+        input: ClaudeAgentSdkResumePointInput,
+      ) {
+        // getSessionMessages loads what a resume loads, so it also drops history before a compaction.
+        const messages = yield* runClaudeWorker({
+          method: "getSessionMessages",
+          sessionId: input.sessionId,
+          environment: input.environment,
+        }).pipe(
+          Effect.flatMap(decodeClaudeHistoryMessages),
+          Effect.mapError((cause) => queryRunnerError(cause, "getSessionMessages")),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Effect.provideService(Path.Path, path),
+        );
+        return messages.some((message) => message.uuid === input.messageId);
       }),
       subagentLaunchToolUseId: Effect.fn("ClaudeAgentSdkQueryRunner.subagentLaunchToolUseId")(
         function* (input: ClaudeAgentSdkSubagentLookupInput) {
@@ -15811,6 +15837,44 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         });
         yield* Effect.addFinalizer(() => closeSession());
 
+        // A fork remaps message ids, so a cursor recorded before a rollback fork only exists in
+        // the session that rollback forked from.
+        const forkClaudeHistory = Effect.fnUntraced(function* (forkInput: {
+          readonly providerThread: OrchestrationV2ProviderThread;
+          readonly upToMessageId: string | undefined;
+          readonly threadId: ThreadId;
+        }) {
+          const nativeThreadId = yield* getNativeThreadId(forkInput.providerThread);
+          const candidates =
+            forkInput.upToMessageId === undefined
+              ? [nativeThreadId]
+              : [
+                  nativeThreadId,
+                  ...(forkInput.providerThread.nativeMetadata?.claudeEarlierSessionIds ?? []),
+                ];
+          const fork = (sessionId: string) =>
+            queryRunner.forkSession({
+              sessionId,
+              // A moved project still has its transcript under the original cwd.
+              // Let the SDK find the session by ID within this Claude home.
+              options:
+                forkInput.upToMessageId === undefined
+                  ? {}
+                  : { upToMessageId: forkInput.upToMessageId },
+              environment: adapterOptions.environment,
+              threadId: forkInput.threadId,
+              providerSessionId: input.providerSessionId,
+            });
+          const [first, ...rest] = candidates;
+          let forked = fork(first!);
+          for (const sessionId of rest) forked = forked.pipe(Effect.catch(() => fork(sessionId)));
+          const result = yield* forked;
+          yield* Ref.update(openedNativeThreads, (current) =>
+            new Set(current).add(result.sessionId),
+          );
+          return result;
+        });
+
         // Metadata-only transcripts cannot be resumed or recreated; fail resumeThread to trigger a fresh session and handoff.
         const claudeTranscriptState = Effect.fn("ClaudeAdapterV2.claudeTranscriptState")(function* (
           nativeThreadId: string,
@@ -16454,19 +16518,52 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
               const { claudeDeliveredAppContext: _delivered, ...nativeMetadata } =
                 rollbackInput.providerThread.nativeMetadata ?? {};
+              // A compaction after the target hides it from resume; only a fork up to it can keep that history.
+              const resumable =
+                resumeSessionAt === null ||
+                (yield* queryRunner
+                  .canResumeAt({
+                    sessionId: nativeThreadId,
+                    messageId: resumeSessionAt,
+                    environment: adapterOptions.environment,
+                  })
+                  .pipe(Effect.orElseSucceed(() => true)));
+              const forked = resumable
+                ? null
+                : yield* forkClaudeHistory({
+                    providerThread: rollbackInput.providerThread,
+                    upToMessageId: resumeSessionAt ?? undefined,
+                    threadId: input.threadId,
+                  });
+              const headId = forked === null ? resumeSessionAt : (forked.headMessageId ?? null);
               return {
                 providerThread: {
                   ...rollbackInput.providerThread,
-                  ...(rollbackInput.providerThread.nativeMetadata === null
-                    ? {}
-                    : { nativeMetadata }),
+                  ...(forked === null
+                    ? rollbackInput.providerThread.nativeMetadata === null
+                      ? {}
+                      : { nativeMetadata }
+                    : {
+                        nativeThreadRef: {
+                          driver: CLAUDE_PROVIDER,
+                          nativeId: forked.sessionId,
+                          strength: "strong" as const,
+                        },
+                        nativeMetadata: {
+                          ...nativeMetadata,
+                          claudeEarlierSessionIds: [
+                            nativeThreadId,
+                            ...(nativeMetadata.claudeEarlierSessionIds ?? []),
+                          ],
+                        },
+                      }),
                   providerSessionId: input.providerSessionId,
                   nativeConversationHeadRef:
-                    resumeSessionAt === null
+                    headId === null
                       ? null
                       : {
                           driver: CLAUDE_PROVIDER,
-                          nativeId: resumeSessionAt,
+                          nativeId: headId,
                           strength: "weak" as const,
                         },
                   status: "idle" as const,
@@ -16502,22 +16599,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
               const sourceNativeThreadId = yield* getNativeThreadId(forkInput.sourceProviderThread);
               yield* closeLiveQueryForNativeThread(sourceNativeThreadId);
-              const upToMessageId = yield* resolveClaudeForkUpToMessageId(forkInput);
-              // A moved project still has its transcript under the original cwd.
-              // Let the SDK find the session by ID within this Claude home.
-              const forkOptions: ForkSessionOptions =
-                upToMessageId === undefined ? {} : { upToMessageId };
-              const forked = yield* queryRunner.forkSession({
-                sessionId: sourceNativeThreadId,
-                options: forkOptions,
-                environment: adapterOptions.environment,
+              const forked = yield* forkClaudeHistory({
+                providerThread: forkInput.sourceProviderThread,
+                upToMessageId: yield* resolveClaudeForkUpToMessageId(forkInput),
                 threadId: forkInput.targetThreadId,
-                providerSessionId: input.providerSessionId,
-              });
-              yield* Ref.update(openedNativeThreads, (current) => {
-                const updated = new Set(current);
-                updated.add(forked.sessionId);
-                return updated;
               });
               const now = yield* DateTime.now;
               // Native forks retain document/image history. Inherit full current

@@ -1381,6 +1381,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
           forkSession: () => Effect.die("unused"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -1511,6 +1512,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
           forkSession: () => Effect.die("unused"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -1646,6 +1648,7 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
         forkSession: () => Effect.die("unused"),
         subagentLaunchToolUseId: () => Effect.succeed(null),
         subagentModel: () => Effect.succeed(null),
+        canResumeAt: () => Effect.succeed(true),
         assertComplete: Effect.void,
       },
     });
@@ -1953,6 +1956,7 @@ describe("ClaudeAdapterV2 provider installation gate", () => {
           forkSession: () => Effect.die("unused"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -2071,6 +2075,7 @@ describe("ClaudeAdapterV2 user tools", () => {
             forkSession: () => Effect.die("unused"),
             subagentLaunchToolUseId: () => Effect.succeed(null),
             subagentModel: () => Effect.succeed(null),
+            canResumeAt: () => Effect.succeed(true),
             assertComplete: Effect.void,
           },
         });
@@ -2282,6 +2287,7 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
       forkSession: () => Effect.die("unused"),
       subagentLaunchToolUseId: () => Effect.succeed(null),
       subagentModel: () => Effect.succeed(null),
+      canResumeAt: () => Effect.succeed(true),
       assertComplete: Effect.void,
     }),
   );
@@ -2377,6 +2383,7 @@ describe("ClaudeAdapterV2 resumeThread", () => {
             forkSession: () => Effect.die("unused"),
             subagentLaunchToolUseId: () => Effect.succeed(null),
             subagentModel: () => Effect.succeed(null),
+            canResumeAt: () => Effect.succeed(true),
             assertComplete: Effect.void,
           },
         });
@@ -2489,6 +2496,7 @@ describe("ClaudeAdapterV2 resume compaction", () => {
           forkSession: () => Effect.die("unused"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -2883,6 +2891,7 @@ describe("ClaudeAdapterV2 attachments", () => {
             forkSession: () => Effect.die("unused forkSession"),
             subagentLaunchToolUseId: () => Effect.succeed(null),
             subagentModel: () => Effect.succeed(null),
+            canResumeAt: () => Effect.succeed(true),
             assertComplete: Effect.void,
           },
         });
@@ -3433,6 +3442,7 @@ describe("ClaudeAdapterV2 native fork", () => {
             }),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -3782,6 +3792,7 @@ describe("ClaudeAdapterV2 native session identity", () => {
             forkSession: () => Effect.die("unused forkSession"),
             subagentLaunchToolUseId: () => Effect.succeed(null),
             subagentModel: () => Effect.succeed(null),
+            canResumeAt: () => Effect.succeed(true),
             assertComplete: Effect.void,
           },
         });
@@ -4128,6 +4139,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     readonly modelCatalog?: Effect.Effect<ClaudeModelCatalog>;
     readonly freshQueueOnReopen?: boolean;
     readonly forkSession?: ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerShape["forkSession"];
+    readonly canResumeAt?: ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerShape["canResumeAt"];
     readonly allocateSessionId?: Effect.Effect<string>;
     readonly offer?: (message: SDKUserMessage) => Effect.Effect<void>;
     readonly promptSuggestions?: boolean;
@@ -4318,6 +4330,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           forkSession: options?.forkSession ?? (() => Effect.die("unused forkSession")),
           subagentLaunchToolUseId: () => Effect.succeed(options?.subagentLaunchToolUseId ?? null),
           subagentModel: () => Effect.succeed(options?.subagentModel ?? null),
+          canResumeAt: options?.canResumeAt ?? (() => Effect.succeed(true)),
           assertComplete: Effect.void,
         },
       });
@@ -10610,6 +10623,101 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ),
         ),
       ),
+  );
+
+  it.effect("rolls back past a compaction by forking the transcript up to the target", () =>
+    Effect.gen(function* () {
+      const targetUuid = "00000000-0000-4000-8000-000000000651";
+      const forkCalls: Array<string> = [];
+      const harness = yield* makeWakeHarnessWithOptions({
+        close: (sdkMessages) => Queue.shutdown(sdkMessages),
+        freshQueueOnReopen: true,
+        // Claude drops history before a compaction, so the target can't be resumed in place.
+        canResumeAt: () => Effect.succeed(false),
+        forkSession: ({ sessionId, options }) => {
+          forkCalls.push(`${sessionId}@${options.upToMessageId}`);
+          return sessionId === WAKE_NATIVE_SESSION
+            ? Effect.succeed({
+                sessionId: `fork-${forkCalls.length}`,
+                headMessageId: `fork-${forkCalls.length}-head`,
+              })
+            : Effect.fail(
+                new ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError({
+                  method: "forkSession",
+                  cause: `Message ${options.upToMessageId} not found in session ${sessionId}`,
+                }),
+              );
+        },
+      });
+      const turnInput = makeClaudeTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now: yield* DateTime.now,
+        attemptId: RunAttemptId.make("attempt-before-compaction"),
+        text: "First question.",
+        attachments: [],
+      });
+      yield* harness.runtime.startTurn(turnInput);
+      yield* Queue.offerAll(harness.sdkMessages, [
+        makeAssistantTextFrame({ uuid: targetUuid, text: "First answer." }),
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000652", result: "Done." }),
+      ]);
+      yield* Queue.take(harness.terminalReceipts);
+      const providerTurn = lastProviderTurn(harness.events);
+      const rollback = (providerThread: OrchestrationV2ProviderThread) =>
+        harness.runtime.rollbackThread({
+          providerThread,
+          target: {
+            type: "provider_turn",
+            checkpointId: CheckpointId.make("checkpoint-before-compaction"),
+            appRunOrdinal: 1,
+            providerTurn,
+          },
+          providerThreadTurns: [
+            providerTurn,
+            { ...providerTurn, id: ProviderTurnId.make("provider-turn-compacted"), ordinal: 2 },
+          ],
+        });
+
+      const rolledBack = yield* rollback(harness.providerThread);
+      assert.deepEqual(forkCalls, [`${WAKE_NATIVE_SESSION}@${targetUuid}`]);
+      assert.equal(rolledBack.providerThread.nativeThreadRef?.nativeId, "fork-1");
+      assert.equal(rolledBack.providerThread.nativeConversationHeadRef?.nativeId, "fork-1-head");
+      assert.deepEqual(rolledBack.providerThread.nativeMetadata?.claudeEarlierSessionIds, [
+        WAKE_NATIVE_SESSION,
+      ]);
+
+      // The fork remapped ids, so the old cursor is only found in the session it came from.
+      const rolledBackAgain = yield* rollback(rolledBack.providerThread);
+      assert.deepEqual(forkCalls.slice(1), [
+        `fork-1@${targetUuid}`,
+        `${WAKE_NATIVE_SESSION}@${targetUuid}`,
+      ]);
+      assert.equal(rolledBackAgain.providerThread.nativeThreadRef?.nativeId, "fork-3");
+      assert.deepEqual(rolledBackAgain.providerThread.nativeMetadata?.claudeEarlierSessionIds, [
+        "fork-1",
+        WAKE_NATIVE_SESSION,
+      ]);
+
+      yield* harness.runtime.startTurn({
+        ...turnInput,
+        attemptId: RunAttemptId.make("attempt-after-rollback"),
+        providerThread: rolledBackAgain.providerThread,
+        providerTurnOrdinal: 2,
+      });
+      const options = harness.getOpenedOptions();
+      assert.equal(options?.resume, "fork-3");
+      assert.equal(options?.resumeSessionAt, "fork-3-head");
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
   );
 
   it.effect("an interrupted turn after a rollback stops resuming at the rolled-back head", () =>
@@ -17353,6 +17461,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           forkSession: () => Effect.die("unused forkSession"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -17557,6 +17666,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         forkSession: () => Effect.die("unused forkSession"),
         subagentLaunchToolUseId: () => Effect.succeed(null),
         subagentModel: () => Effect.succeed(null),
+        canResumeAt: () => Effect.succeed(true),
         assertComplete: Effect.void,
       },
     });
@@ -17773,6 +17883,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             forkSession: () => Effect.die("unused forkSession"),
             subagentLaunchToolUseId: () => Effect.succeed(null),
             subagentModel: () => Effect.succeed(null),
+            canResumeAt: () => Effect.succeed(true),
             assertComplete: Effect.void,
           },
         });
@@ -21262,6 +21373,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           forkSession: () => Effect.die("unused forkSession"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -25099,6 +25211,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           forkSession: () => Effect.die("unused forkSession"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -25281,6 +25394,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             forkSession: () => Effect.die("unused forkSession"),
             subagentLaunchToolUseId: () => Effect.succeed(null),
             subagentModel: () => Effect.succeed(null),
+            canResumeAt: () => Effect.succeed(true),
             assertComplete: Effect.void,
           },
         });
@@ -25463,6 +25577,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           forkSession: () => Effect.die("unused forkSession"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -25668,6 +25783,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           forkSession: () => Effect.die("unused forkSession"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
@@ -25818,6 +25934,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             forkSession: () => Effect.die("unused forkSession"),
             subagentLaunchToolUseId: () => Effect.succeed(null),
             subagentModel: () => Effect.succeed(null),
+            canResumeAt: () => Effect.succeed(true),
             assertComplete: Effect.void,
           },
         });
@@ -25942,6 +26059,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           forkSession: () => Effect.die("unused forkSession"),
           subagentLaunchToolUseId: () => Effect.succeed(null),
           subagentModel: () => Effect.succeed(null),
+          canResumeAt: () => Effect.succeed(true),
           assertComplete: Effect.void,
         },
       });
