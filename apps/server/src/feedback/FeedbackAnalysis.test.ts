@@ -1,8 +1,8 @@
 import { expect, it } from "@effect/vitest";
 import {
-  type AgentFeedbackMode,
   DEFAULT_SERVER_SETTINGS,
   type Project,
+  type ServerSettings,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -81,14 +81,10 @@ it("drops traces before reports, and the newest reports before older ones", () =
 });
 
 const harness = Effect.gen(function* () {
-  const settings = yield* Ref.make({
+  const settings = yield* Ref.make<ServerSettings>({
     ...DEFAULT_SERVER_SETTINGS,
     defaultModelSelection: model,
-    agentFeedback: {
-      mode: "auto" as AgentFeedbackMode,
-      analysisProjectId: projectId as ProjectId | null,
-      analysisInterval: "weekly" as const,
-    },
+    agentFeedback: { mode: "auto", analysisProjectId: projectId, analysisInterval: "weekly" },
   });
   const project = yield* Ref.make(
     Option.some({ id: projectId, title: "t3code", workspaceRoot: "/home/user/t3code" } as Project),

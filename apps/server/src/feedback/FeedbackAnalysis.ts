@@ -172,27 +172,27 @@ export const checkFeedbackAnalysis = Effect.fn("FeedbackAnalysis.check")(functio
     createdBy: "system",
     creationSource: "server",
   });
-  const ids = fitted.reports.map((report) => report.id);
   const startedAt = DateTime.formatIso(now);
-  yield* sql`INSERT INTO fork_agent_feedback_analysis ${sql.insert(
-    ids.map((id) => ({ report_id: id, thread_id: launched.threadId, started_at: startedAt })),
-  )}`;
+  const [row, ...more] = fitted.reports.map((report) => ({
+    report_id: report.id,
+    thread_id: launched.threadId,
+    started_at: startedAt,
+  }));
+  yield* sql`INSERT INTO fork_agent_feedback_analysis ${sql.insert([row!, ...more])}`;
   yield* Effect.logInfo("Started agent feedback analysis", {
     threadId: launched.threadId,
-    reports: ids.length,
+    reports: fitted.reports.length,
   });
 });
 
 /** Checks when the server starts, then hourly; a failed check waits for the next. */
 export const layer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    yield* forkParked(
-      checkFeedbackAnalysis().pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Agent feedback analysis check failed", { cause }),
-        ),
-        Effect.repeat(Schedule.spaced(CHECK_EVERY)),
+  forkParked(
+    checkFeedbackAnalysis().pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Agent feedback analysis check failed", { cause }),
       ),
-    );
-  }),
+      Effect.repeat(Schedule.spaced(CHECK_EVERY)),
+    ),
+  ),
 );
