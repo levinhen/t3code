@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 import { expect, it } from "vite-plus/test";
 
-it("settles additions, kept lines and catalogs, and leaves real conflicts marked", () => {
+it("settles additions and catalogs, and tags what is left with its fork feature", () => {
   const cwd = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-sync-"));
   const env = {
     ...NodeProcess.env,
@@ -35,7 +35,6 @@ it("settles additions, kept lines and catalogs, and leaves real conflicts marked
     write({
       "AGENTS.md": "base\n",
       "tests.ts": test("a").slice(1),
-      "config.ts": 'export const mode = "plain";\n',
       "flow.ts": "export const step = 1;\n",
       [en]: json({ a: "A" }),
       [zh]: json({ a: "甲" }),
@@ -46,7 +45,6 @@ it("settles additions, kept lines and catalogs, and leaves real conflicts marked
     write({
       "AGENTS.md": "upstream\n",
       "tests.ts": test("a").slice(1) + test("b"),
-      "config.ts": 'export const mode = "plain.";\n',
       "flow.ts": "export const step = 2;\n",
       [en]: json({ a: "A", u: "U", s: "S" }),
       [zh]: json({ a: "甲乙", u: "乙", s: "丁" }),
@@ -54,14 +52,10 @@ it("settles additions, kept lines and catalogs, and leaves real conflicts marked
     git("commit", "-qam", "upstream");
     git("checkout", "-q", "main");
     write({
-      "scripts/fork-keep.json": json([
-        { path: "AGENTS.md", why: "fork's own guide" },
-        { path: "config.ts", line: 'mode = "fork"', why: "fork's own mode" },
-        { path: "config.ts", line: "removed since", why: "stale" },
-      ]),
+      "scripts/fork-features.tsv":
+        "feature\tdecision\tpaths\nSlow flow\tThe fork steps by 3.\tflow.ts gone.ts\nOther\tUnrelated.\tlib/\n",
       "AGENTS.md": "fork\n",
       "tests.ts": test("a").slice(1) + test("c"),
-      "config.ts": 'export const mode = "fork";\n',
       "flow.ts": "export const step = 3;\n",
       [en]: json({ a: "A", f: "F", s: "S" }),
       [zh]: json({ a: "甲甲", f: "丙", s: "S" }),
@@ -79,8 +73,10 @@ it("settles additions, kept lines and catalogs, and leaves real conflicts marked
     // Each added test keeps its own closing line.
     expect(read("tests.ts")).toBe(test("a").slice(1) + test("c") + test("b"));
     expect(read("AGENTS.md")).toBe("fork\n");
-    expect(read("config.ts")).toBe('export const mode = "fork";\n');
-    expect(result.stdout).toContain("config.ts: removed since");
+    expect(result.stdout).toContain("  flow.ts (1 hunk)  [Slow flow]\n");
+    expect(result.stdout).toContain("  Slow flow: The fork steps by 3.\n");
+    expect(result.stdout).not.toContain("Unrelated.");
+    expect(result.stdout).toContain("  Slow flow: gone.ts\n");
     expect(read("flow.ts")).toMatch(/^<{7} HEAD\n.*\n\|{7} .*\n.*\n={7}\n.*\n>{7} upstream\n$/u);
     expect(git("diff", "--name-only", "--diff-filter=U")).toBe("flow.ts\n");
     // The fork's Chinese wins a key both changed, unless it is only the English seed.

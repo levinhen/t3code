@@ -1,42 +1,44 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a git wrapper run by hand.
 // Merges upstream into the fork and settles the conflicts that need no judgment, so whoever syncs
-// reads only the rest. AGENTS.md (Syncing upstream) describes the rules and the keep list.
+// reads only the rest. AGENTS.md (Syncing upstream) describes the rules and the feature list.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 
-const KEEP_FILE = "scripts/fork-keep.json";
+/** Files the fork rewrote and keeps whole. */
+const FORK_OWNED_FILES = new Set(["AGENTS.md"]);
+const FEATURES_FILE = "scripts/fork-features.tsv";
 const CATALOG = /^apps\/(?:web|mobile|desktop)\/src\/i18n\/translations\/([\w-]+)\.json$/u;
 // Lockfiles are regenerated, never pieced together from both sides.
 const NO_UNION = /(?:^|\/)pnpm-lock\.yaml$/u;
 
-interface Keep {
-  readonly path: string;
-  /** Text only the fork's version of the line has. Absent: the whole file. */
-  readonly line?: string;
-  readonly why: string;
+interface Feature {
+  readonly name: string;
+  readonly decision: string;
+  /** Files, or directories ending in `/`. */
+  readonly paths: ReadonlyArray<string>;
 }
 
-const isKeep = (value: unknown): value is Keep => {
-  if (typeof value !== "object" || value === null) return false;
-  const { path, line, why } = value as Record<string, unknown>;
-  return (
-    typeof path === "string" &&
-    typeof why === "string" &&
-    (line === undefined || (typeof line === "string" && line.trim() !== ""))
-  );
+// One row per feature, so `grep <path>` on the file returns only the features touching it.
+const readFeatures = (): ReadonlyArray<Feature> => {
+  if (!NodeFS.existsSync(FEATURES_FILE)) return [];
+  return NodeFS.readFileSync(FEATURES_FILE, "utf8")
+    .split("\n")
+    .slice(1)
+    .flatMap((row, index) => {
+      if (row.trim() === "") return [];
+      const [name, decision, paths, ...extra] = row.split("\t");
+      if (!name || !decision || !paths || extra.length > 0) {
+        throw new Error(`${FEATURES_FILE}:${index + 2}: expected feature, decision, paths.`);
+      }
+      return [{ name, decision, paths: paths.split(/\s+/u).filter(Boolean) }];
+    });
 };
 
-const readKeeps = (): ReadonlyArray<Keep> => {
-  if (!NodeFS.existsSync(KEEP_FILE)) return [];
-  const keeps: unknown = JSON.parse(NodeFS.readFileSync(KEEP_FILE, "utf8"));
-  if (!Array.isArray(keeps) || !keeps.every(isKeep)) {
-    throw new Error(`${KEEP_FILE} must be an array of { path, line?, why }.`);
-  }
-  return keeps;
-};
+const touches = (feature: Feature, file: string) =>
+  feature.paths.some((path) => (path.endsWith("/") ? file.startsWith(path) : file === path));
 
 type Catalog = Readonly<Record<string, unknown>>;
 
@@ -80,16 +82,6 @@ const mergeCatalog = (
   return merged;
 };
 
-interface SettledHunk {
-  /** 1-based line in the settled text where the hunk's result starts. */
-  readonly line: number;
-  /**
-   * `both`: each side only added lines; the fork's go first, so upstream's next addition after its
-   * own lines lands away from them. `kept`: the fork's side has a kept line upstream's lacks.
-   */
-  readonly rule: "both" | "kept";
-}
-
 const contains = (outer: ReadonlyArray<string>, inner: ReadonlyArray<string>) =>
   `\n${outer.join("\n")}\n`.includes(`\n${inner.join("\n")}\n`);
 
@@ -98,18 +90,15 @@ const joinAdditions = (ours: ReadonlyArray<string>, theirs: ReadonlyArray<string
   contains(ours, theirs) ? ours : contains(theirs, ours) ? theirs : [...ours, ...theirs];
 
 /**
- * Settles the conflict hunks of a file merged with `merge.conflictStyle=diff3`, leaving the
- * others as they are. Not zdiff3: it moves lines both sides added (a shared `});`) out of the
- * hunk, so joining the sides would keep one copy. Without a base section nothing is joined.
+ * Joins the hunks of a file merged with `merge.conflictStyle=diff3` where each side only added
+ * lines, the fork's first so upstream's next addition after its own lines lands away from them.
+ * Not zdiff3: it moves lines both sides added (a shared `});`) out of the hunk, so joining the
+ * sides would keep one copy. Returns the 1-based lines where joined hunks start.
  */
-const settleHunks = (
-  text: string,
-  { union, keep }: { readonly union: boolean; readonly keep: ReadonlyArray<string> },
-) => {
-  const has = (side: ReadonlyArray<string>, kept: string) => side.some((at) => at.includes(kept));
+const settleHunks = (text: string) => {
   const lines = text.split("\n");
   const out: Array<string> = [];
-  const settled: Array<SettledHunk> = [];
+  const settled: Array<number> = [];
   let left = 0;
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]!;
@@ -142,17 +131,12 @@ const settleHunks = (
       left++;
       break;
     }
-    const rule = keep.some((kept) => has(ours, kept) && !has(theirs, kept))
-      ? "kept"
-      : union && hasBase && base.length === 0
-        ? "both"
-        : undefined;
-    if (rule === undefined) {
+    if (hasBase && base.length === 0) {
+      settled.push(out.length + 1);
+      out.push(...joinAdditions(ours, theirs));
+    } else {
       out.push(...lines.slice(index, end + 1));
       left++;
-    } else {
-      settled.push({ line: out.length + 1, rule });
-      out.push(...(rule === "kept" ? ours : joinAdditions(ours, theirs)));
     }
     index = end;
   }
@@ -184,10 +168,7 @@ const sync = (target: string, fetch: boolean) => {
     console.error("A merge is already in progress. Finish it, or `git merge --abort` and rerun.");
     return 1;
   }
-  const keeps = readKeeps();
-  const keptFiles = new Set(keeps.flatMap((keep) => (keep.line === undefined ? [keep.path] : [])));
-  const keptLines = (path: string) =>
-    keeps.flatMap((keep) => (keep.path === path && keep.line !== undefined ? [keep.line] : []));
+  const features = readFeatures();
   if (fetch) NodeChildProcess.execFileSync("git", ["fetch", "upstream"], { stdio: "inherit" });
   const sha = git(["rev-parse", "--short=10", target]).trim();
   const merge = NodeChildProcess.spawnSync(
@@ -218,16 +199,16 @@ const sync = (target: string, fetch: boolean) => {
     stagesByPath.set(match[2]!, stages);
   }
 
-  const keptWhole: Array<string> = [];
+  const forkOwned: Array<string> = [];
   const catalogs: Array<string> = [];
   const hunkFiles: Array<string> = [];
   const settled: Array<string> = [];
-  const leftFiles: Array<string> = [];
+  const left: Array<{ readonly path: string; readonly note: string }> = [];
   let leftHunks = 0;
   for (const [path, stages] of stagesByPath) {
-    if (keptFiles.has(path) && stages.has(2)) {
+    if (FORK_OWNED_FILES.has(path) && stages.has(2)) {
       git(["checkout", "--ours", "--", path]);
-      keptWhole.push(path);
+      forkOwned.push(path);
       continue;
     }
     const catalog = CATALOG.exec(path);
@@ -249,71 +230,71 @@ const sync = (target: string, fetch: boolean) => {
       catalogs.push(path);
       continue;
     }
-    if (stages.has(2) && stages.has(3) && NodeFS.existsSync(path)) {
+    if (stages.has(2) && stages.has(3) && !NO_UNION.test(path) && NodeFS.existsSync(path)) {
       const text = NodeFS.readFileSync(path, "utf8");
       if (/^<{7}(?: |$)/mu.test(text)) {
-        const result = settleHunks(text, { union: !NO_UNION.test(path), keep: keptLines(path) });
+        const result = settleHunks(text);
         if (result.text !== text) NodeFS.writeFileSync(path, result.text);
-        for (const hunk of result.settled) {
-          settled.push(
-            `  ${hunk.rule === "kept" ? "kept      " : "both added"}  ${path}:${hunk.line}`,
-          );
-        }
+        settled.push(...result.settled.map((line) => `  ${path}:${line}`));
         if (result.left === 0) hunkFiles.push(path);
         else {
-          leftFiles.push(`  ${path} (${result.left} ${result.left === 1 ? "hunk" : "hunks"})`);
+          left.push({ path, note: `${result.left} ${result.left === 1 ? "hunk" : "hunks"}` });
           leftHunks += result.left;
         }
         continue;
       }
     }
-    leftFiles.push(`  ${path} (${describeStages(stages)})`);
+    left.push({ path, note: NO_UNION.test(path) ? "lockfile" : describeStages(stages) });
   }
-  const resolved = [...keptWhole, ...catalogs, ...hunkFiles];
+  const resolved = [...forkOwned, ...catalogs, ...hunkFiles];
   for (let start = 0; start < resolved.length; start += 200) {
     git(["add", "--", ...resolved.slice(start, start + 200)]);
   }
-  const stale = keeps.filter(
-    (keep) =>
-      !NodeFS.existsSync(keep.path) ||
-      (keep.line !== undefined && !NodeFS.readFileSync(keep.path, "utf8").includes(keep.line)),
-  );
 
   console.log(`Merging ${target} (${sha}): ${stagesByPath.size} files conflicted.`);
   console.log(
     `Settled ${resolved.length}: ${catalogs.length} translation catalogs key by key, ` +
-      `${keptWhole.length} kept whole (${keptWhole.join(", ") || "none"}), ` +
-      `${hunkFiles.length} by the hunk rules below.`,
+      `${forkOwned.length} fork-owned (${forkOwned.join(", ") || "none"}), ` +
+      `${hunkFiles.length} where each side only added lines.`,
   );
   if (settled.length > 0) {
     console.log(
-      `\nHunks settled (\`both added\`: fork's lines, then upstream's; \`kept\`: the fork's side, as ${KEEP_FILE}`,
-    );
-    console.log(
-      "asks; upstream's change dropped). `git diff HEAD...MERGE_HEAD -- <file>` shows upstream's side.",
+      "\nHunks joined, fork's added lines first (`git diff HEAD...MERGE_HEAD -- <file>` shows upstream's side):",
     );
     console.log(settled.join("\n"));
   }
-  if (stale.length > 0) {
-    console.log(`\nIn ${KEEP_FILE} but no longer in the file (update or remove the entry):`);
+  const involved = new Set<Feature>();
+  if (left.length > 0) {
     console.log(
-      stale
-        .map((keep) => `  ${keep.path}${keep.line === undefined ? "" : `: ${keep.line}`}`)
-        .join("\n"),
+      `\nLeft for you: ${left.length} files, ${leftHunks} hunks (markers include the base):`,
     );
+    for (const { path, note } of left) {
+      const names = features.filter((feature) => touches(feature, path));
+      for (const feature of names) involved.add(feature);
+      const tag =
+        names.length === 0 ? "" : `  [${names.map((feature) => feature.name).join("; ")}]`;
+      console.log(`  ${path} (${note})${tag}`);
+    }
   }
-  if (leftFiles.length > 0) {
-    console.log(
-      `\nLeft for you: ${leftFiles.length} files, ${leftHunks} hunks (markers include the base):`,
-    );
-    console.log(leftFiles.join("\n"));
+  if (involved.size > 0) {
+    console.log(`\nFork features in those files (${FEATURES_FILE}):`);
+    for (const feature of involved) console.log(`  ${feature.name}: ${feature.decision}`);
+  }
+  const gone = features.flatMap((feature) =>
+    feature.paths
+      .filter((path) => !NodeFS.existsSync(path))
+      .map((path) => `  ${feature.name}: ${path}`),
+  );
+  if (gone.length > 0) {
+    console.log(`\nPaths in ${FEATURES_FILE} that no longer exist (fix the row):`);
+    console.log(gone.join("\n"));
   }
   console.log(
     [
       "",
       "Next:",
-      "  1. Resolve what is left. Where you keep the fork's side of lines upstream keeps changing, add",
-      `     them to ${KEEP_FILE} so the next sync keeps them without asking.`,
+      "  1. Resolve what is left, following the decision of the feature tagged on each file. When a",
+      `     fork feature with no row caused a conflict, add its row to ${FEATURES_FILE}.`,
       "  2. Run `vp run i18n:generate` in apps/web, apps/mobile and apps/desktop, and translate new",
       "     keys in zh.json.",
       "  3. Check upstream's new telemetry senders stay opt-in, typecheck, and `git commit`.",
