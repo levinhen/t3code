@@ -75,6 +75,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.roomMarkRead]: AuthOrchestrationOperateScope,
   [WS_METHODS.roomSetNotice]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadsMoveWorkspace]: AuthOrchestrationOperateScope,
+  // Translating runs a model on this environment's providers, as writing a review guide does.
+  [WS_METHODS.threadsTranslateTurn]: AuthOrchestrationOperateScope,
   [WS_METHODS.sourceControlCloneRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlPublishRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlStar]: AuthSourceControlWriteScope,

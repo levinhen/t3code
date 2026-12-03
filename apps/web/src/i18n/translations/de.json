@@ -7622,6 +7622,7 @@
   "45fefda8ed839d5d": "Der Thread konnte nicht synchronisiert werden.",
   "da591440b6b0d949": "Frühere Aktivitäten konnten nicht geladen werden.",
   "716d2957c562c136": "Der Arbeitsverlauf hat sich geändert. Lade ihn erneut.",
+  "e923f818733243b9": "Could not translate this turn. Try again.",
   "97041f24cb34b781": "Das Reset-Guthaben konnte nicht verwendet werden.",
   "581c0a331106a4b4": "Der Zugriff dieser Verbindung auf Diagnose und Nutzung konnte nicht geprüft werden.",
   "89e943b7b71b1bef": "Diese Verbindung hat keinen Zugriff auf Diagnose und Nutzung.",
@@ -19326,6 +19327,12 @@
       }
     }
   ],
+  "bafae5de4eb72a18": "Hide translation",
+  "313e530902f60999": "Show translation",
+  "92e794a8d8608c23": "Translating…",
+  "592916f387b1cd37": "Translate this turn",
+  "f5aa9a2b4b8ddf13": "Could not translate this turn",
+  "20b51c5658ea0be6": "Translation",
   "46119b67f9a0235a": [
     "Wird ",
     [

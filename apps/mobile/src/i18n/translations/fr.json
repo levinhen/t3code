@@ -7611,6 +7611,7 @@
   "45fefda8ed839d5d": "Impossible de synchroniser le fil.",
   "da591440b6b0d949": "Impossible de charger l’activité antérieure.",
   "716d2957c562c136": "L’historique de travail a changé. Réessayez de le charger.",
+  "e923f818733243b9": "Could not translate this turn. Try again.",
   "97041f24cb34b781": "Impossible d’utiliser le crédit de réinitialisation.",
   "581c0a331106a4b4": "Impossible de vérifier l’accès de cette connexion aux diagnostics et à l’utilisation.",
   "89e943b7b71b1bef": "Cette connexion n’a pas accès aux diagnostics et à l’utilisation.",
@@ -19753,6 +19754,12 @@
   "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
   "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
   "6837963e9a802a65": "Dossier actuel",
+  "bafae5de4eb72a18": "Hide translation",
+  "313e530902f60999": "Show translation",
+  "92e794a8d8608c23": "Translating…",
+  "592916f387b1cd37": "Translate this turn",
+  "f5aa9a2b4b8ddf13": "Could not translate this turn",
+  "20b51c5658ea0be6": "Translation",
   "d78f456d2f703d4b": [
     "Reprise le ",
     [

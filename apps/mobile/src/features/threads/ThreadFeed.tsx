@@ -219,6 +219,7 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
+import { TurnTranslateButton, TurnTranslationBlock } from "./TurnTranslation";
 import { Menu } from "../../components/ui/Menu";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
@@ -2786,6 +2787,16 @@ function renderFeedEntry(
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}
             />
+            {message.runId ? (
+              <TurnTranslateButton
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                runId={message.runId}
+                iconColor={iconSubtleColor}
+                buttonSize={props.replyActionSize.button}
+                iconSize={props.replyActionSize.icon}
+              />
+            ) : null}
             {message.projectedItem ? (
               <AssistantForkButton
                 environmentId={props.environmentId}
@@ -2800,6 +2811,23 @@ function renderFeedEntry(
               {props.formatMessageTime(message.updatedAt)}
             </Text>
           </View>
+        ) : null}
+        {showAssistantMeta && message.runId ? (
+          <TurnTranslationBlock
+            environmentId={props.environmentId}
+            threadId={props.threadId}
+            runId={message.runId}
+            renderMarkdown={(markdown) => (
+              <AssistantMarkdownContent
+                markdown={markdown}
+                environmentId={props.environmentId}
+                markdownStyles={styles}
+                linkHandlers={props.markdownLinkHandlers}
+                renderImage={props.renderMarkdownImage}
+                skills={props.skills}
+              />
+            )}
+          />
         ) : null}
       </Animated.View>
     );

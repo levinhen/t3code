@@ -439,6 +439,10 @@
       "types": "./src/state/secretVault.ts",
       "default": "./src/state/secretVault.ts"
     },
+    "./state/turn-translation": {
+      "types": "./src/state/turnTranslation.ts",
+      "default": "./src/state/turnTranslation.ts"
+    },
     "./state/source-control": {
       "types": "./src/state/sourceControl.ts",
       "default": "./src/state/sourceControl.ts"
