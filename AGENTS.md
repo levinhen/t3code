@@ -159,6 +159,13 @@ Read the matching doc before changing code in that area; code review enforces th
 
 This checkout is `levinhen/t3code`, a fork of `pingdotgg/t3code` (`upstream`). The fork owns this file and no longer follows upstream's copy: when syncing upstream, keep the fork's `AGENTS.md` and carry over upstream guidance by hand only when it still applies. `CLAUDE.md` is just `@AGENTS.md`. Put Claude-only notes in the untracked `CLAUDE.local.md`.
 
+### Syncing upstream
+
+- Run `node scripts/fork-sync-upstream.ts` on `main`. It fetches `upstream`, merges `upstream/main` without committing (pass a ref to merge another), settles the conflicts that need no judgment, and lists the rest with the merge base in the markers. Follow the steps it prints. It settles translation catalogs key by key, keeps the fork's `AGENTS.md`, keeps both sides of hunks where each side only added lines (fork's first), and keeps the fork's side of hunks that carry a `fork:` marker.
+- **Mark lines the fork always keeps.** When you keep the fork's side of lines upstream keeps editing, put `// fork: <why>` (`{/* fork: … */}`, `# fork:`, `<!-- fork: … -->`) on the fork's changed line or the line above it. The next sync then keeps that hunk without asking and lists it. The whole hunk takes the fork's side, so keep marked changes small and the reason enough to judge upstream's change at a glance.
+- **Keep the fork's diff off upstream's lines.** Every upstream line the fork edits conflicts again whenever upstream touches it or a neighbour. Put fork logic in fork-owned files (like `ForkMigrations/`) behind a one-line hook. Turn upstream behavior off at one choke point (a default, a service gate) instead of deleting it at each call site. Add fork entries to upstream lists (settings fields, registries) beside a related entry, not at the end where upstream appends. Do not reword upstream comments or copy unless the fork's behavior makes them wrong.
+- The fork sends no telemetry by default: `T3CODE_TELEMETRY_ENABLED=true` opts in, and mobile crash reports start off. Check that senders upstream adds (analytics, relay tracing, crash reports) stay behind those gates.
+
 ### Desktop app
 
 - `main` is the fork's working branch (tracks `origin/main`; `upstream/main` is pingdotgg). Land fork features on `main` and build Fork packages from it.

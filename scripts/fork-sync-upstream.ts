@@ -1,0 +1,283 @@
+#!/usr/bin/env node
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a git wrapper run by hand.
+// Merges upstream into the fork and settles the conflicts that need no judgment, so whoever syncs
+// reads only the rest. AGENTS.md (Syncing upstream) describes the rules and the `fork:` marker.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeProcess from "node:process";
+
+/** Files the fork rewrote and keeps whole. */
+const FORK_OWNED_FILES = new Set(["AGENTS.md"]);
+const CATALOG = /^apps\/(?:web|mobile|desktop)\/src\/i18n\/translations\/([\w-]+)\.json$/u;
+// Lockfiles are regenerated, never pieced together from both sides.
+const NO_UNION = /(?:^|\/)pnpm-lock\.yaml$/u;
+const FORK_MARKER = /(?:\/\/|\/\*|#|<!--)\s*fork:/u;
+
+type Catalog = Readonly<Record<string, unknown>>;
+
+const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+
+/**
+ * Merges a GT catalog key by key. Keys hash the English message, so keys both sides add never
+ * collide; git only sees neighbouring lines. `keepOurs` settles a key both sides changed.
+ */
+const mergeCatalog = (
+  base: Catalog,
+  ours: Catalog,
+  theirs: Catalog,
+  keepOurs: (key: string, value: unknown) => boolean,
+) => {
+  const pick = (key: string) => {
+    const [b, o, t] = [base[key], ours[key], theirs[key]];
+    if (same(o, t) || same(t, b)) return o;
+    if (same(o, b)) return t;
+    // One side dropped a key the other changed: keep it; `gt generate` drops it if unused.
+    if (o === undefined) return t;
+    if (t === undefined) return o;
+    return keepOurs(key, o) ? o : t;
+  };
+  // Upstream's order, each fork-only key placed after the key it follows in ours.
+  const after = new Map<string | undefined, Array<string>>();
+  let anchor: string | undefined;
+  for (const key of Object.keys(ours)) {
+    if (Object.hasOwn(theirs, key)) anchor = key;
+    else after.set(anchor, [...(after.get(anchor) ?? []), key]);
+  }
+  const order = [
+    ...(after.get(undefined) ?? []),
+    ...Object.keys(theirs).flatMap((key) => [key, ...(after.get(key) ?? [])]),
+  ];
+  const merged: Record<string, unknown> = {};
+  for (const key of order) {
+    const value = pick(key);
+    if (value !== undefined) merged[key] = value;
+  }
+  return merged;
+};
+
+interface SettledHunk {
+  /** 1-based line in the settled text where the hunk's result starts. */
+  readonly line: number;
+  /**
+   * `both`: each side only added lines; the fork's go first, so upstream's next addition after its
+   * own lines lands away from them. `fork`: the fork's side has a `fork:` marker.
+   */
+  readonly rule: "both" | "fork";
+}
+
+const contains = (outer: ReadonlyArray<string>, inner: ReadonlyArray<string>) =>
+  `\n${outer.join("\n")}\n`.includes(`\n${inner.join("\n")}\n`);
+
+// When one side added the other's lines and more, joining them would declare things twice.
+const joinAdditions = (ours: ReadonlyArray<string>, theirs: ReadonlyArray<string>) =>
+  contains(ours, theirs) ? ours : contains(theirs, ours) ? theirs : [...ours, ...theirs];
+
+/**
+ * Settles the conflict hunks of a file merged with `merge.conflictStyle=diff3`, leaving the
+ * others as they are. Not zdiff3: it moves lines both sides added (a shared `});`) out of the
+ * hunk, so joining the sides would keep one copy. Without a base section nothing is joined.
+ */
+const settleHunks = (text: string, { union }: { readonly union: boolean }) => {
+  const lines = text.split("\n");
+  const out: Array<string> = [];
+  const settled: Array<SettledHunk> = [];
+  let left = 0;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]!;
+    if (!/^<{7}(?: |$)/u.test(line)) {
+      out.push(line);
+      continue;
+    }
+    const ours: Array<string> = [];
+    const base: Array<string> = [];
+    const theirs: Array<string> = [];
+    let section = ours;
+    let hasBase = false;
+    let end = -1;
+    for (let next = index + 1; next < lines.length; next++) {
+      const current = lines[next]!;
+      if (section === ours && /^\|{7}(?: |$)/u.test(current)) {
+        section = base;
+        hasBase = true;
+      } else if (section !== theirs && /^={7}$/u.test(current)) {
+        section = theirs;
+      } else if (section === theirs && /^>{7}(?: |$)/u.test(current)) {
+        end = next;
+        break;
+      } else {
+        section.push(current);
+      }
+    }
+    if (end < 0) {
+      out.push(...lines.slice(index));
+      left++;
+      break;
+    }
+    const rule = ours.some((current) => FORK_MARKER.test(current))
+      ? "fork"
+      : union && hasBase && base.length === 0
+        ? "both"
+        : undefined;
+    if (rule === undefined) {
+      out.push(...lines.slice(index, end + 1));
+      left++;
+    } else {
+      settled.push({ line: out.length + 1, rule });
+      out.push(...(rule === "fork" ? ours : joinAdditions(ours, theirs)));
+    }
+    index = end;
+  }
+  return { text: out.join("\n"), settled, left };
+};
+
+const git = (args: ReadonlyArray<string>) =>
+  NodeChildProcess.execFileSync("git", args, {
+    encoding: "utf8",
+    maxBuffer: 1024 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+
+const gitSucceeds = (args: ReadonlyArray<string>) =>
+  NodeChildProcess.spawnSync("git", args, { stdio: "ignore" }).status === 0;
+
+const describeStages = (stages: ReadonlySet<number>) =>
+  !stages.has(3)
+    ? "upstream deleted it, the fork changed it"
+    : !stages.has(2)
+      ? "the fork deleted it, upstream changed it"
+      : !stages.has(1)
+        ? "both added it"
+        : "no conflict markers (binary?)";
+
+const sync = (target: string, fetch: boolean) => {
+  NodeProcess.chdir(git(["rev-parse", "--show-toplevel"]).trim());
+  if (gitSucceeds(["rev-parse", "-q", "--verify", "MERGE_HEAD"])) {
+    console.error("A merge is already in progress. Finish it, or `git merge --abort` and rerun.");
+    return 1;
+  }
+  if (fetch) NodeChildProcess.execFileSync("git", ["fetch", "upstream"], { stdio: "inherit" });
+  const sha = git(["rev-parse", "--short=10", target]).trim();
+  const merge = NodeChildProcess.spawnSync(
+    "git",
+    [
+      "-c",
+      "merge.conflictStyle=diff3",
+      "merge",
+      "--no-ff",
+      "--no-commit",
+      "-m",
+      `chore: merge ${target} (${sha})`,
+      target,
+    ],
+    { stdio: ["ignore", "ignore", "inherit"] },
+  );
+  if (!gitSucceeds(["rev-parse", "-q", "--verify", "MERGE_HEAD"])) {
+    if (merge.status === 0) console.log(`Already up to date with ${target} (${sha}).`);
+    return merge.status ?? 1;
+  }
+
+  const stagesByPath = new Map<string, Set<number>>();
+  for (const entry of git(["ls-files", "-u", "-z"]).split("\0")) {
+    const match = /^\d+ [0-9a-f]+ (\d)\t(.+)$/su.exec(entry);
+    if (match === null) continue;
+    const stages = stagesByPath.get(match[2]!) ?? new Set<number>();
+    stages.add(Number(match[1]));
+    stagesByPath.set(match[2]!, stages);
+  }
+
+  const forkOwned: Array<string> = [];
+  const catalogs: Array<string> = [];
+  const hunkFiles: Array<string> = [];
+  const settled: Array<string> = [];
+  const leftFiles: Array<string> = [];
+  let leftHunks = 0;
+  for (const [path, stages] of stagesByPath) {
+    if (FORK_OWNED_FILES.has(path) && stages.has(2)) {
+      git(["checkout", "--ours", "--", path]);
+      forkOwned.push(path);
+      continue;
+    }
+    const catalog = CATALOG.exec(path);
+    if (catalog !== null && stages.has(2) && stages.has(3)) {
+      const read = (stage: number): Catalog =>
+        stages.has(stage) ? JSON.parse(git(["show", `:${stage}:${path}`])) : {};
+      // The fork owns its Chinese copy; an untranslated English seed is not a translation.
+      const english: Catalog =
+        catalog[1] === "zh"
+          ? JSON.parse(git(["show", `HEAD:${NodePath.posix.dirname(path)}/en.json`]))
+          : {};
+      const merged = mergeCatalog(
+        read(1),
+        read(2),
+        read(3),
+        (key, value) => catalog[1] === "zh" && !same(value, english[key]),
+      );
+      NodeFS.writeFileSync(path, `${JSON.stringify(merged, null, 2)}\n`);
+      catalogs.push(path);
+      continue;
+    }
+    if (stages.has(2) && stages.has(3) && NodeFS.existsSync(path)) {
+      const text = NodeFS.readFileSync(path, "utf8");
+      if (/^<{7}(?: |$)/mu.test(text)) {
+        const result = settleHunks(text, { union: !NO_UNION.test(path) });
+        if (result.text !== text) NodeFS.writeFileSync(path, result.text);
+        for (const hunk of result.settled) {
+          settled.push(
+            `  ${hunk.rule === "fork" ? "fork marker" : "both added "}  ${path}:${hunk.line}`,
+          );
+        }
+        if (result.left === 0) hunkFiles.push(path);
+        else {
+          leftFiles.push(`  ${path} (${result.left} ${result.left === 1 ? "hunk" : "hunks"})`);
+          leftHunks += result.left;
+        }
+        continue;
+      }
+    }
+    leftFiles.push(`  ${path} (${describeStages(stages)})`);
+  }
+  const resolved = [...forkOwned, ...catalogs, ...hunkFiles];
+  for (let start = 0; start < resolved.length; start += 200) {
+    git(["add", "--", ...resolved.slice(start, start + 200)]);
+  }
+
+  console.log(`Merging ${target} (${sha}): ${stagesByPath.size} files conflicted.`);
+  console.log(
+    `Settled ${resolved.length}: ${catalogs.length} translation catalogs key by key, ` +
+      `${forkOwned.length} fork-owned (${forkOwned.join(", ") || "none"}), ` +
+      `${hunkFiles.length} by the hunk rules below.`,
+  );
+  if (settled.length > 0) {
+    console.log(
+      "\nHunks settled (`both added`: fork's lines, then upstream's; `fork marker`: the fork's side,",
+    );
+    console.log(
+      "upstream's change dropped). `git diff HEAD...MERGE_HEAD -- <file>` shows upstream's side.",
+    );
+    console.log(settled.join("\n"));
+  }
+  if (leftFiles.length > 0) {
+    console.log(
+      `\nLeft for you: ${leftFiles.length} files, ${leftHunks} hunks (markers include the base):`,
+    );
+    console.log(leftFiles.join("\n"));
+  }
+  console.log(
+    [
+      "",
+      "Next:",
+      "  1. Resolve what is left. Where you keep the fork's side of lines upstream keeps changing, mark",
+      "     the fork's line `// fork: <why>` so the next sync keeps it without asking.",
+      "  2. Run `vp run i18n:generate` in apps/web, apps/mobile and apps/desktop, and translate new",
+      "     keys in zh.json.",
+      "  3. Check upstream's new telemetry senders stay opt-in, typecheck, and `git commit`.",
+    ].join("\n"),
+  );
+  return 0;
+};
+
+if (import.meta.main) {
+  const target = NodeProcess.argv[2];
+  NodeProcess.exit(sync(target ?? "upstream/main", target === undefined));
+}
