@@ -19,6 +19,7 @@ import {
 import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
 import { type SetStateAction } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { resolveSavedDefaultModelOptions } from "@t3tools/shared/projectSettings";
 import { toastManager } from "../ui/toast";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";
 import {
@@ -200,22 +201,22 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       if (options?.focusComposer !== false) scheduleComposerFocus();
       return;
     }
-    const rememberedOptions =
-      useComposerDraftStore.getState().stickyOptionsByModelByProvider[instanceId]?.[resolvedModel];
     const threadSelection = activeThread.modelSelection;
     // This pick replaces the stored options, so the thread's own model carries them over.
     const pickOptions =
-      rememberedOptions !== undefined && rememberedOptions.length > 0
-        ? rememberedOptions
-        : threadSelection.instanceId === instanceId &&
-            entry !== undefined &&
-            isSameModel(
-              { providers: providerStatuses, selectedProvider: entry.driver, settings },
-              threadSelection,
-              { instanceId, model: resolvedModel },
-            )
-          ? threadSelection.options
-          : undefined;
+      threadSelection.instanceId === instanceId &&
+      entry !== undefined &&
+      isSameModel(
+        { providers: providerStatuses, selectedProvider: entry.driver, settings },
+        threadSelection,
+        { instanceId, model: resolvedModel },
+      )
+        ? threadSelection.options
+        : resolveSavedDefaultModelOptions(
+            settings,
+            { projectId: activeProjectId, taskGroupId: activeTaskGroupId },
+            { instanceId, model: resolvedModel },
+          );
     const nextModelSelection: ModelSelection =
       pickOptions !== undefined && pickOptions.length > 0
         ? { instanceId, model: resolvedModel, options: [...pickOptions] }

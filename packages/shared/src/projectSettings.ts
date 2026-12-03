@@ -9,6 +9,7 @@ import {
   type ProjectId,
   type ProjectScopedServerSettingKey,
   type ProjectSettingsOverrides,
+  type ProviderOptionSelection,
   resolveProjectProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
   type ResolvedServerSettings,
@@ -155,6 +156,31 @@ export function resolveNewThreadDefaultModelSelection(
     }
   }
   return resolveProjectSettings(settings, projectId, project).settings.defaultModelSelection;
+}
+
+/**
+ * Options the nearest default naming this model saved (task group, project, then environment),
+ * so a model pick starts at the effort set for it in Settings. Undefined when none names it.
+ */
+export function resolveSavedDefaultModelOptions(
+  settings: Pick<
+    ServerSettings,
+    "taskGroupDefaultModels" | "projectSettingsOverrides" | "defaultModelSelection"
+  >,
+  scope: { readonly projectId: ProjectId | null; readonly taskGroupId?: TaskGroupId | null },
+  selection: Pick<ModelSelection, "instanceId" | "model">,
+): ReadonlyArray<ProviderOptionSelection> | undefined {
+  const saved = [
+    scope.taskGroupId == null ? undefined : settings.taskGroupDefaultModels[scope.taskGroupId],
+    scope.projectId === null
+      ? undefined
+      : settings.projectSettingsOverrides[scope.projectId]?.defaultModelSelection,
+    settings.defaultModelSelection,
+  ].find(
+    (candidate) =>
+      candidate?.instanceId === selection.instanceId && candidate.model === selection.model,
+  );
+  return saved ? (saved.options ?? []) : undefined;
 }
 
 function resolveProjectOverrides(

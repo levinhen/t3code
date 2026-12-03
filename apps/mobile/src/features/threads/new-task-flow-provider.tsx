@@ -22,8 +22,12 @@ import {
   repositoryGroupingKeyOf,
   ThreadId,
 } from "@t3tools/contracts";
-import { planDefaultModelSelectionPatch } from "@t3tools/shared/projectSettings";
+import {
+  planDefaultModelSelectionPatch,
+  resolveSavedDefaultModelOptions,
+} from "@t3tools/shared/projectSettings";
 import { threadContextsOutsideEnvironment } from "@t3tools/shared/composerContextReferences";
+import { createModelSelection } from "@t3tools/shared/model";
 import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triagePrompt";
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
@@ -208,6 +212,8 @@ type NewTaskFlowContextValue = {
     key: string | null,
     options?: ReadonlyArray<ProviderOptionSelection>,
   ) => void;
+  /** A picked model's options: a default's saved for it, else the last ones chosen for it. */
+  readonly restoreModelOptions: (selection: ModelSelection) => ModelSelection;
   readonly setWorkspaceMode: (mode: WorkspaceMode) => void;
   readonly selectBranch: (branch: VcsRef) => void;
   readonly setStartFromOrigin: (value: boolean) => void;
@@ -548,6 +554,18 @@ export function NewTaskFlowProvider(
       else pendingDefaultModelByScope.set(key, { ...current, count: current.count - 1 });
     });
   };
+  const restoreModelOptions = (selection: ModelSelection): ModelSelection => {
+    const saved = selectedEnvironmentServerConfig
+      ? resolveSavedDefaultModelOptions(
+          selectedEnvironmentServerConfig.settings,
+          { projectId: selectedProject?.id ?? null },
+          selection,
+        )
+      : undefined;
+    return saved === undefined
+      ? withRememberedModelOptions(selection)
+      : createModelSelection(selection.instanceId, selection.model, saved);
+  };
   const setSelectedModelKey = (
     key: string | null,
     options?: ReadonlyArray<ProviderOptionSelection>,
@@ -559,9 +577,9 @@ export function NewTaskFlowProvider(
     if (!option) {
       return;
     }
-    const selection = withRememberedModelOptions(
-      options ? { ...option.selection, options } : option.selection,
-    );
+    const selection = options
+      ? { ...option.selection, options }
+      : restoreModelOptions(option.selection);
     updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
     persistDefaultModelSelection(selection);
   };
@@ -998,6 +1016,7 @@ export function NewTaskFlowProvider(
     switchEnvironment,
     switchingToEnvironmentId,
     setSelectedModelKey,
+    restoreModelOptions,
     setWorkspaceMode,
     selectBranch,
     setStartFromOrigin,

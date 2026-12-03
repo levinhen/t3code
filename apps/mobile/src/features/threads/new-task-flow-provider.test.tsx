@@ -474,6 +474,57 @@ it.each([
   },
 );
 
+it("starts a picked model at the effort the environment default saved for it", async () => {
+  using screen = setup();
+  const codex = ProviderInstanceId.make("codex");
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const projectAId = ProjectId.make("a");
+  const provider = (instanceId: ProviderInstanceId, driver: string, slug: string) => ({
+    instanceId,
+    driver: ProviderDriverKind.make(driver),
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready" as const,
+    auth: { status: "authenticated" as const },
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    models: [{ slug, name: slug, isCustom: false, capabilities: {} }],
+    slashCommands: [],
+    skills: [],
+  });
+  const environmentDefault = {
+    instanceId: claude,
+    model: "claude-sonnet-4-6",
+    options: [{ id: "effort", value: "high" }],
+  };
+  mocks.serverConfig.mockReturnValue({
+    providers: [
+      provider(codex, "codex", "gpt-5.4"),
+      provider(claude, "claudeAgent", "claude-sonnet-4-6"),
+    ],
+    settings: {
+      ...DEFAULT_SERVER_SETTINGS,
+      defaultModelSelection: environmentDefault,
+      projectSettingsOverrides: {
+        [projectAId]: { defaultModelSelection: { instanceId: codex, model: "gpt-5.4" } },
+      },
+    },
+  });
+  await screen.render(true);
+
+  await act(async () => {
+    screen.current.setSelectedModelKey(`${claude}:claude-sonnet-4-6`);
+  });
+  expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+    environmentId: EnvironmentId.make("one"),
+    input: {
+      patch: {
+        projectSettingsOverrides: { [projectAId]: { defaultModelSelection: environmentDefault } },
+      },
+    },
+  });
+});
+
 it("syncs the project default model (not global) when switching models or options in a new task draft", async () => {
   using screen = setup();
   const codex = ProviderInstanceId.make("codex");

@@ -22,12 +22,12 @@ import {
   type ThreadId,
   roomRunOwner,
 } from "@t3tools/contracts";
+import { resolveSavedDefaultModelOptions } from "@t3tools/shared/projectSettings";
 import { T, useGT } from "gt-react";
 import { MegaphoneIcon, PauseIcon, PlayIcon, SquareIcon, UsersIcon, XIcon } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
-import { useComposerDraftStore } from "~/composerDraftStore";
 import { isElectron } from "~/env";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { m } from "~/i18n/messages";
@@ -182,7 +182,6 @@ function LoadedRoomView(props: {
   const serverProviders = useEnvironmentProviders().get(environmentId) ?? [];
   const providers = deriveProviderInstanceEntries(serverProviders);
   const settings = useEnvironmentSettings(environmentId);
-  const stickyOptions = useComposerDraftStore((store) => store.stickyOptionsByModelByProvider);
   const shellOf = (threadId: ThreadId) =>
     shells.find((shell) => shell.environmentId === environmentId && shell.id === threadId) ?? null;
   const speakerOf = (
@@ -236,7 +235,12 @@ function LoadedRoomView(props: {
     );
     return matchComposerModelItems({ instanceEntries: entries, modelOptionsByInstance, query }).map(
       (item) => {
-        const options = stickyOptions[item.instanceId]?.[item.model] ?? [];
+        const options =
+          resolveSavedDefaultModelOptions(
+            settings,
+            { projectId: inviteProjectId },
+            { instanceId: item.instanceId, model: item.model },
+          ) ?? [];
         const selection: ModelSelection = {
           instanceId: item.instanceId,
           model: item.model,
@@ -484,9 +488,7 @@ function LoadedRoomView(props: {
             canOperate && open ? (handle) => composerRef.current?.mention(handle) : undefined
           }
           onRestoreNotice={
-            canOperate && open
-              ? (text) => void saveNotice(text, room.notice.revision)
-              : undefined
+            canOperate && open ? (text) => void saveNotice(text, room.notice.revision) : undefined
           }
           canOperate={canOperate && open}
           hasEarlier={room.hasEarlier}

@@ -140,6 +140,7 @@ function Picker(props: {
   activeProjectId?: ProjectId | null;
   activeTaskGroupId?: TaskGroupId | null;
   persistAsDefault?: boolean;
+  settings?: typeof DEFAULT_UNIFIED_SETTINGS;
 }) {
   const { onProviderModelSelectStable } = useComposerSelection({
     environmentId,
@@ -150,7 +151,7 @@ function Picker(props: {
     activeThread: props.thread,
     activeRuntime: props.runtime,
     activeProjectSettings: { settings: { newWorktreesStartFromOrigin: false } },
-    settings: DEFAULT_UNIFIED_SETTINGS,
+    settings: props.settings ?? DEFAULT_UNIFIED_SETTINGS,
     providerStatuses: providers,
     lockedProvider: null,
     supportsProviderSwitchingViaHandoff: true,
@@ -367,6 +368,45 @@ it("updates the task group default (not project or global) when switching models
   );
   expect(useComposerDraftStore.getState().stickyActiveProvider).toBeNull();
   expect(setModelSelection).not.toHaveBeenCalled();
+});
+
+it("starts a picked model at the effort a saved default gives it, not an older remembered one", async () => {
+  const { updateSettings } = setup();
+  const projectId = ProjectId.make("project-1");
+  useComposerDraftStore.setState({
+    stickyOptionsByModelByProvider: {
+      [cursor]: { "auto-smart": [{ id: "effort", value: "xhigh" }] },
+    },
+  });
+  const environmentDefault = createModelSelection(cursor, "auto-smart", [
+    { id: "effort", value: "high" },
+  ]);
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <Picker
+        thread={cursorThread("thread-saved-effort")}
+        runtime={null}
+        model="auto-smart"
+        draftTarget={DraftId.make("draft-saved-effort")}
+        activeProjectId={projectId}
+        isLocalDraftThread
+        settings={{ ...DEFAULT_UNIFIED_SETTINGS, defaultModelSelection: environmentDefault }}
+      />
+    </AppAtomRegistryProvider>,
+  );
+  await page.getByRole("button", { name: "Pick the model" }).click();
+
+  await vi.waitFor(() =>
+    expect(updateSettings).toHaveBeenCalledWith({
+      environmentId,
+      input: {
+        patch: {
+          projectSettingsOverrides: { [projectId]: { defaultModelSelection: environmentDefault } },
+        },
+      },
+    }),
+  );
+  useComposerDraftStore.setState({ stickyOptionsByModelByProvider: {} });
 });
 
 it("keeps model switches inside a started thread local to that thread", async () => {
