@@ -3165,7 +3165,10 @@ export const layerWsRpc = (
                 }),
             ),
           ),
-        [WS_METHODS.taskGroupCreate]: taskGroupService.create,
+        [WS_METHODS.taskGroupCreate]: (input) =>
+          taskGroupService
+            .create(input)
+            .pipe(Effect.tap(({ taskGroup }) => rooms.openForNewGroup(taskGroup.id))),
         [WS_METHODS.taskGroupUpdate]: taskGroupService.update,
         [WS_METHODS.taskGroupDelete]: taskGroupService.remove,
         [WS_METHODS.taskGroupRegenerateTitle]: taskGroupService.regenerateTitle,

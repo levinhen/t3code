@@ -4,9 +4,10 @@ A room lets the threads of one task group work together: they ask each other for
 answer, and you see everything they do in one timeline. Each member keeps its own model,
 workspace, permissions and history.
 
-Turn on **Settings → Threads → Rooms** on the server first, then open a
-task group's menu in the sidebar and choose **Turn on room chat**, or run **New room** from the
-command palette. Rooms are on web and desktop; the mobile app does not show them yet.
+Turn on **Settings → Threads → Rooms** on the server, and every new task group starts with room
+chat on. For a group made before that, or one whose room you closed, open its menu in the sidebar
+and choose **Turn on room chat**; **New room** in the command palette starts an empty one. Rooms
+are on web and desktop; the mobile app does not show them yet.
 
 ## Members
 

@@ -135,7 +135,8 @@ export function RoomView(props: {
                   <AlertDescription>
                     {roomsEnabled ? (
                       <T>
-                        Turn it on to let its threads talk to each other and to you in one place.
+                        Turn it on to let its threads talk to each other and to you in one place,
+                        under a notice they all read.
                       </T>
                     ) : (
                       <T>Turn on Rooms in Settings → Threads on this server first.</T>

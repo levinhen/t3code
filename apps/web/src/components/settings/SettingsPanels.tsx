@@ -1998,7 +1998,7 @@ function RoomsRow() {
       {...searchableSetting("rooms-beta")}
       settingKeys={["roomsEnabled"]}
       description={gt(
-        "Turn a task group into a room: its threads ask and answer each other, and you see all of their work in one place. Turning this off stops new rooms; rooms already on keep working.",
+        "Task groups get room chat, on from the start for new groups: their threads ask and answer each other under a notice they all read, and you see all of their work in one place. Turning this off stops new rooms; rooms already on keep working.",
       )}
       control={
         <ScopedSwitch

@@ -90,6 +90,8 @@ export class RoomService extends Context.Service<
   RoomService,
   {
     readonly open: (input: RoomIdInput) => Effect.Effect<RoomState, RoomError>;
+    /** Room chat is on by default: a group that never had a room opens one while Rooms is on. */
+    readonly openForNewGroup: (roomId: RoomId) => Effect.Effect<void>;
     readonly close: (input: RoomIdInput) => Effect.Effect<RoomState, RoomError>;
     readonly post: (input: RoomPostInput) => Effect.Effect<RoomPostResult, RoomError>;
     /** A member's `room_post`: authored by its thread and generation, never by name. */
@@ -400,6 +402,15 @@ const make = Effect.gen(function* () {
     return yield* requireState(roomId);
   });
 
+  const openForNewGroup = Effect.fn("RoomService.openForNewGroup")(
+    function* (roomId: RoomId) {
+      const { roomsEnabled } = yield* settings.getSettings;
+      if (!roomsEnabled || (yield* store.getState(roomId)) !== null) return;
+      yield* open({ roomId });
+    },
+    Effect.ignore({ log: true }),
+  );
+
   const close = Effect.fn("RoomService.close")(function* ({ roomId }: RoomIdInput) {
     const state = yield* requireState(roomId);
     if (state.status === "closed") return state;
@@ -438,7 +449,8 @@ const make = Effect.gen(function* () {
   ) {
     if (outcome.replayed) return;
     yield* publishMessages(roomId, [outcome.message, ...outcome.notices]);
-    if (outcome.notice !== null) yield* publish(roomId, [{ type: "notice", notice: outcome.notice }]);
+    if (outcome.notice !== null)
+      yield* publish(roomId, [{ type: "notice", notice: outcome.notice }]);
     yield* publishWakes(roomId, outcome.wakes);
     yield* publishRoom(roomId, { state: true });
     if (outcome.wakes.some((wake) => wake.status === "reserved")) yield* requestWork;
@@ -532,8 +544,7 @@ const make = Effect.gen(function* () {
     const joined = yield* invite(input);
     const text = renameLeadingMentions(input.text, joined);
     const leading = roomLeadingMentions(text).mentions;
-    const mentions =
-      leading === "all" ? leading : [...new Set([...leading, ...joined.values()])];
+    const mentions = leading === "all" ? leading : [...new Set([...leading, ...joined.values()])];
     const outcome = yield* store
       .post({
         roomId: input.roomId,
@@ -959,6 +970,7 @@ const make = Effect.gen(function* () {
 
   return RoomService.of({
     open,
+    openForNewGroup,
     close,
     post,
     postAsMember,
