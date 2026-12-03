@@ -10,14 +10,28 @@ import {
   type ModelSelection,
   type RoomMessage,
   roomHandleFor,
+  type ServerConfig,
+  type TaskGroupId,
+  taskGroupFolderName,
   type ThreadId,
 } from "@t3tools/contracts";
 import { DEFAULT_VARIANT_CHOICE_ID, getProviderOptionCurrentValue } from "@t3tools/shared/model";
+import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 import type { ProviderInstanceEntry } from "~/providerInstances";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
+
+/** The task group's shared folder on its server's host, or null when that server does not say. */
+export function taskGroupFolderPath(
+  config: ServerConfig | null | undefined,
+  taskGroupId: TaskGroupId,
+): string | null {
+  const root = config?.taskGroupFoldersRoot;
+  const name = taskGroupFolderName(taskGroupId);
+  return root === undefined || name === null ? null : resolveWorkspaceFilePath(name, root);
+}
 
 /** Who speaks in the room: a member by its model, effort and thread, not by its handle. */
 export interface RoomSpeaker {

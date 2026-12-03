@@ -190,9 +190,10 @@ join it, and the mobile app lists grouped threads without their groups.
 
 Each open group has a shared folder. Its agents, and the agents they delegate to, keep plans,
 reviews, and research notes there for one another, link what they write, and fix or delete notes
-that stop being true. **Open shared folder** in the group's menu shows it when the group runs on
-your own machine. Completing or ungrouping the group deletes the folder, and a restored group
-starts with an empty one, so keep anything that must last in your repository.
+that stop being true. **Open shared folder** in the group's menu shows its files on the group's
+room page, beside the room notice and chat when room chat is on; click a note to read it there.
+Completing or ungrouping the group deletes the folder, and a restored group starts with an empty
+one, so keep anything that must last in your repository.
 
 ## Settle finished work
 

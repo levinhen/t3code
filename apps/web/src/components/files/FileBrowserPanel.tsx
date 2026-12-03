@@ -670,6 +670,10 @@ export default function FileBrowserPanel({
             <T>No matching files.</T>
           </div>
         ) : null
+      ) : ready && !isPending && !error && directoryEntries.length === 0 ? (
+        <div role="status" className="px-3 py-4 text-xs text-muted-foreground">
+          <T>This folder is empty.</T>
+        </div>
       ) : (
         <FileTree
           model={model}

@@ -24,9 +24,18 @@ import {
 } from "@t3tools/contracts";
 import { resolveSavedDefaultModelOptions } from "@t3tools/shared/projectSettings";
 import { T, useGT } from "gt-react";
-import { MegaphoneIcon, PauseIcon, PlayIcon, SquareIcon, UsersIcon, XIcon } from "lucide-react";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  FolderIcon,
+  MegaphoneIcon,
+  PauseIcon,
+  PlayIcon,
+  SquareIcon,
+  UsersIcon,
+  XIcon,
+} from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { isElectron } from "~/env";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
@@ -36,11 +45,13 @@ import { getAppModelOptionsForInstance } from "~/modelSelection";
 import { deriveProviderInstanceEntries, providerInstanceEntriesFor } from "~/providerInstances";
 import { matchComposerModelItems } from "../chat/composerModelMentions";
 import { useEnvironmentProviders } from "../../state/environments";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useThreadShells } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import {
+  refreshRoom,
   roomEnvironment,
   useRoom,
   useRoomEnvironmentIds,
@@ -48,7 +59,7 @@ import {
 } from "../../state/rooms";
 import { useTaskGroups } from "../../state/taskGroups";
 import { threadEnvironment } from "../../state/threads";
-import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
@@ -63,6 +74,7 @@ import {
   roomInviteTitle,
   roomSpeakerLabel,
   roomSpeakerModelName,
+  taskGroupFolderPath,
 } from "./room.logic";
 import { RoomMemberPane } from "./RoomMemberPane";
 import { RoomMemberRequests } from "./RoomMemberRequests";
@@ -71,10 +83,17 @@ import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
 
 import { RoomTimeline } from "./RoomTimeline";
 
+const TaskGroupFolderPane = lazy(() =>
+  import("./TaskGroupFolderPane").then((module) => ({ default: module.TaskGroupFolderPane })),
+);
+
 /** A room: its messages and its members' runs on one timeline, the roster beside it. */
 export function RoomView(props: {
   readonly environmentId: EnvironmentId;
   readonly roomId: TaskGroupId;
+  /** Whether the group's shared folder shows beside the room; the URL keeps it. */
+  readonly filesOpen: boolean;
+  readonly onFilesOpenChange: (open: boolean) => void;
 }) {
   const { environmentId, roomId } = props;
   const gt = useGT();
@@ -82,6 +101,11 @@ export function RoomView(props: {
   const group = useTaskGroups().find(
     (candidate) => candidate.environmentId === environmentId && candidate.id === roomId,
   );
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  // Completing a group deletes its folder.
+  const folder =
+    group === undefined || group.archivedAt !== null ? null : taskGroupFolderPath(config, roomId);
+  const showFiles = folder !== null && props.filesOpen;
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const roomsEnabled = useRoomEnvironmentIds().includes(environmentId);
   const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
@@ -91,37 +115,62 @@ export function RoomView(props: {
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       {room === null ? (
-        <div className="flex min-h-0 flex-1 flex-col bg-background">
-          <WorkspacePageHeader electron={isElectron} reserveNativeControls className="border-b">
-            <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
-          </WorkspacePageHeader>
-          <div className="flex flex-1 items-center justify-center p-6">
-            {AsyncResult.isFailure(result) ? (
-              <Alert variant="info" className="max-w-md">
-                <AlertTitle>
-                  <T>Room chat is off for this task group</T>
-                </AlertTitle>
-                <AlertDescription>
-                  {roomsEnabled ? (
-                    <T>Turn it on to let its threads talk to each other and to you in one place.</T>
-                  ) : (
-                    <T>Turn on Rooms in Settings → Labs on this server first.</T>
-                  )}
-                </AlertDescription>
-                {roomsEnabled && canOperate ? (
-                  <Button
-                    size="sm"
-                    className="mt-3"
-                    onClick={() => void openRoom({ environmentId, input: { roomId } })}
-                  >
-                    <T>Turn on room chat</T>
-                  </Button>
-                ) : null}
-              </Alert>
-            ) : (
-              <Spinner />
-            )}
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+            <WorkspacePageHeader electron={isElectron} reserveNativeControls className="border-b">
+              <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
+              {folder === null ? null : (
+                <SharedFolderToggle
+                  pressed={showFiles}
+                  onClick={() => props.onFilesOpenChange(!showFiles)}
+                />
+              )}
+            </WorkspacePageHeader>
+            <div className="flex flex-1 items-center justify-center p-6">
+              {AsyncResult.isFailure(result) ? (
+                <Alert variant="info" className="max-w-md">
+                  <AlertTitle>
+                    <T>Room chat is off for this task group</T>
+                  </AlertTitle>
+                  <AlertDescription>
+                    {roomsEnabled ? (
+                      <T>
+                        Turn it on to let its threads talk to each other and to you in one place.
+                      </T>
+                    ) : (
+                      <T>Turn on Rooms in Settings → Labs on this server first.</T>
+                    )}
+                  </AlertDescription>
+                  {roomsEnabled && canOperate ? (
+                    <AlertAction>
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void openRoom({ environmentId, input: { roomId } }).then((opened) => {
+                            if (opened._tag === "Success") refreshRoom(environmentId, roomId);
+                          })
+                        }
+                      >
+                        <T>Turn on room chat</T>
+                      </Button>
+                    </AlertAction>
+                  ) : null}
+                </Alert>
+              ) : (
+                <Spinner />
+              )}
+            </div>
           </div>
+          {showFiles ? (
+            <Suspense fallback={null}>
+              <TaskGroupFolderPane
+                key={folder}
+                environmentId={environmentId}
+                folder={folder}
+                onClose={() => props.onFilesOpenChange(false)}
+              />
+            </Suspense>
+          ) : null}
         </div>
       ) : (
         <LoadedRoomView
@@ -130,9 +179,27 @@ export function RoomView(props: {
           title={title}
           room={room}
           canOperate={canOperate}
+          folder={folder}
+          filesOpen={showFiles}
+          onFilesOpenChange={props.onFilesOpenChange}
         />
       )}
     </SidebarInset>
+  );
+}
+
+function SharedFolderToggle(props: { readonly pressed: boolean; readonly onClick: () => void }) {
+  const gt = useGT();
+  return (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      aria-pressed={props.pressed}
+      aria-label={gt("Shared folder")}
+      onClick={props.onClick}
+    >
+      <FolderIcon aria-hidden />
+    </Button>
   );
 }
 
@@ -142,8 +209,11 @@ function LoadedRoomView(props: {
   readonly title: string;
   readonly room: RoomViewState;
   readonly canOperate: boolean;
+  readonly folder: string | null;
+  readonly filesOpen: boolean;
+  readonly onFilesOpenChange: (open: boolean) => void;
 }) {
-  const { environmentId, roomId, canOperate } = props;
+  const { environmentId, roomId, canOperate, folder } = props;
   const gt = useGT();
   const [older, setOlder] = useState<ReadonlyArray<RoomHistoryResult>>([]);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
@@ -361,12 +431,13 @@ function LoadedRoomView(props: {
     }).then((result) => reportFailure(result, gt("The member could not be woken. Try again.")));
 
   const besideMember = room.members.find((member) => member.threadId === besideThreadId);
+  const filesBeside = folder !== null && props.filesOpen && besideMember === undefined;
   const open = state.status === "open";
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader electron={isElectron} reserveNativeControls className="border-b">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
             <h1 className="min-w-0 truncate text-sm font-medium">{props.title}</h1>
             {open ? null : (
               <Badge variant="secondary">
@@ -444,15 +515,29 @@ function LoadedRoomView(props: {
               <T>Reopen room</T>
             </Button>
           ) : null}
+          {folder === null ? null : (
+            <SharedFolderToggle
+              pressed={filesBeside}
+              onClick={() => {
+                if (filesBeside) {
+                  props.onFilesOpenChange(false);
+                  return;
+                }
+                setBesideThreadId(null);
+                props.onFilesOpenChange(true);
+              }}
+            />
+          )}
           <Button
             size="icon-xs"
             variant="ghost"
-            aria-pressed={rosterOpen && besideMember === undefined}
+            aria-pressed={rosterOpen && besideMember === undefined && !filesBeside}
             aria-label={gt("Members")}
             onClick={() => {
-              // With a member's thread beside the room, this brings the roster back instead.
-              if (besideMember !== undefined) {
+              // With a member's thread or the shared folder beside the room, this brings the roster back.
+              if (besideMember !== undefined || filesBeside) {
                 setBesideThreadId(null);
+                if (filesBeside) props.onFilesOpenChange(false);
                 setRosterOpen(true);
                 return;
               }
@@ -546,6 +631,15 @@ function LoadedRoomView(props: {
           projection={projectionOf(besideMember.threadId)}
           onClose={() => setBesideThreadId(null)}
         />
+      ) : filesBeside ? (
+        <Suspense fallback={null}>
+          <TaskGroupFolderPane
+            key={folder}
+            environmentId={environmentId}
+            folder={folder}
+            onClose={() => props.onFilesOpenChange(false)}
+          />
+        </Suspense>
       ) : rosterOpen ? (
         <RoomRoster
           environmentId={environmentId}

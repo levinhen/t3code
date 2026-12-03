@@ -13,6 +13,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useConnectedEnvironmentIds } from "./environments";
 import { useServerConfigs } from "./entities";
 import { environmentThreadStateAtom } from "./threads";
@@ -35,6 +36,11 @@ export function useRoom(
       ? NO_ROOM
       : roomEnvironment.room({ environmentId, input: { roomId } });
   return useAtomValue(atom);
+}
+
+/** Resubscribes a room once its chat is on: a subscription made while it was off stays failed. */
+export function refreshRoom(environmentId: EnvironmentId, roomId: TaskGroupId): void {
+  appAtomRegistry.refresh(roomEnvironment.room({ environmentId, input: { roomId } }));
 }
 
 /** Connected environments whose server lets a task group turn room chat on (Labs). */

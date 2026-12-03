@@ -63,11 +63,9 @@ import {
   type ContextMenuSource,
   ProjectId,
   type ScopedThreadRef,
-  taskGroupFolderName,
   type TaskGroupUpdateInput,
   type ThreadId,
 } from "@t3tools/contracts";
-import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import {
   resolveListedAncestorThreadRef,
   isShownUnderParent,
@@ -137,7 +135,7 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
-import { roomEnvironment, useRoomEnvironmentIds } from "../state/rooms";
+import { refreshRoom, roomEnvironment, useRoomEnvironmentIds } from "../state/rooms";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
@@ -165,9 +163,6 @@ import {
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
-import { shellEnvironment } from "../state/shell";
-import { useAtomCommand } from "../state/use-atom-command";
-import { readRemoteOpenResolution } from "../remoteOpen";
 import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 import { taskGroupEnvironment, type EnvironmentTaskGroupShell } from "../state/taskGroups";
@@ -178,6 +173,7 @@ import { useThreadSearch } from "../state/queries";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { taskGroupFolderPath } from "./room/room.logic";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import {
@@ -833,24 +829,6 @@ const ungroupVerb = (verb: SidebarDropVerb | null): SidebarDropVerb | null =>
   verb === "promote" ? "ungroup" : verb;
 const taskGroupSettledExpansionKey = (groupKey: string) => `task-group-settled:${groupKey}`;
 
-/** The group's shared folder, when the viewer's own machine hosts it and can open folders. */
-function taskGroupSharedFolder(group: EnvironmentTaskGroupShell): string | null {
-  const config = appAtomRegistry.get(serverEnvironment.configValueAtom(group.environmentId));
-  const root = config?.taskGroupFoldersRoot;
-  const name = taskGroupFolderName(group.id);
-  const remoteOpen = readRemoteOpenResolution(group.environmentId);
-  if (
-    root === undefined ||
-    name === null ||
-    !remoteOpen.isResolved ||
-    remoteOpen.state.mode !== "local-exec" ||
-    !config?.availableEditors.includes("file-manager")
-  ) {
-    return null;
-  }
-  return resolveWorkspaceFilePath(name, root);
-}
-
 /** The sidebar's scope per environment: the scoped projects there, or every project. */
 function olderSettledScopes(
   environmentIds: ReadonlyArray<EnvironmentId>,
@@ -1116,7 +1094,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const roomEnvironmentIds = useRoomEnvironmentIds();
   const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
-  const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const {
     taskGroups,
     taskGroupByKey,
@@ -1598,7 +1575,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       void (async () => {
         const canOperate = readEnvironmentScope(group.environmentId, AuthOrchestrationOperateScope);
         const groupKey = taskGroupKey(group.environmentId, group.id);
-        const sharedFolder = taskGroupSharedFolder(group);
+        const sharedFolder = taskGroupFolderPath(
+          appAtomRegistry.get(serverEnvironment.configValueAtom(group.environmentId)),
+          group.id,
+        );
         const items: ContextMenuItem<string>[] =
           group.archivedAt !== null
             ? [
@@ -1650,7 +1630,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 {
                   id: "archive",
                   label: gt("Complete task group"),
-                  detail: gt("Settles its threads and deletes the shared folder"),
+                  detail: gt("Settles threads, deletes the folder"),
                   icon: "circle-check",
                   separatorBefore: true,
                 },
@@ -1667,7 +1647,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             canOperate
               ? items
               : items.map((item) =>
-                  item.id === "new-thread" || item.id === "room-view"
+                  item.id === "new-thread" || item.id === "room-view" || item.id === "shared-folder"
                     ? item
                     : { ...item, disabled: true },
                 ),
@@ -1687,10 +1667,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           if (color !== undefined && color !== group.color) update({ color });
           return;
         }
-        const showRoom = () =>
+        const showRoom = (files?: true) =>
           void router.navigate({
             to: "/room/$environmentId/$taskGroupId",
             params: { environmentId: group.environmentId, taskGroupId: group.id },
+            search: files === undefined ? {} : { files },
           });
         switch (action) {
           case "new-thread":
@@ -1700,23 +1681,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             showRoom();
             return;
           case "shared-folder":
-            if (sharedFolder === null) return;
-            void openInEditor({
-              environmentId: group.environmentId,
-              input: { cwd: sharedFolder, editor: "file-manager" },
-            }).then((result) => {
-              if (result._tag !== "Failure") return;
-              toastManager.add({
-                type: "error",
-                title: gt("Could not open the shared folder"),
-                description: sharedFolder,
-              });
-            });
+            showRoom(true);
             return;
           case "room-open":
             void openRoom({ environmentId: group.environmentId, input: { roomId: group.id } }).then(
               (result) => {
-                if (result._tag === "Success") showRoom();
+                if (result._tag !== "Success") return;
+                refreshRoom(group.environmentId, group.id);
+                showRoom();
               },
             );
             return;
