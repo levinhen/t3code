@@ -1,8 +1,10 @@
+import { isKeptIdleTurnId } from "@t3tools/provider-core/server/ProcessKeeper";
 import { describe, expect, it } from "vite-plus/test";
 
 import { type CodexHandoffSnapshot, makeCodexHandoffShim } from "./codexHandoffShim.ts";
 
-const line = (message: Record<string, unknown>) => JSON.stringify(message);
+type Json = Record<string, unknown>;
+const line = (message: Json) => JSON.stringify(message);
 const parsed = (lines: ReadonlyArray<string>) => lines.map((text) => JSON.parse(text) as unknown);
 
 const T3_THREAD = "thread:t3";
@@ -12,6 +14,26 @@ const delta = (text: string, threadId = "native-1") =>
   line({ method: "item/agentMessage/delta", params: { threadId, turnId: "turn-1", delta: text } });
 const completed = (threadId = "native-1") =>
   line({ method: "turn/completed", params: { threadId, turn: { ...turn, status: "completed" } } });
+const command = (method: string, turnId: string, threadId = "native-1") =>
+  line({
+    method,
+    params: {
+      threadId,
+      turnId,
+      item: {
+        type: "commandExecution",
+        id: turnId === "turn-0" ? "call-0" : "call-1",
+        command: "vp run dev",
+        processId: "42",
+        status: method === "item/completed" ? "completed" : "inProgress",
+      },
+    },
+  });
+const output = (turnId: string) =>
+  line({
+    method: "item/commandExecution/outputDelta",
+    params: { threadId: "native-1", turnId, itemId: "call-1", delta: "ready" },
+  });
 
 /** An app-server whose server initialized, started a thread for a T3 thread and runs a turn. */
 const runningTurn = () => {
@@ -175,6 +197,104 @@ describe("makeCodexHandoffShim", () => {
     shim.fromAgent(completed("native-child"));
     expect(shim.holdable(CONTINUED)).toBe(true);
     shim.fromAgent(completed());
+    expect(shim.holdable(CONTINUED)).toBe(false);
+  });
+
+  it("joins an idle thread's continuation to a turn that ends at once and owns its commands", () => {
+    const shim = runningTurn();
+    shim.fromAgent(command("item/started", "turn-1"));
+    shim.fromAgent(completed());
+    expect(shim.holdable(new Set())).toBe(false);
+    const next = adopt(shim);
+    expect(next.continueInFlightPrompt("native-1")).toBe(true);
+    const joined = next.fromClient(
+      line({ id: 3, method: "turn/start", params: { threadId: "native-1", input: [] } }),
+    );
+    expect(joined.toAgent).toEqual([]);
+    const kept = (parsed(joined.toClient)[0] as { readonly result: { readonly turn: Json } }).result
+      .turn;
+    expect(isKeptIdleTurnId(String(kept.id))).toBe(true);
+    expect(parsed(joined.toClient)).toEqual([
+      { id: 3, result: { turn: kept } },
+      { method: "turn/started", params: { threadId: "native-1", turn: kept } },
+      JSON.parse(command("item/started", String(kept.id))),
+      {
+        method: "turn/completed",
+        params: {
+          threadId: "native-1",
+          turn: { ...kept, status: "completed", completedAt: expect.any(Number) },
+        },
+      },
+    ]);
+    // Codex still names the turn that started the command.
+    expect(next.fromAgent(output("turn-1")).toClient).toEqual([output(String(kept.id))]);
+    expect(next.fromAgent(command("item/completed", "turn-1")).toClient).toEqual([
+      command("item/completed", String(kept.id)),
+    ]);
+    expect(next.holdable(CONTINUED)).toBe(false);
+  });
+
+  it("gives a joined running turn the commands it started before the swap", () => {
+    const shim = runningTurn();
+    shim.fromAgent(command("item/started", "turn-1"));
+    // An earlier turn's command stays with that turn: a Stop of the joined turn must not end it.
+    shim.fromAgent(command("item/started", "turn-0"));
+    const next = adopt(shim);
+    expect(next.fromAgent(output("turn-1")).toClient).toEqual([]);
+    expect(next.continueInFlightPrompt("native-1")).toBe(true);
+    const joined = next.fromClient(
+      line({ id: 3, method: "turn/start", params: { threadId: "native-1" } }),
+    );
+    expect(joined.toClient).toEqual([
+      line({ id: 3, result: { turn } }),
+      command("item/started", "turn-1"),
+      output("turn-1"),
+    ]);
+  });
+
+  it("forgets the commands a stopped turn or a terminated terminal ended", () => {
+    const shim = runningTurn();
+    shim.fromAgent(command("item/started", "turn-1"));
+    shim.fromAgent(
+      line({
+        method: "turn/completed",
+        params: { threadId: "native-1", turn: { ...turn, status: "interrupted" } },
+      }),
+    );
+    expect(shim.holdable(CONTINUED)).toBe(false);
+    shim.fromAgent(command("item/started", "turn-0"));
+    expect(shim.holdable(CONTINUED)).toBe(true);
+    shim.fromClient(
+      line({
+        id: 8,
+        method: "thread/backgroundTerminals/terminate",
+        params: { threadId: "native-1", processId: "42" },
+      }),
+    );
+    shim.fromAgent(line({ id: 4, result: { terminated: true } }));
+    expect(shim.holdable(CONTINUED)).toBe(false);
+  });
+
+  it("holds an idle app-server only for running commands of continued root threads", () => {
+    const shim = runningTurn();
+    shim.fromAgent(completed());
+    shim.fromAgent(command("item/started", "turn-1"));
+    expect(shim.holdable(CONTINUED)).toBe(true);
+    // Unloading a thread ends its terminals.
+    shim.fromAgent(line({ method: "thread/closed", params: { threadId: "native-1" } }));
+    expect(shim.holdable(CONTINUED)).toBe(false);
+    shim.fromAgent(
+      line({
+        method: "thread/started",
+        params: {
+          thread: {
+            id: "native-child",
+            source: { subAgent: { thread_spawn: { parent_thread_id: "native-1" } } },
+          },
+        },
+      }),
+    );
+    shim.fromAgent(command("item/started", "c1", "native-child"));
     expect(shim.holdable(CONTINUED)).toBe(false);
   });
 });

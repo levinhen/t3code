@@ -7,6 +7,7 @@ import * as NodeURL from "node:url";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import { isKeptIdleTurnId } from "@t3tools/provider-core/server/ProcessKeeper";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as CodexClient from "effect-codex-app-server/client";
 import * as Context from "effect/Context";
@@ -43,6 +44,8 @@ const startServer = (input: {
   readonly texts: Array<string>;
   readonly onText?: (text: string) => Effect.Effect<void>;
   readonly completed?: Deferred.Deferred<string>;
+  /** Holds each turn mid-way until SIGUSR2; a background command waits for it regardless. */
+  readonly holdsTurns?: boolean;
 }) =>
   Effect.gen(function* () {
     const keeper = yield* ProviderKeeper.make().pipe(Scope.provide(input.scope));
@@ -51,7 +54,10 @@ const startServer = (input: {
       .spawner({ protocol: "codex", fallback: spawner, sessionKey: SESSION, threadId: THREAD })
       .spawn(
         ChildProcess.make(process.execPath, [mockAppServerPath, "app-server"], {
-          env: { CODEX_MOCK_WAIT_FOR_SIGUSR2: "1", CODEX_MOCK_REQUEST_LOG: input.requestLogPath },
+          env: {
+            CODEX_MOCK_WAIT_FOR_SIGUSR2: input.holdsTurns === false ? "0" : "1",
+            CODEX_MOCK_REQUEST_LOG: input.requestLogPath,
+          },
           extendEnv: true,
         }),
       )
@@ -151,6 +157,96 @@ describe("ProviderKeeper with Codex", () => {
       expect(firstTexts).toEqual(["before release. "]);
       expect(nextTexts).toEqual(["after release. "]);
       // One app-server saw one handshake and one turn: the turn never restarted.
+      expect(received(requestLogPath)).toEqual([
+        "initialize",
+        "initialized",
+        "thread/start",
+        "turn/start",
+      ]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layer(baseDir)),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
+  });
+
+  it.live("keeps an idle app-server's background command running for the next server", () => {
+    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
+    return Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
+      );
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const socketPath = ProviderKeeper.keeperSocketPath(stateDir);
+      NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true });
+      const keeper = yield* Effect.promise(() => startKeeper(socketPath));
+      yield* Effect.addFinalizer(() => Effect.sync(() => keeper.close()));
+      const requestLogPath = NodePath.join(baseDir, "requests.ndjson");
+
+      const firstScope = yield* Scope.make();
+      const turnEnded = yield* Deferred.make<string>();
+      const first = yield* startServer({
+        scope: firstScope,
+        requestLogPath,
+        texts: [],
+        completed: turnEnded,
+        holdsTurns: false,
+      });
+      const started = (yield* first.client.raw.request("thread/start", {
+        config: { "shell_environment_policy.set.T3CODE_THREAD_ID": THREAD },
+      })) as { readonly thread: { readonly id: string } };
+      const nativeThreadId = started.thread.id;
+      yield* first.client.raw.request("turn/start", {
+        threadId: nativeThreadId,
+        input: [{ type: "text", text: "background", text_elements: [] }],
+      });
+      // The turn ended; its command keeps running in the app-server.
+      expect(yield* Deferred.await(turnEnded)).toBe("completed");
+
+      expect(yield* first.keeper.holdRunningAgents(new Set())).toBe(0);
+      expect(yield* first.keeper.holdRunningAgents(new Set([THREAD]))).toBe(1);
+      yield* Scope.close(firstScope, Exit.void);
+      expect(keeper.processes()).toEqual([{ pid: first.pid, held: true }]);
+
+      const nextScope = yield* Scope.make();
+      yield* Effect.addFinalizer(() => Scope.close(nextScope, Exit.void));
+      const next = yield* startServer({
+        scope: nextScope,
+        requestLogPath,
+        texts: [],
+        holdsTurns: false,
+      });
+      expect(next.pid).toBe(first.pid);
+      const frames: Array<string> = [];
+      const commandEnded = yield* Deferred.make<string>();
+      yield* next.client.handleServerNotification("turn/completed", (payload) =>
+        Effect.sync(() => frames.push(`turn/completed ${payload.turn.id}`)),
+      );
+      yield* next.client.handleServerNotification("item/started", (payload) =>
+        Effect.sync(() => frames.push(`item/started ${payload.item.type} ${payload.turnId}`)),
+      );
+      yield* next.client.handleServerNotification("item/completed", (payload) =>
+        payload.item.type === "commandExecution"
+          ? Deferred.succeed(commandEnded, payload.turnId).pipe(Effect.asVoid)
+          : Effect.void,
+      );
+      yield* next.client.raw.request("thread/resume", { threadId: nativeThreadId });
+      expect(yield* next.keeper.processKeeper.continueInFlightPrompt(nativeThreadId)).toBe(true);
+      const joined = (yield* next.client.raw.request("turn/start", {
+        threadId: nativeThreadId,
+        input: [{ type: "text", text: "Continue", text_elements: [] }],
+      })) as { readonly turn: { readonly id: string } };
+      const keptTurn = joined.turn.id;
+      expect(isKeptIdleTurnId(keptTurn)).toBe(true);
+
+      process.kill(next.pid, "SIGUSR2");
+      // The command ends under the turn the continuation joined, which already ended.
+      expect(yield* Deferred.await(commandEnded)).toBe(keptTurn);
+      expect(frames).toEqual([
+        `item/started commandExecution ${keptTurn}`,
+        `turn/completed ${keptTurn}`,
+      ]);
+      // Codex never saw the continuation: one handshake and one turn.
       expect(received(requestLogPath)).toEqual([
         "initialize",
         "initialized",

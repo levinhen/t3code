@@ -67,6 +67,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import packageJson from "../../../package.json" with { type: "json" };
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import { KEPT_IDLE_TURN_PREFIX } from "@t3tools/provider-core/server/ProcessKeeper";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as EffectWorker from "../EffectWorker.ts";
@@ -6947,6 +6948,66 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         ["running", "always"],
         ["completed", "always"],
       ]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("keeps a kept idle turn out of native rollback and wakes when its command ends", () =>
+    Effect.gen(function* () {
+      // The provider keeper answers a continuation joined to an idle app-server with this turn.
+      const keptTurn = `${KEPT_IDLE_TURN_PREFIX}codex-bg`;
+      const requests: Array<string> = [];
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "codex-kept-idle-turn",
+          entries: (
+            JSON.parse(
+              JSON.stringify(backgroundExecTranscript.entries).replaceAll(BG_NATIVE_TURN, keptTurn),
+            ) as typeof backgroundExecTranscript.entries
+          ).map((entry) =>
+            entry.type === "emit_inbound" && entry.label === "item/completed/command-late"
+              ? { ...entry, afterMs: 0 }
+              : entry,
+          ),
+        }),
+        undefined,
+        (method) => Effect.sync(() => requests.push(method)),
+        undefined,
+        undefined,
+        undefined,
+        Effect.succeed(true),
+      );
+      yield* harness.runtime.startTurn(
+        makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-kept-idle-turn"),
+          text: BG_PROMPT,
+        }),
+      );
+      const turns = () =>
+        harness.events.flatMap((event) =>
+          event.type === "provider_turn.updated" ? [event.providerTurn] : [],
+        );
+      yield* harness.until(() => harness.continuationRequests.length === 1 && turns().length === 2);
+      assert.deepEqual(
+        turns().map((turn) => [turn.status, turn.nativeTurnRef]),
+        [
+          ["running", null],
+          ["completed", null],
+        ],
+      );
+      assert.notInclude(requests, "thread/sample");
     }).pipe(
       Effect.scoped,
       Effect.provide(

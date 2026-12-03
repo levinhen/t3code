@@ -1,10 +1,15 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off - a line filter with no Effect runtime mints the kept idle turn.
+import * as NodeCrypto from "node:crypto";
+
+import { KEPT_IDLE_TURN_PREFIX } from "@t3tools/provider-core/server/ProcessKeeper";
+
 import type { HandoffShim, HandoffShimOutput } from "./handoffProtocol.ts";
 
 /**
- * Lets a server take over a live Codex app-server that an earlier server left running. One
- * app-server serves every thread of a provider instance; a successor answers `initialize` and the
- * resume of a thread this process already has loaded from the snapshot, and joins its restart
- * continuation's `turn/start` to the turn Codex is still running.
+ * Lets a server take over a live Codex app-server (one per provider instance) an earlier server
+ * left running: it answers `initialize` and thread resumes from the snapshot, and joins a restart
+ * continuation to the turn Codex still runs, or on an idle thread to a turn that ends at once and
+ * owns the commands (background terminals) still running.
  */
 
 type Id = string | number;
@@ -23,6 +28,14 @@ interface CodexThread {
   readonly loaded?: Json | undefined;
 }
 
+interface CodexCommand {
+  readonly threadId: string;
+  /** Its `item/started`, replayed to a successor that never saw it once a continuation joins. */
+  readonly started: Json;
+  /** The turn the client knows it by, once a join moved it from the turn that started it. */
+  readonly turnId?: string | undefined;
+}
+
 interface CodexRunningTurn {
   readonly threadId: string;
   readonly turn: Json;
@@ -39,6 +52,8 @@ export interface CodexHandoffSnapshot {
   /** Agent ids of requests the agent has not answered; their answers have no reader. */
   readonly unanswered: ReadonlyArray<Id>;
   readonly nextAgentId: number;
+  /** Command executions that have not completed, in a running turn or after it ended. */
+  readonly commands?: ReadonlyArray<readonly [string, CodexCommand]>;
 }
 
 const parse = (line: string): Json | undefined => {
@@ -59,6 +74,7 @@ const text = (value: unknown) => (typeof value === "string" ? value : undefined)
 const isId = (value: unknown): value is Id =>
   typeof value === "string" || typeof value === "number";
 const line = (message: Json) => JSON.stringify(message);
+const seconds = () => Math.floor(Date.now() / 1_000);
 
 /** The native thread a frame belongs to, if it names one. */
 const threadOf = (params: Json | undefined) =>
@@ -86,6 +102,34 @@ export const makeCodexHandoffShim = (
   const joins = new Set<string>();
   /** Turn starts held back until the orphaned turn on their thread has ended. */
   const deferred = new Map<string, Array<Json>>();
+  const commands = new Map(adopted?.commands ?? []);
+  // A successor never saw these start; a join on their thread replays them.
+  const unseen = new Set(commands.keys());
+  /** Idle threads with commands still running, and the turn their continuation joins. */
+  const kept = new Map<string, Json>();
+  for (const [itemId, { threadId, started }] of commands) {
+    if (turns.has(threadId)) {
+      commands.set(itemId, { threadId, started });
+      continue;
+    }
+    const turn = kept.get(threadId) ?? {
+      id: `${KEPT_IDLE_TURN_PREFIX}${NodeCrypto.randomUUID()}`,
+      items: [],
+      itemsView: "notLoaded",
+      status: "inProgress",
+      error: null,
+      startedAt: seconds(),
+      completedAt: null,
+      durationMs: null,
+    };
+    kept.set(threadId, turn);
+    commands.set(itemId, { threadId, started, turnId: turn.id as string });
+  }
+  const turnOf = (command: CodexCommand) =>
+    command.turnId ?? text(record(command.started.params)?.turnId);
+  const forgetCommands = (ended: (command: CodexCommand) => boolean) => {
+    for (const [itemId, command] of commands) if (ended(command)) commands.delete(itemId);
+  };
 
   const rootOf = (threadId: string) => {
     let current = threadId;
@@ -138,6 +182,10 @@ export const makeCodexHandoffShim = (
       }
       case "turn/completed": {
         const turn = record(params?.turn);
+        // The adapter ends a stopped or failed turn's commands, as Codex may never complete them.
+        if (turn?.status === "interrupted" || turn?.status === "failed") {
+          forgetCommands((command) => turnOf(command) === text(turn.id));
+        }
         const known = threadId === undefined ? undefined : turns.get(threadId);
         if (threadId === undefined || known === undefined) return;
         if (known.awaiting)
@@ -145,6 +193,20 @@ export const makeCodexHandoffShim = (
         else turns.delete(threadId);
         return;
       }
+      case "item/started":
+      case "item/completed": {
+        const item = record(params?.item);
+        const itemId = text(item?.id);
+        if (item?.type !== "commandExecution" || itemId === undefined || threadId === undefined)
+          return;
+        if (message.method === "item/completed") commands.delete(itemId);
+        else if (!commands.has(itemId)) commands.set(itemId, { threadId, started: message });
+        return;
+      }
+      case "thread/closed":
+        // Unloading a thread ends its terminals without completing their items.
+        forgetCommands((command) => command.threadId === threadId);
+        return;
       case "thread/status/changed":
       case "thread/name/updated": {
         const loaded = threadId === undefined ? undefined : threads.get(threadId)?.loaded;
@@ -170,6 +232,27 @@ export const makeCodexHandoffShim = (
     );
     if (threadId !== undefined && parent !== undefined) updateThread(threadId, { parent });
   };
+
+  /** A command's frames name the turn a join moved it to. */
+  const shown = (raw: string, message: Json) => {
+    const params = record(message.params);
+    const itemId = text(params?.itemId) ?? text(record(params?.item)?.id);
+    const command = itemId === undefined ? undefined : commands.get(itemId);
+    return command?.turnId === undefined ||
+      command.threadId !== threadOf(params) ||
+      typeof params?.turnId !== "string" ||
+      params.turnId === command.turnId
+      ? raw
+      : line({ ...message, params: { ...params, turnId: command.turnId } });
+  };
+
+  /** The commands of a joined turn its successor never saw start. */
+  const replay = (threadId: string, turnId: string) =>
+    [...commands].flatMap(([itemId, command]) =>
+      command.threadId === threadId && turnOf(command) === turnId && unseen.delete(itemId)
+        ? [line({ ...command.started, params: { ...record(command.started.params), turnId } })]
+        : [],
+    );
 
   /** Releases a successor's view of a thread's turn: what the agent did meanwhile, in order. */
   const release = (root: string): Array<string> => {
@@ -205,6 +288,8 @@ export const makeCodexHandoffShim = (
       return { toClient: [line({ ...message, id: request.clientId })], toAgent: [] };
     }
     learnParent(message);
+    // Before observing it, which forgets a command that completed.
+    const out = shown(raw, message);
     const threadId = threadOf(record(message.params));
     const root = threadId === undefined ? undefined : rootOf(threadId);
     const turn = root === undefined ? undefined : turns.get(root);
@@ -218,7 +303,7 @@ export const makeCodexHandoffShim = (
         return { toClient: [], toAgent: [...declined, ...(ended ? endOrphan(root) : [])] };
       }
       const queue = waiting.get(root) ?? [];
-      queue.push({ line: raw, message });
+      queue.push({ line: out, message });
       waiting.set(root, queue);
       observe(message);
       return { toClient: [], toAgent: [] };
@@ -230,7 +315,7 @@ export const makeCodexHandoffShim = (
         ...(root === undefined ? {} : { threadId: root }),
       });
     }
-    return { toClient: [raw], toAgent: [] };
+    return { toClient: [out], toAgent: [] };
   };
 
   const answered = (
@@ -250,6 +335,16 @@ export const makeCodexHandoffShim = (
           loaded: result,
           ...(configured === undefined ? {} : { t3: configured }),
         });
+        return;
+      }
+      case "thread/backgroundTerminals/terminate": {
+        const threadId = text(request.params?.threadId);
+        const processId = text(request.params?.processId);
+        forgetCommands(
+          (command) =>
+            command.threadId === threadId &&
+            record(record(command.started.params)?.item)?.processId === processId,
+        );
         return;
       }
       case "turn/start": {
@@ -336,7 +431,26 @@ export const makeCodexHandoffShim = (
         if (running.completed) turns.delete(threadId);
         else turns.set(threadId, { ...running, awaiting: false });
         return {
-          toClient: [line({ id: message.id, result: { turn } }), ...release(threadId)],
+          toClient: [
+            line({ id: message.id, result: { turn } }),
+            ...replay(threadId, text(turn.id) ?? ""),
+            ...release(threadId),
+          ],
+          toAgent: [],
+        };
+      }
+      const idle = kept.get(threadId);
+      kept.delete(threadId);
+      if (idle !== undefined && joins.delete(threadId)) {
+        // Codex never sees this turn: it ends at once and its commands complete as background work.
+        const ended = { ...idle, status: "completed", completedAt: seconds() };
+        return {
+          toClient: [
+            line({ id: message.id, result: { turn: idle } }),
+            line({ method: "turn/started", params: { threadId, turn: idle } }),
+            ...replay(threadId, idle.id as string),
+            line({ method: "turn/completed", params: { threadId, turn: ended } }),
+          ],
           toAgent: [],
         };
       }
@@ -355,24 +469,25 @@ export const makeCodexHandoffShim = (
     fromAgent,
     fromClient,
     continueInFlightPrompt: (sessionId) => {
-      if (turns.get(sessionId)?.awaiting !== true) return false;
+      if (turns.get(sessionId)?.awaiting !== true && !kept.has(sessionId)) return false;
       joins.add(sessionId);
       return true;
     },
     holdable: (continued) => {
-      if (turns.size === 0 || agentRequests.size > 0) return false;
+      if (agentRequests.size > 0) return false;
       for (const request of forwarded.values()) {
         if (request.method.startsWith("turn/") || request.method.startsWith("thread/"))
           return false;
       }
-      for (const { threadId } of turns.values()) {
+      const busy = new Set([...turns.keys(), ...[...commands.values()].map((c) => c.threadId)]);
+      for (const threadId of busy) {
         const thread = threads.get(threadId);
         // Subagents and threads the next server does not continue would run unwatched.
         if (thread?.parent !== undefined || thread?.t3 === undefined || !continued.has(thread.t3)) {
           return false;
         }
       }
-      return true;
+      return busy.size > 0;
     },
     sessionIds: () => [...turns.keys()],
     snapshot: (): CodexHandoffSnapshot => ({
@@ -381,6 +496,7 @@ export const makeCodexHandoffShim = (
       turns: [...turns.values()].map((turn) => ({ ...turn, awaiting: true })),
       unanswered: [...unanswered, ...forwarded.keys()],
       nextAgentId,
+      commands: [...commands],
     }),
   };
 };

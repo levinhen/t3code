@@ -8,6 +8,13 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 /** The wire protocol a kept agent speaks, which decides how its connection is handed over. */
 export type ProcessKeeperProtocol = "acp" | "codex" | "claude";
 
+/**
+ * A keeper that joins a restart continuation to an agent left idle with background work answers
+ * with a turn of this id prefix. The agent never ran it, so native rollback must not count it.
+ */
+export const KEPT_IDLE_TURN_PREFIX = "t3-kept-idle:";
+export const isKeptIdleTurnId = (turnId: string) => turnId.startsWith(KEPT_IDLE_TURN_PREFIX);
+
 export interface ProcessKeeperSpawnInput {
   readonly protocol: ProcessKeeperProtocol;
   /** Used when the keeper is unavailable. */

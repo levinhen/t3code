@@ -1125,13 +1125,18 @@ function providerThreadFromCodexThread(input: {
   };
 }
 
-// /goal control turns never reach Codex and must not count toward native rollback.
+// /goal control turns and kept idle joins never reach Codex and must not count toward native rollback.
 const isTerminalProviderTurn = (turn: OrchestrationV2ProviderTurn): boolean =>
   turn.nativeTurnRef !== null &&
   (turn.status === "completed" ||
     turn.status === "interrupted" ||
     turn.status === "failed" ||
     turn.status === "cancelled");
+
+const codexNativeTurnRef = (nativeTurnId: string) =>
+  ProcessKeeper.isKeptIdleTurnId(nativeTurnId)
+    ? null
+    : { driver: CODEX_PROVIDER, nativeId: nativeTurnId, strength: "strong" as const };
 
 class CodexGoalObjectiveTooLongError extends Schema.TaggedError<CodexGoalObjectiveTooLongError>()(
   "CodexGoalObjectiveTooLongError",
@@ -2553,6 +2558,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ) {
             if (
               isDelegatedAppThread(context.input.appThread) ||
+              ProcessKeeper.isKeptIdleTurnId(nativeTurnId) ||
               !(yield* promptSuggestionsEnabled)
             ) {
               return;
@@ -2796,11 +2802,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               providerThreadId: input.turnInput.providerThread.id,
               nodeId: input.turnInput.rootNodeId,
               runAttemptId: input.turnInput.attemptId,
-              nativeTurnRef: {
-                driver: CODEX_PROVIDER,
-                nativeId: input.nativeTurnId,
-                strength: "strong",
-              },
+              nativeTurnRef: codexNativeTurnRef(input.nativeTurnId),
               ordinal: input.turnInput.providerTurnOrdinal,
               status: "running",
               startedAt: input.startedAt,
@@ -7180,11 +7182,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 nodeId: input.context.providerNodeId,
                 runAttemptId:
                   input.context.subagent === null ? input.context.input.attemptId : null,
-                nativeTurnRef: {
-                  driver: CODEX_PROVIDER,
-                  nativeId: input.nativeTurnId,
-                  strength: "strong",
-                },
+                nativeTurnRef: codexNativeTurnRef(input.nativeTurnId),
                 ordinal: input.context.providerTurnOrdinal,
                 status: input.status,
                 startedAt: input.context.startedAt,

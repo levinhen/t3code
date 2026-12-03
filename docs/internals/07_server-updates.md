@@ -68,8 +68,12 @@ the agent, the continuation starts cold as before.
   server adopts them.
 - Only agents whose every running turn the next server continues are held (the threads
   `prepareForShutdown` recorded). One Codex app-server serves every thread of an instance, so a
-  running subagent or a thread that is not continued keeps the whole app-server on the cold path. A
-  held agent nobody adopts runs unobserved until the keeper's hold timeout stops it.
+  running subagent or a thread that is not continued keeps the whole app-server on the cold path.
+  Its commands (background terminals) outlive their turn and count the same way; recovery continues
+  their threads because a root command wakes the agent when it ends. On an idle thread the shim
+  answers that continuation with a turn Codex never runs (`KEPT_IDLE_TURN_PREFIX`, so native rollback
+  skips it), replays the commands into it and ends it, so the next adapter keeps them as background
+  work. A held agent nobody adopts runs unobserved until the keeper's hold timeout stops it.
 - After a hold, the old server must not reach the agent. Its writes are dropped, its requests fail
   at once, and `process.kill` is intercepted for held process groups. A new way to signal agents
   that bypasses `process.kill` would kill handed-over agents.

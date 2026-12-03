@@ -4,6 +4,7 @@
  * A minimal Codex CLI: `--version`, and an `app-server` answering T3's probe and adapter that plays
  * one turn per `turn/start`. Env: CODEX_MOCK_WAIT_FOR_SIGUSR2=1 holds each turn mid-way until
  * SIGUSR2; CODEX_MOCK_REQUEST_LOG and CODEX_MOCK_PID_PATH name files to append frames and pids to.
+ * A turn whose prompt is `background` leaves a command running after it ends, until SIGUSR2.
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -125,6 +126,7 @@ const playTurn = async (threadId: string, turnId: string, text: string) => {
     questions: null,
   });
   notify("item/started", { item: message(""), ...scoped, startedAtMs: Date.now() });
+  const background = text === "background" ? backgroundCommand(scoped) : undefined;
   let body = "";
   const say = (delta: string) => {
     body += delta;
@@ -145,6 +147,29 @@ const playTurn = async (threadId: string, turnId: string, text: string) => {
     threadId,
     turn: turn(state?.interrupted === true ? "interrupted" : "completed", [message(body)]),
   });
+  await background?.();
+};
+
+const backgroundCommand = (scoped: { readonly threadId: string; readonly turnId: string }) => {
+  const id = `call_${NodeCrypto.randomUUID()}`;
+  const item = (status: "inProgress" | "completed") => ({
+    type: "commandExecution",
+    id,
+    command: "sleep 600",
+    cwd: process.cwd(),
+    processId: "4242",
+    source: "unifiedExecStartup",
+    status,
+    commandActions: [{ type: "unknown", command: "sleep 600" }],
+    aggregatedOutput: status === "completed" ? "done\n" : null,
+    exitCode: status === "completed" ? 0 : null,
+    durationMs: status === "completed" ? 1_000 : null,
+  });
+  notify("item/started", { item: item("inProgress"), ...scoped, startedAtMs: Date.now() });
+  return async () => {
+    await released();
+    notify("item/completed", { item: item("completed"), ...scoped, completedAtMs: Date.now() });
+  };
 };
 
 const results: Record<string, (params: Record<string, unknown>) => unknown> = {
