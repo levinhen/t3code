@@ -11,6 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import { projectNotesRoot } from "../project/ProjectNotes.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { isFilesystemRoot, managedWorktreesDirectories } from "../worktreesDirectory.ts";
@@ -23,7 +24,7 @@ export class UnknownWorkspaceError extends Schema.TaggedError<UnknownWorkspaceEr
   },
 ) {
   override get message(): string {
-    return `'${this.cwd}' is not a registered project, a tracked folder, a managed worktree, or a thread's worktree.`;
+    return `'${this.cwd}' is not a registered project, a tracked folder, a managed worktree, a thread's worktree, or project notes.`;
   }
 }
 
@@ -85,6 +86,7 @@ export const make = Effect.gen(function* () {
         (root) => root !== null,
       );
       if (managed.some(within)) return true;
+      if (within(yield* resolveRoot(projectNotesRoot(config.stateDir, path)))) return true;
 
       const projects = yield* projectStore.listShells().pipe(Effect.orElseSucceed(() => []));
       for (const project of projects) {

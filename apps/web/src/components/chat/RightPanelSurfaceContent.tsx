@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import type {
   EditorId,
@@ -11,6 +12,7 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { lazy, Suspense } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
@@ -28,6 +30,9 @@ import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { ThreadPullRequestsPanel } from "../pullRequest/ThreadPullRequestsPanel";
+import { projectNotesHostPath, projectNotesPath } from "../files/projectNotes";
+import { serverEnvironment } from "../../state/server";
+import { useStableCallback } from "../../hooks/useStableCallback";
 
 const PreviewPanel = lazy(() =>
   import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
@@ -269,42 +274,87 @@ export function RightPanelSurfaceContent(props: {
         </Suspense>
       );
     case "files":
-    case "file": {
-      const files = props.files;
-      const attachment = surface.kind === "file" ? surface.attachment : undefined;
-      if (!attachment && (files.projectName === null || !files.workspaceRoot)) return null;
+    case "file":
       return (
-        <Suspense fallback={null}>
-          <FilePreviewPanel
-            key={`${props.environmentId}:${
-              attachment ? `attachment:${attachment.id}` : files.workspaceRoot
-            }`}
-            environmentId={props.environmentId}
-            cwd={files.workspaceRoot ?? ""}
-            projectName={files.projectName ?? ""}
-            projectId={files.projectId}
-            threadRef={threadRef}
-            composerDraftTarget={props.composerDraftTarget}
-            keybindings={props.keybindings}
-            availableEditors={files.availableEditors}
-            openInShortcutEnabled={visible}
-            relativePath={surface.kind === "file" ? surface.relativePath : null}
-            {...(attachment ? { attachment } : {})}
-            revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
-            revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
-            onOpenFile={files.onOpenFile}
-            onNavigateFolder={(relativePath, folderTrail, keepSource) =>
-              useRightPanelStore
-                .getState()
-                .navigateFolder(threadRef, surface.id, relativePath, folderTrail, keepSource)
-            }
-            folderTrail={surface.folderTrail}
-            onPendingChange={files.onPendingChange}
-            selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
-            workspaceMutationId={props.workspaceMutationId}
-          />
-        </Suspense>
+        <FileSurfaceContent
+          surface={surface}
+          threadRef={threadRef}
+          environmentId={props.environmentId}
+          visible={visible}
+          composerDraftTarget={props.composerDraftTarget}
+          keybindings={props.keybindings}
+          workspaceMutationId={props.workspaceMutationId}
+          files={props.files}
+        />
       );
-    }
   }
+}
+
+function FileSurfaceContent(props: {
+  readonly surface: Extract<RightPanelSurface, { kind: "file" | "files" }>;
+  readonly threadRef: ScopedThreadRef;
+  readonly environmentId: EnvironmentId;
+  readonly visible: boolean;
+  readonly composerDraftTarget: ScopedThreadRef | DraftId;
+  readonly keybindings: ResolvedKeybindingsConfig;
+  readonly workspaceMutationId: string | null;
+  readonly files: RightPanelFileProps;
+}) {
+  const { surface, threadRef, files } = props;
+  const gt = useGT();
+  const config = useAtomValue(serverEnvironment.configValueAtom(props.environmentId));
+  const attachment = surface.kind === "file" ? surface.attachment : undefined;
+  const requestedPath = surface.kind === "file" ? surface.relativePath : null;
+  // A project's notes live outside the thread's workspace; the panel edits them as their own.
+  const notes =
+    attachment === undefined && requestedPath !== null
+      ? projectNotesPath(requestedPath, config)
+      : null;
+  const toOuter = (path: string) => (notes === null ? path : projectNotesHostPath(notes, path));
+  // The editor's save session keys its lease on this callback, so it must keep its identity.
+  const onPendingChange = useStableCallback((path: string, pending: boolean) =>
+    files.onPendingChange(toOuter(path), pending),
+  );
+  if (!attachment && notes === null && (files.projectName === null || !files.workspaceRoot)) {
+    return null;
+  }
+  const folderTrail =
+    surface.folderTrail === undefined || notes === null
+      ? surface.folderTrail
+      : (workspaceRelativeFilePath(surface.folderTrail, notes.folder) ?? undefined);
+  return (
+    <Suspense fallback={null}>
+      <FilePreviewPanel
+        key={`${props.environmentId}:${
+          attachment ? `attachment:${attachment.id}` : (notes?.folder ?? files.workspaceRoot)
+        }`}
+        environmentId={props.environmentId}
+        cwd={notes?.folder ?? files.workspaceRoot ?? ""}
+        projectName={
+          notes === null ? (files.projectName ?? "") : gt("{name} notes", { name: notes.name })
+        }
+        projectId={notes === null ? files.projectId : undefined}
+        threadRef={threadRef}
+        composerDraftTarget={props.composerDraftTarget}
+        keybindings={props.keybindings}
+        availableEditors={files.availableEditors}
+        openInShortcutEnabled={props.visible}
+        relativePath={notes?.relativePath ?? requestedPath}
+        {...(attachment ? { attachment } : {})}
+        revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
+        revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
+        onOpenFile={(path) => files.onOpenFile(toOuter(path))}
+        onNavigateFolder={(path, folderTrail, keepSource) =>
+          useRightPanelStore
+            .getState()
+            .navigateFolder(threadRef, surface.id, toOuter(path), toOuter(folderTrail), keepSource)
+        }
+        folderTrail={folderTrail === "." ? "" : folderTrail}
+        onPendingChange={onPendingChange}
+        selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
+        workspaceMutationId={props.workspaceMutationId}
+        absoluteMentions={notes !== null}
+      />
+    </Suspense>
+  );
 }

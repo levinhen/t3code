@@ -101,7 +101,12 @@ import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
-import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
+import {
+  breadcrumbPathOf,
+  joinHostPath,
+  retainedBreadcrumbTrail,
+  trailChildOf,
+} from "./filePath";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 import {
@@ -170,6 +175,8 @@ interface FilePreviewPanelProps {
   onPendingChange: (relativePath: string, pending: boolean) => void;
   selectedFilePending: boolean;
   workspaceMutationId: string | null;
+  /** `cwd` is outside the thread's workspace, so mentions and comments use absolute paths. */
+  absoluteMentions?: boolean;
 }
 
 const MermaidFilePreview = lazy(() =>
@@ -851,6 +858,7 @@ interface EditableFileSurfaceProps {
   cwd: string;
   relativePath: string;
   composerDraftTarget: ScopedThreadRef | DraftId;
+  absoluteMentions: boolean;
   contents: string;
   resolvedTheme: "light" | "dark";
   revealRequestId: number;
@@ -871,6 +879,7 @@ function EditableFileSurface({
   cwd,
   relativePath,
   composerDraftTarget,
+  absoluteMentions,
   contents,
   resolvedTheme,
   revealRequestId,
@@ -898,6 +907,7 @@ function EditableFileSurface({
   const surfaceRef = useRef<HTMLDivElement>(null);
   const selectionFrameRef = useRef<number | null>(null);
   const saveTarget = { environmentId, cwd, relativePath };
+  const commentPath = absoluteMentions ? joinHostPath(cwd, relativePath) : relativePath;
   useFileSaveSession(saveTarget, onPendingChange);
   // Retain file identity for echoed editor changes; only external changes replace the editor's draft.
   const [externalFile, setExternalFile] = useState(() =>
@@ -941,7 +951,7 @@ function EditableFileSurface({
           composerDraftTarget,
           buildFileReviewComment({
             id: entry.id,
-            filePath: relativePath,
+            filePath: commentPath,
             startLine: entry.startLine,
             endLine: entry.endLine,
             text: entry.text,
@@ -973,7 +983,7 @@ function EditableFileSurface({
         composerDraftTarget,
         buildFileReviewComment({
           id: entry.id,
-          filePath: relativePath,
+          filePath: commentPath,
           startLine: entry.startLine,
           endLine: entry.endLine,
           text,
@@ -1173,6 +1183,7 @@ function RenderedMarkdownSurface({
   EditableFileSurfaceProps,
   | "resolvedTheme"
   | "composerDraftTarget"
+  | "absoluteMentions"
   | "revealLine"
   | "revealRequestId"
   | "wordWrap"
@@ -1251,6 +1262,7 @@ export default function FilePreviewPanel({
   onPendingChange,
   selectedFilePending,
   workspaceMutationId,
+  absoluteMentions = false,
 }: FilePreviewPanelProps) {
   const relativePath =
     attachment === undefined ? resolveFilePreviewPath(requestedPath, cwd) : requestedPath;
@@ -1887,6 +1899,7 @@ export default function FilePreviewPanel({
                   cwd={cwd}
                   relativePath={relativePath}
                   composerDraftTarget={composerDraftTarget}
+                  absoluteMentions={absoluteMentions}
                   contents={file.data.contents}
                   resolvedTheme={resolvedTheme}
                   revealRequestId={revealRequestId}
@@ -1914,6 +1927,7 @@ export default function FilePreviewPanel({
                 cwd={hostFolderPath ?? cwd}
                 projectName={hostFolderPath ?? projectName}
                 hostFolder={hostFolderPath !== null}
+                absoluteMentions={absoluteMentions}
                 selectedPath={
                   hostFolderPath === null
                     ? relativePath

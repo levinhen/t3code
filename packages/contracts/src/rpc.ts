@@ -293,8 +293,11 @@ import {
   ProjectCreateNewResult,
   ProjectCreateFromThreadInput,
   ProjectCreateFromThreadResult,
+  ProjectEnsureNotesInput,
+  ProjectEnsureNotesResult,
   ProjectEnsureScratchResult,
   ProjectListEntriesError,
+  ProjectNotesError,
   ProjectListEntriesInput,
   ProjectListEntriesResult,
   ProjectListIgnoredFilesInput,
@@ -540,6 +543,7 @@ export const WS_METHODS = {
   roomMarkRead: "room.markRead",
   roomSetNotice: "room.setNotice",
   projectsEnsureScratch: "projects.ensureScratch",
+  projectsEnsureNotes: "projects.ensureNotes",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
 
@@ -1809,6 +1813,12 @@ const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsEnsureNotesRpc = Rpc.make(WS_METHODS.projectsEnsureNotes, {
+  payload: ProjectEnsureNotesInput,
+  success: ProjectEnsureNotesResult,
+  error: Schema.Union([ProjectNotesError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsCreateNewRpc = Rpc.make(WS_METHODS.projectsCreateNew, {
   payload: ProjectCreateNewInput,
   success: ProjectCreateNewResult,
@@ -2774,6 +2784,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsEnsureScratchRpc,
+  WsProjectsEnsureNotesRpc,
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsProjectsWriteFileRpc,

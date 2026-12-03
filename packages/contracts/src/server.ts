@@ -756,6 +756,8 @@ export const ServerConfig = Schema.Struct({
   scratchWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /** Holds each open task group's shared folder, named by `taskGroupFolderName`. */
   taskGroupFoldersRoot: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Holds each project's notes folder; files under it are writable like a project's. */
+  projectNotesRoot: Schema.optionalKey(TrimmedNonEmptyString),
   newProjectsRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /**
    * The latest stall long enough to notice, sent only for a few minutes after

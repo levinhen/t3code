@@ -77,6 +77,7 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
+  NotebookPenIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -269,6 +270,7 @@ import {
 } from "./CommandPaletteResults";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { Checkbox } from "./ui/checkbox";
+import { openProjectNotes } from "./files/openProjectNotes";
 import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
@@ -1857,6 +1859,32 @@ function OpenCommandPaletteDialog(props: {
         <PinIcon className={ITEM_ICON_CLASS} />
       ),
       run: async () => toggleProjectGroupPin(currentProjectGroup),
+    });
+  }
+  if (contextualProjectRef) {
+    const notesProject = contextualProjectRef;
+    const currentThread = activeThread
+      ? scopeThreadRef(activeThread.environmentId, activeThread.id)
+      : activeDraftThread
+        ? scopeThreadRef(activeDraftThread.environmentId, activeDraftThread.threadId)
+        : null;
+    actionItems.push({
+      kind: "action",
+      value: "action:project-notes",
+      searchTerms: ["notes", "note", "memo", "jot", "scratchpad", "project"],
+      title: gt("Open project notes"),
+      description: projects.find(
+        (project) =>
+          project.environmentId === notesProject.environmentId &&
+          project.id === notesProject.projectId,
+      )?.title,
+      icon: <NotebookPenIcon className={ITEM_ICON_CLASS} />,
+      run: () =>
+        openProjectNotes({
+          project: notesProject,
+          currentThread,
+          startThread: handleNewThread,
+        }),
     });
   }
   const contextualProjectGroup = currentProjectGroup ?? projectGroups[0] ?? null;

@@ -568,6 +568,26 @@ export const ProjectEnsureScratchResult = Schema.Struct({
 });
 export type ProjectEnsureScratchResult = typeof ProjectEnsureScratchResult.Type;
 
+export const ProjectEnsureNotesInput = Schema.Struct({
+  projectId: ProjectId,
+});
+export type ProjectEnsureNotesInput = typeof ProjectEnsureNotesInput.Type;
+
+export const ProjectEnsureNotesResult = Schema.Struct({
+  /** The project's notes file on the server's host, made empty the first time it is asked for. */
+  path: TrimmedNonEmptyString,
+});
+export type ProjectEnsureNotesResult = typeof ProjectEnsureNotesResult.Type;
+
+export class ProjectNotesError extends Schema.TaggedError<ProjectNotesError>()(
+  "ProjectNotesError",
+  {
+    projectId: ProjectId,
+    message: TrimmedNonEmptyString,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
+
 export const ProjectCreateNewInput = Schema.Struct({
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
 });

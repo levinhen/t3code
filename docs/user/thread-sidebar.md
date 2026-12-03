@@ -165,6 +165,15 @@ Pinned threads stay above the folders, and Snoozed and Settled stay below them. 
 can drag a thread onto the composer to mention it, but not within the sidebar, and the Working
 section is off. Each device keeps its own choice.
 
+### Project notes
+
+To jot something down about a project, right-click its folder and choose **Notes**, or search the
+command palette for **Open project notes**. On web and desktop, the project's `notes.md` opens in
+the side panel of the thread you are in, or of a new thread in that project, and saves as you
+type. Notes live in T3 Code's data folder, not in your repository, and stay with the project when
+you move or rename it. Agents don't read them on their own: right-click the file in the panel's
+file list and choose **Add to chat** to hand an agent its path.
+
 ### Group threads into tasks
 
 A task group collects the threads of one piece of work, even across projects, like a tab group
