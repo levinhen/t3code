@@ -15,7 +15,7 @@ import {
 } from "@t3tools/contracts";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { Link } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { part, plural, T, useGT } from "gt-react";
 import { ChevronRightIcon, ExternalLinkIcon, PanelRightIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -140,13 +140,13 @@ export function RoomRunBlock(props: {
   const reply = running ? undefined : latest;
   const replyText = running ? undefined : latestText;
   const statusLabel = running
-    ? gt("working", { $context: "a room member's run in progress" })
+    ? gt({ context: "a room member's run in progress" })`working`
     : entry.run.status === "completed"
-      ? gt("done", { $context: "a room member's finished run" })
+      ? gt({ context: "a room member's finished run" })`done`
       : entry.run.status === "interrupted" || entry.run.status === "cancelled"
-        ? gt("stopped", { $context: "a room member's run the user stopped" })
+        ? gt({ context: "a room member's run the user stopped" })`stopped`
         : entry.run.status === "failed"
-          ? gt("failed", { $context: "a room member's run" })
+          ? gt({ context: "a room member's run" })`failed`
           : entry.run.status;
   return (
     <RoomSpeakerGroup speaker={props.speaker} onMention={props.onMention}>
@@ -162,7 +162,7 @@ export function RoomRunBlock(props: {
             size="icon-xs"
             variant="ghost-muted"
             aria-expanded={expanded}
-            aria-label={expanded ? gt("Hide this run") : gt("Show this run")}
+            aria-label={expanded ? gt`Hide this run` : gt`Show this run`}
             onClick={() => setExpanded((current) => !current)}
           >
             <ChevronRightIcon
@@ -176,15 +176,23 @@ export function RoomRunBlock(props: {
           <span>{statusLabel}</span>
           {toolCount > 0 ? (
             <span>
-              · {gt("{count, plural, =1 {1 step} other {{count} steps}}", { count: toolCount })}
+              ·{" "}
+              {gt`${plural(
+                { count: toolCount },
+                { "=1": "1 step", other: part`${{ count: toolCount }} steps` },
+              )}`}
             </span>
           ) : null}
           {changes === null ? null : (
             <span className="inline-flex items-center gap-1" data-testid="room-run-changes">
               ·{" "}
-              {gt("{count, plural, one {{count} file} other {{count} files}}", {
-                count: changes.count,
-              })}
+              {gt`${plural(
+                { count: changes.count },
+                {
+                  one: part`${{ count: changes.count }} file`,
+                  other: part`${{ count: changes.count }} files`,
+                },
+              )}`}
               <DiffStatLabel
                 additions={changes.additions}
                 deletions={changes.deletions}

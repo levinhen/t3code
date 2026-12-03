@@ -90,6 +90,9 @@ function sidebarSubtreeState(thread: SidebarTreeThread): SidebarSubtreeState {
     case "failed":
     case "limited":
       return "failed";
+    case "connecting":
+    case "reconnecting":
+    case "offline":
     case "ready":
       return "done";
   }

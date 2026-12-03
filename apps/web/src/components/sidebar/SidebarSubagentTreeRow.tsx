@@ -34,7 +34,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, part, plural, useGT, useMessages } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { contextMenuSourceOf } from "../../contextMenuSource";
@@ -66,7 +66,7 @@ import type { SidebarSubtreeSummary } from "./subagentTree";
 function compactTimeLabel(timestamp: string, nowMs: number, resolve: MessageResolver) {
   const parts = formatRelativeTime(timestamp, nowMs, resolve);
   if (parts === null) return "";
-  return parts.suffix === null ? resolve(msg("now", { $context: "relative time" })) : parts.value;
+  return parts.suffix === null ? resolve(msg({ context: "relative time" })`now`) : parts.value;
 }
 
 function SubagentRelativeTime(props: { timestamp: string | null }) {
@@ -186,11 +186,15 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
           ? "bg-success/80"
           : "bg-muted-foreground/45";
 
-  const hasChildren = props.childSummary.totalCount > 0;
-  const childrenLabel = gt(
-    "{count, plural, one {{count} nested thread} other {{count} nested threads}}",
-    { count: props.childSummary.totalCount },
-  );
+  const childCount = props.childSummary.totalCount;
+  const hasChildren = childCount > 0;
+  const childrenLabel = gt`${plural(
+    { count: childCount },
+    {
+      one: part`${{ count: childCount }} nested thread`,
+      other: part`${{ count: childCount }} nested threads`,
+    },
+  )}`;
   const cappedDepth = Math.min(props.depth, 5);
   // The first guide runs under the parent's chevron.
   const guideBasePx = props.inFolder ? 24 : 10;
@@ -245,7 +249,7 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
     >
       {isNestOver && (
         <span className="pointer-events-none absolute right-2 top-1/2 z-20 -translate-y-1/2 rounded-sm bg-primary px-1.5 py-0.5 text-2xs font-medium text-primary-foreground shadow-xs">
-          {gt("Nest here")}
+          {gt`Nest here`}
         </span>
       )}
       {!isDragging &&
@@ -301,8 +305,8 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
               aria-expanded={props.isExpanded}
               aria-label={
                 props.isExpanded
-                  ? gt("Collapse {label}", { label: childrenLabel })
-                  : gt("Expand {label}", { label: childrenLabel })
+                  ? gt`Collapse ${{ label: childrenLabel }}`
+                  : gt`Expand ${{ label: childrenLabel }}`
               }
               onPointerDown={(event) => event.stopPropagation()}
               onClick={handleToggleClick}

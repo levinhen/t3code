@@ -45,12 +45,12 @@ export function SecretVaultFields(props: {
     <View className="gap-3">
       <View className="gap-1.5">
         <Text className="font-t3-medium text-sm text-foreground-muted">
-          {gt("Value", { $context: "noun, the secret's value" })}
+          {gt({ context: "noun, the secret's value" })`Value`}
         </Text>
         <SecretTextInput
-          accessibilityLabel={gt("Value", { $context: "noun, the secret's value" })}
+          accessibilityLabel={gt({ context: "noun, the secret's value" })`Value`}
           secret
-          placeholder={editing ? gt("Leave empty to keep the saved value") : gt("Paste the secret")}
+          placeholder={editing ? gt`Leave empty to keep the saved value` : gt`Paste the secret`}
           value={draft.value}
           onChangeText={(value) => onChange({ ...draft, value })}
           onSubmitEditing={(value) => onChange({ ...draft, value })}
@@ -59,7 +59,7 @@ export function SecretVaultFields(props: {
         />
       </View>
       <View className="gap-1.5">
-        <Text className="font-t3-medium text-sm text-foreground-muted">{gt("Tags")}</Text>
+        <Text className="font-t3-medium text-sm text-foreground-muted">{gt`Tags`}</Text>
         {draft.tags.length > 0 ? (
           <View className="flex-row flex-wrap gap-2">
             {draft.tags.map((tag) => (
@@ -69,7 +69,7 @@ export function SecretVaultFields(props: {
                 size="small"
                 selected
                 trailingIcon="xmark"
-                accessibilityLabel={gt("Remove tag {tag}", { tag })}
+                accessibilityLabel={gt`Remove tag ${{ tag }}`}
                 disabled={props.disabled}
                 onPress={() =>
                   onChange({ ...draft, tags: draft.tags.filter((candidate) => candidate !== tag) })
@@ -80,8 +80,8 @@ export function SecretVaultFields(props: {
         ) : null}
         {full ? null : (
           <TextInput
-            accessibilityLabel={gt("Add a tag")}
-            placeholder={gt("Add a tag, such as cloudflare")}
+            accessibilityLabel={gt`Add a tag`}
+            placeholder={gt`Add a tag, such as cloudflare`}
             value={draft.tagText}
             onChangeText={(tagText) => {
               // A space or comma ends a tag, as on the keyboard of the web form.
@@ -113,7 +113,7 @@ export function SecretVaultFields(props: {
                 label={tag}
                 size="small"
                 icon="plus"
-                accessibilityLabel={gt("Add tag {tag}", { tag })}
+                accessibilityLabel={gt`Add tag ${{ tag }}`}
                 disabled={props.disabled}
                 onPress={() =>
                   onChange({
@@ -131,13 +131,13 @@ export function SecretVaultFields(props: {
           </View>
         ) : null}
         <Text className="font-sans text-xs text-foreground-muted">
-          {gt("Agents find a secret by its tags and key.")}
+          {gt`Agents find a secret by its tags and key.`}
         </Text>
       </View>
       <View className="gap-1.5">
-        <Text className="font-t3-medium text-sm text-foreground-muted">{gt("Key (optional)")}</Text>
+        <Text className="font-t3-medium text-sm text-foreground-muted">{gt`Key (optional)`}</Text>
         <TextInput
-          accessibilityLabel={gt("Key (optional)")}
+          accessibilityLabel={gt`Key (optional)`}
           placeholder={preview}
           value={draft.key}
           onChangeText={(key) => onChange({ ...draft, key })}
@@ -157,9 +157,7 @@ export function SecretVaultFields(props: {
           }
         >
           {keyError ??
-            gt(
-              "The name agents use, such as for an environment variable. Empty: made from the tags.",
-            )}
+            gt`The name agents use, such as for an environment variable. Empty: made from the tags.`}
         </Text>
       </View>
     </View>

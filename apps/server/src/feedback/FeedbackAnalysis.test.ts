@@ -5,6 +5,7 @@ import {
   type Project,
   ProjectId,
   ProviderInstanceId,
+  type ServerSettings,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -81,13 +82,13 @@ it("drops traces before reports, and the newest reports before older ones", () =
 });
 
 const harness = Effect.gen(function* () {
-  const settings = yield* Ref.make({
+  const settings = yield* Ref.make<ServerSettings>({
     ...DEFAULT_SERVER_SETTINGS,
     defaultModelSelection: model,
     agentFeedback: {
       mode: "auto" as AgentFeedbackMode,
       analysisProjectId: projectId as ProjectId | null,
-      analysisInterval: "weekly" as const,
+      analysisInterval: "weekly",
     },
   });
   const project = yield* Ref.make(

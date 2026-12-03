@@ -68,8 +68,8 @@ export function AddRoomMemberDialog(props: {
           <Input
             autoFocus
             value={query}
-            aria-label={gt("Search threads")}
-            placeholder={gt("Search threads")}
+            aria-label={gt`Search threads`}
+            placeholder={gt`Search threads`}
             onChange={(event) => setQuery(event.target.value)}
           />
           <ul className="mt-2 flex max-h-80 flex-col gap-0.5 overflow-y-auto">

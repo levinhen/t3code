@@ -158,7 +158,7 @@ function RoomSpeakerName(props: {
             <button
               type="button"
               className={cn(className, "cursor-pointer hover:bg-accent/60")}
-              aria-label={gt("Mention {name}", { name: roomSpeakerLabel(speaker) })}
+              aria-label={gt`Mention ${{ name: roomSpeakerLabel(speaker) }}`}
               onClick={props.onMention}
             />
           )

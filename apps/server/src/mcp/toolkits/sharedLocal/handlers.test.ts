@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+// @effect-diagnostics nodeBuiltinImport:off -- tests create temporary bridge scripts on disk.
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

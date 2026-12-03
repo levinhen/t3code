@@ -89,7 +89,7 @@ export function SecretVaultFields(props: {
             data-bwignore
             autoFocus={props.autoFocusValue}
             placeholder={
-              editing ? gt("Leave empty to keep the saved value") : gt("Paste the secret")
+              editing ? gt`Leave empty to keep the saved value` : gt`Paste the secret`
             }
             value={draft.value}
             disabled={props.disabled}
@@ -100,7 +100,7 @@ export function SecretVaultFields(props: {
               type="button"
               size="icon-xs"
               variant="ghost"
-              aria-label={gt("Show value")}
+              aria-label={gt`Show value`}
               aria-pressed={revealed}
               disabled={props.disabled}
               onMouseDown={(event) => event.preventDefault()}
@@ -123,7 +123,7 @@ export function SecretVaultFields(props: {
               <button
                 type="button"
                 className="inline-flex size-4 items-center justify-center rounded-sm hover:bg-accent"
-                aria-label={gt("Remove tag {tag}", { tag })}
+                aria-label={gt`Remove tag ${{ tag }}`}
                 disabled={props.disabled}
                 onClick={() => removeTag(tag)}
               >
@@ -136,7 +136,7 @@ export function SecretVaultFields(props: {
             className="min-w-24 flex-1 bg-transparent py-0.5 text-sm outline-none placeholder:text-muted-foreground"
             autoComplete="off"
             spellCheck={false}
-            placeholder={full ? "" : gt("Add a tag, such as cloudflare")}
+            placeholder={full ? "" : gt`Add a tag, such as cloudflare`}
             value={draft.tagText}
             disabled={props.disabled || full}
             onChange={(event) => onChange({ ...draft, tagText: event.currentTarget.value })}

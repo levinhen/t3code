@@ -50,13 +50,13 @@ export function useRoomPaletteItems(input: {
       kind: "action",
       value: "action:room-new",
       searchTerms: ["room", "group chat", "new room", "agents talk", "team"],
-      title: gt("New room"),
+      title: gt`New room`,
       icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         const taskGroupId = TaskGroupId.make(randomUUID());
         const created = await createTaskGroup({
           environmentId: newRoomEnvironment,
-          input: { taskGroupId, title: gt("New room"), autoSummarizeTitle: false },
+          input: { taskGroupId, title: gt`New room`, autoSummarizeTitle: false },
         });
         if (created._tag !== "Success") return;
         const opened = await openRoom({
@@ -73,7 +73,7 @@ export function useRoomPaletteItems(input: {
       kind: "action",
       value: `action:room-open:${group.environmentId}:${group.id}`,
       searchTerms: ["room", "group chat", group.title],
-      title: gt("Open room: {title}", { title: group.title }),
+      title: gt`Open room: ${{ title: group.title }}`,
       icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await showRoom(group.environmentId, group.id);
@@ -99,7 +99,7 @@ export function useRoomPaletteItems(input: {
             kind: "action",
             value: "action:room-pause",
             searchTerms: ["room", "pause"],
-            title: gt("Pause this room"),
+            title: gt`Pause this room`,
             icon: <PauseIcon className={ITEM_ICON_CLASS} />,
             run: run("pause"),
           }
@@ -107,7 +107,7 @@ export function useRoomPaletteItems(input: {
             kind: "action",
             value: "action:room-resume",
             searchTerms: ["room", "continue", "resume"],
-            title: gt("Continue this room"),
+            title: gt`Continue this room`,
             icon: <PlayIcon className={ITEM_ICON_CLASS} />,
             run: run("resume"),
           },
@@ -115,7 +115,7 @@ export function useRoomPaletteItems(input: {
         kind: "action",
         value: "action:room-stop",
         searchTerms: ["room", "stop", "interrupt", "work"],
-        title: gt("Stop this room's work"),
+        title: gt`Stop this room's work`,
         icon: <SquareIcon className={ITEM_ICON_CLASS} />,
         run: run("stop"),
       },

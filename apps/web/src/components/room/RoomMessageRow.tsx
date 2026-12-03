@@ -126,13 +126,13 @@ export function RoomMessageRow(props: {
     leading.bodyStart > 0
       ? null
       : message.mentions === "all"
-        ? gt("everyone")
+        ? gt`everyone`
         : message.mentions.length > 0
           ? message.mentions.map(nameOf).join(", ")
           : null;
   const header = fromUser
     ? audience === null && leading.bodyStart === 0 && message.replyTo === null
-      ? gt("everyone")
+      ? gt`everyone`
       : audience
     : null;
   return (
@@ -153,7 +153,7 @@ export function RoomMessageRow(props: {
             )
           ) : message.kind === "request" ? (
             <Badge variant="info" className="self-start">
-              {audience === null ? gt("Request") : gt("Request → {audience}", { audience })}
+              {audience === null ? gt`Request` : gt`Request → ${{ audience }}`}
             </Badge>
           ) : (
             <Badge variant="secondary" className="self-start">
@@ -163,7 +163,7 @@ export function RoomMessageRow(props: {
           {props.replyTarget !== undefined ? (
             <div className="border-s-2 ps-2 text-xs text-muted-foreground">
               <span className="font-medium">
-                {gt("Reply to #{seq}", { seq: props.replyTarget.seq })}
+                {gt`Reply to #${{ seq: props.replyTarget.seq }}`}
               </span>{" "}
               <span className="line-clamp-1">
                 {props.replyTarget.text.slice(roomLeadingMentions(props.replyTarget.text).bodyStart)}
@@ -214,7 +214,7 @@ export function RoomMessageRow(props: {
             <Button
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt("Reply to #{seq}", { seq: message.seq })}
+              aria-label={gt`Reply to #${{ seq: message.seq }}`}
               onClick={() => props.onReply(message)}
             >
               <CornerUpLeftIcon aria-hidden />
@@ -234,7 +234,7 @@ export function RoomMessageRow(props: {
                 {recipient.reminded ? (
                   <span className="opacity-70">
                     {" · "}
-                    {gt("reminded", { $context: "T3 woke a room member again to answer" })}
+                    {gt({ context: "T3 woke a room member again to answer" })`reminded`}
                   </span>
                 ) : null}
               </Badge>

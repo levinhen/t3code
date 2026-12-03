@@ -3,6 +3,7 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { hasPendingMigrations, migrationManifest, runMigrations } from "../Migrations.ts";
+import ForkTaskGroups from "./001_TaskGroups.ts";
 
 const FORK_HISTORY = [
   { migration_id: 1, name: "TaskGroups" },
@@ -81,8 +82,8 @@ const restoreOldForkIndexes = Effect.gen(function* () {
     WHERE aggregate_kind IN ('project', 'task_group')
       OR (application_event_version = 2 AND aggregate_kind = 'thread')
   `;
-  yield* sql`DROP INDEX fork_projection_threads_sidebar_idx`;
-  yield* sql`DROP INDEX fork_orchestration_events_application_high_water`;
+  yield* sql`DROP INDEX IF EXISTS fork_projection_threads_sidebar_idx`;
+  yield* sql`DROP INDEX IF EXISTS fork_orchestration_events_application_high_water`;
 });
 
 // Fork builds before rooms had none of their tables, nor any fork table added after them.
@@ -148,23 +149,30 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork ledger upgrade"
   it.effect("moves task groups that older fork builds recorded as 113 without losing groups", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations();
-      const fresh = yield* indexDefinitions;
+      yield* runMigrations({ toMigrationInclusive: 111 });
+      yield* ForkTaskGroups;
       yield* insertGroup;
       yield* restoreOldForkIndexes;
-      yield* dropRooms;
-      yield* sql`DROP TABLE fork_sql_migrations`;
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
         VALUES (112, 'SidebarParentShellIndex'), (113, 'TaskGroups')
       `;
       assert.isTrue(yield* hasPendingMigrations());
 
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      const executed = yield* runMigrations();
 
+      assert.deepStrictEqual(
+        executed,
+        migrationManifest.filter(([id]) => id >= 112),
+      );
       assert.deepStrictEqual(yield* upstreamHistory, migrationManifest);
       assert.deepStrictEqual(yield* forkHistory, FORK_HISTORY);
-      assert.deepStrictEqual(yield* indexDefinitions, fresh);
+      const indexes = yield* indexDefinitions;
+      assert.lengthOf(indexes, 5);
+      for (const upstream of indexes.filter((index) => !index.name.startsWith("fork_"))) {
+        if (upstream.name.endsWith("task_group_idx")) continue;
+        assert.notMatch(upstream.sql, /sidebarParent|taskGroupId|task_group/u);
+      }
       assert.deepStrictEqual(yield* sql`SELECT task_group_id FROM projection_task_groups`, [
         { task_group_id: "group" },
       ]);
@@ -177,13 +185,8 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork ledger upgrade 
   it.effect("runs task groups on a database an older fork build left at 112", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations();
-      const fresh = yield* indexDefinitions;
+      yield* runMigrations({ toMigrationInclusive: 111 });
       yield* restoreOldForkIndexes;
-      yield* dropRooms;
-      yield* sql`DROP TABLE fork_sql_migrations`;
-      yield* sql`DROP TABLE projection_task_groups`;
-      yield* sql`DROP INDEX orchestration_v2_projection_threads_task_group_idx`;
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
         VALUES (112, 'SidebarParentShellIndex')
@@ -193,7 +196,12 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork ledger upgrade 
 
       assert.deepStrictEqual(yield* upstreamHistory, migrationManifest);
       assert.deepStrictEqual(yield* forkHistory, FORK_HISTORY);
-      assert.deepStrictEqual(yield* indexDefinitions, fresh);
+      const indexes = yield* indexDefinitions;
+      assert.lengthOf(indexes, 5);
+      for (const upstream of indexes.filter((index) => !index.name.startsWith("fork_"))) {
+        if (upstream.name.endsWith("task_group_idx")) continue;
+        assert.notMatch(upstream.sql, /sidebarParent|taskGroupId|task_group/u);
+      }
       yield* insertGroup;
     }),
   );

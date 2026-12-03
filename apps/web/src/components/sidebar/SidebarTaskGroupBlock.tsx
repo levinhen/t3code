@@ -43,13 +43,13 @@ const GROUP_DOT_CLASS_NAME = {
 } as const;
 
 const GROUP_DOT_LABEL = {
-  attention: msg(", needs you", { $context: "project folder status, read after its name" }),
-  failed: msg(", failed", { $context: "project folder status, read after its name" }),
-  unread: msg(", done", { $context: "project folder status, read after its name" }),
-  working: msg(", working", { $context: "project folder status, read after its name" }),
-  "room-unread": msg(", new room messages", {
-    $context: "task group status, read after its name: members posted in its room chat",
-  }),
+  attention: msg({ context: "project folder status, read after its name" })`, needs you`,
+  failed: msg({ context: "project folder status, read after its name" })`, failed`,
+  unread: msg({ context: "project folder status, read after its name" })`, done`,
+  working: msg({ context: "project folder status, read after its name" })`, working`,
+  "room-unread": msg({
+    context: "task group status, read after its name: members posted in its room chat",
+  })`, new room messages`,
 } as const;
 
 type GroupMenuHandler = (
@@ -192,7 +192,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               <PinIcon aria-hidden className="size-3 shrink-0 text-sidebar-muted-foreground" />
             ) : null}
             {group.pinnedAt !== null ? (
-              <span className="sr-only">{gt("Pinned", { $context: "sidebar section" })}</span>
+              <span className="sr-only">{gt({ context: "sidebar section" })`Pinned`}</span>
             ) : null}
             {dot ? (
               <span className={cn("size-1.5 shrink-0 rounded-full", GROUP_DOT_CLASS_NAME[dot])}>
@@ -220,7 +220,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
                       data-sidebar-action-for={rowId}
                       size="icon-xs"
                       variant="ghost-muted"
-                      aria-label={gt("New thread in {group}", { group: group.title })}
+                      aria-label={gt`New thread in ${{ group: group.title }}`}
                       onClick={() => props.onNewThread(group)}
                     />
                   }
@@ -238,7 +238,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               data-sidebar-action-for={rowId}
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt("Task group actions")}
+              aria-label={gt`Task group actions`}
               onClick={openContextMenu}
             >
               <EllipsisIcon aria-hidden />
@@ -272,7 +272,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
                   data-testid="sidebar-room-unread"
                   className="ms-auto size-1.5 shrink-0 rounded-full bg-success"
                 >
-                  <span className="sr-only">{gt("New messages")}</span>
+                  <span className="sr-only">{gt`New messages`}</span>
                 </span>
               ) : null}
             </Link>
@@ -296,7 +296,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
                 tone="muted"
                 accessory={<span className="font-normal tabular-nums">{props.settledCount}</span>}
               >
-                {gt("Settled", { $context: "sidebar section" })}
+                {gt({ context: "sidebar section" })`Settled`}
               </CollapsibleSectionHeader>
               {props.settledRows.length > 0 ? (
                 <ul role="presentation" className="flex flex-col gap-px">
@@ -336,7 +336,7 @@ export function SidebarTaskGroupFolderHeader(props: {
             size="icon-xs"
             variant="ghost-muted"
             data-sidebar-parent={props.navigationParent}
-            aria-label={gt("New thread in {project}", { project: props.label })}
+            aria-label={gt`New thread in ${{ project: props.label }}`}
             onClick={props.onNewThread}
           >
             <SquarePenIcon aria-hidden />
@@ -367,7 +367,7 @@ export function SidebarArchivedTaskGroups(props: {
         tone="muted"
         accessory={<span className="font-normal tabular-nums">{props.groups.length}</span>}
       >
-        {gt("Completed tasks")}
+        {gt`Completed tasks`}
       </CollapsibleSectionHeader>
       {props.expanded ? (
         <ul role="presentation" className="flex flex-col gap-px">
@@ -406,7 +406,7 @@ export function SidebarArchivedTaskGroups(props: {
                       <Button
                         size="icon-xs"
                         variant="ghost-muted"
-                        aria-label={gt("Restore task group")}
+                        aria-label={gt`Restore task group`}
                         onClick={() => props.onRestore(group)}
                       />
                     }
@@ -453,7 +453,7 @@ function TaskGroupRenameInput(props: {
       autoFocus
       value={title}
       dir="auto"
-      aria-label={gt("Task group name")}
+      aria-label={gt`Task group name`}
       onChange={(event) => setTitle(event.target.value)}
       onFocus={(event) => event.currentTarget.select()}
       onKeyDown={handleKeyDown}

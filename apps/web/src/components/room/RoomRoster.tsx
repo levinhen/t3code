@@ -82,7 +82,7 @@ export function RoomRoster(props: {
   return (
     <aside
       className="hidden w-72 shrink-0 flex-col border-s bg-background lg:flex"
-      aria-label={gt("Room members")}
+      aria-label={gt`Room members`}
     >
       <div className="flex h-(--workspace-header-height,3rem) items-center border-b px-3 text-sm font-medium">
         <T>Members</T>
@@ -97,7 +97,7 @@ export function RoomRoster(props: {
               onClick={() => setSettledOpen((current) => !current)}
               accessory={<span className="font-normal tabular-nums">{settled.length}</span>}
             >
-              {gt("Settled", { $context: "sidebar section" })}
+              {gt({ context: "sidebar section" })`Settled`}
             </CollapsibleSectionHeader>
             {settledOpen ? <ul className="flex flex-col gap-1">{settled.map(row)}</ul> : null}
           </li>
@@ -165,10 +165,10 @@ function RosterRow(props: {
     shell === null
       ? null
       : shell.worktreePath === null
-        ? gt("project checkout")
-        : gt("worktree {branch}", {
+        ? gt`project checkout`
+        : gt`worktree ${{
             branch: shell.branch ?? shell.worktreePath.split("/").at(-1) ?? shell.worktreePath,
-          });
+          }}`;
   return (
     <li className="group/roster flex gap-2 rounded-md px-2 py-1.5 hover:bg-accent/40">
       <span className="relative h-fit shrink-0">
@@ -198,8 +198,8 @@ function RosterRow(props: {
                 autoFocus
                 value={name}
                 maxLength={ROOM_DISPLAY_NAME_MAX_CHARS}
-                placeholder={gt("Name, or empty for its model's")}
-                aria-label={gt("Name")}
+                placeholder={gt`Name, or empty for its model's`}
+                aria-label={gt`Name`}
                 onChange={(event) => setName(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") setRenaming(false);
@@ -225,7 +225,7 @@ function RosterRow(props: {
                     size="icon-xs"
                     variant="ghost-muted"
                     className="ms-auto"
-                    aria-label={gt("Actions for @{handle}", { handle: member.handle })}
+                    aria-label={gt`Actions for @${{ handle: member.handle }}`}
                   />
                 }
               >
@@ -268,7 +268,7 @@ function RosterRow(props: {
             {workspace === null ? null : ` · ${workspace}`}
             {shell === null
               ? null
-              : ` · ${shell.interactionMode === "plan" ? gt("read-only") : gt("writer")}`}
+              : ` · ${shell.interactionMode === "plan" ? gt`read-only` : gt`writer`}`}
           </span>
           <span className="flex items-center gap-2">
             {roomMemberStatusLabel(status, m)}

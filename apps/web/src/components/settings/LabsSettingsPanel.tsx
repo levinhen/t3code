@@ -5,6 +5,8 @@ import { Link } from "@tanstack/react-router";
 import {
   AgentFeedbackAnalysisInterval,
   AgentFeedbackMode,
+  DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
+  MAX_WORKFLOW_SKIPPED_RUNS_KEPT,
   type EnvironmentId,
   type ProjectId,
 } from "@t3tools/contracts";
@@ -13,12 +15,23 @@ import { T, useGT, useMessages } from "gt-react";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { Button } from "../ui/button";
+import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { ScopedSwitch } from "./ScopedSwitch";
-import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SettingResetButton,
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  useScopedSettings,
+  useScopedSettingsMixed,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { useProjects } from "~/state/entities";
@@ -28,13 +41,14 @@ export function LabsSettingsPanel() {
   const gt = useGT();
   return (
     <SettingsPageContainer>
-      <SettingsSection id="beta" title={gt("Beta")}>
+      <SettingsSection id="beta" title={gt`Beta`}>
         <BoringSidebarRow />
         <TaskGroupFoldersRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
+        <WorkflowSkippedRunsRow />
         <RoomsRow />
         <PromptSuggestionsRow />
         <SimlockHostsRow />
@@ -53,14 +67,13 @@ function BoringSidebarRow() {
   return (
     <SettingsRow
       {...searchableSetting("boring-sidebar")}
-      description={gt(
-        "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
-      )}
+      devicePreference
+      description={gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
       control={
         <Switch
           checked={settings.boringSidebarEnabled}
           onCheckedChange={(checked) => updateSettings({ boringSidebarEnabled: Boolean(checked) })}
-          aria-label={gt("Boring sidebar (group by project)")}
+          aria-label={gt`Boring sidebar (group by project)`}
         />
       }
     >
@@ -81,17 +94,16 @@ function BoringSidebarMultilineRow() {
   return (
     <SettingsRow
       {...searchableSetting("boring-sidebar-multiline")}
+      devicePreference
       className="px-0 py-2 sm:px-0"
-      description={gt(
-        "Show folder threads on two lines: the title, then the branch, pull request, and agent.",
-      )}
+      description={gt`Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.`}
       control={
         <Switch
           checked={settings.boringSidebarMultilineRows}
           onCheckedChange={(checked) =>
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
-          aria-label={gt("Two-line folder rows")}
+          aria-label={gt`Two-line folder rows`}
         />
       }
     />
@@ -106,16 +118,14 @@ function TaskGroupFoldersRow() {
   return (
     <SettingsRow
       {...searchableSetting("task-group-folders")}
-      description={gt(
-        "Split each task group in the sidebar by working folder, with a new-thread button for each folder. Off, a group lists its threads in one run, like a tab group.",
-      )}
+      description={gt`Split each task group in the sidebar by working folder, with a new-thread button for each folder. Off, a group lists its threads in one run, like a tab group.`}
       control={
         <Switch
           checked={settings.taskGroupDirectoryGroupingEnabled}
           onCheckedChange={(checked) =>
             updateSettings({ taskGroupDirectoryGroupingEnabled: Boolean(checked) })
           }
-          aria-label={gt("Task group folders")}
+          aria-label={gt`Task group folders`}
         />
       }
     />
@@ -133,9 +143,7 @@ function GuestLinksRowWithSignIn() {
   return (
     <SettingsRow
       {...searchableSetting("guest-links")}
-      description={gt(
-        "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.",
-      )}
+      description={gt`Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.`}
       control={
         <Button size="sm" variant="outline" onClick={openAuthPrompt}>
           <T>Sign in</T>
@@ -182,7 +190,7 @@ function GuestLinksRow() {
           settingKeys={["guestSharingEnabled"]}
           checked={settings.guestSharingEnabled}
           onCheckedChange={(checked) => updateSettings({ guestSharingEnabled: Boolean(checked) })}
-          aria-label={gt("Guest links")}
+          aria-label={gt`Guest links`}
         />
       }
     />
@@ -216,7 +224,7 @@ function LinkedEnvironmentsRow() {
           onCheckedChange={(checked) =>
             updateSettings({ linkedEnvironmentsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Linked environments")}
+          aria-label={gt`Linked environments`}
         />
       }
     />
@@ -233,15 +241,13 @@ function WorkflowsRow() {
       serverScoped
       {...searchableSetting("workflows-beta")}
       settingKeys={["workflowsEnabled"]}
-      description={gt(
-        "Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
-      )}
+      description={gt`Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.`}
       control={
         <ScopedSwitch
           settingKeys={["workflowsEnabled"]}
           checked={settings.workflowsEnabled}
           onCheckedChange={(checked) => updateSettings({ workflowsEnabled: Boolean(checked) })}
-          aria-label={gt("Workflows")}
+          aria-label={gt`Workflows`}
         />
       }
     />
@@ -258,16 +264,67 @@ function RoomsRow() {
       serverScoped
       {...searchableSetting("rooms-beta")}
       settingKeys={["roomsEnabled"]}
-      description={gt(
-        "Turn a task group into a room: its threads ask and answer each other, and you see all of their work in one place. Turning this off stops new rooms; rooms already on keep working.",
-      )}
+      description={gt`Turn a task group into a room: its threads ask and answer each other, and you see all of their work in one place. Turning this off stops new rooms; rooms already on keep working.`}
       control={
         <ScopedSwitch
           settingKeys={["roomsEnabled"]}
           checked={settings.roomsEnabled}
           onCheckedChange={(checked) => updateSettings({ roomsEnabled: Boolean(checked) })}
-          aria-label={gt("Rooms")}
+          aria-label={gt`Rooms`}
         />
+      }
+    />
+  );
+}
+
+const NO_GROUPING: Intl.NumberFormatOptions = { useGrouping: false };
+
+export function WorkflowSkippedRunsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const mixed = useScopedSettingsMixed(["workflowSkippedRunsKept"]);
+  const gt = useGT();
+  if (!settings.workflowsEnabled) return null;
+  const kept = settings.workflowSkippedRunsKept;
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("workflow-skipped-runs")}
+      settingKeys={["workflowSkippedRunsKept"]}
+      description={gt`How many skipped runs each workflow keeps in its history. Older skipped runs are deleted; runs that did something are always kept.`}
+      resetAction={
+        mixed || kept !== DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset skipped runs kept to default`}
+            onClick={() =>
+              updateSettings({ workflowSkippedRunsKept: DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT })
+            }
+          />
+        ) : null
+      }
+      control={
+        <div className="w-24">
+          <NumberField
+            value={mixed ? null : kept}
+            min={0}
+            max={MAX_WORKFLOW_SKIPPED_RUNS_KEPT}
+            format={NO_GROUPING}
+            size="sm"
+            onValueCommitted={(value) => {
+              if (value === null || !Number.isInteger(value) || (!mixed && value === kept)) return;
+              updateSettings({ workflowSkippedRunsKept: value });
+            }}
+          >
+            <NumberFieldGroup>
+              <NumberFieldInput
+                aria-label={gt`Skipped runs kept`}
+                placeholder={mixed ? gt`Mixed` : undefined}
+                onKeyDown={commitNumberFieldOnEnter}
+              />
+            </NumberFieldGroup>
+          </NumberField>
+        </div>
       }
     />
   );
@@ -283,9 +340,7 @@ function PromptSuggestionsRow() {
       serverScoped
       {...searchableSetting("prompt-suggestions-beta")}
       settingKeys={["promptSuggestionsEnabled"]}
-      description={gt(
-        "Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.",
-      )}
+      description={gt`Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.`}
       control={
         <ScopedSwitch
           settingKeys={["promptSuggestionsEnabled"]}
@@ -293,7 +348,7 @@ function PromptSuggestionsRow() {
           onCheckedChange={(checked) =>
             updateSettings({ promptSuggestionsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Suggest next prompt")}
+          aria-label={gt`Suggest next prompt`}
         />
       }
     />
@@ -335,7 +390,7 @@ function SimlockHostsRow() {
           onCheckedChange={(checked) =>
             updateSettings({ simlockDeviceHostsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Simlock device hosts")}
+          aria-label={gt`Simlock device hosts`}
         />
       }
     />
@@ -364,15 +419,13 @@ function FastWorktreeCheckoutRow() {
       serverScoped
       {...searchableSetting("worktree-fast-checkout")}
       settingKeys={["fastWorktreeCheckout"]}
-      description={gt(
-        "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
-      )}
+      description={gt`On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.`}
       control={
         <ScopedSwitch
           settingKeys={["fastWorktreeCheckout"]}
           checked={settings.fastWorktreeCheckout}
           onCheckedChange={(checked) => updateSettings({ fastWorktreeCheckout: Boolean(checked) })}
-          aria-label={gt("Fast worktree checkout")}
+          aria-label={gt`Fast worktree checkout`}
         />
       }
     />
@@ -428,7 +481,7 @@ function AgentFeedbackRow() {
       settingKeys={["agentFeedback"]}
       description={
         mixed
-          ? gt("The selected machines use different agent feedback modes.")
+          ? gt`The selected machines use different agent feedback modes.`
           : m(AGENT_FEEDBACK_MODE_DESCRIPTIONS[settings.agentFeedback.mode])
       }
       control={
@@ -438,10 +491,10 @@ function AgentFeedbackRow() {
             if (mode !== null) updateSettings({ agentFeedback: { mode } });
           }}
         >
-          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt("Agent feedback")}>
+          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt`Agent feedback`}>
             <SelectValue>
               {(mode: AgentFeedbackMode | null) =>
-                mode === null ? gt("Mixed") : m(AGENT_FEEDBACK_MODE_LABELS[mode])
+                mode === null ? gt`Mixed` : m(AGENT_FEEDBACK_MODE_LABELS[mode])
               }
             </SelectValue>
           </SelectTrigger>
@@ -481,11 +534,9 @@ function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentI
   return (
     <>
       <SettingsRow
-        title={gt("Analyze reports in")}
+        title={gt`Analyze reports in`}
         className="px-0 py-2 sm:px-0"
-        description={gt(
-          "New reports wait on this machine. When there are any, an agent in this project reads them and replies with an analysis in a new thread. Checking for reports starts no agent.",
-        )}
+        description={gt`New reports wait on this machine. When there are any, an agent in this project reads them and replies with an analysis in a new thread. Checking for reports starts no agent.`}
         control={
           <Select
             value={analysisProjectId ?? NO_ANALYSIS_PROJECT}
@@ -501,19 +552,19 @@ function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentI
             <SelectTrigger
               size="sm"
               className="w-full sm:w-40"
-              aria-label={gt("Project that analyzes agent feedback")}
+              aria-label={gt`Project that analyzes agent feedback`}
             >
               <SelectValue>
                 {(value: string | null) =>
                   value === null || value === NO_ANALYSIS_PROJECT
-                    ? gt("Don't analyze")
-                    : (chosen?.title ?? gt("Removed project"))
+                    ? gt`Don't analyze`
+                    : (chosen?.title ?? gt`Removed project`)
                 }
               </SelectValue>
             </SelectTrigger>
             <SelectPopup align="end" alignItemWithTrigger={false}>
               <SelectItem hideIndicator value={NO_ANALYSIS_PROJECT}>
-                {gt("Don't analyze")}
+                {gt`Don't analyze`}
               </SelectItem>
               {projects.map((project) => (
                 <SelectItem key={project.id} hideIndicator value={project.id}>
@@ -526,11 +577,9 @@ function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentI
       />
       {analysisProjectId !== null ? (
         <SettingsRow
-          title={gt("How often to analyze")}
+          title={gt`How often to analyze`}
           className="px-0 py-2 sm:px-0"
-          description={gt(
-            "Starts at most one analysis per interval, and only when there are new reports. The first starts within an hour.",
-          )}
+          description={gt`Starts at most one analysis per interval, and only when there are new reports. The first starts within an hour.`}
           control={
             <Select
               value={analysisInterval}
@@ -542,7 +591,7 @@ function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentI
               <SelectTrigger
                 size="sm"
                 className="w-full sm:w-40"
-                aria-label={gt("How often agent feedback is analyzed")}
+                aria-label={gt`How often agent feedback is analyzed`}
               >
                 <SelectValue>
                   {(interval: AgentFeedbackAnalysisInterval | null) =>

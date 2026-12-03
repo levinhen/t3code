@@ -23,10 +23,10 @@ import {
   SelectPopup,
   SelectValue,
 } from "./ui/select";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { useAtomValue } from "@effect/atom-react";
 import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const RECENT_WORKTREE_SELECT_VALUE_PREFIX = "recent-worktree:";
 const CURRENT_WORKTREE_SELECT_VALUE = "current-worktree";
@@ -126,45 +126,46 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
     );
 
     return (
-      <Tooltip>
-        <TooltipTrigger render={lockedRow} />
-        <TooltipPopup>
-          {forceNewWorktree
-            ? gt("Each model starts in its own worktree.")
+      <SharedTooltipTrigger
+        render={lockedRow}
+        label={
+          forceNewWorktree
+            ? gt`Each model starts in its own worktree.`
             : (activeWorktreePath ??
-              resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m))}
-        </TooltipPopup>
-      </Tooltip>
+              resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m))
+        }
+      />
     );
   }
 
   // One tree for both states, so toggling from the keyboard keeps focus on the box.
   const worktreeToggle = (
-    <Tooltip disabled={usesWorktree}>
-      <TooltipTrigger
-        render={
-          <ComposerControl
-            size="xs"
-            className="min-w-0 shrink-0"
-            role="checkbox"
-            aria-checked={usesWorktree}
-            disabled={!canLeaveWorktree}
-            // Unchecked, the shortcut checks the box; checked, it opens the worktree picker instead.
-            data-composer-shortcut={usesWorktree ? undefined : "composer.workspace"}
-            data-composer-context-control
-            onMouseDownCapture={stopContextMenuMouseDown}
-            onClick={toggleWorktree}
-          />
-        }
-      >
-        <CheckboxMark checked={usesWorktree} className="size-3.5 sm:size-3.5" />
-        <ComposerContextLabel>{m(msg("Worktree"))}</ComposerContextLabel>
-      </TooltipTrigger>
-      <TooltipPopup>
-        {resolveEnvModeLabel("local", m)}
-        {shortcutLabel ? ` · ${shortcutLabel}` : null}
-      </TooltipPopup>
-    </Tooltip>
+    <SharedTooltipTrigger
+      disabled={usesWorktree}
+      render={
+        <ComposerControl
+          size="xs"
+          className="min-w-0 shrink-0"
+          role="checkbox"
+          aria-checked={usesWorktree}
+          disabled={!canLeaveWorktree}
+          // Unchecked, the shortcut checks the box; checked, it opens the worktree picker instead.
+          data-composer-shortcut={usesWorktree ? undefined : "composer.workspace"}
+          data-composer-context-control
+          onMouseDownCapture={stopContextMenuMouseDown}
+          onClick={toggleWorktree}
+        />
+      }
+      label={
+        <>
+          {resolveEnvModeLabel("local", m)}
+          {shortcutLabel ? ` · ${shortcutLabel}` : null}
+        </>
+      }
+    >
+      <CheckboxMark checked={usesWorktree} className="size-3.5 sm:size-3.5" />
+      <ComposerContextLabel>{m(msg("Worktree"))}</ComposerContextLabel>
+    </SharedTooltipTrigger>
   );
 
   return (
@@ -189,33 +190,33 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
           }}
           items={worktreeItems}
         >
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <ComposerSelectControl
-                  size="xs"
-                  className="min-w-0 shrink"
-                  aria-label={gt("Workspace")}
-                  data-composer-shortcut="composer.workspace"
-                  data-composer-context-control
-                  onMouseDownCapture={stopContextMenuMouseDown}
-                />
-              }
-            >
-              {activeWorktreePath ? (
-                <FolderGitIcon className="size-3" />
-              ) : (
-                <FolderGit2Icon className="size-3" />
-              )}
-              <ComposerContextLabel>
-                <SelectValue />
-              </ComposerContextLabel>
-            </TooltipTrigger>
-            <TooltipPopup>
-              {activeWorktreePath ?? resolveEnvModeLabel("worktree", m)}
-              {shortcutLabel ? ` · ${shortcutLabel}` : null}
-            </TooltipPopup>
-          </Tooltip>
+          <SharedTooltipTrigger
+            render={
+              <ComposerSelectControl
+                size="xs"
+                className="min-w-0 shrink"
+                aria-label={gt`Workspace`}
+                data-composer-shortcut="composer.workspace"
+                data-composer-context-control
+                onMouseDownCapture={stopContextMenuMouseDown}
+              />
+            }
+            label={
+              <>
+                {activeWorktreePath ?? resolveEnvModeLabel("worktree", m)}
+                {shortcutLabel ? ` · ${shortcutLabel}` : null}
+              </>
+            }
+          >
+            {activeWorktreePath ? (
+              <FolderGitIcon className="size-3" />
+            ) : (
+              <FolderGit2Icon className="size-3" />
+            )}
+            <ComposerContextLabel>
+              <SelectValue />
+            </ComposerContextLabel>
+          </SharedTooltipTrigger>
           <SelectPopup
             alignItemWithTrigger={false}
             {...composerFloatingLayerProps}

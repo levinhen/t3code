@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- invokes the host-owned Python bridge script via node:child_process.
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";

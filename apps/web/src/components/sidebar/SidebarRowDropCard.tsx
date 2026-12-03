@@ -28,7 +28,7 @@ export function SidebarRowDropCard(props: {
         active={props.target === "join"}
         disabled={props.joinLabel === null}
         icon={<LayersIcon aria-hidden className="size-3.5 shrink-0" />}
-        title={gt("Task group")}
+        title={gt`Task group`}
         detail={props.joinLabel}
       />
       <span aria-hidden className="my-1.5 w-px shrink-0 bg-border" />
@@ -36,8 +36,8 @@ export function SidebarRowDropCard(props: {
         active={props.target === "nest"}
         disabled={!props.canNest}
         icon={<CornerDownRightIcon aria-hidden className="size-3.5 shrink-0" />}
-        title={gt("Sub-thread")}
-        detail={gt("Nest under this thread")}
+        title={gt`Sub-thread`}
+        detail={gt`Nest under this thread`}
       />
     </div>
   );

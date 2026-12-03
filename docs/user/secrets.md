@@ -1,10 +1,8 @@
 # Secrets
 
-Save API keys, tokens and passwords for your agents once, and they find them when they need them.
-T3 Code can also read credentials from a secret provider, so the credential stays in your password
-manager and T3 Code saves only a reference to it.
+Save API keys, tokens, and passwords for your agents once so they can find them when needed, or keep credentials in 1Password and store only references in T3 Code.
 
-Secret providers are in preview and are not in every build yet. Saved secrets work everywhere.
+> Note: Secret providers (such as 1Password) are in preview and may not appear in every build. Saved secrets and in-thread secret request cards work everywhere.
 
 ## Saved secrets
 
@@ -13,7 +11,7 @@ what it is for, such as `cloudflare` and `api-token`; tags you used before are s
 also give it a key, the name agents see. Without one, T3 Code makes one from the tags, such as
 `CLOUDFLARE_API_TOKEN`.
 
-Agents search your saved secrets by tag and key. A match reaches the agent as a private file its
+Agents search your saved secrets by tag and key (`search_secrets`). A match reaches the agent as a private file its
 commands can read for about 24 hours. T3 Code does not put the value in the conversation.
 
 For credentials that commands normally read from the environment (such as `GITHUB_TOKEN`), enable
@@ -35,54 +33,25 @@ Saved secrets belong to the environment you are connected to. The desktop app se
 kept in your computer's keychain. A server without the desktop app keeps them in a file only your
 user can read, and the Secrets page says which.
 
-## Secret providers
+## Connect 1Password
 
-1Password is the supported provider. T3 Code reads secrets with the
-[1Password CLI](https://developer.1password.com/docs/cli/) (`op`), so `op` must be installed and
-signed in on the machine that runs the T3 Code server. When you use T3 Code on another machine or
-from your phone, that is the remote machine, not the device in front of you.
+Install and sign in to the [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) on the **T3 Code server machine**. On headless or remote servers, use a [1Password service account](./secrets-1password-service-account.md) or [1Password Connect](./secrets-1password-connect.md) so `op` doesn't wait for desktop approval.
 
-A desktop sign-in asks for approval on that machine, which a remote user cannot answer. On a remote
-or headless server, sign `op` in with a [service account](./secrets-1password-service-account.md) or a
-[Connect server](./secrets-1password-connect.md) instead.
+1. Open **Settings → Secrets → Add provider** (configured per environment).
+2. Enter a name and the 1Password account shorthand, sign-in address (without `https://`), or ID from `op account list`.
 
-To add one, open **Settings → Secrets**, select **Add provider**, and enter a name and the
-1Password account: the shorthand, sign-in address (without `https://`), or ID that
-`op account list` shows. Secret providers belong to the environment you are connected to. Each
-environment keeps its own list.
+## Use secret references
 
-## Use a secret reference
+Credential fields in Settings (provider env vars, source control tokens, usage keys, device host tokens) include a source picker: choose **Value** for a literal value or select your 1Password provider and paste a reference like `op://vault/item/field`.
 
-Credential fields in Settings, such as provider environment variables and credentials, source
-control tokens, usage limit keys, and device host tokens, show a source picker next to the field.
-Pick **Value** to save the credential itself, or pick a secret provider and enter a reference such
-as `op://vault/item/field`. Copy the reference from 1Password with **Copy Secret Reference**.
-Select the check button next to a reference to read it now. If it reads, providers that use it
-start using the new value.
-
-T3 Code reads the secret when it needs it, for example when a provider starts. Change the
-credential in 1Password and refresh to use the new value.
-
-## When a secret cannot be read
-
-If 1Password is locked or signed out, the provider or feature that needs the secret shows an error
-naming the secret provider. Unlock 1Password on the server's machine, then select **Refresh** in
-**Settings → Providers**. T3 Code never replaces a saved credential it cannot read with another
-login.
-
-## Remove a secret provider
-
-When you remove a secret provider in **Settings → Secrets**, T3 Code lists the fields that read
-from it. Removing it clears those fields, so set them again before you need them. The secrets in
-1Password are not touched.
+- Click the check button to verify a reference immediately.
+- T3 Code reads secrets on demand (e.g. when starting a provider). If 1Password is locked, unlock it on the server and click **Refresh** in **Settings → Providers**.
+- Removing a secret provider clears fields referencing it in T3 Code without touching 1Password.
 
 ## When an agent needs a secret you have not saved
 
-If nothing saved matches, the agent's search opens a card. On web and desktop it opens as a dialog;
-select **Add secret** on the card to open it again. Enter the value, check the tags, and select
-**Give to agent**. Leave **Keep for later searches** on to save it, or turn it off for a one-time
-code such as a PIN or a pairing code. Select **Decline** if you would rather not give it. You can
-answer from web, desktop, or mobile.
+If nothing saved matches when an agent calls `search_secrets`, T3 Code displays a private card in the thread (web, desktop, and mobile) instead of asking you to paste into chat. On web and desktop it opens as a dialog; select **Add secret** on the card to open it again.
 
-Saving secrets, in Settings or from the card, needs permission to manage providers. A session
-without it can still give a secret to the agent once.
+- Enter the value (or pick a 1Password reference if configured and permitted), check the tags, and select **Give to agent** (or **Decline**).
+- Leave **Keep for later searches** on to save it, or turn it off for a one-time code such as a PIN or a pairing code. Saving secrets (in Settings or from the card) requires permission to manage providers; a session without it can still give a secret to the agent once.
+- Values never appear in conversation history. For T3 tools, the secret is passed directly without exposing it to the agent; for shell commands, the value is written to a private temporary file readable by the agent's commands for ~24 hours.
