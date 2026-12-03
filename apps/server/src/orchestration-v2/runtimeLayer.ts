@@ -41,6 +41,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectStore from "./ProjectStore.ts";
+import * as TaskGroupFolders from "./TaskGroupFolders.ts";
 import * as TaskGroupStore from "./TaskGroupStore.ts";
 import * as TaskGroupService from "./TaskGroupService.ts";
 import * as TaskGroupTitleService from "./TaskGroupTitleService.ts";
@@ -86,8 +87,12 @@ const layerWorkspaceFoldersProvided = WorkspaceFolders.layer.pipe(
   Layer.provide(Layer.merge(ProjectStore.layer, TaskFolderStore.layer)),
 );
 
+const layerTaskGroupFoldersProvided = TaskGroupFolders.layer.pipe(
+  Layer.provide(Layer.merge(TaskGroupStore.layer, ProjectionStore.layer)),
+);
+
 const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
-  Layer.provide(layerWorkspaceFoldersProvided),
+  Layer.provide(Layer.merge(layerWorkspaceFoldersProvided, layerTaskGroupFoldersProvided)),
   Layer.provide(ProjectStore.layer),
 );
 
@@ -459,7 +464,12 @@ const layerTaskGroupTitleProvided = TaskGroupTitleService.layer.pipe(
 );
 const layerTaskGroupProvided = TaskGroupService.layer.pipe(
   Layer.provide(
-    Layer.mergeAll(layerThreadManagementProvided, layerTaskGroupTitleProvided, layerEventSink),
+    Layer.mergeAll(
+      layerThreadManagementProvided,
+      layerTaskGroupTitleProvided,
+      layerTaskGroupFoldersProvided,
+      layerEventSink,
+    ),
   ),
   Layer.provideMerge(TaskGroupStore.layer),
 );

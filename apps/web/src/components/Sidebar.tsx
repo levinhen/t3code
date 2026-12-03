@@ -63,9 +63,11 @@ import {
   type ContextMenuSource,
   ProjectId,
   type ScopedThreadRef,
+  taskGroupFolderName,
   type TaskGroupUpdateInput,
   type ThreadId,
 } from "@t3tools/contracts";
+import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import {
   resolveListedAncestorThreadRef,
   isShownUnderParent,
@@ -162,7 +164,10 @@ import {
   useQuietThreadShells,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
-import { primaryServerKeybindingsAtom } from "../state/server";
+import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
+import { shellEnvironment } from "../state/shell";
+import { useAtomCommand } from "../state/use-atom-command";
+import { readRemoteOpenResolution } from "../remoteOpen";
 import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 import { taskGroupEnvironment, type EnvironmentTaskGroupShell } from "../state/taskGroups";
@@ -828,6 +833,24 @@ const ungroupVerb = (verb: SidebarDropVerb | null): SidebarDropVerb | null =>
   verb === "promote" ? "ungroup" : verb;
 const taskGroupSettledExpansionKey = (groupKey: string) => `task-group-settled:${groupKey}`;
 
+/** The group's shared folder, when the viewer's own machine hosts it and can open folders. */
+function taskGroupSharedFolder(group: EnvironmentTaskGroupShell): string | null {
+  const config = appAtomRegistry.get(serverEnvironment.configValueAtom(group.environmentId));
+  const root = config?.taskGroupFoldersRoot;
+  const name = taskGroupFolderName(group.id);
+  const remoteOpen = readRemoteOpenResolution(group.environmentId);
+  if (
+    root === undefined ||
+    name === null ||
+    !remoteOpen.isResolved ||
+    remoteOpen.state.mode !== "local-exec" ||
+    !config?.availableEditors.includes("file-manager")
+  ) {
+    return null;
+  }
+  return resolveWorkspaceFilePath(name, root);
+}
+
 /** The sidebar's scope per environment: the scoped projects there, or every project. */
 function olderSettledScopes(
   environmentIds: ReadonlyArray<EnvironmentId>,
@@ -1093,6 +1116,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const roomEnvironmentIds = useRoomEnvironmentIds();
   const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
+  const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const {
     taskGroups,
     taskGroupByKey,
@@ -1574,6 +1598,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       void (async () => {
         const canOperate = readEnvironmentScope(group.environmentId, AuthOrchestrationOperateScope);
         const groupKey = taskGroupKey(group.environmentId, group.id);
+        const sharedFolder = taskGroupSharedFolder(group);
         const items: ContextMenuItem<string>[] =
           group.archivedAt !== null
             ? [
@@ -1598,6 +1623,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   : roomEnvironmentIds.includes(group.environmentId)
                     ? [{ id: "room-open", label: gt("Turn on room chat"), icon: "message-square" }]
                     : []),
+                ...(sharedFolder === null
+                  ? []
+                  : [
+                      { id: "shared-folder", label: gt("Open shared folder"), icon: "folder-tree" },
+                    ]),
                 {
                   id: "rename",
                   label: gt("Rename task group"),
@@ -1620,13 +1650,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 {
                   id: "archive",
                   label: gt("Complete task group"),
-                  detail: gt("Settles its threads"),
+                  detail: gt("Settles its threads and deletes the shared folder"),
                   icon: "circle-check",
                   separatorBefore: true,
                 },
                 {
                   id: "delete",
                   label: gt("Ungroup threads"),
+                  detail: gt("Deletes the shared folder"),
                   icon: "trash",
                   destructive: true,
                 },
@@ -1667,6 +1698,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "room-view":
             showRoom();
+            return;
+          case "shared-folder":
+            if (sharedFolder === null) return;
+            void openInEditor({
+              environmentId: group.environmentId,
+              input: { cwd: sharedFolder, editor: "file-manager" },
+            }).then((result) => {
+              if (result._tag !== "Failure") return;
+              toastManager.add({
+                type: "error",
+                title: gt("Could not open the shared folder"),
+                description: sharedFolder,
+              });
+            });
             return;
           case "room-open":
             void openRoom({ environmentId: group.environmentId, input: { roomId: group.id } }).then(

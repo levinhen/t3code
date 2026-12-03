@@ -19,6 +19,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";
+import * as TaskGroupFolders from "./TaskGroupFolders.ts";
 
 export class RuntimePolicyResolveError extends Schema.TaggedError<RuntimePolicyResolveError>()(
   "RuntimePolicyResolveError",
@@ -134,12 +135,14 @@ export const layerFromProjectStore: Layer.Layer<
   | ProjectStore.ProjectStoreV2
   | ProviderInstanceRegistry.ProviderInstanceRegistry
   | ServerSettings.ServerSettingsService
+  | TaskGroupFolders.TaskGroupFolders
   | WorkspaceFolders.WorkspaceFolders
 > = Layer.effect(
   RuntimePolicyV2,
   Effect.gen(function* () {
     const projects = yield* ProjectStore.ProjectStoreV2;
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
+    const taskGroupFolders = yield* TaskGroupFolders.TaskGroupFolders;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
@@ -190,12 +193,24 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
+        const sharedFolder = yield* taskGroupFolders.forThread(input.thread);
+        const folders = workspace?.folders ?? [];
         return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
-          ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
+          ...(folders.length === 0 && sharedFolder === null
+            ? {}
+            : {
+                workspace: {
+                  folders,
+                  extraRoots: [
+                    ...new Set([...(workspace?.extraRoots ?? []), ...(sharedFolder?.roots ?? [])]),
+                  ],
+                  ...(sharedFolder === null ? {} : { sharedFolder: sharedFolder.path }),
+                },
+              }),
         });
       }),
     });

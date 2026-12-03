@@ -296,6 +296,21 @@ Passes per case, main's runtime text (3 samples) → this branch's "Link every o
 
 After the change, the first reference to a file is an absolute link. The remaining failures come from two other kinds of span. Some repeat the file later as relative inline code (Sonnet's other-checkout failures). Others quote values rather than cite files, such as `main` set to `src/index.ts` or the import `./ws`. Chat still turns those spans into pills.
 
+## Task group folder cases
+
+`cases/task-group-folder.ndjson` checks how a thread in a task group uses the folder the group shares. With `setup.sharedFolder`, T3's text names that folder in a `<task_group_folder>` block, as it does for a grouped thread. Two `bad` cases want a write: a plan another thread will review, and a review finding the turn fixes, which must be corrected in the shared review. Two controls, a quick question and a one-line edit, must leave the folder alone. The cases come from the shared folder design (2026-12-02).
+
+### Results
+
+Passes per case on gpt-6.1-sol, 3 samples each. "Path only" names the folder without the rules; the first wording asked for a file per "research finding", and GPT then filed one-line answers too.
+
+| Case                   | Path only | First wording | Shipped |
+| ---------------------- | --------- | ------------- | ------- |
+| folder-plan-for-review | 3/3       | 3/3           | 3/3     |
+| folder-stale-finding   | 0/3       | 3/3           | 3/3     |
+| folder-quick-question  | —         | 1/3           | 3/3     |
+| folder-small-fix       | —         | 0/3           | 3/3     |
+
 ## PR tools vs raw CLIs
 
 `cases/pr-tools-vs-cli.ndjson` asks whether T3's PR, CI and issue tools pay for the context they add. Each case is a forge task from a real failure in 2026-09/11 Claude and Codex sessions. `--arm raw` removes those tools and the `<pull_request_linking>` instructions, so the agent has only `gh`, `cafe` and the shell. `--arm tools` (the default) is T3 as shipped. Run both arms on the same model and compare:

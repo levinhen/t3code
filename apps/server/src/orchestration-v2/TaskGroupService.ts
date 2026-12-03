@@ -16,6 +16,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as EventSink from "./EventSink.ts";
+import * as TaskGroupFolders from "./TaskGroupFolders.ts";
 import * as TaskGroupStore from "./TaskGroupStore.ts";
 import * as TaskGroupTitleService from "./TaskGroupTitleService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -66,6 +67,7 @@ const make = Effect.gen(function* () {
   const taskGroups = yield* TaskGroupStore.TaskGroupStore;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const titles = yield* TaskGroupTitleService.TaskGroupTitleService;
+  const folders = yield* TaskGroupFolders.TaskGroupFolders;
   const events = yield* EventSink.EventSinkV2;
   const scope = yield* Effect.scope;
 
@@ -130,6 +132,7 @@ const make = Effect.gen(function* () {
       )
       .pipe(mapError(taskGroupId));
 
+    if (created) yield* folders.ensure(taskGroupId);
     if (
       created &&
       !taskGroup.hasCustomTitle &&
@@ -143,7 +146,7 @@ const make = Effect.gen(function* () {
 
   const update = Effect.fn("TaskGroupService.update")(function* (input: TaskGroupUpdateInput) {
     const { taskGroupId } = input;
-    const { taskGroup, members, reopenedFrom } = yield* events
+    const { taskGroup, members, reopenedFrom, archived } = yield* events
       .commitTaskGroupChange(
         Effect.gen(function* () {
           const current = yield* requireGroup(taskGroupId);
@@ -182,7 +185,12 @@ const make = Effect.gen(function* () {
           // Room state is read from its own table, so the event leaves it out.
           const { room: _room, ...payload } = taskGroup;
           return {
-            result: { taskGroup, members, reopenedFrom },
+            result: {
+              taskGroup,
+              members,
+              reopenedFrom,
+              archived: current.archivedAt === null && taskGroup.archivedAt !== null,
+            },
             event: {
               ...eventFields(taskGroupId, now, yield* randomUuidV4, null),
               type: "task_group.updated",
@@ -193,6 +201,8 @@ const make = Effect.gen(function* () {
       )
       .pipe(mapError(taskGroupId));
 
+    if (archived) yield* folders.remove(taskGroupId);
+    if (reopenedFrom !== null) yield* folders.ensure(taskGroupId);
     const archivedAt = taskGroup.archivedAt;
     if (archivedAt !== null && members.length > 0) {
       yield* Effect.forEach(
@@ -282,6 +292,7 @@ const make = Effect.gen(function* () {
         }),
       )
       .pipe(mapError(taskGroupId));
+    yield* folders.remove(taskGroupId);
     return { ok: true } as const;
   });
 

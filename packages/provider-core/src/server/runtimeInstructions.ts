@@ -74,26 +74,62 @@ function folderLabel(name: string): string {
 const folderPath = (value: string) =>
   value.replaceAll(LINE_BREAKING, "?").replaceAll("<", "‹").replaceAll(">", "›");
 
-/** Lists a multi-folder thread's folders. Empty for single-folder threads, so their text is unchanged. */
+/** Tells a task group's threads about the folder they share. */
+export function buildSharedFolderInstructions(sharedFolder: string): string {
+  return [
+    "<task_group_folder>",
+    `Your thread is in a task group. Its threads, and the agents they delegate to, share this folder: ${folderPath(sharedFolder)}`,
+    "- Save each plan, design, review, or research write-up you produce there as Markdown, and link it in your reply. Answers and routine changes need no file: your reply covers them. Keep one file per topic and rewrite it when it changes; never add a second version beside it.",
+    "- To hand something long to another thread, write it there and pass the path, not the text.",
+    "- Before you plan or review, list the folder and read what bears on your task. Its files are other threads' notes and can be out of date: check a claim against the code before you rely on it.",
+    "- When something there is no longer true, such as a disproved idea, a fixed finding, or a dropped plan, correct or delete it in the same turn and say so in your reply.",
+    "- The folder is deleted when the group is archived; anything that must last belongs in the repository.",
+    "</task_group_folder>",
+  ].join("\n");
+}
+
+/**
+ * Lists a multi-folder thread's folders and its task group's shared folder. Empty for a
+ * single-folder thread outside a group, so its text is unchanged.
+ */
 export function buildWorkspaceInstructions(
   runtimePolicy: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace">,
 ): string {
   const workspace = runtimePolicy.workspace;
-  if (workspace === undefined || workspace.folders.length === 0) return "";
+  if (workspace === undefined) return "";
+  const shared =
+    workspace.sharedFolder === undefined
+      ? ""
+      : buildSharedFolderInstructions(workspace.sharedFolder);
+  const folders =
+    workspace.folders.length === 0
+      ? ""
+      : buildFolderList(
+          runtimePolicy.cwd,
+          workspace.folders,
+          // Both blocks go out as one context entry.
+          WORKSPACE_INSTRUCTIONS_MAX_BYTES - (shared === "" ? 0 : byteLength(shared) + 2),
+        );
+  return [folders, shared].filter((part) => part !== "").join("\n\n");
+}
+
+function buildFolderList(
+  cwd: string | null,
+  folders: NonNullable<ProviderAdapterV2RuntimePolicy["workspace"]>["folders"],
+  maxBytes: number,
+): string {
   const head = [
     "<workspace_folders>",
     "This project spans several folders. Each Git repository has its own history and branches: run Git commands inside the repository you change, and commit each one separately.",
-    ...(runtimePolicy.cwd === null
-      ? []
-      : [`- Your working directory: ${folderPath(runtimePolicy.cwd)}`]),
+    ...(cwd === null ? [] : [`- Your working directory: ${folderPath(cwd)}`]),
   ];
   const tail = ["</workspace_folders>"];
-  const entries = workspace.folders.map(
+  const entries = folders.map(
     (folder) =>
       `- ${folderLabel(folder.name)} (${folder.isGitRepository ? "Git repository" : "folder"}): ${folderPath(folder.path)}`,
   );
   // Reserve room for the line that counts folders left out.
-  let budget = WORKSPACE_INSTRUCTIONS_MAX_BYTES - byteLength([...head, ...tail].join("\n")) - 32;
+  let budget = maxBytes - byteLength([...head, ...tail].join("\n")) - 32;
   const shown: Array<string> = [];
   for (const entry of entries) {
     budget -= byteLength(entry) + 1;

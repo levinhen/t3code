@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   AGENT_FEEDBACK_INSTRUCTIONS,
   buildRuntimeInstructions,
+  buildWorkspaceInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
 } from "./runtimeInstructions.ts";
 
@@ -153,5 +154,37 @@ describe("buildRuntimeInstructions", () => {
     assert.isAbove(shown, 0);
     assert.include(block, `\n- Not listed: ${128 - shown} more\n</workspace_folders>`);
     assert.isBelow(new TextEncoder().encode(block).length, 4000);
+  });
+
+  it("names a task group's shared folder, after any folder list, within one context entry", () => {
+    const base = {
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      cwd: "/work/app",
+    } as const;
+    const sharedFolder = "/state/task-groups/g1";
+    const alone = buildWorkspaceInstructions({
+      ...base,
+      workspace: { folders: [], extraRoots: [sharedFolder], sharedFolder },
+    });
+    assert.isTrue(alone.startsWith("<task_group_folder>\n"));
+    assert.include(alone, `share this folder: ${sharedFolder}\n`);
+    assert.notInclude(alone, "<workspace_folders>");
+
+    const both = buildWorkspaceInstructions({
+      ...base,
+      workspace: {
+        folders: Array.from({ length: 128 }, (_, index) => ({
+          name: `service-${index}`,
+          path: `/work/services/${"é".repeat(40)}/service-${index}`,
+          isGitRepository: true,
+        })),
+        extraRoots: [sharedFolder],
+        sharedFolder,
+      },
+    });
+    assert.isTrue(both.startsWith("<workspace_folders>\n"));
+    assert.isTrue(both.endsWith(`\n\n${alone}`));
+    assert.isBelow(new TextEncoder().encode(both).length, 4000);
   });
 });

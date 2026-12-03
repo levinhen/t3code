@@ -17,6 +17,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { browserClientOs, type BrowserIdentity } from "~/connection/clientMetadata";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isLoopbackHostname } from "~/environments/primary/target";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { environmentPresentations } from "~/state/presentation";
 import { hostEnvironmentIdAtom } from "~/state/primaryEnvironment";
@@ -155,6 +156,11 @@ export function useRemoteOpenResolution(environmentId: EnvironmentId | null): Re
   return useAtomValue(
     environmentId === null ? UNRESOLVED_REMOTE_OPEN_ATOM : remoteOpenResolutionAtom(environmentId),
   );
+}
+
+/** For event handlers, which read the resolution once instead of subscribing to it. */
+export function readRemoteOpenResolution(environmentId: EnvironmentId): RemoteOpenResolution {
+  return appAtomRegistry.get(remoteOpenResolutionAtom(environmentId));
 }
 
 export function useRemoteOpenState(environmentId: EnvironmentId | null): RemoteOpenState {

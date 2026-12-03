@@ -8,6 +8,7 @@ import {
   ProviderInstanceId,
   type RuntimeMode,
   type ServerProvider,
+  TaskGroupId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -21,6 +22,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
+import * as TaskGroupFolders from "./TaskGroupFolders.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -36,6 +38,7 @@ function makeThread(input: {
   readonly now: DateTime.Utc;
   readonly worktreePath: string | null;
   readonly runtimeMode?: RuntimeMode;
+  readonly taskGroupId?: TaskGroupId;
 }): OrchestrationV2AppThread {
   const threadId = ThreadId.make("thread:runtime-policy");
   return {
@@ -64,6 +67,7 @@ function makeThread(input: {
     settledAt: null,
     lastVisitedAt: null,
     deletedAt: null,
+    ...(input.taskGroupId === undefined ? {} : { taskGroupId: input.taskGroupId }),
   };
 }
 
@@ -96,6 +100,17 @@ const layerWorkspaceFoldersTest = Layer.mock(WorkspaceFolders.WorkspaceFolders)(
     Effect.succeed(input.worktreePath === null ? trackedWorkspace : noWorkspace),
 });
 
+const taskGroupId = TaskGroupId.make("task-group:runtime-policy");
+const sharedFolder = "/state/task-groups/runtime-policy";
+const layerTaskGroupFolders = Layer.mock(TaskGroupFolders.TaskGroupFolders)({
+  forThread: (thread) =>
+    Effect.succeed(
+      thread.taskGroupId === taskGroupId
+        ? { path: sharedFolder, roots: [sharedFolder, "/real/task-groups/runtime-policy"] }
+        : null,
+    ),
+});
+
 const layerWithPolicy = (
   policy?: ManagedPolicySummary,
   layerWorkspaceFolders: Layer.Layer<WorkspaceFolders.WorkspaceFolders> = layerWorkspaceFoldersTest,
@@ -103,6 +118,7 @@ const layerWithPolicy = (
   RuntimePolicy.layerFromProjectStore.pipe(
     Layer.provide(ServerSettings.layerTest({}, policy)),
     Layer.provide(layerWorkspaceFolders),
+    Layer.provide(layerTaskGroupFolders),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
         getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
@@ -216,6 +232,26 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
 
       assert.deepEqual((yield* resolve(null)).workspace, trackedWorkspace);
       assert.notProperty(yield* resolve("/work"), "workspace");
+    }),
+  );
+
+  it.effect("grants and names a task group's shared folder, beside any tracked folders", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const now = yield* DateTime.now;
+      const resolve = (worktreePath: string | null) =>
+        policy.resolve({ thread: makeThread({ now, worktreePath, taskGroupId }), modelSelection });
+
+      assert.deepEqual((yield* resolve("/work")).workspace, {
+        folders: [],
+        extraRoots: [sharedFolder, "/real/task-groups/runtime-policy"],
+        sharedFolder,
+      });
+      assert.deepEqual((yield* resolve(null)).workspace, {
+        folders: trackedWorkspace.folders,
+        extraRoots: ["/elsewhere/docs", sharedFolder, "/real/task-groups/runtime-policy"],
+        sharedFolder,
+      });
     }),
   );
 });

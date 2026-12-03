@@ -183,6 +183,7 @@ import {
 } from "./orchestration-v2/WireProjection.ts";
 import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
+import { taskGroupFoldersRoot } from "./orchestration-v2/TaskGroupFolders.ts";
 import * as TaskGroupStore from "./orchestration-v2/TaskGroupStore.ts";
 import * as TaskGroupService from "./orchestration-v2/TaskGroupService.ts";
 import * as RoomService from "./room/RoomService.ts";
@@ -1597,6 +1598,7 @@ export const layerWsRpc = (
       const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
       const npmRelease = yield* NpmRelease.NpmRelease;
       const config = yield* ServerConfig.ServerConfig;
+      const sharedFoldersRoot = taskGroupFoldersRoot(config.stateDir, yield* Path.Path);
       const lifecycleEvents = yield* ServerLifecycleEvents.ServerLifecycleEvents;
       const storageCleanup = yield* StorageCleanup.StorageCleanup;
       const databaseStorage = yield* DatabaseStorage.DatabaseStorage;
@@ -1976,6 +1978,7 @@ export const layerWsRpc = (
             onSome: (root) => ({ scratchWorkspaceRoot: root }),
           }),
           newProjectsRoot: managedFolders.namedProjectsRoot,
+          taskGroupFoldersRoot: sharedFoldersRoot,
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };

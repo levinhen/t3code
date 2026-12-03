@@ -53,7 +53,10 @@ import { projectComposerContextForProvider } from "@t3tools/shared/composerConte
 import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
-import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildWorkspaceInstructions,
+  PULL_REQUEST_LINKING_INSTRUCTIONS,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
@@ -359,6 +362,8 @@ export const McpToolUseCase = Schema.Struct({
     forge: Schema.optional(Schema.Boolean),
     /** The thread is a room member: T3 lists room tools, and a delivery starts the turn. */
     room: Schema.optional(RoomCaseSetup),
+    /** The thread is in a task group: T3 grants and names this folder, which the group shares. */
+    sharedFolder: Schema.optional(Schema.String),
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
     context: Schema.optional(Schema.String),
@@ -611,6 +616,13 @@ const visibleT3Tools = (options: {
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   );
 
+/** What T3's runtime policy gives a task group's thread with no other folders. */
+const sharedWorkspace = (sharedFolder: string) => ({
+  folders: [],
+  extraRoots: [sharedFolder],
+  sharedFolder,
+});
+
 /**
  * T3's Claude Code options for an eval thread: its system prompt append and its hooks. `device` and
  * `browser` say whether the thread holds the `device` and `preview` capabilities, as agent device
@@ -621,6 +633,7 @@ const claudeQueryOptions = (
   device = true,
   browser = true,
   agentFeedback: Contracts.AgentFeedbackMode = "off",
+  sharedFolder?: string,
 ) => {
   // Refs whose text follows a capability read its flag; older ones ignore it.
   const input: Parameters<typeof makeClaudeQueryOptions>[0] & {
@@ -635,6 +648,7 @@ const claudeQueryOptions = (
     agentFeedback,
     deviceToolsAvailable: device,
     browserToolsAvailable: browser,
+    ...(sharedFolder === undefined ? {} : { workspace: sharedWorkspace(sharedFolder) }),
   };
   return makeClaudeQueryOptions(input);
 };
@@ -645,8 +659,9 @@ export const t3SystemAppend = (
   device = true,
   browser = true,
   agentFeedback: Contracts.AgentFeedbackMode = "off",
+  sharedFolder?: string,
 ) => {
-  const { systemPrompt } = claudeQueryOptions(model, device, browser, agentFeedback);
+  const { systemPrompt } = claudeQueryOptions(model, device, browser, agentFeedback, sharedFolder);
   if (isRecord(systemPrompt) && systemPrompt.type === "preset" && systemPrompt.append) {
     return systemPrompt.append;
   }
@@ -739,6 +754,7 @@ export const buildBase = (
     readonly browserAccess?: boolean;
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: Contracts.AgentFeedbackMode;
+    readonly sharedFolder?: string;
     readonly arm?: Arm;
   },
 ) => {
@@ -766,7 +782,13 @@ export const buildBase = (
   const append = options.nativeSubagent
     ? ""
     : forArm(
-        t3SystemAppend(model, options.deviceAccess, options.browserAccess, options.agentFeedback),
+        t3SystemAppend(
+          model,
+          options.deviceAccess,
+          options.browserAccess,
+          options.agentFeedback,
+          options.sharedFolder,
+        ),
         options.arm,
       );
   const modelLine = `You are powered by the model named ${MODELS[model]}. The exact model ID is ${model}.`;
@@ -841,6 +863,7 @@ const buildCodexBase = (
     readonly browserAccess?: boolean;
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: Contracts.AgentFeedbackMode;
+    readonly sharedFolder?: string;
     readonly arm?: Arm;
   },
 ): Base => {
@@ -888,6 +911,14 @@ const buildCodexBase = (
       message(`<${key}>${forArm(entry.value, options.arm)}</${key}>`),
     ),
   );
+  // Codex sends the workspace text as its own context entry, as CodexAdapterV2 does.
+  if (options.sharedFolder !== undefined) {
+    const workspace = buildWorkspaceInstructions({
+      cwd: null,
+      workspace: sharedWorkspace(options.sharedFolder),
+    });
+    input.push(message(`<t3_code_workspace>${workspace}</t3_code_workspace>`));
+  }
   const nativeTools = input
     .flatMap((item) =>
       item.type === "additional_tools" && Array.isArray(item.tools)
@@ -3350,6 +3381,7 @@ const main = Effect.gen(function* () {
     forge: boolean,
     agentFeedback: Contracts.AgentFeedbackMode = "off",
     room = false,
+    sharedFolder?: string,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
       ? decodeCodexCapture(template).pipe(
@@ -3365,6 +3397,7 @@ const main = Effect.gen(function* () {
               deviceAccess,
               browserAccess,
               agentFeedback,
+              ...(sharedFolder === undefined ? {} : { sharedFolder }),
               arm: flags.arm,
             }),
           ),
@@ -3382,6 +3415,7 @@ const main = Effect.gen(function* () {
               deviceAccess,
               browserAccess,
               agentFeedback,
+              ...(sharedFolder === undefined ? {} : { sharedFolder }),
               arm: flags.arm,
             });
             return role === "native-subagent"
@@ -3393,21 +3427,16 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.linkedEnvironments === true}:${setup.forge !== false}:${setup.world?.agentFeedback ?? "off"}:${setup.room !== undefined}`;
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.linkedEnvironments === true}:${setup.forge !== false}:${setup.world?.agentFeedback ?? "off"}:${setup.room !== undefined}:${setup.sharedFolder ?? ""}`;
   const base = yield* buildFor("top", true, true, false, true);
-  const bases = new Map<string, Base>([["top:true:true:false:true:off:false", base]]);
+  const bases = new Map<string, Base>([["top:true:true:false:true:off:false:", base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role = "top", device, browser, links, forge, feedback, room] = key.split(":") as [
-      McpToolUseCase["setup"]["role"],
-      string,
-      string,
-      string,
-      string,
-      string,
-      string,
-    ];
+    const [role = "top", device, browser, links, forge, feedback, room, ...folder] = key.split(
+      ":",
+    ) as [McpToolUseCase["setup"]["role"], string, string, string, string, string, string];
+    const sharedFolder = folder.join(":") || undefined;
     bases.set(
       key,
       yield* buildFor(
@@ -3418,6 +3447,7 @@ const main = Effect.gen(function* () {
         forge === "true",
         feedback as Contracts.AgentFeedbackMode,
         room === "true",
+        sharedFolder,
       ),
     );
   }

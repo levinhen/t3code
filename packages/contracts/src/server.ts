@@ -754,6 +754,8 @@ export const ServerConfig = Schema.Struct({
   /** Serves `secretVault.*` and the `search_secrets` card. */
   secretVault: Schema.optionalKey(Schema.Boolean),
   scratchWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Holds each open task group's shared folder, named by `taskGroupFolderName`. */
+  taskGroupFoldersRoot: Schema.optionalKey(TrimmedNonEmptyString),
   newProjectsRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /**
    * The latest stall long enough to notice, sent only for a few minutes after

@@ -15,6 +15,15 @@ export const TaskGroupColor = Schema.Literals([
 ]);
 export type TaskGroupColor = typeof TaskGroupColor.Type;
 
+const PLAIN_FOLDER_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+/**
+ * The name of an open group's shared folder under the server's `taskGroupFoldersRoot`. Null for
+ * an id that is not a plain name: the server names that folder by a digest only it computes.
+ */
+export const taskGroupFolderName = (taskGroupId: TaskGroupId): string | null =>
+  PLAIN_FOLDER_NAME.test(taskGroupId) ? taskGroupId : null;
+
 export const OrchestrationTaskGroupShell = Schema.Struct({
   id: TaskGroupId,
   title: TrimmedNonEmptyString,

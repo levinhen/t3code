@@ -27,6 +27,7 @@ import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as TaskGroupFolders from "./TaskGroupFolders.ts";
 import * as TaskGroupService from "./TaskGroupService.ts";
 import * as TaskGroupStore from "./TaskGroupStore.ts";
 import * as TaskGroupTitleService from "./TaskGroupTitleService.ts";
@@ -45,6 +46,8 @@ const adapter = {
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process required"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
+
+const removedFolders: Array<TaskGroupId> = [];
 
 function makeHarness(
   generateThreadTitle: TextGeneration.TextGeneration["Service"]["generateThreadTitle"],
@@ -75,7 +78,18 @@ function makeHarness(
     ),
   );
   const groups = TaskGroupService.layer.pipe(
-    Layer.provide(Layer.mergeAll(runtime, persistence, threads, titles)),
+    Layer.provide(
+      Layer.mergeAll(
+        runtime,
+        persistence,
+        threads,
+        titles,
+        Layer.mock(TaskGroupFolders.TaskGroupFolders)({
+          ensure: () => Effect.void,
+          remove: (taskGroupId) => Effect.sync(() => void removedFolders.push(taskGroupId)),
+        }),
+      ),
+    ),
   );
   return Layer.mergeAll(runtime, persistence, titles, groups);
 }
@@ -176,6 +190,7 @@ it.effect(
         commandId: CommandId.make("create-in-group"),
       });
       assert.equal((yield* orchestrator.getThreadShell(newId))?.taskGroupId, groupId);
+      const removedBefore = removedFolders.length;
       const archived = yield* groups.update({
         taskGroupId: groupId,
         archived: true,
@@ -183,14 +198,18 @@ it.effect(
       });
       assert.isNotNull(archived.taskGroup.archivedAt);
       assert.equal((yield* orchestrator.getThreadShell(newId))?.settledOverride, "settled");
+      yield* groups.update({ taskGroupId: groupId, archived: true });
       const restored = yield* groups.update({ taskGroupId: groupId, archived: false });
       assert.isNull(restored.taskGroup.archivedAt);
+      // Archiving deletes the shared folder once; restoring starts the group without one.
+      assert.deepEqual(removedFolders.slice(removedBefore), [groupId]);
       yield* orchestrator.dispatch({
         type: "thread.archive",
         commandId: CommandId.make("archive-thread"),
         threadId,
       });
       yield* groups.remove({ taskGroupId: groupId });
+      assert.deepEqual(removedFolders.slice(removedBefore), [groupId, groupId]);
       assert.isNull((yield* orchestrator.getThreadShell(threadId))?.taskGroupId);
       assert.isNull((yield* orchestrator.getThreadShell(newId))?.taskGroupId);
       assert.isFalse(

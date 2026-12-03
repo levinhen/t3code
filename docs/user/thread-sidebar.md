@@ -188,6 +188,12 @@ removes the group and keeps every thread. Turn on **Settings → Labs → Task g
 split each group by project. A group belongs to one machine, so threads on other machines can't
 join it, and the mobile app lists grouped threads without their groups.
 
+Each open group has a shared folder. Its agents, and the agents they delegate to, keep plans,
+reviews, and research notes there for one another, link what they write, and fix or delete notes
+that stop being true. **Open shared folder** in the group's menu shows it when the group runs on
+your own machine. Completing or ungrouping the group deletes the folder, and a restored group
+starts with an empty one, so keep anything that must last in your repository.
+
 ## Settle finished work
 
 Choose **Settle thread** from its menu to move finished work out of the active list

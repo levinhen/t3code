@@ -59,6 +59,8 @@ export const ProviderAdapterV2RuntimeWorkspace = Schema.Struct({
   ),
   /** Folder paths outside `cwd`. Adapters grant them as writable roots where the provider can. */
   extraRoots: Schema.Array(Schema.String),
+  /** The folder the thread's task group shares; `extraRoots` already grants it. */
+  sharedFolder: Schema.optional(Schema.String),
 });
 export type ProviderAdapterV2RuntimeWorkspace = typeof ProviderAdapterV2RuntimeWorkspace.Type;
 
