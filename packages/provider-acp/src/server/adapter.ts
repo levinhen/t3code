@@ -5089,6 +5089,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     ? {}
                     : { output: textFromUnknown(rawOutput) }),
                   ...(exitCode === undefined ? {} : { exitCode }),
+                  // Lets a hot swap's joined continuation know the agent still awaits it.
+                  ...(flavor.toolOutlivesPrompt?.(toolCall) === true
+                    ? { completionWake: "always" as const }
+                    : {}),
                 };
                 break;
               }
@@ -8733,6 +8737,32 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           yield* pendingLateSessionSetup;
         }
 
+        /** A joined restart continuation takes over the awaited commands the agent still runs. */
+        const adoptAwaitedCommands = (
+          context: ActiveAcpTurn,
+          commands: NonNullable<ProviderAdapter.ProviderAdapterV2TurnInput["awaitedCommands"]>,
+        ) =>
+          Effect.forEach(
+            commands,
+            (command) => {
+              const toolCallId = command.nativeItemRef?.nativeId;
+              if (toolCallId == null || context.tools.has(toolCallId)) return Effect.void;
+              if (command.startedAt !== null) {
+                context.toolStartedAt.set(toolCallId, command.startedAt);
+              }
+              // `content` yields to the agent's later output, unlike `rawOutput`.
+              return emitTool(context, {
+                toolCallId,
+                kind: "execute",
+                status: "inProgress",
+                ...(command.title === null ? {} : { title: command.title }),
+                command: command.input,
+                data: command.output === undefined ? {} : { content: command.output },
+              });
+            },
+            { discard: true },
+          );
+
         const providerTurnPayload = (
           context: ActiveAcpTurn,
           status: OrchestrationV2ProviderTurn["status"],
@@ -10122,6 +10152,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               dispatched: context.promptDispatched,
               released: context.foregroundIdle,
               continueInFlight: turnInput.continueInFlight === true,
+              ...(turnInput.awaitedCommands === undefined
+                ? {}
+                : { onJoined: adoptAwaitedCommands(context, turnInput.awaitedCommands) }),
             };
             context.promptSentAt = yield* Clock.currentTimeMillis;
             if (promptInactivityTimeoutMillis !== undefined) {

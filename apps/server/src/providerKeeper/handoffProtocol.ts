@@ -58,6 +58,7 @@ export interface HandoffProtocol {
     readonly threadId?: string | undefined;
     readonly sessionKey?: string | undefined;
     readonly launch?: HandoffLaunch | undefined;
+    readonly handOffIdle?: boolean | undefined;
   }) => HandoffShim;
 }
 
@@ -83,8 +84,8 @@ const holdableForThread =
     threadId !== undefined && threads.has(threadId) && holdable();
 
 const acp: HandoffProtocol = {
-  make: ({ snapshot, threadId }) => {
-    const shim = makeAcpHandoffShim(snapshot as AcpHandoffSnapshot | undefined);
+  make: ({ snapshot, threadId, handOffIdle }) => {
+    const shim = makeAcpHandoffShim(snapshot as AcpHandoffSnapshot | undefined, { handOffIdle });
     return { ...shim, holdable: holdableForThread(threadId, shim.holdable), refuse: refuseJsonRpc };
   },
 };

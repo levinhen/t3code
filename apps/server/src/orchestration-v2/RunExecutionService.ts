@@ -656,6 +656,8 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly resume?: boolean;
   /** For a restart continuation: the background tasks its source run awaited. */
   readonly restartAwaitedBackgroundTaskIds?: ReadonlyArray<string>;
+  /** For a restart continuation: see `ProviderAdapterV2TurnInput.awaitedCommands`. */
+  readonly restartAwaitedCommands?: ProviderAdapter.ProviderAdapterV2TurnInput["awaitedCommands"];
   readonly loadInheritedBackgroundTurnItems?: () => Effect.Effect<
     ReadonlyArray<InheritedBackgroundTurnItemRoute>,
     unknown
@@ -2389,6 +2391,10 @@ export const layer: Layer.Layer<
                 input.restartAwaitedBackgroundTaskIds.length === 0
                   ? {}
                   : { awaitedBackgroundTaskIds: input.restartAwaitedBackgroundTaskIds }),
+                ...(input.restartAwaitedCommands === undefined ||
+                input.restartAwaitedCommands.length === 0
+                  ? {}
+                  : { awaitedCommands: input.restartAwaitedCommands }),
               }),
           attemptId: input.attemptId,
           rootNodeId: input.rootNode.id,

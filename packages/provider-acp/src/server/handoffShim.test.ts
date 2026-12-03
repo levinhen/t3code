@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { type AcpHandoffShim, makeAcpHandoffShim } from "./handoffShim.ts";
+import {
+  type AcpHandoffShim,
+  type AcpHandoffShimOptions,
+  makeAcpHandoffShim,
+} from "./handoffShim.ts";
 
 const line = (message: Record<string, unknown>) => JSON.stringify({ jsonrpc: "2.0", ...message });
 const parsed = (lines: ReadonlyArray<string>) => lines.map((text) => JSON.parse(text) as unknown);
@@ -15,8 +19,8 @@ const update = (text: string) =>
   });
 
 /** A connection whose server negotiated a session, switched its mode and started a turn. */
-const runningTurn = () => {
-  const shim = makeAcpHandoffShim();
+const runningTurn = (options?: AcpHandoffShimOptions) => {
+  const shim = makeAcpHandoffShim(undefined, options);
   shim.fromClient(line({ id: 1, method: "initialize", params: { protocolVersion: 1 } }));
   shim.fromAgent(line({ id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }));
   shim.fromClient(line({ id: 2, method: "session/new", params: { cwd: "/w", mcpServers: [] } }));
@@ -37,9 +41,9 @@ const runningTurn = () => {
   return shim;
 };
 
-const adopt = (shim: AcpHandoffShim) => {
+const adopt = (shim: AcpHandoffShim, options?: AcpHandoffShimOptions) => {
   expect(shim.holdable()).toBe(true);
-  const next = makeAcpHandoffShim(JSON.parse(JSON.stringify(shim.snapshot())));
+  const next = makeAcpHandoffShim(JSON.parse(JSON.stringify(shim.snapshot())), options);
   expect(
     parsed(next.fromClient(line({ id: 1, method: "initialize", params: {} })).toClient),
   ).toEqual([{ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }]);
@@ -140,5 +144,47 @@ describe("makeAcpHandoffShim", () => {
     expect(shim.holdable()).toBe(true);
     shim.fromAgent(line({ id: 4, result: { stopReason: "end_turn" } }));
     expect(shim.holdable()).toBe(false);
+  });
+
+  it("hands over an idle agent and answers its continuation without sending it on", () => {
+    const shim = runningTurn({ handOffIdle: true });
+    // The prompt ended, but the agent goes on running a command and will report it by itself.
+    shim.fromAgent(line({ id: 4, result: { stopReason: "end_turn" } }));
+    expect(makeAcpHandoffShim().holdable()).toBe(false);
+    const next = adopt(shim, { handOffIdle: true });
+    expect(next.fromAgent(update("command done")).toClient).toEqual([]);
+    expect(next.continueInFlightPrompt("s1")).toBe(true);
+    const joined = next.fromClient(
+      line({ id: 3, method: "session/prompt", params: { sessionId: "s1", prompt: [] } }),
+    );
+    expect(joined.toAgent).toEqual([]);
+    expect(parsed(joined.toClient)).toEqual([
+      JSON.parse(update("command done")),
+      { jsonrpc: "2.0", id: 3, result: { stopReason: "end_turn" } },
+    ]);
+    expect(next.fromAgent(update("reply")).toClient).toEqual([update("reply")]);
+    // The joined agent is still idle, so the next swap hands it over again.
+    expect(next.holdable()).toBe(true);
+  });
+
+  it("holds an idle agent only when its flavor reports work after the prompt", () => {
+    const shim = runningTurn();
+    shim.fromAgent(line({ id: 4, result: { stopReason: "end_turn" } }));
+    expect(shim.holdable()).toBe(false);
+  });
+
+  it("passes an idle agent's output on before a prompt that is not the continuation", () => {
+    const shim = runningTurn({ handOffIdle: true });
+    shim.fromAgent(line({ id: 4, result: { stopReason: "end_turn" } }));
+    const next = adopt(shim, { handOffIdle: true });
+    expect(next.fromAgent(update("command done")).toClient).toEqual([]);
+    const prompt = next.fromClient(
+      line({ id: 3, method: "session/prompt", params: { sessionId: "s1", prompt: [] } }),
+    );
+    // No turn is running, so nothing is cancelled: the command keeps going.
+    expect(prompt.toClient).toEqual([update("command done")]);
+    expect(parsed(prompt.toAgent)).toEqual([
+      { jsonrpc: "2.0", id: 5, method: "session/prompt", params: { sessionId: "s1", prompt: [] } },
+    ]);
   });
 });

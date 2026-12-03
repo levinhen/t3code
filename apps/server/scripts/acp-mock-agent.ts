@@ -103,11 +103,13 @@ const promptResponseText = process.env.T3_ACP_PROMPT_RESPONSE_TEXT;
 const promptDelayMs = Number(process.env.T3_ACP_PROMPT_DELAY_MS ?? "0");
 // Holds each prompt mid-turn until SIGUSR2, so a test can act on a turn that is still running.
 const promptWaitsForSignal = process.env.T3_ACP_PROMPT_WAIT_FOR_SIGUSR2 === "1";
+// Each prompt leaves a command running that ends, and is replied to, on SIGUSR2 after the prompt.
+const commandOutlivesPrompt = process.env.T3_ACP_COMMAND_OUTLIVES_PROMPT === "1";
 // Lets a real-app check signal the agent of a waiting turn rather than one found by name.
 const promptPidPath = process.env.T3_ACP_PID_PATH;
 const signalWaiters: Array<() => void> = [];
 let unclaimedSignals = 0;
-if (promptWaitsForSignal) {
+if (promptWaitsForSignal || commandOutlivesPrompt) {
   process.on("SIGUSR2", () => {
     const waiter = signalWaiters.shift();
     if (waiter === undefined) unclaimedSignals += 1;
@@ -1571,6 +1573,44 @@ const program = Effect.gen(function* () {
 
       if (Number.isFinite(promptDelayMs) && promptDelayMs > 0) {
         yield* Effect.sleep(`${promptDelayMs} millis`);
+      }
+
+      if (commandOutlivesPrompt) {
+        const command = { toolCallId: "outliving-command", title: "sleep 60" };
+        yield* agent.client.sessionUpdate({
+          sessionId: requestedSessionId,
+          update: {
+            sessionUpdate: "tool_call",
+            ...command,
+            kind: "execute",
+            status: "in_progress",
+            rawInput: { CommandLine: "sleep 60" },
+          },
+        });
+        yield* awaitReleaseSignal.pipe(
+          Effect.andThen(
+            agent.client.sessionUpdate({
+              sessionId: requestedSessionId,
+              update: {
+                sessionUpdate: "tool_call_update",
+                toolCallId: command.toolCallId,
+                status: "completed",
+                rawOutput: { output: "slept", exit_code: 0 },
+              },
+            }),
+          ),
+          Effect.andThen(
+            agent.client.sessionUpdate({
+              sessionId: requestedSessionId,
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                content: { type: "text", text: "the command finished. " },
+              },
+            }),
+          ),
+          Effect.forkDetach,
+        );
+        return yield* finishPrompt(requestedSessionId, "end_turn");
       }
 
       if (promptWaitsForSignal) {

@@ -224,7 +224,7 @@ class KeptChild
     this.started = new Promise<void>((resolve) => {
       this.resolveStarted = resolve;
     });
-    this.shim = protocol.make({ threadId: spawn.threadId, sessionKey: spawn.sessionKey });
+    this.shim = protocol.make(this.shimInput());
     this.stdout = new NodeStream.Readable({ read: () => this.sockets[1]?.resume() });
     this.stderr = new NodeStream.Readable({ read: () => this.sockets[2]?.resume() });
     this.stdin = new NodeStream.Writable({
@@ -293,11 +293,7 @@ class KeptChild
         }
       }
       if (reply === undefined || reply.t !== "adopted") {
-        this.shim = this.protocol.make({
-          threadId: this.spawn.threadId,
-          sessionKey: this.spawn.sessionKey,
-          launch,
-        });
+        this.shim = this.protocol.make({ ...this.shimInput(), launch });
         const env = { ...(input.options.env ?? process.env) };
         reply = await this.connection.request({
           t: "spawn",
@@ -346,6 +342,14 @@ class KeptChild
       .finally(() => this.resolveStarted());
   }
 
+  private shimInput() {
+    return {
+      threadId: this.spawn.threadId,
+      sessionKey: this.spawn.sessionKey,
+      handOffIdle: this.spawn.handOffIdle,
+    };
+  }
+
   /** Builds the successor shim; false when the held process speaks another protocol or is incompatible. */
   private takeOver(
     reply: Extract<KeeperResponse, { readonly t: "adopted" }>,
@@ -355,12 +359,7 @@ class KeptChild
     if (held === null || held.protocol !== this.spawn.protocol) return false;
     if (this.protocol.compatible?.(held.state, launch) === false) return false;
     try {
-      this.shim = this.protocol.make({
-        snapshot: held.state,
-        threadId: this.spawn.threadId,
-        sessionKey: this.spawn.sessionKey,
-        launch,
-      });
+      this.shim = this.protocol.make({ ...this.shimInput(), snapshot: held.state, launch });
       return true;
     } catch {
       // The shim refused: the held agent cannot serve what this server asked for.
@@ -563,6 +562,7 @@ interface KeptSpawn {
   readonly protocol: ProcessKeeper.ProcessKeeperProtocol;
   readonly sessionKey: string | undefined;
   readonly threadId: string | undefined;
+  readonly handOffIdle?: boolean | undefined;
 }
 
 // Protocols never share a key, so a server only ever takes over an agent that speaks its protocol.
@@ -748,6 +748,7 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
               protocol: input.protocol,
               sessionKey: input.sessionKey,
               threadId: input.threadId,
+              handOffIdle: input.handOffIdle,
             };
             return hosted.spawn(
               ChildProcess.make(command.command, command.args, {

@@ -26,6 +26,11 @@ export interface ProcessKeeperSpawnInput {
   readonly sessionKey?: string | undefined;
   /** Only agents of threads the next server continues are handed over. */
   readonly threadId?: string | undefined;
+  /**
+   * The agent goes on working after its prompt ends and reports back by itself, so it is handed
+   * over with no prompt open when its thread is continued.
+   */
+  readonly handOffIdle?: boolean | undefined;
 }
 
 export interface ProcessKeeperChildSpawnOptions {

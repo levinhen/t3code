@@ -161,6 +161,8 @@ export function makeAntigravityAcpAdapterFlavor(
             ...input,
             clientFileReads: true,
             sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
+            // A continued thread whose prompt ended still waits on agy's own wake (see below).
+            handOffIdle: true,
           }),
         )
         .pipe(Effect.provideService(Scope.Scope, scope));

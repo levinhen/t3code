@@ -2326,10 +2326,31 @@ export const layer: Layer.Layer<
         run.restartContinuationOfRunId === undefined
           ? undefined
           : projection.runs.find((source) => source.id === run.restartContinuationOfRunId);
+      // A joined agent still runs the awaited commands that recovery marked cancelled.
+      const restartAwaitedCommands =
+        restartSource === undefined
+          ? []
+          : yield* projectionStore
+              .getThreadRecords(projection.thread.id, ["turnItems"], {
+                turnItemRunId: restartSource.id,
+                turnItemTypes: ["command_execution"],
+                turnItemStatuses: ["cancelled"],
+              })
+              .pipe(
+                Effect.map(({ turnItems }) =>
+                  turnItems.flatMap((item) =>
+                    item.type === "command_execution" && item.completionWake === "always"
+                      ? [item]
+                      : [],
+                  ),
+                ),
+                Effect.orElseSucceed(() => []),
+              );
       return runExecution.startRootRun({
         restartAwaitedBackgroundTaskIds: (
           restartSource?.restartCancelledBackgroundWork ?? []
         ).flatMap((work) => (work.awaited === true && work.id !== undefined ? [work.id] : [])),
+        restartAwaitedCommands,
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,
         providerSessionId,

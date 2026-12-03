@@ -45,6 +45,8 @@ const startServer = (input: {
   readonly resumeSessionId?: string;
   readonly texts: Array<string>;
   readonly onText?: (text: string) => Effect.Effect<void>;
+  /** Like agy: the prompt ends while a command it started runs on and reports back later. */
+  readonly commandOutlivesPrompt?: boolean;
 }) =>
   Effect.gen(function* () {
     const keeper = yield* ProviderKeeper.make().pipe(Scope.provide(input.scope));
@@ -54,10 +56,13 @@ const startServer = (input: {
         args: [mockAgentPath],
         env: {
           T3_ACP_SESSION_LIFECYCLE: "1",
-          T3_ACP_PROMPT_WAIT_FOR_SIGUSR2: "1",
           T3_ACP_REQUEST_LOG_PATH: input.requestLogPath,
+          ...(input.commandOutlivesPrompt === true
+            ? { T3_ACP_COMMAND_OUTLIVES_PROMPT: "1" }
+            : { T3_ACP_PROMPT_WAIT_FOR_SIGUSR2: "1" }),
         },
       },
+      ...(input.commandOutlivesPrompt === true ? { handOffIdle: true } : {}),
       cwd: process.cwd(),
       clientInfo: { name: "t3-test", version: "0.0.0" },
       authMethodId: "test",
@@ -150,6 +155,72 @@ describe("ProviderKeeper", () => {
       expect(firstTexts).toEqual(["before release. "]);
       expect(nextTexts.join("")).toContain("after release. ");
       // One agent process saw one handshake and one prompt: the turn never restarted.
+      expect(received(requestLogPath)).toEqual(["initialize", "session/new", "session/prompt"]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layer(baseDir)),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
+  });
+
+  it.live("hands over an idle ACP agent whose command outlives its prompt", () => {
+    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
+    return Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
+      );
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const socketPath = ProviderKeeper.keeperSocketPath(stateDir);
+      NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true });
+      const keeper: KeeperHandle = yield* Effect.promise(() => startKeeper(socketPath));
+      yield* Effect.addFinalizer(() => Effect.sync(() => keeper.close()));
+      const requestLogPath = NodePath.join(baseDir, "requests.ndjson");
+
+      const firstScope = yield* Scope.make();
+      const first = yield* startServer({
+        scope: firstScope,
+        requestLogPath,
+        texts: [],
+        commandOutlivesPrompt: true,
+      });
+      const ended = yield* first.runtime.prompt({ prompt: [{ type: "text", text: "build" }] });
+      expect(ended.stopReason).toBe("end_turn");
+      const [agent] = keeper.processes();
+
+      // No prompt is open, but the continued thread still waits on the command.
+      expect(yield* first.keeper.holdRunningAgents(new Set([THREAD]))).toBe(1);
+      yield* Scope.close(firstScope, Exit.void);
+      expect(keeper.processes()).toEqual([{ pid: agent!.pid, held: true }]);
+
+      const nextScope = yield* Scope.make();
+      yield* Effect.addFinalizer(() => Scope.close(nextScope, Exit.void));
+      const nextTexts: Array<string> = [];
+      const replied = yield* Deferred.make<void>();
+      const next = yield* startServer({
+        scope: nextScope,
+        requestLogPath,
+        resumeSessionId: first.started.sessionId,
+        texts: nextTexts,
+        onText: () => Deferred.succeed(replied, undefined),
+        commandOutlivesPrompt: true,
+      });
+      let joined = false;
+      const continued = yield* next.runtime.prompt(
+        { prompt: [{ type: "text", text: "Continue" }] },
+        {
+          continueInFlight: true,
+          onJoined: Effect.sync(() => {
+            joined = true;
+          }),
+        },
+      );
+      expect(continued.stopReason).toBe("end_turn");
+      expect(joined).toBe(true);
+
+      // The command ends after the swap: the same agent reports it to the next server.
+      process.kill(agent!.pid, "SIGUSR2");
+      yield* Deferred.await(replied);
+      expect(nextTexts.join("")).toContain("the command finished. ");
       expect(received(requestLogPath)).toEqual(["initialize", "session/new", "session/prompt"]);
     }).pipe(
       Effect.scoped,

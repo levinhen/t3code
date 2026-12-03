@@ -608,6 +608,13 @@ export interface ProviderAdapterV2TurnInput {
    * joined it still runs them, so they stay awaited.
    */
   readonly awaitedBackgroundTaskIds?: ReadonlyArray<string>;
+  /**
+   * With continueInFlight: the earlier run's commands that wake the agent when they end, cut off
+   * as cancelled by the restart. If the agent is joined it still runs them.
+   */
+  readonly awaitedCommands?: ReadonlyArray<
+    Extract<OrchestrationV2TurnItem, { readonly type: "command_execution" }>
+  >;
   readonly resume?: true;
   readonly attemptId: RunAttemptId;
   readonly rootNodeId: NodeId;

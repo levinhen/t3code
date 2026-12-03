@@ -11,6 +11,7 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
 import {
@@ -1331,6 +1332,8 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
   steering?: { readonly agentVersion: string; readonly holdsFirstPrompt: boolean },
   options?: {
     readonly profileDirectory?: string;
+    /** A hot swap's keeper joins a restart continuation to the agent it held, which never sees it. */
+    readonly joinsContinuation?: boolean;
     readonly initialToolCalls?: ReadonlyArray<EffectAcpSchema.SessionUpdate>;
     readonly autoCompact?: {
       readonly window: string;
@@ -1414,6 +1417,10 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
               prompts.push({ prompt: payload.prompt, released: promptOptions?.released });
               if (promptOptions?.dispatched !== undefined) {
                 yield* Deferred.succeed(promptOptions.dispatched, undefined);
+              }
+              if (options?.joinsContinuation === true && promptOptions?.continueInFlight === true) {
+                yield* promptOptions.onJoined ?? Effect.void;
+                return { stopReason: "end_turn" as const };
               }
               if (prompts.length > 1) {
                 yield* Deferred.succeed(steered, undefined);
@@ -1526,8 +1533,16 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
     runtimePolicy,
   });
   const now = yield* DateTime.now;
-  const startTurn = (ordinal: number, continuation: boolean) =>
+  const startTurn = (
+    ordinal: number,
+    continuation: boolean,
+    restart?: Pick<
+      ProviderAdapter.ProviderAdapterV2TurnInput,
+      "restartContinuationOfRunId" | "continueInFlight" | "awaitedCommands"
+    >,
+  ) =>
     session.startTurn({
+      ...restart,
       appThread: {
         createdBy: "user",
         creationSource: "web",
@@ -1822,6 +1837,78 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       assert.equal(terminal?.type === "turn.terminal" && terminal.status, "completed");
       assert.include(JSON.stringify(run), "Here is the chart.", "the reply is part of the run");
       assert.lengthOf(offers, 0, "the open run needs no continuation");
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("keeps a joined restart continuation open until the command it inherits ends", () =>
+    Effect.gen(function* () {
+      const { command, usage, send, startTurn, until, providerThread } =
+        yield* openSessionWithRunningCommand({}, undefined, undefined, {
+          joinsContinuation: true,
+        });
+      const startedAt = yield* DateTime.now;
+      // The earlier server's run awaited this command; recovery marked its row cancelled.
+      const cut = {
+        id: TurnItemId.make("turn-item-cut-command"),
+        threadId: ThreadId.make("thread-antigravity-wake"),
+        runId: RunId.make("run-antigravity-wake-0"),
+        nodeId: null,
+        providerThreadId: providerThread.id,
+        providerTurnId: null,
+        nativeItemRef: {
+          driver: providerThread.driver,
+          nativeId: command.toolCallId,
+          strength: "strong",
+        },
+        parentItemId: null,
+        ordinal: 1,
+        status: "cancelled",
+        title: command.title,
+        startedAt,
+        completedAt: startedAt,
+        updatedAt: startedAt,
+        type: "command_execution",
+        input: command.rawInput.CommandLine,
+        output: "fetched 10 pages",
+        completionWake: "always",
+      } as const;
+      yield* startTurn(1, false, {
+        restartContinuationOfRunId: cut.runId,
+        continueInFlight: true,
+        awaitedCommands: [cut],
+      });
+      // The joined prompt ended at once, but the command still holds the run.
+      yield* TestClock.adjust("1 minute");
+      yield* send({
+        sessionUpdate: "tool_call_update",
+        toolCallId: command.toolCallId,
+        status: "completed",
+        rawOutput: { output: "Command exited with code 0.", exit_code: 0 },
+      });
+      yield* send({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Here is the chart." },
+      });
+      yield* send(usage);
+      yield* TestClock.adjust("3 seconds");
+      const run = yield* until((event) => event.type === "turn.terminal");
+      const terminal = run.at(-1);
+      assert.equal(terminal?.type === "turn.terminal" && terminal.status, "completed");
+      const rows = run.flatMap((event) =>
+        event.type === "turn_item.updated" && event.turnItem.type === "command_execution"
+          ? [event.turnItem]
+          : [],
+      );
+      // The row is running again in this run, then ends here: the command held the run open.
+      assert.deepInclude(rows[0], {
+        status: "running",
+        input: "node fetch_throughput.mjs",
+        output: "fetched 10 pages",
+        completionWake: "always",
+      });
+      assert.equal(rows.at(-1)?.id, rows[0]?.id);
+      assert.equal(rows.at(-1)?.status, "completed");
+      assert.include(JSON.stringify(run), "Here is the chart.", "the reply is part of the run");
     }).pipe(Effect.provide(layerSession)),
   );
 

@@ -1,7 +1,8 @@
 /**
  * Lets a server take over a live ACP connection an earlier server left running. A successor answers
  * the new client's handshake from the recorded snapshot and joins its restart continuation to the
- * turn still running, so the agent never sees a second handshake or prompt.
+ * turn still running, so the agent never sees a second handshake or prompt. With `handOffIdle`, an
+ * agent with no prompt open is handed over too, and its continuation ends at once, unseen.
  */
 
 export type AcpJsonRpcId = string | number;
@@ -31,6 +32,16 @@ export interface AcpHandoffSnapshot {
   readonly queued: ReadonlyArray<{ readonly sessionId: string; readonly line: string }>;
   /** Prompt responses that arrived before a client joined their turn. */
   readonly completedPrompts: ReadonlyArray<{ readonly sessionId: string; readonly line: string }>;
+  /** Sessions handed over with no prompt open, whose output waits for their continuation. */
+  readonly idle?: ReadonlyArray<string>;
+}
+
+export interface AcpHandoffShimOptions {
+  /**
+   * The agent goes on working after its prompt ends and reports back by itself, so it is handed
+   * over with no prompt open when its thread is continued.
+   */
+  readonly handOffIdle?: boolean | undefined;
 }
 
 export interface AcpShimOutput {
@@ -46,7 +57,7 @@ export interface AcpHandoffShim {
    * still running. False when there is no such turn, and the prompt then goes to the agent.
    */
   readonly continueInFlightPrompt: (sessionId: string) => boolean;
-  /** A turn is running and nothing waits on a person, so a successor can carry it on. */
+  /** A turn is running (or `handOffIdle`) and nothing waits on a person, so a successor can carry it on. */
   readonly holdable: () => boolean;
   readonly sessionIds: () => ReadonlyArray<string>;
   readonly snapshot: () => AcpHandoffSnapshot;
@@ -73,6 +84,8 @@ interface Incoming {
 interface Orphan {
   promptKey: string | undefined;
   completed: JsonObject | undefined;
+  /** Handed over with no prompt open: there is no turn to end, only output to pass on. */
+  idle: boolean;
   queue: Array<string>;
   continueRequested: boolean;
   /** A new prompt that waits for the cancelled orphan turn to finish. */
@@ -109,7 +122,10 @@ const encode = (message: JsonObject) => JSON.stringify(message);
 const result = (id: AcpJsonRpcId, value: unknown) =>
   encode({ jsonrpc: "2.0", id, result: value ?? null });
 
-export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim {
+export function makeAcpHandoffShim(
+  adopted?: AcpHandoffSnapshot,
+  options: AcpHandoffShimOptions = {},
+): AcpHandoffShim {
   let nextAgentId = adopted?.nextAgentRequestId ?? 1;
   let initialize: unknown = adopted?.initialize;
   const sessions = new Map<string, JsonObject>(
@@ -128,6 +144,7 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
       orphan = {
         promptKey: undefined,
         completed: undefined,
+        idle: false,
         queue: [],
         continueRequested: false,
         replacement: undefined,
@@ -154,6 +171,7 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
       const message = parse(completed.line);
       if (message !== undefined) orphanFor(completed.sessionId).completed = message;
     }
+    for (const sessionId of adopted.idle ?? []) orphanFor(sessionId).idle = true;
     for (const queued of adopted.queued) orphanFor(queued.sessionId).queue.push(queued.line);
     for (const pending of adopted.pendingIncoming) {
       incoming.set(idKey(pending.id), { ...pending, sessionId: pending.sessionId });
@@ -165,6 +183,11 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
       }
     }
   }
+
+  const promptOpen = (sessionId: string) =>
+    [...outgoing.values()].some(
+      (request) => request.method === "session/prompt" && request.sessionId === sessionId,
+    );
 
   const patchSession = (sessionId: string | undefined, patch: (setup: JsonObject) => void) => {
     if (sessionId === undefined) return;
@@ -228,6 +251,24 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
       sessions.set(sessionId, setup);
     }
   };
+
+  /** Ends a prompt the agent never sees the way the negotiated protocol ends one: ACP v2 by idling. */
+  const endedUnseen = (sessionId: string, clientId: AcpJsonRpcId): Array<string> =>
+    isObject(initialize) &&
+    typeof initialize.protocolVersion === "number" &&
+    initialize.protocolVersion >= 2
+      ? [
+          encode({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId,
+              update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
+            },
+          }),
+          result(clientId, {}),
+        ]
+      : [result(clientId, { stopReason: "end_turn" })];
 
   const forwardRequest = (message: JsonObject, clientId: AcpJsonRpcId): string => {
     const agentId = nextAgentId++;
@@ -313,16 +354,25 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
       method === "session/prompt" && sessionId !== undefined ? orphans.get(sessionId) : undefined;
     if (orphan !== undefined && orphan.replacement === undefined) {
       const running = orphan.promptKey === undefined ? undefined : outgoing.get(orphan.promptKey);
-      if (orphan.continueRequested && (running !== undefined || orphan.completed !== undefined)) {
+      if (
+        orphan.continueRequested &&
+        (running !== undefined || orphan.completed !== undefined || orphan.idle)
+      ) {
         orphans.delete(sessionId!);
         if (running === undefined) {
-          return {
-            toClient: [...orphan.queue, encode({ ...orphan.completed, id: clientId })],
-            toAgent: [],
-          };
+          const answer =
+            orphan.completed === undefined
+              ? endedUnseen(sessionId!, clientId)
+              : [encode({ ...orphan.completed, id: clientId })];
+          return { toClient: [...orphan.queue, ...answer], toAgent: [] };
         }
         outgoing.set(orphan.promptKey!, { ...running, clientId });
         return { toClient: orphan.queue, toAgent: [] };
+      }
+      if (orphan.idle && running === undefined) {
+        // No turn to end: the output since the handoff reaches the client before the new prompt.
+        orphans.delete(sessionId!);
+        return { toClient: orphan.queue, toAgent: [forwardRequest(message, clientId)] };
       }
       // Anything but the continuation starts a new turn, so the orphaned one ends first.
       const toAgent = cancelOrphan(sessionId!, orphan);
@@ -390,6 +440,13 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
         completedPrompts.push({ sessionId, line: encode(orphan.completed) });
       }
     }
+    const idle =
+      options.handOffIdle === true
+        ? [...sessions.keys()].filter(
+            (sessionId) =>
+              !promptOpen(sessionId) && orphans.get(sessionId)?.completed === undefined,
+          )
+        : [];
     return {
       version: 1,
       nextAgentRequestId: nextAgentId,
@@ -412,6 +469,7 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
         })),
       queued,
       completedPrompts,
+      ...(idle.length === 0 ? {} : { idle }),
     };
   };
 
@@ -426,7 +484,9 @@ export function makeAcpHandoffShim(adopted?: AcpHandoffSnapshot): AcpHandoffShim
     },
     holdable: () =>
       initialize !== undefined &&
-      [...outgoing.values()].some((request) => request.method === "session/prompt") &&
+      (options.handOffIdle === true
+        ? sessions.size > 0
+        : [...outgoing.values()].some((request) => request.method === "session/prompt")) &&
       ![...incoming.values()].some((request) => PERSON_WAITS.has(request.method)),
     sessionIds: () => [...sessions.keys()],
     snapshot,

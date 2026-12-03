@@ -177,6 +177,8 @@ export interface AcpSessionRuntimeOptions {
   readonly onOutgoingResponse?: EffectAcpClient.AcpClientOptions["onOutgoingResponse"];
   /** Unadvertised model IDs accepted by the config option; the agent validates them. */
   readonly customModels?: ReadonlyArray<string>;
+  /** See `ProcessKeeperSpawnInput.handOffIdle`. */
+  readonly handOffIdle?: boolean;
 }
 
 export interface AcpSessionRequestLogEvent {
@@ -1201,6 +1203,8 @@ export class AcpSessionRuntime extends Context.Service<
         readonly released?: Deferred.Deferred<void>;
         /** A restart continuation: join the turn a previous server left running, if there is one. */
         readonly continueInFlight?: boolean;
+        /** Runs when the continuation joined, before any of the joined agent's output arrives. */
+        readonly onJoined?: Effect.Effect<void>;
       },
     ) => Effect.Effect<EffectAcpSchema.PromptResponse, EffectAcpErrors.AcpError>;
     readonly cancel: Effect.Effect<void, EffectAcpErrors.AcpError>;
@@ -1562,6 +1566,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           fallback: spawner,
           sessionKey: options.resumeSessionId,
           threadId: yield* AgentScopeThreadId,
+          handOffIdle: options.handOffIdle,
         });
   const child = yield* rootSpawner
     .spawn(
@@ -2905,8 +2910,12 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
                   sessionId: started.sessionId,
                   ...payload,
                 } satisfies EffectAcpSchema.PromptRequest;
-                if (promptOptions?.continueInFlight === true && keeper !== undefined) {
-                  yield* keeper.continueInFlightPrompt(started.sessionId);
+                if (
+                  promptOptions?.continueInFlight === true &&
+                  keeper !== undefined &&
+                  (yield* keeper.continueInFlightPrompt(started.sessionId))
+                ) {
+                  yield* promptOptions.onJoined ?? Effect.void;
                 }
                 const completed = yield* Deferred.make<void>();
                 const queued = yield* Deferred.make<void>();
