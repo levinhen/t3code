@@ -2,7 +2,7 @@ import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import type { ComposerThreadTarget } from "../../composerDraftStore";
+import type { ComposerThreadTarget, PendingRewind } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { SessionPhase } from "../../types";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -142,9 +142,14 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       return;
     }
 
-    useComposerDraftStore.setState((store) => ({
-      rewindingThreadKeys: new Set(store.rewindingThreadKeys).add(routeThreadKey),
-    }));
+    const setRewind = (rewind: PendingRewind | null) =>
+      useComposerDraftStore.setState((store) => {
+        const rewinds = new Map(store.rewindsByThreadKey);
+        if (rewind === null) rewinds.delete(routeThreadKey);
+        else rewinds.set(routeThreadKey, rewind);
+        return { rewindsByThreadKey: rewinds };
+      });
+    setRewind({ messageId, composerRestored: false });
     setThreadError(activeThread.id, null);
     const rewind = await rewindToMessage({
       message,
@@ -159,24 +164,19 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       composerHasPendingAttachments: composerRef.current?.hasPendingAttachments() === true,
       createAssetUrl: createAttachmentAssetUrl,
       revertThreadCheckpoint,
+      onRestored: (nextPrompt) => {
+        setRewind({ messageId, composerRestored: true });
+        if (currentRouteThreadKeyRef.current !== routeThreadKey) return;
+        promptRef.current = nextPrompt;
+        composerRef.current?.resetCursorState({ prompt: nextPrompt, cursor: nextPrompt.length });
+        requestAnimationFrame(() => {
+          if (currentRouteThreadKeyRef.current === routeThreadKey)
+            composerRef.current?.focusAtEnd();
+        });
+      },
     });
-    useComposerDraftStore.setState((store) => {
-      const remaining = new Set(store.rewindingThreadKeys);
-      remaining.delete(routeThreadKey);
-      return { rewindingThreadKeys: remaining };
-    });
-    if (rewind.error !== null) {
-      setThreadError(activeThread.id, rewind.error);
-      return;
-    }
-    if (currentRouteThreadKeyRef.current === routeThreadKey) {
-      const nextPrompt = rewind.prompt;
-      promptRef.current = nextPrompt;
-      composerRef.current?.resetCursorState({ prompt: nextPrompt, cursor: nextPrompt.length });
-      requestAnimationFrame(() => {
-        if (currentRouteThreadKeyRef.current === routeThreadKey) composerRef.current?.focusAtEnd();
-      });
-    }
+    setRewind(null);
+    if (rewind.error !== null) setThreadError(activeThread.id, rewind.error);
   };
   const onRevertToTurnCountStable = useStableCallback(onRevertToTurnCount);
   const onConfirmRevert = (turnCount: number, messageId: MessageId, restoreFiles: boolean) => {

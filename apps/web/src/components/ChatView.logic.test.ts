@@ -972,6 +972,8 @@ describe("waitForRevertedMessage", () => {
       threadContextReference(mentioned),
       environmentContextReference(machine),
     ]).trim();
+    const prompt = `${draftPrompt}\n\n${sentPrompt}`;
+    const onRestored = vi.fn<(prompt: string) => void>();
 
     const result = await rewindToMessage({
       message: {
@@ -995,7 +997,11 @@ describe("waitForRevertedMessage", () => {
       createAssetUrl: async () => {
         throw new Error("No attachment expected");
       },
+      onRestored,
       revertThreadCheckpoint: async () => {
+        // The user edits while the provider rolls back.
+        expect(onRestored).toHaveBeenCalledWith(prompt);
+        expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toBe(prompt);
         appAtomRegistry.set(state, {
           data: Option.some({
             ...projection,
@@ -1012,8 +1018,7 @@ describe("waitForRevertedMessage", () => {
       },
     });
 
-    const prompt = `${draftPrompt}\n\n${sentPrompt}`;
-    expect(result).toEqual({ error: null, prompt });
+    expect(result).toEqual({ error: null });
     expect(useComposerDraftStore.getState().getComposerDraft(threadRef)).toMatchObject({
       prompt,
       threadContexts: [drafted, mentioned],
@@ -1070,6 +1075,7 @@ describe("waitForRevertedMessage", () => {
       composerHasPendingAttachments: false,
       createAssetUrl: async () =>
         AsyncResult.success({ relativeUrl: "/attachment/red.png", expiresAt: 0 }),
+      onRestored: () => {},
       revertThreadCheckpoint: async () => {
         appAtomRegistry.set(state, {
           data: Option.some({
@@ -1094,7 +1100,7 @@ describe("waitForRevertedMessage", () => {
       contextId: toKindScopedComposerContextId("image", image!.id),
       label: "red.png",
     })} and describe it`;
-    expect(result).toEqual({ error: null, prompt });
+    expect(result).toEqual({ error: null });
     expect(draft.prompt).toBe(prompt);
   });
 

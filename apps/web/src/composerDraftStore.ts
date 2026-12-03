@@ -31,6 +31,7 @@ import {
   TaskGroupId,
   ThreadId,
   SnapShotSource,
+  type MessageId,
 } from "@t3tools/contracts";
 import {
   parseScopedProjectKey,
@@ -560,6 +561,16 @@ interface ProjectDraftSession extends DraftSessionState {
 
 export type ComposerThreadTarget = ScopedThreadRef | DraftId;
 
+/**
+ * An "Edit from here" the server has not confirmed yet. The timeline already hides
+ * `messageId` onward; only sending waits for the server.
+ */
+export interface PendingRewind {
+  readonly messageId: MessageId;
+  /** False until the message is back in the composer, which stays locked until then. */
+  readonly composerRestored: boolean;
+}
+
 interface ComposerDraftStoreState {
   draftsByThreadKey: Record<string, ComposerThreadDraftState>;
   draftThreadsByThreadKey: Record<string, DraftThreadState>;
@@ -570,7 +581,7 @@ interface ComposerDraftStoreState {
    * "Open draft" toast) after the draft is gone. In memory only, one small entry per sent draft.
    */
   promotedDraftRedirects: Record<string, ScopedThreadRef>;
-  rewindingThreadKeys: ReadonlySet<string>;
+  rewindsByThreadKey: ReadonlyMap<string, PendingRewind>;
   stickyModelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>>;
   stickyOptionsByModelByProvider: Partial<
     Record<ProviderInstanceId, Partial<Record<string, ReadonlyArray<ProviderOptionSelection>>>>
@@ -2875,7 +2886,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
         logicalProjectDraftThreadKeyByLogicalProjectKey: {},
         backgroundSubmissionThreadKeys: {},
         promotedDraftRedirects: {},
-        rewindingThreadKeys: new Set<string>(),
+        rewindsByThreadKey: new Map<string, PendingRewind>(),
         stickyModelSelectionByProvider: {},
         stickyOptionsByModelByProvider: {},
         stickyActiveProvider: null,
@@ -4853,9 +4864,9 @@ export function clearComposerDraftsEnvironment(environmentId: EnvironmentId): vo
       logicalProjectDraftThreadKeyByLogicalProjectKey: nextLogicalMappings,
       backgroundSubmissionThreadKeys: nextBackgroundSubmissionThreadKeys,
       promotedDraftRedirects: nextPromotedDraftRedirects,
-      rewindingThreadKeys: new Set(
-        [...state.rewindingThreadKeys].filter(
-          (threadKey) => parseScopedThreadKey(threadKey)?.environmentId !== environmentId,
+      rewindsByThreadKey: new Map(
+        [...state.rewindsByThreadKey].filter(
+          ([threadKey]) => parseScopedThreadKey(threadKey)?.environmentId !== environmentId,
         ),
       ),
     };

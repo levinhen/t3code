@@ -22,6 +22,7 @@ import {
   DEFAULT_MODEL,
   DEFAULT_MODEL_BY_PROVIDER,
   EnvironmentId,
+  MessageId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -175,7 +176,7 @@ function makeTerminalContext(input: {
 
 function resetComposerDraftStore() {
   useComposerDraftStore.setState({
-    rewindingThreadKeys: new Set(),
+    rewindsByThreadKey: new Map(),
     draftsByThreadKey: {},
     draftThreadsByThreadKey: {},
     logicalProjectDraftThreadKeyByLogicalProjectKey: {},
@@ -389,11 +390,15 @@ describe("composerDraftStore unsent draft marker", () => {
   // regression: #11338 rewind locks are session-only and must not survive a reload
   it("does not persist active rewind locks", () => {
     const threadKey = threadKeyFor(threadId, TEST_ENVIRONMENT_ID);
-    useComposerDraftStore.setState({ rewindingThreadKeys: new Set([threadKey]) });
+    useComposerDraftStore.setState({
+      rewindsByThreadKey: new Map([
+        [threadKey, { messageId: MessageId.make("message-1"), composerRestored: false }],
+      ]),
+    });
 
-    expect(useComposerDraftStore.getState().rewindingThreadKeys.has(threadKey)).toBe(true);
+    expect(useComposerDraftStore.getState().rewindsByThreadKey.has(threadKey)).toBe(true);
     expect(partializeComposerDraftStoreState(useComposerDraftStore.getState())).not.toHaveProperty(
-      "rewindingThreadKeys",
+      "rewindsByThreadKey",
     );
   });
 });
@@ -948,17 +953,18 @@ describe("composerDraftStore project draft thread mapping", () => {
       store.addImage(localDraftId, makeImage({ id: "img-local", previewUrl: "blob:local-draft" }));
       store.setPrompt(localThreadRef, "local thread draft");
       store.setPrompt(remoteThreadRef, "remote thread draft");
+      const rewind = { messageId: MessageId.make("message-1"), composerRestored: true };
       useComposerDraftStore.setState({
-        rewindingThreadKeys: new Set([
-          threadKeyFor(threadId, TEST_ENVIRONMENT_ID),
-          threadKeyFor(otherThreadId, OTHER_TEST_ENVIRONMENT_ID),
+        rewindsByThreadKey: new Map([
+          [threadKeyFor(threadId, TEST_ENVIRONMENT_ID), rewind],
+          [threadKeyFor(otherThreadId, OTHER_TEST_ENVIRONMENT_ID), rewind],
         ]),
       });
 
       clearComposerDraftsEnvironment(TEST_ENVIRONMENT_ID);
 
       const next = useComposerDraftStore.getState();
-      expect([...next.rewindingThreadKeys]).toEqual([
+      expect([...next.rewindsByThreadKey.keys()]).toEqual([
         threadKeyFor(otherThreadId, OTHER_TEST_ENVIRONMENT_ID),
       ]);
       expect(next.getDraftThreadByProjectRef(projectRef)).toBeNull();

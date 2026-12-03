@@ -81,7 +81,7 @@ export function useComposerAttachmentIntake(input: {
   readonly composerImagesRef: ChatComposerProps["composerImagesRef"];
   readonly composerFilesRef: ChatComposerProps["composerFilesRef"];
   readonly composerEditorRef: RefObject<ComposerPromptEditorHandle | null>;
-  readonly isRevertingCheckpointRef: RefObject<boolean>;
+  readonly rewindLocksComposerRef: RefObject<boolean>;
   readonly setThreadError: ChatComposerProps["setThreadError"];
   readonly countReservedAttachments: () => number;
   readonly addComposerImage: (image: ComposerImageAttachment) => string[];
@@ -113,7 +113,7 @@ export function useComposerAttachmentIntake(input: {
     composerImagesRef,
     composerFilesRef,
     composerEditorRef,
-    isRevertingCheckpointRef,
+    rewindLocksComposerRef,
     setThreadError,
     countReservedAttachments,
     addComposerImage,
@@ -137,7 +137,7 @@ export function useComposerAttachmentIntake(input: {
     },
   ): Promise<{ readonly inserted: boolean; readonly staged: number }> => {
     const notStaged = { inserted: false, staged: 0 };
-    if (!activeThreadId || files.length === 0 || isRevertingCheckpointRef.current) return notStaged;
+    if (!activeThreadId || files.length === 0 || rewindLocksComposerRef.current) return notStaged;
     if (
       pendingUserInputs.length > 0 &&
       (!supportsQuestionAttachments ||
@@ -480,7 +480,7 @@ It is referenced in your text; removing it also removes every reference.`,
 
     const canStageAttachment =
       Boolean(activeThreadId) &&
-      !isRevertingCheckpointRef.current &&
+      !rewindLocksComposerRef.current &&
       questionCanAttach &&
       hasAttachmentSlot;
     if (!canStageAttachment || fileStagingLimit === null) {
