@@ -38,5 +38,6 @@ an authenticated connection does not count as product use.
 - Delivery ([`AnalyticsService.ts`](../../apps/server/src/telemetry/AnalyticsService.ts)) attaches a
   UUID per event, backs off on failure, and drops batches after bounded retries so a stuck batch
   cannot loop forever.
-- Dev-runner servers and CI smoke tests disable telemetry (and relay tracing) by default so they do
-  not inflate install counts; set `T3CODE_TELEMETRY_ENABLED=true` to test locally.
+- The fork sends no product events, relay traces, or mobile crash reports unless the user opts in
+  (`T3CODE_TELEMETRY_ENABLED=true`, or **Send crash reports** on mobile): its users did not agree to
+  upstream's collection. Set the variable to test delivery locally.
