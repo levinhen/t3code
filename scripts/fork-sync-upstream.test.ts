@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 import { expect, it } from "vite-plus/test";
 
-it("settles additions, fork-marked lines and catalogs, and leaves real conflicts marked", () => {
+it("settles additions, kept lines and catalogs, and leaves real conflicts marked", () => {
   const cwd = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-sync-"));
   const env = {
     ...NodeProcess.env,
@@ -33,6 +33,7 @@ it("settles additions, fork-marked lines and catalogs, and leaves real conflicts
   try {
     git("init", "-q", "-b", "main");
     write({
+      "AGENTS.md": "base\n",
       "tests.ts": test("a").slice(1),
       "config.ts": 'export const mode = "plain";\n',
       "flow.ts": "export const step = 1;\n",
@@ -43,6 +44,7 @@ it("settles additions, fork-marked lines and catalogs, and leaves real conflicts
     git("commit", "-qm", "base");
     git("checkout", "-qb", "upstream");
     write({
+      "AGENTS.md": "upstream\n",
       "tests.ts": test("a").slice(1) + test("b"),
       "config.ts": 'export const mode = "plain.";\n',
       "flow.ts": "export const step = 2;\n",
@@ -52,13 +54,20 @@ it("settles additions, fork-marked lines and catalogs, and leaves real conflicts
     git("commit", "-qam", "upstream");
     git("checkout", "-q", "main");
     write({
+      "scripts/fork-keep.json": json([
+        { path: "AGENTS.md", why: "fork's own guide" },
+        { path: "config.ts", line: 'mode = "fork"', why: "fork's own mode" },
+        { path: "config.ts", line: "removed since", why: "stale" },
+      ]),
+      "AGENTS.md": "fork\n",
       "tests.ts": test("a").slice(1) + test("c"),
-      "config.ts": '// fork: keeps its own mode\nexport const mode = "fork";\n',
+      "config.ts": 'export const mode = "fork";\n',
       "flow.ts": "export const step = 3;\n",
       [en]: json({ a: "A", f: "F", s: "S" }),
       [zh]: json({ a: "甲甲", f: "丙", s: "S" }),
     });
-    git("commit", "-qam", "fork");
+    git("add", "-A");
+    git("commit", "-qm", "fork");
 
     const result = NodeChildProcess.spawnSync(
       NodeProcess.execPath,
@@ -69,7 +78,9 @@ it("settles additions, fork-marked lines and catalogs, and leaves real conflicts
     expect(result.status, result.stderr).toBe(0);
     // Each added test keeps its own closing line.
     expect(read("tests.ts")).toBe(test("a").slice(1) + test("c") + test("b"));
-    expect(read("config.ts")).toBe('// fork: keeps its own mode\nexport const mode = "fork";\n');
+    expect(read("AGENTS.md")).toBe("fork\n");
+    expect(read("config.ts")).toBe('export const mode = "fork";\n');
+    expect(result.stdout).toContain("config.ts: removed since");
     expect(read("flow.ts")).toMatch(/^<{7} HEAD\n.*\n\|{7} .*\n.*\n={7}\n.*\n>{7} upstream\n$/u);
     expect(git("diff", "--name-only", "--diff-filter=U")).toBe("flow.ts\n");
     // The fork's Chinese wins a key both changed, unless it is only the English seed.
