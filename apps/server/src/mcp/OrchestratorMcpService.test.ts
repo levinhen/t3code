@@ -4661,6 +4661,25 @@ describe("OrchestratorMcpService provider resolution", () => {
       capabilities: new Set(["orchestration"]),
       issuedAt: 1,
     };
+    const haiku = { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-haiku-5-5" };
+    const turnedOffInstanceId = ProviderInstanceId.make("cursor");
+    const targetProviders = [
+      providerSnapshot({
+        instanceId: existing.modelSelection.instanceId,
+        driver: ProviderDriverKind.make("codex"),
+        model: existing.modelSelection.model,
+      }),
+      providerSnapshot({
+        instanceId: haiku.instanceId,
+        driver: ProviderDriverKind.make("claudeAgent"),
+        model: haiku.model,
+      }),
+      providerSnapshot({
+        instanceId: turnedOffInstanceId,
+        driver: ProviderDriverKind.make("cursor"),
+        model: "auto",
+      }),
+    ];
     const service = (
       git: Partial<GitVcsDriver.GitVcsDriver["Service"]>,
       saved: Ref.Ref<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>,
@@ -4680,16 +4699,18 @@ describe("OrchestratorMcpService provider resolution", () => {
             NodeCrypto.layer,
             Layer.mock(ThreadManagementService.ThreadManagementService)({
               getThreadShell: () => Effect.succeed(null),
+              isProviderInstanceEnabledForProject: ({ instanceId }) =>
+                Effect.succeed(instanceId !== turnedOffInstanceId),
             }),
             ServerSettings.layerTest(
               defaults.environment === undefined
                 ? {}
                 : { defaultModelSelection: defaults.environment },
             ),
-            Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-            Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
-              list: () => Effect.succeed([]),
+            Layer.mock(ProviderRegistry.ProviderRegistry)({
+              getProviders: Effect.succeed(targetProviders),
             }),
+            adapterRegistryLayer(targetProviders.map((provider) => provider.instanceId)),
             Layer.mock(ProjectService.ProjectService)({
               getById: () =>
                 Effect.succeedSome({
@@ -4760,6 +4781,89 @@ describe("OrchestratorMcpService provider resolution", () => {
           (yield* Ref.get(inputs)).map((input) => input.modelSelection),
           [environmentDefault],
         );
+      }),
+    );
+
+    it.effect("runs on the model `target` names, on create and on update", () =>
+      Effect.gen(function* () {
+        const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(
+            service(
+              masterRepository,
+              yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]),
+              existing,
+              inputs,
+            ),
+          ),
+        );
+        const target = { providerInstanceId: haiku.instanceId, model: haiku.model };
+        yield* mcp.scheduleTask(client, { projectId, prompt: "Check the build", schedule, target });
+        yield* mcp.updateScheduledTask(client, { scheduledTaskId: existing.id, target });
+        assert.deepEqual(
+          (yield* Ref.get(inputs)).map((input) => input.modelSelection),
+          [haiku, haiku],
+        );
+      }),
+    );
+
+    it.effect("a bound task takes `target` only when the same call unbinds it", () =>
+      Effect.gen(function* () {
+        const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(
+            service(
+              masterRepository,
+              yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]),
+              {
+                ...existing,
+                threadId: ThreadId.make("thread:scheduled-base"),
+                threadMode: "continue",
+              },
+              inputs,
+            ),
+          ),
+        );
+        const target = { providerInstanceId: haiku.instanceId, model: haiku.model };
+        const refused = yield* mcp
+          .updateScheduledTask(client, { scheduledTaskId: existing.id, target })
+          .pipe(Effect.flip);
+        assert.include(refused.message, "bindToCurrentThread: false");
+        yield* mcp.updateScheduledTask(client, {
+          scheduledTaskId: existing.id,
+          target,
+          bindToCurrentThread: false,
+        });
+        assert.deepEqual(
+          (yield* Ref.get(inputs)).map((input) => [input.threadId, input.modelSelection]),
+          [[null, haiku]],
+        );
+      }),
+    );
+
+    it.effect("refuses a `target` provider the project turns off", () =>
+      Effect.gen(function* () {
+        const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(
+            service(
+              masterRepository,
+              yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]),
+              existing,
+              inputs,
+            ),
+          ),
+        );
+        const refused = yield* mcp
+          .scheduleTask(client, {
+            projectId,
+            prompt: "Check the build",
+            schedule,
+            target: { providerInstanceId: turnedOffInstanceId },
+          })
+          .pipe(Effect.flip);
+        assert.equal(refused.code, "provider_unavailable");
+        assert.deepEqual(yield* Ref.get(inputs), []);
       }),
     );
 

@@ -56,6 +56,7 @@ Create and manage scheduled tasks in **Settings → Scheduled tasks** (web, desk
 
 - **Schedules**: Recurring fixed-time schedules use the target environment's time zone. **Once** uses your local time zone (runs on reconnect if offline).
 - **Destination**: Choose **New thread each run**, **One thread (continue conversation)**, or **One thread (fresh session each run)**. Deleting a target thread deletes tasks bound to it; archiving a target thread causes runs to fail (settle it instead).
+- **Model**: A task that starts new threads runs on the model you pick. A task that posts into one thread uses that thread's current model. A task an agent schedules uses the agent's model unless you name another; then its runs start new threads instead of posting into the agent's thread.
 - **Controls**: Edit, pause, resume, run now (except webhook tasks), or delete from the list.
 
 ### Webhook automations

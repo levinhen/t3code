@@ -821,6 +821,14 @@ export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
 });
 export type OrchestratorMcpCapabilitiesResult = typeof OrchestratorMcpCapabilitiesResult.Type;
 
+// Runs start in the task's own environment and project, so no `environmentId` or `projectId`.
+const OrchestratorMcpScheduledTaskTarget = Schema.Struct({
+  providerInstanceId: OrchestratorMcpTarget.fields.providerInstanceId,
+  driverKind: OrchestratorMcpTarget.fields.driverKind,
+  model: OrchestratorMcpTarget.fields.model,
+  options: OrchestratorMcpTarget.fields.options,
+});
+
 export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   projectId: OrchestratorMcpProjectTarget,
@@ -828,10 +836,19 @@ export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
   schedule: OrchestratorMcpSchedule,
   title: Schema.optional(OrchestratorMcpTitle),
   enabled: Schema.optional(Schema.Boolean.annotate({ description: "Default true." })),
+  target: Schema.optional(
+    Schema.Union([
+      OrchestratorMcpScheduledTaskTarget,
+      Schema.fromJsonString(OrchestratorMcpScheduledTaskTarget),
+    ]).annotate({
+      description:
+        "Provider and model for runs, from `orchestrator_capabilities`. Default: yours; updates keep the task's. Runs in a bound thread use that thread's model.",
+    }),
+  ),
   bindToCurrentThread: Schema.optional(
     Schema.Boolean.annotate({
       description:
-        "Post here, else new thread per run. Unset: true in own project, else false; updates keep it.",
+        "Post here, else new thread per run. Unset: true in own project without `target`, else false; updates keep it.",
     }),
   ),
   freshSession: Schema.optional(
@@ -863,6 +880,9 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
   boundThreadId: Schema.NullOr(ThreadId),
   freshSession: Schema.Boolean,
   schedule: ScheduledTaskSchedule,
+  modelSelection: Schema.optional(ModelSelection).annotate({
+    description: "Model each run's new thread starts on. Absent when bound: runs use its model.",
+  }),
   nextRunAt: Schema.NullOr(IsoDateTime),
   lastRunStatus: ScheduledTaskRunStatus,
   webhookUrl: Schema.optional(Schema.String).annotate({
@@ -904,6 +924,7 @@ export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
   title: Schema.optional(OrchestratorMcpTitle),
   schedule: Schema.optional(OrchestratorMcpSchedule),
   enabled: Schema.optional(Schema.Boolean),
+  target: OrchestratorMcpScheduleTaskInput.fields.target,
   bindToCurrentThread: Schema.optional(Schema.Boolean),
   freshSession: Schema.optional(Schema.Boolean),
 });

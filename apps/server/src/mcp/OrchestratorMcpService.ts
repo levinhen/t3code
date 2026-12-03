@@ -320,6 +320,7 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     boundThreadId: task.threadId,
     freshSession: scheduledTaskThreadMode(task) === "fresh_session",
     schedule: task.schedule,
+    ...(task.threadId === null ? { modelSelection: task.modelSelection } : {}),
     nextRunAt: task.nextRunAt,
     lastRunStatus: task.lastRunStatus,
     ...(task.webhook?.url == null || !mayRun || task.blockedByPolicy !== undefined
@@ -1769,7 +1770,12 @@ const make = Effect.gen(function* () {
   };
 
   const resolveTarget = Effect.fn("OrchestratorMcpService.resolveTarget")(function* (input: {
-    readonly parent: Pick<OrchestrationV2ThreadProjection, "thread">;
+    readonly parent: {
+      readonly thread: Pick<
+        OrchestrationV2ThreadProjection["thread"],
+        "modelSelection" | "projectId" | "runtimeMode"
+      >;
+    };
     readonly target: OrchestratorMcpTarget | undefined;
     readonly providers: ReadonlyArray<ServerProvider>;
     /** Receipt replays bypass current settings because they start no work. Dispatch must reuse the checked command ID. */
@@ -2478,6 +2484,42 @@ const make = Effect.gen(function* () {
     },
   );
 
+  /** `target` over `inherited`, checked like a delegate's against the project's workspace. */
+  const resolveScheduledTaskTarget = Effect.fn("OrchestratorMcpService.resolveScheduledTaskTarget")(
+    function* (input: {
+      readonly project: Effect.Success<ReturnType<typeof requireProject>>;
+      readonly inherited: ModelSelection;
+      readonly runtimeMode: RuntimeMode;
+      readonly target: OrchestratorMcpTarget;
+    }) {
+      const target = yield* resolveTargetRechecking({
+        parent: {
+          thread: {
+            projectId: input.project.id,
+            modelSelection: input.inherited,
+            runtimeMode: input.runtimeMode,
+          },
+        },
+        target: input.target,
+        providers: yield* loadProviders,
+        cwd: input.project.workspaceRoot,
+      });
+      const { instanceId } = target.modelSelection;
+      if (
+        !(yield* threadManagement.isProviderInstanceEnabledForProject({
+          projectId: input.project.id,
+          instanceId,
+        }))
+      ) {
+        return yield* failure(
+          "provider_unavailable",
+          `Provider ${instanceId} is turned off for project ${input.project.id}.`,
+        );
+      }
+      return target;
+    },
+  );
+
   const requireScheduledTaskWithinLimits = Effect.fn(
     "OrchestratorMcpService.requireScheduledTaskWithinLimits",
   )(function* (
@@ -2528,7 +2570,9 @@ const make = Effect.gen(function* () {
       const project = yield* requireProject(projectId);
       const bindToCurrentThread =
         input.bindToCurrentThread ??
-        (parent !== undefined && parent.thread.projectId === projectId);
+        (input.target === undefined &&
+          parent !== undefined &&
+          parent.thread.projectId === projectId);
       if (bindToCurrentThread && (parent === undefined || parent.thread.projectId !== projectId)) {
         return yield* failure(
           "invalid_request",
@@ -2537,8 +2581,24 @@ const make = Effect.gen(function* () {
             : "bindToCurrentThread binds to this thread, which belongs to a different project.",
         );
       }
-      const modelSelection =
+      if (bindToCurrentThread && input.target !== undefined) {
+        return yield* failure(
+          "invalid_request",
+          "Runs in this thread use its model, so `target` needs bindToCurrentThread: false.",
+        );
+      }
+      const inheritedModelSelection =
         parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project));
+      const target =
+        input.target === undefined
+          ? undefined
+          : yield* resolveScheduledTaskTarget({
+              project,
+              inherited: inheritedModelSelection,
+              runtimeMode: limits.runtimeMode,
+              target: input.target,
+            });
+      const modelSelection = target?.modelSelection ?? inheritedModelSelection;
       const derivedTitle = promptTitle(input.prompt);
       const title =
         firstLineTitle(input.title) ?? (derivedTitle.length > 0 ? derivedTitle : "Scheduled task");
@@ -2566,7 +2626,7 @@ const make = Effect.gen(function* () {
             : "new_thread",
         workspaceStrategy: yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId),
         modelSelection,
-        runtimeMode: limits.runtimeMode,
+        runtimeMode: yield* resolveRuntimeMode(limits.runtimeMode, undefined, target),
         interactionMode: limits.interactionMode,
         createdBy: "agent",
         creationSource: "mcp",
@@ -2651,6 +2711,21 @@ const make = Effect.gen(function* () {
             : input.bindToCurrentThread && parent !== undefined
               ? parent.thread.id
               : null;
+        if (threadId !== null && input.target !== undefined) {
+          return yield* failure(
+            "invalid_request",
+            "This task's runs use its bound thread's model. To pick one with `target`, also pass bindToCurrentThread: false so each run starts a new thread.",
+          );
+        }
+        const target =
+          input.target === undefined
+            ? undefined
+            : yield* resolveScheduledTaskTarget({
+                project: yield* requireProject(existing.projectId),
+                inherited: existing.modelSelection,
+                runtimeMode: limits.runtimeMode,
+                target: input.target,
+              });
         // Reset the workspace only when the binding flips, so unbinding cannot leave runs in the shared checkout.
         const workspaceStrategy =
           (threadId === null) === (existing.threadId === null)
@@ -2678,8 +2753,11 @@ const make = Effect.gen(function* () {
                   ? "new_thread"
                   : "continue",
           workspaceStrategy,
-          modelSelection: existing.modelSelection,
-          runtimeMode: existing.runtimeMode,
+          modelSelection: target?.modelSelection ?? existing.modelSelection,
+          runtimeMode:
+            target === undefined
+              ? existing.runtimeMode
+              : yield* resolveRuntimeMode(existing.runtimeMode, undefined, target),
           interactionMode: existing.interactionMode,
           createdBy: existing.createdBy,
           creationSource: existing.creationSource,
