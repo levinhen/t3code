@@ -967,8 +967,11 @@ function useSidebarLookups() {
   const serverConfigs = useServerConfigs();
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const projectGroups = useSidebarProjectGroups();
+  // fork: with one machine every row would name it, so rows leave it out, as mobile does.
   const environmentLabelById = new Map(
-    environments.map((environment) => [environment.environmentId, environment.label] as const),
+    environments.length > 1
+      ? environments.map((environment) => [environment.environmentId, environment.label] as const)
+      : [],
   );
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
@@ -2157,6 +2160,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const attemptSettleStable = useStableCallback(attemptSettle);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's settle handler in the module-level settleAndAdvance registry
   useEffect(() => registerSettleAndAdvance(attemptSettleStable), [attemptSettleStable]);
+  const deleteThreadNow = async (threadRef: ScopedThreadRef) => {
+    const result = await deleteThread(threadRef);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const error = squashAtomCommandFailure(result);
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Failed to delete thread`,
+          description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+        }),
+      );
+    }
+  };
   const attemptDelete = useStableCallback((threadRef: ScopedThreadRef, title: string) => {
     void (async () => {
       if (confirmThreadDelete) {
@@ -2173,18 +2189,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         if (confirmed._tag === "Failure" || !confirmed.value) return;
       }
-      const result = await deleteThread(threadRef);
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Failed to delete thread`,
-            description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
-          }),
-        );
-      }
+      await deleteThreadNow(threadRef);
     })();
+  });
+  const quickDeleteThread = useStableCallback((threadRef: ScopedThreadRef) => {
+    void deleteThreadNow(threadRef);
   });
   const settleThreads = (threadKeys: readonly string[]) => {
     const coSettlingKeys = new Set(threadKeys);
@@ -4397,10 +4406,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                       true,
                                     ),
                                   )
-                                : resolveSidebarDropVerb(
-                                    dragState.activeSection,
-                                    dragTargetSection,
-                                  )
+                                : resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
                               : null
                           }
                           dragOverPinned={isDraggedRow && dragTargetSection === "pinned"}
@@ -4458,7 +4464,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
                           onContextMenu={handleThreadContextMenu}
                           onSettle={attemptSettleStable}
-                          onDelete={attemptDelete}
+                          onDelete={quickDeleteThread}
                           onActionSweepStart={startActionSweep}
                           onUnsettle={attemptUnsettle}
                           onSnooze={attemptSnooze}

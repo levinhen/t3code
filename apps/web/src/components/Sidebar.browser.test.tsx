@@ -229,11 +229,25 @@ describe("sidebar project folder new thread", () => {
 
 // regression: quick delete only reached card rows, so folder and settled rows lost it
 describe("sidebar quick delete", () => {
-  it("offers delete on short folder and settled rows, not on longer threads", async () => {
+  it("offers delete on short folder and settled rows, not on longer threads, and deletes without asking", async () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: true,
+      confirmThreadDelete: true,
+    });
+    const confirm = vi.fn().mockResolvedValue(true);
+    const mutation = vi.fn().mockResolvedValue({ _tag: "Success", value: {} });
+    vi.mocked(readLocalApi).mockReturnValue({ dialogs: { confirm } } as unknown as LocalApi);
+    vi.mocked(readEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useOrchestrationCommand).mockReturnValue(mutation);
+    stack.defer(() => {
+      vi.mocked(readLocalApi).mockReset();
+      vi.mocked(readEnvironmentScope).mockReset();
+      vi.mocked(useOrchestrationCommand).mockReset();
+    });
     const web = project("web");
     const thread = (title: string, runCount: number, settled = false) =>
       makeThreadFixture({
@@ -292,6 +306,15 @@ describe("sidebar quick delete", () => {
     if (shelf.getAttribute("aria-expanded") === "false") await act(() => shelf.click());
     await expect.element(deleteIn("sidebar-row-slim", "settled question")).toBeInTheDocument();
     await expect.element(deleteIn("sidebar-row-folder", "long task")).not.toBeInTheDocument();
+
+    await userEvent.click(deleteIn("sidebar-row-folder", "quick question"));
+    await vi.waitFor(() =>
+      expect(mutation).toHaveBeenCalledWith({
+        environmentId: web.environmentId,
+        input: { threadId: ThreadId.make("quick question") },
+      }),
+    );
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it("keeps Delete and Settle clickable side by side on a hovered folder row", async () => {
@@ -1662,6 +1685,13 @@ describe("sidebar thread card layout", () => {
       },
       heights: [62, 62, 62, 62, 62],
     },
+    // With one known machine rows leave out its name, so cards with nothing else there fold that line.
+    {
+      name: "one machine, default layout",
+      layout: {},
+      heights: [64, 64, 82, 64, 64],
+      knownMachines: 1,
+    },
     // Threads on two machines show the environment; the long thread lives on the second one.
     {
       name: "two environments, default layout",
@@ -1692,6 +1722,8 @@ describe("sidebar thread card layout", () => {
   ])("$name: every card fits the height it reserves", async (row) => {
     const { layout, heights } = row;
     const environments = "environments" in row ? row.environments : 1;
+    // A second known machine keeps environment names on rows, even when no thread lives on it.
+    const knownMachines = "knownMachines" in row ? row.knownMachines : 2;
     const scale = ("fontSize" in row ? row.fontSize : 16) / 16;
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
@@ -1720,7 +1752,7 @@ describe("sidebar thread card layout", () => {
     const environmentId = shortProject.environmentId;
     vi.mocked(useEnvironmentIdentities).mockReturnValue([
       { environmentId, label: "This Mac" },
-      ...(environments === 2 ? [{ environmentId: remoteId, label: remoteLabel }] : []),
+      ...(knownMachines === 2 ? [{ environmentId: remoteId, label: remoteLabel }] : []),
     ]);
     stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
     const thread = (state: (typeof states)[number]) =>
@@ -1854,7 +1886,7 @@ describe("sidebar thread card layout", () => {
           timeLine === "top" ? 0 : timeLine === "bottom" ? lines.length - 1 : 1,
         );
       }
-      // The environment shows wherever the layout places it, as on main, even with one machine.
+      // The environment shows wherever the layout places it, once there is more than one machine.
       const resolved = resolveSidebarRowLayout(layout);
       const placesEnvironment = (["top", "middle", "bottom"] as const).some((line) =>
         resolved[line].some((token) => token.id === "environment"),
@@ -1863,7 +1895,9 @@ describe("sidebar thread card layout", () => {
       const showsEnvironment =
         card.querySelector(`[aria-label="${environmentLabel}"]`) !== null ||
         card.textContent?.includes(environmentLabel) === true;
-      expect(showsEnvironment, `${state}: environment shown`).toBe(placesEnvironment);
+      expect(showsEnvironment, `${state}: environment shown`).toBe(
+        placesEnvironment && knownMachines === 2,
+      );
       const title = screen.getByText(thread(state).title, { exact: true }).first().element();
       expect(title.getBoundingClientRect().width, state).toBeGreaterThan(0);
       // Hover swaps the status label for the row's controls.

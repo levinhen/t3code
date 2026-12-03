@@ -11845,6 +11845,16 @@
       "path"
     ]
   ],
+  "92812a3581571f22": "Task group",
+  "c46d991ad705cc83": "New task group",
+  "aba37574c5045b2a": "No task group",
+  "b743eae6df70d3c1": [
+    "Task group: ",
+    [
+      "label"
+    ]
+  ],
+  "9a3ee5d33c79c51b": "Task groups",
   "32fc3d65c651252d": "Confirmar ação",
   "ba27d9c3929e12cb": "Esta ação exige sua confirmação.",
   "e74139c17fab1fa1": "Confirmar",
@@ -13424,6 +13434,7 @@
   "98fc8937fe327596": "O título da thread não pode ficar vazio",
   "44d341907571bd4f": "Falha ao renomear a thread",
   "19180f7cff28da58": "Falha ao concluir a thread",
+  "2713f967f437f01d": "Falha ao excluir a thread",
   "5e26a7ec14a66804": [
     "Excluir a thread \"",
     [
@@ -13432,7 +13443,6 @@
     "\"?"
   ],
   "58be89b53188dea6": "Isso apaga permanentemente o histórico de conversa desta thread.",
-  "2713f967f437f01d": "Falha ao excluir a thread",
   "a2443e01cb5501bc": "Falha ao reabrir a thread",
   "99b72aeecee88e20": "Falha ao despertar a thread",
   "aaaf9d1c347e7d96": "Falha ao fixar a thread",
@@ -13443,7 +13453,6 @@
       "group"
     ]
   ],
-  "c46d991ad705cc83": "New task group",
   "726c1ca1320813bf": "Failed to move thread",
   "b06495be9eda6e6c": "Falha ao reordenar as threads ativas",
   "dff11c9fb579760b": "Falha ao reordenar as threads fixadas",
@@ -14647,7 +14656,6 @@
   "62430a10261a50af": "Concluir thread",
   "b4ed06cfd051c3f4": "Despertar thread",
   "05c1a270adf3cba8": "Adiar",
-  "92812a3581571f22": "Task group",
   "896296bcdd567133": "Remove from task group",
   "8b6b79702f5776bd": "Renomear thread",
   "3c857a9759c68dc6": "Gerando novamente…",
@@ -19548,7 +19556,6 @@
   "bfc21e2e57c739c5": "Permitir nova tentativa",
   "63add4da61975ae9": "A solicitação anterior pode já estar em execução. Verifique a thread dela primeiro. Permitir outro envio que pode criar uma thread duplicada?",
   "a715ce72da3d53da": "Aguarde a preparação dos anexos antes de voltar.",
-  "980cff31e6185c9d": "Abra espaço para os anexos desta mensagem no editor de mensagens antes de voltar.",
   "102105bfd68eab6e": "Alguns repositórios não foram revertidos",
   "e93f78005207c7b9": [
     [
@@ -19571,6 +19578,7 @@
     ]
   ],
   "9148aa99d92e4736": "Falha ao reverter o estado da thread.",
+  "980cff31e6185c9d": "Abra espaço para os anexos desta mensagem no editor de mensagens antes de voltar.",
   "c1432981b7df3abf": [
     "O provedor de ",
     [

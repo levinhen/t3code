@@ -11862,6 +11862,16 @@
       "path"
     ]
   ],
+  "92812a3581571f22": "Task group",
+  "c46d991ad705cc83": "New task group",
+  "aba37574c5045b2a": "No task group",
+  "b743eae6df70d3c1": [
+    "Task group: ",
+    [
+      "label"
+    ]
+  ],
+  "9a3ee5d33c79c51b": "Task groups",
   "32fc3d65c651252d": "Confirm action",
   "ba27d9c3929e12cb": "This action requires your confirmation.",
   "e74139c17fab1fa1": "Confirm",
@@ -13445,6 +13455,7 @@
   "98fc8937fe327596": "Thread title cannot be empty",
   "44d341907571bd4f": "Failed to rename thread",
   "19180f7cff28da58": "Failed to settle thread",
+  "2713f967f437f01d": "Failed to delete thread",
   "5e26a7ec14a66804": [
     "Delete thread \"",
     [
@@ -13453,7 +13464,6 @@
     "\"?"
   ],
   "58be89b53188dea6": "This permanently clears conversation history for this thread.",
-  "2713f967f437f01d": "Failed to delete thread",
   "a2443e01cb5501bc": "Failed to un-settle thread",
   "99b72aeecee88e20": "Failed to wake thread",
   "aaaf9d1c347e7d96": "Failed to pin thread",
@@ -13464,7 +13474,6 @@
       "group"
     ]
   ],
-  "c46d991ad705cc83": "New task group",
   "726c1ca1320813bf": "Failed to move thread",
   "b06495be9eda6e6c": "Failed to reorder active threads",
   "dff11c9fb579760b": "Failed to reorder pinned threads",
@@ -14639,7 +14648,6 @@
   "62430a10261a50af": "Settle thread",
   "b4ed06cfd051c3f4": "Wake thread",
   "05c1a270adf3cba8": "Snooze",
-  "92812a3581571f22": "Task group",
   "896296bcdd567133": "Remove from task group",
   "8b6b79702f5776bd": "Rename thread",
   "3c857a9759c68dc6": "Regenerating…",
@@ -19564,7 +19572,6 @@
   "bfc21e2e57c739c5": "Allow retry",
   "63add4da61975ae9": "The previous request may already be running. Check its thread first. Allow another send that could create a duplicate thread?",
   "a715ce72da3d53da": "Wait for attachments to finish preparing before rewinding.",
-  "980cff31e6185c9d": "Make room for this message's attachments in the composer before rewinding.",
   "102105bfd68eab6e": "Some repositories were not rewound",
   "e93f78005207c7b9": [
     [
@@ -19587,6 +19594,7 @@
     ]
   ],
   "9148aa99d92e4736": "Failed to revert thread state.",
+  "980cff31e6185c9d": "Make room for this message's attachments in the composer before rewinding.",
   "c1432981b7df3abf": [
     "Provider for ",
     [

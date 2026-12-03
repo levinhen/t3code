@@ -11741,6 +11741,16 @@
       "path"
     ]
   ],
+  "92812a3581571f22": "Task group",
+  "c46d991ad705cc83": "New task group",
+  "aba37574c5045b2a": "No task group",
+  "b743eae6df70d3c1": [
+    "Task group: ",
+    [
+      "label"
+    ]
+  ],
+  "9a3ee5d33c79c51b": "Task groups",
   "32fc3d65c651252d": "Confirmer l’action",
   "ba27d9c3929e12cb": "Cette action nécessite votre confirmation.",
   "e74139c17fab1fa1": "Confirmer",
@@ -13323,6 +13333,7 @@
   "98fc8937fe327596": "Le titre du fil ne peut pas être vide",
   "44d341907571bd4f": "Échec du renommage du fil",
   "19180f7cff28da58": "Échec de la clôture du fil",
+  "2713f967f437f01d": "Échec de la suppression du fil",
   "5e26a7ec14a66804": [
     "Supprimer le fil « ",
     [
@@ -13331,7 +13342,6 @@
     " » ?"
   ],
   "58be89b53188dea6": "Cela efface définitivement l’historique de conversation de ce fil.",
-  "2713f967f437f01d": "Échec de la suppression du fil",
   "a2443e01cb5501bc": "Échec de la réouverture du fil",
   "99b72aeecee88e20": "Échec du réveil du fil",
   "aaaf9d1c347e7d96": "Échec de l’épinglage du fil",
@@ -13342,7 +13352,6 @@
       "group"
     ]
   ],
-  "c46d991ad705cc83": "New task group",
   "726c1ca1320813bf": "Failed to move thread",
   "b06495be9eda6e6c": "Échec du réordonnancement des fils actifs",
   "dff11c9fb579760b": "Échec du réordonnancement des fils épinglés",
@@ -14516,7 +14525,6 @@
   "62430a10261a50af": "Clore le fil",
   "b4ed06cfd051c3f4": "Réveiller le fil",
   "05c1a270adf3cba8": "Reporter",
-  "92812a3581571f22": "Task group",
   "896296bcdd567133": "Remove from task group",
   "8b6b79702f5776bd": "Renommer le fil",
   "3c857a9759c68dc6": "Régénération…",
@@ -19416,7 +19424,6 @@
   "bfc21e2e57c739c5": "Autoriser une nouvelle tentative",
   "63add4da61975ae9": "La demande précédente est peut-être déjà en cours. Vérifiez d’abord son fil. Autoriser un nouvel envoi qui pourrait créer un fil en double ?",
   "a715ce72da3d53da": "Attendez la fin de la préparation des pièces jointes avant de revenir en arrière.",
-  "980cff31e6185c9d": "Faites de la place dans la zone de saisie pour les pièces jointes de ce message avant de revenir en arrière.",
   "102105bfd68eab6e": "Certains dépôts n’ont pas été ramenés en arrière",
   "e93f78005207c7b9": [
     [
@@ -19439,6 +19446,7 @@
     ]
   ],
   "9148aa99d92e4736": "Échec de la restauration de l’état du fil.",
+  "980cff31e6185c9d": "Faites de la place dans la zone de saisie pour les pièces jointes de ce message avant de revenir en arrière.",
   "c1432981b7df3abf": [
     "Le fournisseur de ",
     [

@@ -31,6 +31,7 @@ import {
   type PreviewAnnotationPayload,
   type ResponseContextRecord,
   type ScopedThreadRef,
+  type TaskGroupId,
   type ThreadContextRecord,
   type ThreadId,
   ProviderInteractionMode,
@@ -112,6 +113,7 @@ import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { useDraftTaskGroupForSend } from "../../hooks/useTaskGroupActions";
 import { environmentPresentations } from "../../state/presentation";
 import {
   approvalRedirectNotice,
@@ -402,6 +404,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
+  const draftTaskGroupForSend = useDraftTaskGroupForSend();
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
@@ -1588,6 +1591,13 @@ export function useComposerSend(input: ComposerSendInput) {
       }
     }
 
+    let draftTaskGroupId: TaskGroupId | null = null;
+    if (failure === null && isLocalDraftThread && draftId) {
+      const taskGroupResult = await draftTaskGroupForSend(draftId, environmentId);
+      if (taskGroupResult._tag === "Failure") failure = taskGroupResult;
+      else draftTaskGroupId = taskGroupResult.value;
+    }
+
     let backgroundDraftOpened = false;
     let turnStartSucceeded = false;
     if (failure === null && turnAttachmentsResult._tag === "Success") {
@@ -1598,7 +1608,7 @@ export function useComposerSend(input: ComposerSendInput) {
                 ? {
                     createThread: {
                       projectId: activeProject.id,
-                      ...(draftThread?.taskGroupId ? { taskGroupId: draftThread.taskGroupId } : {}),
+                      ...(draftTaskGroupId ? { taskGroupId: draftTaskGroupId } : {}),
                       title,
                       modelSelection: threadCreateModelSelection,
                       runtimeMode,

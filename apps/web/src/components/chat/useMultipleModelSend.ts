@@ -5,6 +5,7 @@ import {
   type EnvironmentId,
   type ModelSelection,
   type RuntimeMode,
+  type TaskGroupId,
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -22,6 +23,7 @@ import {
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import { releaseDraftAttachments } from "../../lib/attachmentUploadQueue";
 import type { buildMessageContext } from "../../lib/composerContextRecords";
+import { useDraftTaskGroupForSend } from "../../hooks/useTaskGroupActions";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -84,6 +86,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
+  const draftTaskGroupForSend = useDraftTaskGroupForSend();
   const clearComposerDraftContent = useComposerDraftStore((store) => store.clearComposerContent);
   const fanoutSelectionsAtom = draftFanoutSelectionsAtom(routeThreadKey);
   const { sendInFlight: sendInFlightRef, uncertainSubmissions: uncertainSubmissionsRef } =
@@ -122,10 +125,6 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
     readonly draftChangedDuringPreparation: () => boolean;
   }) => {
     const { attachments: attachmentsSnapshot } = sendSnapshot;
-    // Every model's thread joins the draft's task group, as a single send would.
-    const taskGroupId = draftId
-      ? useComposerDraftStore.getState().getDraftSession(draftId)?.taskGroupId
-      : undefined;
     const failedSelections: ModelSelection[] = [];
     let clearedDraft = false;
     let releasedComposer = false;
@@ -141,6 +140,13 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
         );
       const fileBlockReason = readFileBlockReason();
       if (fileBlockReason !== null) throw new Error(fileBlockReason);
+      // Every model's thread joins the draft's task group, as a single send would.
+      let taskGroupId: TaskGroupId | null = null;
+      if (draftId) {
+        const taskGroupResult = await draftTaskGroupForSend(draftId, environmentId);
+        if (taskGroupResult._tag === "Failure") throw squashAtomCommandFailure(taskGroupResult);
+        taskGroupId = taskGroupResult.value;
+      }
       const context = buildOutgoingMessageContext(
         boundAttachmentIds(attachments, attachmentsSnapshot),
       );

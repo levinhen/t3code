@@ -845,7 +845,8 @@ type SidebarThreadRowProps = {
     source: ContextMenuSource,
   ) => void;
   onSettle: (threadRef: ScopedThreadRef) => void;
-  onDelete?: ((threadRef: ScopedThreadRef, title: string) => void) | undefined;
+  /** Deletes without asking: the button only shows on threads of a run or two. */
+  onDelete?: ((threadRef: ScopedThreadRef) => void) | undefined;
   onActionSweepStart: (
     threadRef: ScopedThreadRef,
     action: SidebarSweepAction,
@@ -1228,7 +1229,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const handleDeleteClick = (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    onDelete?.(threadRef, thread.title);
+    onDelete?.(threadRef);
   };
   const handleActionPointerDown = (event: ReactPointerEvent) => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -2353,7 +2354,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
                   ) : null}
                 </span>
-                {props.settlementSupported || showSnoozeButton || showDeleteButton || hasUnsentDraft ? (
+                {props.settlementSupported ||
+                showSnoozeButton ||
+                showDeleteButton ||
+                hasUnsentDraft ? (
                   <span
                     className={cn(
                       // Mouse clicks leave Settle focused; focus-within would pin controls over

@@ -11848,6 +11848,16 @@
       "path"
     ]
   ],
+  "92812a3581571f22": "Task group",
+  "c46d991ad705cc83": "New task group",
+  "aba37574c5045b2a": "No task group",
+  "b743eae6df70d3c1": [
+    "Task group: ",
+    [
+      "label"
+    ]
+  ],
+  "9a3ee5d33c79c51b": "Task groups",
   "32fc3d65c651252d": "Bekräfta åtgärd",
   "ba27d9c3929e12cb": "Den här åtgärden kräver din bekräftelse.",
   "e74139c17fab1fa1": "Bekräfta",
@@ -13431,6 +13441,7 @@
   "98fc8937fe327596": "Trådens titel får inte vara tom",
   "44d341907571bd4f": "Det gick inte att byta namn på tråden",
   "19180f7cff28da58": "Det gick inte att markera tråden som klar",
+  "2713f967f437f01d": "Det gick inte att ta bort tråden",
   "5e26a7ec14a66804": [
     "Ta bort tråden ”",
     [
@@ -13439,7 +13450,6 @@
     "”?"
   ],
   "58be89b53188dea6": "Det här rensar konversationshistoriken för den här tråden permanent.",
-  "2713f967f437f01d": "Det gick inte att ta bort tråden",
   "a2443e01cb5501bc": "Det gick inte att markera tråden som ej klar",
   "99b72aeecee88e20": "Det gick inte att väcka tråden",
   "aaaf9d1c347e7d96": "Det gick inte att fästa tråden",
@@ -13450,7 +13460,6 @@
       "group"
     ]
   ],
-  "c46d991ad705cc83": "New task group",
   "726c1ca1320813bf": "Failed to move thread",
   "b06495be9eda6e6c": "Det gick inte att ändra ordningen på aktiva trådar",
   "dff11c9fb579760b": "Det gick inte att ändra ordningen på fästa trådar",
@@ -14625,7 +14634,6 @@
   "62430a10261a50af": "Markera tråden som klar",
   "b4ed06cfd051c3f4": "Väck tråd",
   "05c1a270adf3cba8": "Snooza",
-  "92812a3581571f22": "Task group",
   "896296bcdd567133": "Remove from task group",
   "8b6b79702f5776bd": "Byt namn på tråd",
   "3c857a9759c68dc6": "Genererar om…",
@@ -19542,7 +19550,6 @@
   "bfc21e2e57c739c5": "Tillåt nytt försök",
   "63add4da61975ae9": "Den tidigare begäran kan redan köras. Kontrollera dess tråd först. Tillåta en ny sändning som kan skapa en dubblettråd?",
   "a715ce72da3d53da": "Vänta tills bilagorna är förberedda innan du spolar tillbaka.",
-  "980cff31e6185c9d": "Gör plats för meddelandets bilagor i inmatningsfältet innan du spolar tillbaka.",
   "102105bfd68eab6e": "Vissa repon spolades inte tillbaka",
   "e93f78005207c7b9": [
     [
@@ -19565,6 +19572,7 @@
     ]
   ],
   "9148aa99d92e4736": "Det gick inte att återställa trådens tillstånd.",
+  "980cff31e6185c9d": "Gör plats för meddelandets bilagor i inmatningsfältet innan du spolar tillbaka.",
   "c1432981b7df3abf": [
     "Leverantören för ",
     [

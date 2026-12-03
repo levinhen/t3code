@@ -84,6 +84,7 @@ import {
   deriveEffectiveComposerModelState,
   checkoutPullRequestUrlToLink,
   clearComposerDraftsEnvironment,
+  draftTaskGroupChoice,
   beginBackgroundDraftSubmissionByRef,
   clearBackgroundDraftSubmissionByRef,
   finalizePromotedDraftThreadByRef,
@@ -2947,6 +2948,25 @@ describe("composerDraftStore task group", () => {
 
     store().setProjectDraftThreadId(otherProjectRef, draftId, { taskGroupId: null });
     expect(store().getDraftSession(draftId)).not.toHaveProperty("taskGroupId");
+  });
+
+  it("keeps a new-group choice until the send's group replaces it or a plain new thread drops it", () => {
+    store().setProjectDraftThreadId(projectRef, draftId, { threadId: ThreadId.make("thread-new") });
+    store().setDraftThreadContext(draftId, { taskGroup: { kind: "new" } });
+    store().setDraftThreadContext(draftId, { projectRef: otherProjectRef });
+    expect(draftTaskGroupChoice(store().getDraftSession(draftId))).toEqual({ kind: "new" });
+    expect(
+      partializeComposerDraftStoreState(store()).draftThreadsByThreadKey[draftId],
+    ).toMatchObject({ newTaskGroup: true });
+
+    // The send writes back the group it made, so a retry joins it instead of making another.
+    store().setDraftThreadContext(draftId, { taskGroup: { kind: "existing", taskGroupId } });
+    expect(store().getDraftSession(draftId)).toMatchObject({ taskGroupId });
+    expect(store().getDraftSession(draftId)).not.toHaveProperty("newTaskGroup");
+
+    store().setDraftThreadContext(draftId, { taskGroup: { kind: "new" } });
+    store().setProjectDraftThreadId(otherProjectRef, draftId, { taskGroupId: null });
+    expect(draftTaskGroupChoice(store().getDraftSession(draftId))).toEqual({ kind: "none" });
   });
 });
 

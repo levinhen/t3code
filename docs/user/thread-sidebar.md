@@ -70,7 +70,8 @@ A thread's menu also has **Task group**, to start a group, move it to another, o
 T3 Code names a new group from its threads with your text generation model. Double-click the
 name to rename it; its menu changes the colour, pins the group above the others, or writes a
 new name. The pen button on a group starts a thread inside it, in the project its latest thread
-uses. Any other new thread joins no group.
+uses. On any new thread, **Task group** under the composer picks a group for it to join, or
+**New task group** to start one when you send.
 
 Settled threads fold into the group's own **Settled** list. Snoozed threads wait in **Snoozed**
 and return to their group when they wake. **Complete task group** settles its threads and moves

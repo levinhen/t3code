@@ -15694,6 +15694,16 @@
       "path"
     ]
   ],
+  "92812a3581571f22": "Task group",
+  "c46d991ad705cc83": "New task group",
+  "aba37574c5045b2a": "No task group",
+  "b743eae6df70d3c1": [
+    "Task group: ",
+    [
+      "label"
+    ]
+  ],
+  "9a3ee5d33c79c51b": "Task groups",
   "32fc3d65c651252d": "Potwierdź działanie",
   "ba27d9c3929e12cb": "To działanie wymaga Twojego potwierdzenia.",
   "e74139c17fab1fa1": "Potwierdź",
@@ -17424,6 +17434,7 @@
   "98fc8937fe327596": "Tytuł wątku nie może być pusty",
   "44d341907571bd4f": "Nie udało się zmienić nazwy wątku",
   "19180f7cff28da58": "Nie udało się dokończyć wątku",
+  "2713f967f437f01d": "Nie udało się usunąć wątku",
   "5e26a7ec14a66804": [
     "Usunąć wątek \\\"",
     [
@@ -17432,7 +17443,6 @@
     "\\\"?"
   ],
   "58be89b53188dea6": "To trwale czyści historię konwersacji tego wątku.",
-  "2713f967f437f01d": "Nie udało się usunąć wątku",
   "a2443e01cb5501bc": "Nie udało się cofnąć dokończenia wątku",
   "99b72aeecee88e20": "Nie udało się wybudzić wątku",
   "aaaf9d1c347e7d96": "Nie udało się przypiąć wątku",
@@ -17443,7 +17453,6 @@
       "group"
     ]
   ],
-  "c46d991ad705cc83": "New task group",
   "726c1ca1320813bf": "Failed to move thread",
   "b06495be9eda6e6c": "Nie udało się zmienić kolejności aktywnych wątków",
   "dff11c9fb579760b": "Nie udało się zmienić kolejności przypiętych wątków",
@@ -18878,7 +18887,6 @@
   "62430a10261a50af": "Dokończ wątek",
   "b4ed06cfd051c3f4": "Wybudź wątek",
   "05c1a270adf3cba8": "Uśpij",
-  "92812a3581571f22": "Task group",
   "896296bcdd567133": "Remove from task group",
   "8b6b79702f5776bd": "Zmień nazwę wątku",
   "3c857a9759c68dc6": "Ponowne generowanie…",
@@ -24283,7 +24291,6 @@
   "bfc21e2e57c739c5": "Zezwól na ponowienie",
   "63add4da61975ae9": "Poprzednie żądanie może już działać. Najpierw sprawdź jego wątek. Zezwolić na kolejne wysłanie, które może utworzyć duplikat wątku?",
   "a715ce72da3d53da": "Poczekaj, aż załączniki zakończą przygotowanie, zanim przewiniesz czat.",
-  "980cff31e6185c9d": "Zrób miejsce w kompozytorze na załączniki tej wiadomości przed przewinięciem czatu.",
   "102105bfd68eab6e": "Część repozytoriów nie została przewinięta",
   "e93f78005207c7b9": [
     [
@@ -24318,6 +24325,7 @@
     ]
   ],
   "9148aa99d92e4736": "Nie udało się przywrócić stanu wątku.",
+  "980cff31e6185c9d": "Zrób miejsce w kompozytorze na załączniki tej wiadomości przed przewinięciem czatu.",
   "c1432981b7df3abf": [
     "Dostawca dla ",
     [

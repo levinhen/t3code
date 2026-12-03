@@ -1,5 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, TaskGroupId } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 
 import {
   compareTaskGroups,
@@ -10,7 +12,9 @@ import type {
   ThreadActionMenuId,
   ThreadActionMenuState,
 } from "../components/threadActionMenu.logic";
+import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import {
+  readTaskGroups,
   taskGroupEnvironment,
   useTaskGroups,
   type EnvironmentTaskGroupShell,
@@ -22,6 +26,14 @@ import { useUiStateStore } from "../uiStateStore";
 
 /** Where the sidebar keeps a task group's open state, beside thread subtrees. */
 export const taskGroupExpansionKey = (groupKey: string) => `task-group:${groupKey}`;
+
+const openTaskGroupColors = (
+  groups: ReadonlyArray<EnvironmentTaskGroupShell>,
+  environmentId: EnvironmentId,
+) =>
+  groups
+    .filter((group) => group.environmentId === environmentId && group.archivedAt === null)
+    .map((group) => group.color);
 
 type GroupableThread = Pick<
   EnvironmentThreadShell,
@@ -82,11 +94,7 @@ export function useTaskGroupActions() {
       environmentId,
       input: {
         threadIds: members.map((thread) => thread.id),
-        color: nextTaskGroupColor(
-          taskGroups
-            .filter((group) => group.environmentId === environmentId && group.archivedAt === null)
-            .map((group) => group.color),
-        ),
+        color: nextTaskGroupColor(openTaskGroupColors(taskGroups, environmentId)),
       },
     });
     if (result._tag === "Success") expand(environmentId, result.value.taskGroup.id);
@@ -148,5 +156,32 @@ export function useTaskGroupActions() {
     leaveTaskGroup,
     menuState,
     runMenuAction,
+  };
+}
+
+/**
+ * The task group a draft's thread is created in, making the new group the draft asked for. The
+ * draft keeps the made group, so a send that fails after this retries into it, not a second one.
+ */
+export function useDraftTaskGroupForSend() {
+  const createTaskGroup = useOrchestrationCommand(taskGroupEnvironment.createTaskGroup);
+  const setThreadSubtreeExpanded = useUiStateStore((store) => store.setThreadSubtreeExpanded);
+  return async (
+    draftId: DraftId,
+    environmentId: EnvironmentId,
+  ): Promise<AtomCommandResult<TaskGroupId | null, unknown>> => {
+    const draft = useComposerDraftStore.getState().getDraftSession(draftId);
+    if (!draft?.newTaskGroup) return AsyncResult.success(draft?.taskGroupId ?? null);
+    const result = await createTaskGroup({
+      environmentId,
+      input: { color: nextTaskGroupColor(openTaskGroupColors(readTaskGroups(), environmentId)) },
+    });
+    if (result._tag === "Failure") return AsyncResult.failure(result.cause);
+    const taskGroupId = result.value.taskGroup.id;
+    useComposerDraftStore
+      .getState()
+      .setDraftThreadContext(draftId, { taskGroup: { kind: "existing", taskGroupId } });
+    setThreadSubtreeExpanded(taskGroupExpansionKey(taskGroupKey(environmentId, taskGroupId)), true);
+    return AsyncResult.success(taskGroupId);
   };
 }

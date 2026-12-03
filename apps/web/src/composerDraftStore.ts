@@ -425,6 +425,7 @@ const PersistedDraftThreadState = Schema.Struct({
   ),
   worktreeRepositories: Schema.optionalKey(Schema.Array(Schema.String)),
   taskGroupId: Schema.optionalKey(Schema.String),
+  newTaskGroup: Schema.optionalKey(Schema.Boolean),
   promotedTo: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
@@ -532,6 +533,8 @@ export interface DraftSessionState {
   worktreeRepositories?: ReadonlyArray<string>;
   /** The task group the thread joins when the draft is sent. */
   taskGroupId?: TaskGroupId;
+  /** Sending starts a new task group for the thread; never set beside `taskGroupId`. */
+  newTaskGroup?: true;
   promotedTo?: ScopedThreadRef | null;
 }
 
@@ -540,6 +543,32 @@ export type DraftThreadState = DraftSessionState;
 export interface DraftCheckoutPullRequest {
   readonly url: string;
   readonly branch: string;
+}
+
+/** Which task group a draft's thread joins: none, one that exists, or a new one made on send. */
+export type DraftTaskGroupChoice =
+  | { readonly kind: "none" }
+  | { readonly kind: "existing"; readonly taskGroupId: TaskGroupId }
+  | { readonly kind: "new" };
+
+export function draftTaskGroupChoice(
+  draft: Pick<DraftSessionState, "taskGroupId" | "newTaskGroup"> | null | undefined,
+): DraftTaskGroupChoice {
+  if (draft?.taskGroupId) return { kind: "existing", taskGroupId: draft.taskGroupId };
+  return draft?.newTaskGroup ? { kind: "new" } : { kind: "none" };
+}
+
+function draftTaskGroupFields(
+  choice: DraftTaskGroupChoice,
+): Pick<DraftSessionState, "taskGroupId" | "newTaskGroup"> {
+  switch (choice.kind) {
+    case "existing":
+      return { taskGroupId: choice.taskGroupId };
+    case "new":
+      return { newTaskGroup: true };
+    case "none":
+      return {};
+  }
 }
 
 /**
@@ -654,6 +683,7 @@ interface ComposerDraftStoreState {
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
       worktreeRepositories?: ReadonlyArray<string> | null;
+      taskGroup?: DraftTaskGroupChoice;
     },
   ) => void;
   clearProjectDraftThreadId: (projectRef: ScopedProjectRef) => void;
@@ -1794,6 +1824,7 @@ function createDraftThreadState(
   );
   const taskGroupId =
     options?.taskGroupId === undefined ? existingThread?.taskGroupId : options.taskGroupId;
+  const newTaskGroup = options?.taskGroupId === undefined && existingThread?.newTaskGroup === true;
   return {
     threadId,
     environmentId: projectRef.environmentId,
@@ -1826,7 +1857,7 @@ function createDraftThreadState(
       ? { worktreeRepositories: existingThread.worktreeRepositories }
       : {}),
     // A task spans folders, so switching the draft's project keeps its group.
-    ...(taskGroupId ? { taskGroupId } : {}),
+    ...(taskGroupId ? { taskGroupId } : newTaskGroup ? { newTaskGroup: true as const } : {}),
     promotedTo: null,
   };
 }
@@ -1891,6 +1922,7 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     checkoutPullRequestsEqual(left.checkoutPullRequest, right.checkoutPullRequest) &&
     worktreeRepositoriesEqual(left.worktreeRepositories, right.worktreeRepositories) &&
     left.taskGroupId === right.taskGroupId &&
+    left.newTaskGroup === right.newTaskGroup &&
     scopedThreadRefsEqual(left.promotedTo, right.promotedTo)
   );
 }
@@ -2865,7 +2897,9 @@ function toHydratedDraftThreadState(
       : {}),
     ...(persistedDraftThread.taskGroupId
       ? { taskGroupId: TaskGroupId.make(persistedDraftThread.taskGroupId) }
-      : {}),
+      : persistedDraftThread.newTaskGroup
+        ? { newTaskGroup: true as const }
+        : {}),
     promotedTo: persistedDraftThread.promotedTo
       ? scopeThreadRef(
           persistedDraftThread.promotedTo.environmentId as EnvironmentId,
@@ -3164,7 +3198,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 : {}),
               ...(checkoutPullRequest ? { checkoutPullRequest } : {}),
               ...(worktreeRepositories ? { worktreeRepositories } : {}),
-              ...(existing.taskGroupId ? { taskGroupId: existing.taskGroupId } : {}),
+              ...draftTaskGroupFields(options.taskGroup ?? draftTaskGroupChoice(existing)),
               promotedTo: existing.promotedTo ?? null,
             };
             const isUnchanged =
@@ -3189,6 +3223,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 nextDraftThread.worktreeRepositories,
                 existing.worktreeRepositories,
               ) &&
+              nextDraftThread.taskGroupId === existing.taskGroupId &&
+              nextDraftThread.newTaskGroup === existing.newTaskGroup &&
               scopedThreadRefsEqual(nextDraftThread.promotedTo, existing.promotedTo);
             if (isUnchanged) {
               return state;

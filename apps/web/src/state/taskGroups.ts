@@ -7,6 +7,7 @@ import {
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSnapshotAtom } from "./shell";
 
 export type { EnvironmentTaskGroupShell };
@@ -20,4 +21,8 @@ export const taskGroupEnvironment = createTaskGroupEnvironmentAtoms(connectionAt
 /** Every task group on the enabled environments, archived ones included. */
 export function useTaskGroups(): ReadonlyArray<EnvironmentTaskGroupShell> {
   return useAtomValue(environmentTaskGroups.taskGroupsAtom);
+}
+
+export function readTaskGroups(): ReadonlyArray<EnvironmentTaskGroupShell> {
+  return appAtomRegistry.get(environmentTaskGroups.taskGroupsAtom);
 }

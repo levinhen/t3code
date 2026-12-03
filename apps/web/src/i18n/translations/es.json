@@ -11868,6 +11868,16 @@
       "path"
     ]
   ],
+  "92812a3581571f22": "Task group",
+  "c46d991ad705cc83": "New task group",
+  "aba37574c5045b2a": "No task group",
+  "b743eae6df70d3c1": [
+    "Task group: ",
+    [
+      "label"
+    ]
+  ],
+  "9a3ee5d33c79c51b": "Task groups",
   "32fc3d65c651252d": "Confirmar acción",
   "ba27d9c3929e12cb": "Esta acción requiere tu confirmación.",
   "e74139c17fab1fa1": "Confirmar",
@@ -13460,6 +13470,7 @@
   "98fc8937fe327596": "El título del hilo no puede estar vacío",
   "44d341907571bd4f": "No se pudo cambiar el nombre del hilo",
   "19180f7cff28da58": "No se pudo resolver el hilo",
+  "2713f967f437f01d": "No se pudo eliminar el hilo",
   "5e26a7ec14a66804": [
     "¿Eliminar el hilo \"",
     [
@@ -13468,7 +13479,6 @@
     "\"?"
   ],
   "58be89b53188dea6": "Esto borra de forma permanente el historial de conversación de este hilo.",
-  "2713f967f437f01d": "No se pudo eliminar el hilo",
   "a2443e01cb5501bc": "No se pudo quitar el hilo de resueltos",
   "99b72aeecee88e20": "No se pudo reactivar el hilo",
   "aaaf9d1c347e7d96": "No se pudo fijar el hilo",
@@ -13479,7 +13489,6 @@
       "group"
     ]
   ],
-  "c46d991ad705cc83": "New task group",
   "726c1ca1320813bf": "Failed to move thread",
   "b06495be9eda6e6c": "No se pudieron reordenar los hilos activos",
   "dff11c9fb579760b": "No se pudieron reordenar los hilos fijados",
@@ -14653,7 +14662,6 @@
   "62430a10261a50af": "Resolver hilo",
   "b4ed06cfd051c3f4": "Reactivar hilo",
   "05c1a270adf3cba8": "Posponer",
-  "92812a3581571f22": "Task group",
   "896296bcdd567133": "Remove from task group",
   "8b6b79702f5776bd": "Cambiar nombre del hilo",
   "3c857a9759c68dc6": "Regenerando…",
@@ -19584,7 +19592,6 @@
   "bfc21e2e57c739c5": "Permitir reintento",
   "63add4da61975ae9": "Puede que la solicitud anterior ya se esté ejecutando. Revisa primero su hilo. ¿Permitir otro envío que podría crear un hilo duplicado?",
   "a715ce72da3d53da": "Espera a que terminen de prepararse los adjuntos antes de volver atrás.",
-  "980cff31e6185c9d": "Haz sitio en el cuadro de mensaje para los adjuntos de este mensaje antes de volver atrás.",
   "102105bfd68eab6e": "Algunos repositorios no se revirtieron",
   "e93f78005207c7b9": [
     [
@@ -19607,6 +19614,7 @@
     ]
   ],
   "9148aa99d92e4736": "No se pudo revertir el estado del hilo.",
+  "980cff31e6185c9d": "Haz sitio en el cuadro de mensaje para los adjuntos de este mensaje antes de volver atrás.",
   "c1432981b7df3abf": [
     "El proveedor de ",
     [
