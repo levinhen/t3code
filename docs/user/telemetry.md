@@ -22,10 +22,10 @@ and is never sent.
 Agent feedback lets agents write down problems they hit in T3 Code: a T3 tool or `t3` command that
 did not do what they expected, a confusing instruction, or a missing capability. Reports are saved
 on the machine that runs the agent and are never sent anywhere. Choose a mode in **Agent feedback**
-in **Settings > Labs**:
+in **Settings > Maintenance**:
 
 - **Off**, the default: agents do not see the feedback tools, and `t3 feedback` stops with a
-  message pointing to Labs.
+  message pointing to that setting.
 - **When I ask**: agents save a report only when you ask them to, about anything in T3 Code.
 - **Automatic**: agents also save reports about T3 Code problems they hit on their own, such as a
   T3 tool that failed and made them find another way. These reports carry no outline and no

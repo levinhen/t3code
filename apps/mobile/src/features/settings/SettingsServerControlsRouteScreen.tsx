@@ -43,7 +43,11 @@ import {
   type ScopedMobileSettingsTarget,
 } from "./settings-scoped-server";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
-import { AutoSettleSettingsRows } from "./ThreadSettingsSections";
+import {
+  AgentFeedbackSection,
+  AutoSettleSettingsRows,
+  MachineSettingSection,
+} from "./ThreadSettingsSections";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
@@ -519,6 +523,17 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   }}
                   onChange={write}
                 />
+                {!projectSelected ? (
+                  <MachineSettingSection
+                    title={gt("Fast worktree checkout")}
+                    icon="bolt.circle"
+                    capability="fastWorktreeCheckout"
+                    setting="fastWorktreeCheckout"
+                    description={gt(
+                      "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
+                    )}
+                  />
+                ) : null}
               </>
             ) : null}
 
@@ -596,6 +611,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     />
                   </View>
                 </SettingsSection>
+                {!projectSelected ? <AgentFeedbackSection /> : null}
               </>
             ) : null}
           </>

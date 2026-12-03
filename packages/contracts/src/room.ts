@@ -472,7 +472,7 @@ export class RoomError extends Schema.TaggedError<RoomError>()("RoomError", {
       case "closed":
         return "This room is closed.";
       case "disabled":
-        return "Rooms are off on this server. Turn them on in Settings → Labs.";
+        return "Rooms are off on this server. Turn them on in Settings → Threads.";
       case "invalid":
         return this.problem ?? "The room request is invalid.";
       case "conflict":

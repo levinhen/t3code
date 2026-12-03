@@ -68,6 +68,7 @@ import {
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { scopedIdleCompaction } from "./scopedSettings";
+import { AgentFeedbackRow } from "./AgentFeedbackSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow } from "./SnoozePresetsSettings";
@@ -843,6 +844,59 @@ function AutoSettleDaysInput({
   );
 }
 
+function BoringSidebarRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("boring-sidebar")}
+      description={gt(
+        "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
+      )}
+      control={
+        <Switch
+          checked={settings.boringSidebarEnabled}
+          onCheckedChange={(checked) => updateSettings({ boringSidebarEnabled: Boolean(checked) })}
+          aria-label={gt("Boring sidebar (group by project)")}
+        />
+      }
+    >
+      {settings.boringSidebarEnabled ? (
+        <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
+          <BoringSidebarMultilineRow />
+        </div>
+      ) : null}
+    </SettingsRow>
+  );
+}
+
+function BoringSidebarMultilineRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("boring-sidebar-multiline")}
+      className="px-0 py-2 sm:px-0"
+      description={gt(
+        "Show folder threads on two lines: the title, then the branch, pull request, and agent.",
+      )}
+      control={
+        <Switch
+          checked={settings.boringSidebarMultilineRows}
+          onCheckedChange={(checked) =>
+            updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
+          }
+          aria-label={gt("Two-line folder rows")}
+        />
+      }
+    />
+  );
+}
+
 export function GeneralSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
@@ -914,6 +968,7 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+        <BoringSidebarRow />
         <SettingsRow
           {...setting("project-order")}
           description={<T>Order of projects in the sidebar project picker and command palette.</T>}
@@ -959,7 +1014,7 @@ export function GeneralSettingsPanel() {
           description={
             <T>
               Fold working and monitoring threads into a Working section. They return to the top of
-              the inbox when they need you. The boring sidebar in Labs has no Working section.
+              the inbox when they need you. The boring sidebar has no Working section.
             </T>
           }
           resetAction={
@@ -1932,6 +1987,31 @@ function ScopedCompactIdleThreadsRow() {
   );
 }
 
+function RoomsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("rooms-beta")}
+      settingKeys={["roomsEnabled"]}
+      description={gt(
+        "Turn a task group into a room: its threads ask and answer each other, and you see all of their work in one place. Turning this off stops new rooms; rooms already on keep working.",
+      )}
+      control={
+        <ScopedSwitch
+          settingKeys={["roomsEnabled"]}
+          checked={settings.roomsEnabled}
+          onCheckedChange={(checked) => updateSettings({ roomsEnabled: Boolean(checked) })}
+          aria-label={gt("Rooms")}
+        />
+      }
+    />
+  );
+}
+
 export function ThreadsSettingsPanel() {
   const setting = useSearchableSetting();
   const messages = useMessages();
@@ -2206,6 +2286,10 @@ export function ThreadsSettingsPanel() {
           ) : null}
         </SettingsSection>
       ) : null}
+
+      <SettingsSection id="task-groups" title={gt("Task groups")}>
+        <RoomsRow />
+      </SettingsSection>
 
       <SettingsSection id="text-generation" title={gt("Text generation")}>
         <SettingsRow
@@ -2518,6 +2602,7 @@ export function MaintenanceSettingsPanel() {
             </Button>
           }
         />
+        <AgentFeedbackRow />
       </SettingsSection>
     </SettingsPageContainer>
   );

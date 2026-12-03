@@ -509,16 +509,16 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
-    to: "/settings/labs",
-    searchTerms: [msg("beta folders project tree classic sidebar")],
+    to: "/settings/general",
+    searchTerms: [msg("folders project tree classic sidebar")],
   },
   {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
-    to: "/settings/labs",
+    to: "/settings/general",
     // Shown inside the boring sidebar row only while it is on, so search lands on the parent.
     targetId: "boring-sidebar",
-    searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
+    searchTerms: [msg("boring sidebar folder rows multiline branch pull request details")],
   },
   {
     id: "task-group-folders",
@@ -581,9 +581,9 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "rooms-beta",
     title: msg("Rooms"),
-    to: "/settings/labs",
+    to: "/settings/threads",
     scope: "environment",
-    searchTerms: [msg("beta room group chat task group agents talk to each other mention")],
+    searchTerms: [msg("room group chat task group agents talk to each other mention")],
   },
   {
     id: "prompt-suggestions-beta",
@@ -604,10 +604,10 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "worktree-fast-checkout",
     title: msg("Fast worktree checkout"),
-    to: "/settings/labs",
+    to: "/settings/worktrees",
     scope: "environment",
     fastWorktreeCheckoutOnly: true,
-    searchTerms: [msg("beta fast worktree checkout clone apfs copy-on-write cache macos speed")],
+    searchTerms: [msg("fast worktree checkout clone apfs copy-on-write cache macos speed")],
   },
   {
     id: "voice-transcription-destination",
@@ -1029,7 +1029,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "agent-feedback",
     title: msg("Agent feedback"),
-    to: "/settings/labs",
+    to: "/settings/maintenance",
     scope: "environment-defaults",
     agentFeedbackOnly: true,
     searchTerms: [

@@ -47,8 +47,8 @@ export function SettingsLabsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        <MachineBetaSection
-          title={gt("Linked environments")}
+        <MachineSettingSection
+          title={gt("Beta: {feature}", { feature: gt("Linked environments") })}
           icon="link"
           capability="peerLinks"
           setting="linkedEnvironmentsEnabled"
@@ -56,16 +56,6 @@ export function SettingsLabsRouteScreen() {
             "Let agents on a machine work on your other machines, and theirs on it. Turn it on for each machine. While off, nothing new starts over a link; running tasks finish.",
           )}
         />
-        <MachineBetaSection
-          title={gt("Fast worktree checkout")}
-          icon="bolt.circle"
-          capability="fastWorktreeCheckout"
-          setting="fastWorktreeCheckout"
-          description={gt(
-            "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
-          )}
-        />
-        <AgentFeedbackSection />
       </ScrollView>
     </SettingsScreen>
   );
@@ -264,7 +254,7 @@ export function NewThreadSettingsSection() {
   );
 }
 
-type MachineBetaSetting = "linkedEnvironmentsEnabled" | "fastWorktreeCheckout";
+type MachineSetting = "linkedEnvironmentsEnabled" | "fastWorktreeCheckout";
 
 const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
   readonly mode: AgentFeedbackMode;
@@ -285,7 +275,7 @@ const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
 ];
 
 /** One choice list per connected machine that offers it, since each machine's own setting decides. */
-function AgentFeedbackSection() {
+export function AgentFeedbackSection() {
   const gt = useGT();
   const m = useMessages();
   const { environments } = useEnvironments();
@@ -296,7 +286,7 @@ function AgentFeedbackSection() {
   );
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    label: "agentFeedback beta update",
+    label: "agentFeedback update",
     reportFailure: true,
   });
   if (supported.length === 0) return null;
@@ -311,8 +301,8 @@ function AgentFeedbackSection() {
             key={environment.environmentId}
             title={
               supported.length === 1
-                ? gt("Beta: Agent feedback")
-                : gt("Beta: Agent feedback · {label}", { label: environment.label })
+                ? gt("Agent feedback")
+                : gt("Agent feedback · {label}", { label: environment.label })
             }
             {...(managed
               ? { footer: gt("Managed by {organization}.", { organization: policy?.organization }) }
@@ -342,15 +332,15 @@ function AgentFeedbackSection() {
           Reports stay on the machine and are sent nowhere. A report you ask for is shown to you
           first in a card, with an outline of recent turns. Turn on Include the conversation there
           to add the messages of the turns the report is about. To have an agent analyze new
-          reports, choose a project in the Labs settings on desktop or web.
+          reports, choose a project in the Maintenance settings on desktop or web.
         </T>
       </Text>
     </View>
   );
 }
 
-/** One switch per connected machine that offers the beta, since each machine's own setting decides. */
-function MachineBetaSection({
+/** One switch per connected machine that offers the setting, since each machine's own setting decides. */
+export function MachineSettingSection({
   title,
   icon,
   capability,
@@ -360,7 +350,7 @@ function MachineBetaSection({
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
   readonly capability: "peerLinks" | "fastWorktreeCheckout";
-  readonly setting: MachineBetaSetting;
+  readonly setting: MachineSetting;
   readonly description: string;
 }) {
   const gt = useGT();
@@ -372,13 +362,13 @@ function MachineBetaSection({
   );
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    label: `${setting} beta update`,
+    label: `${setting} update`,
     reportFailure: true,
   });
   if (supported.length === 0) return null;
   return (
     <View className="gap-3">
-      <SettingsSection title={gt("Beta: {feature}", { feature: title })}>
+      <SettingsSection title={title}>
         {supported.map((environment) => {
           const policy = environment.serverConfig?.managedPolicy;
           const managed = isManagedSettingPath(policy, setting);

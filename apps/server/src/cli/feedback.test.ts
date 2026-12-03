@@ -81,7 +81,7 @@ const expectOneLine = (args: ReadonlyArray<string>, baseDir: string, stderr: str
     );
   });
 
-it.effect("points to Labs only when the server hides the feedback tool", () =>
+it.effect("points to settings only when the server hides the feedback tool", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;

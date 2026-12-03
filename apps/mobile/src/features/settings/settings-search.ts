@@ -161,20 +161,20 @@ const SETTINGS_SEARCH_TERMS = {
     msg("branch prefix", { $context: "settings search keyword" }),
     msg("submodules", { $context: "settings search keyword" }),
     msg("start from remote", { $context: "settings search keyword" }),
+    msg("fast worktree checkout", { $context: "settings search keyword" }),
+    msg("clone cache", { $context: "settings search keyword" }),
   ],
   SettingsLabs: [
     msg("beta", { $context: "settings search keyword" }),
     msg("linked environments", { $context: "settings search keyword" }),
     msg("link machine", { $context: "settings search keyword" }),
-    msg("fast worktree checkout", { $context: "settings search keyword" }),
-    msg("clone cache", { $context: "settings search keyword" }),
-    msg("agent feedback", { $context: "settings search keyword" }),
   ],
   SettingsEnvironmentMaintenance: [
     msg("updates", { $context: "settings search keyword" }),
     msg("provider updates", { $context: "settings search keyword" }),
     msg("restart", { $context: "settings search keyword" }),
     msg("manage environments", { $context: "settings search keyword" }),
+    msg("agent feedback", { $context: "settings search keyword" }),
   ],
   SettingsAbout: [
     msg("version", { $context: "settings search keyword" }),

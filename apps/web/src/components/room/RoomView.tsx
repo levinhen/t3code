@@ -138,7 +138,7 @@ export function RoomView(props: {
                         Turn it on to let its threads talk to each other and to you in one place.
                       </T>
                     ) : (
-                      <T>Turn on Rooms in Settings → Labs on this server first.</T>
+                      <T>Turn on Rooms in Settings → Threads on this server first.</T>
                     )}
                   </AlertDescription>
                   {roomsEnabled && canOperate ? (

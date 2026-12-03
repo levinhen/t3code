@@ -43,7 +43,7 @@ export function refreshRoom(environmentId: EnvironmentId, roomId: TaskGroupId): 
   appAtomRegistry.refresh(roomEnvironment.room({ environmentId, input: { roomId } }));
 }
 
-/** Connected environments whose server lets a task group turn room chat on (Labs). */
+/** Connected environments whose server lets a task group turn room chat on. */
 export function useRoomEnvironmentIds(): ReadonlyArray<EnvironmentId> {
   const connectedIds = useConnectedEnvironmentIds();
   const configs = useServerConfigs();

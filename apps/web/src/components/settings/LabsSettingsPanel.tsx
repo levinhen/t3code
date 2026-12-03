@@ -1,27 +1,18 @@
-import { msg } from "gt-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAuth } from "@clerk/react";
 import { Link } from "@tanstack/react-router";
-import {
-  AgentFeedbackAnalysisInterval,
-  AgentFeedbackMode,
-  type EnvironmentId,
-  type ProjectId,
-} from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { Button } from "../ui/button";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
-import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
+import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
-import { useProjects } from "~/state/entities";
 
 /** Features still settling in. */
 export function LabsSettingsPanel() {
@@ -29,72 +20,15 @@ export function LabsSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt("Beta")}>
-        <BoringSidebarRow />
         <TaskGroupFoldersRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
-        <RoomsRow />
         <PromptSuggestionsRow />
         <SimlockHostsRow />
-        <FastWorktreeCheckoutRow />
-        <AgentFeedbackRow />
       </SettingsSection>
     </SettingsPageContainer>
-  );
-}
-
-function BoringSidebarRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      {...searchableSetting("boring-sidebar")}
-      description={gt(
-        "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
-      )}
-      control={
-        <Switch
-          checked={settings.boringSidebarEnabled}
-          onCheckedChange={(checked) => updateSettings({ boringSidebarEnabled: Boolean(checked) })}
-          aria-label={gt("Boring sidebar (group by project)")}
-        />
-      }
-    >
-      {settings.boringSidebarEnabled ? (
-        <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
-          <BoringSidebarMultilineRow />
-        </div>
-      ) : null}
-    </SettingsRow>
-  );
-}
-
-function BoringSidebarMultilineRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      {...searchableSetting("boring-sidebar-multiline")}
-      className="px-0 py-2 sm:px-0"
-      description={gt(
-        "Show folder threads on two lines: the title, then the branch, pull request, and agent.",
-      )}
-      control={
-        <Switch
-          checked={settings.boringSidebarMultilineRows}
-          onCheckedChange={(checked) =>
-            updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
-          }
-          aria-label={gt("Two-line folder rows")}
-        />
-      }
-    />
   );
 }
 
@@ -248,31 +182,6 @@ function WorkflowsRow() {
   );
 }
 
-function RoomsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("rooms-beta")}
-      settingKeys={["roomsEnabled"]}
-      description={gt(
-        "Turn a task group into a room: its threads ask and answer each other, and you see all of their work in one place. Turning this off stops new rooms; rooms already on keep working.",
-      )}
-      control={
-        <ScopedSwitch
-          settingKeys={["roomsEnabled"]}
-          checked={settings.roomsEnabled}
-          onCheckedChange={(checked) => updateSettings({ roomsEnabled: Boolean(checked) })}
-          aria-label={gt("Rooms")}
-        />
-      }
-    />
-  );
-}
-
 function PromptSuggestionsRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -339,228 +248,5 @@ function SimlockHostsRow() {
         />
       }
     />
-  );
-}
-
-/** Shows only when every machine in scope is a Mac, since only macOS servers honor it. */
-function FastWorktreeCheckoutRow() {
-  const searchableSetting = useSearchableSetting();
-  const { scope, connectedEnvironments } = useSettingsScope();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  if (
-    scope.kind === "project" ||
-    scope.kind === "checkout" ||
-    connectedEnvironments.length === 0 ||
-    connectedEnvironments.some(
-      (environment) =>
-        environment.serverConfig?.environment.capabilities.fastWorktreeCheckout !== true,
-    )
-  )
-    return null;
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("worktree-fast-checkout")}
-      settingKeys={["fastWorktreeCheckout"]}
-      description={gt(
-        "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
-      )}
-      control={
-        <ScopedSwitch
-          settingKeys={["fastWorktreeCheckout"]}
-          checked={settings.fastWorktreeCheckout}
-          onCheckedChange={(checked) => updateSettings({ fastWorktreeCheckout: Boolean(checked) })}
-          aria-label={gt("Fast worktree checkout")}
-        />
-      }
-    />
-  );
-}
-
-/** Shows only when every machine in scope honors it; older servers drop the setting. */
-const AGENT_FEEDBACK_MODES = AgentFeedbackMode.literals;
-const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string> = {
-  off: msg("Off"),
-  "on-request": msg("When I ask"),
-  auto: msg("Automatic"),
-};
-const AGENT_FEEDBACK_MODE_DESCRIPTIONS: Record<AgentFeedbackMode, string> = {
-  off: msg("Agents save no feedback."),
-  "on-request": msg(
-    "When you ask, agents show you a short report about T3 Code and save it on this machine if you approve. Nothing is sent anywhere.",
-  ),
-  auto: msg(
-    "Agents also save reports about T3 Code problems they hit on their own, such as a T3 tool that failed. Nothing is sent anywhere.",
-  ),
-};
-const AGENT_FEEDBACK_ANALYSIS_INTERVAL_LABELS: Record<AgentFeedbackAnalysisInterval, string> = {
-  daily: msg("Daily"),
-  weekly: msg("Weekly"),
-};
-const NO_ANALYSIS_PROJECT = "none";
-
-function AgentFeedbackRow() {
-  const searchableSetting = useSearchableSetting();
-  const { scope, connectedEnvironments, targets } = useSettingsScope();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  const m = useMessages();
-  // Each machine keeps its own analysis project, so only the mode is compared across machines.
-  const firstMode = targets[0]?.settings.agentFeedback.mode;
-  const mixed = targets.some((target) => target.settings.agentFeedback.mode !== firstMode);
-  if (
-    scope.kind === "project" ||
-    scope.kind === "checkout" ||
-    connectedEnvironments.length === 0 ||
-    connectedEnvironments.some(
-      (environment) => environment.serverConfig?.environment.capabilities.agentFeedback !== true,
-    )
-  )
-    return null;
-  const [onlyEnvironment] = connectedEnvironments;
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("agent-feedback")}
-      settingKeys={["agentFeedback"]}
-      description={
-        mixed
-          ? gt("The selected machines use different agent feedback modes.")
-          : m(AGENT_FEEDBACK_MODE_DESCRIPTIONS[settings.agentFeedback.mode])
-      }
-      control={
-        <Select
-          value={mixed ? null : settings.agentFeedback.mode}
-          onValueChange={(mode) => {
-            if (mode !== null) updateSettings({ agentFeedback: { mode } });
-          }}
-        >
-          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt("Agent feedback")}>
-            <SelectValue>
-              {(mode: AgentFeedbackMode | null) =>
-                mode === null ? gt("Mixed") : m(AGENT_FEEDBACK_MODE_LABELS[mode])
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectPopup align="end" alignItemWithTrigger={false}>
-            {AGENT_FEEDBACK_MODES.map((mode) => (
-              <SelectItem key={mode} hideIndicator value={mode}>
-                {m(AGENT_FEEDBACK_MODE_LABELS[mode])}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-      }
-    >
-      {/* Projects belong to one machine, so the analysis is chosen per machine. */}
-      {!mixed &&
-      settings.agentFeedback.mode !== "off" &&
-      connectedEnvironments.length === 1 &&
-      onlyEnvironment !== undefined ? (
-        <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
-          <AgentFeedbackAnalysisRows environmentId={onlyEnvironment.environmentId} />
-        </div>
-      ) : null}
-    </SettingsRow>
-  );
-}
-
-function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentId }) {
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  const m = useMessages();
-  const projects = useProjects().filter(
-    (project) => project.environmentId === props.environmentId && project.isScratch !== true,
-  );
-  const { analysisProjectId, analysisInterval } = settings.agentFeedback;
-  const chosen = projects.find((project) => project.id === analysisProjectId);
-  return (
-    <>
-      <SettingsRow
-        title={gt("Analyze reports in")}
-        className="px-0 py-2 sm:px-0"
-        description={gt(
-          "New reports wait on this machine. When there are any, an agent in this project reads them and replies with an analysis in a new thread. Checking for reports starts no agent.",
-        )}
-        control={
-          <Select
-            value={analysisProjectId ?? NO_ANALYSIS_PROJECT}
-            onValueChange={(value) => {
-              if (value === null) return;
-              updateSettings({
-                agentFeedback: {
-                  analysisProjectId: value === NO_ANALYSIS_PROJECT ? null : (value as ProjectId),
-                },
-              });
-            }}
-          >
-            <SelectTrigger
-              size="sm"
-              className="w-full sm:w-40"
-              aria-label={gt("Project that analyzes agent feedback")}
-            >
-              <SelectValue>
-                {(value: string | null) =>
-                  value === null || value === NO_ANALYSIS_PROJECT
-                    ? gt("Don't analyze")
-                    : (chosen?.title ?? gt("Removed project"))
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectPopup align="end" alignItemWithTrigger={false}>
-              <SelectItem hideIndicator value={NO_ANALYSIS_PROJECT}>
-                {gt("Don't analyze")}
-              </SelectItem>
-              {projects.map((project) => (
-                <SelectItem key={project.id} hideIndicator value={project.id}>
-                  {project.title}
-                </SelectItem>
-              ))}
-            </SelectPopup>
-          </Select>
-        }
-      />
-      {analysisProjectId !== null ? (
-        <SettingsRow
-          title={gt("How often to analyze")}
-          className="px-0 py-2 sm:px-0"
-          description={gt(
-            "Starts at most one analysis per interval, and only when there are new reports. The first starts within an hour.",
-          )}
-          control={
-            <Select
-              value={analysisInterval}
-              onValueChange={(interval) => {
-                if (interval !== null)
-                  updateSettings({ agentFeedback: { analysisInterval: interval } });
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="w-full sm:w-40"
-                aria-label={gt("How often agent feedback is analyzed")}
-              >
-                <SelectValue>
-                  {(interval: AgentFeedbackAnalysisInterval | null) =>
-                    interval === null ? null : m(AGENT_FEEDBACK_ANALYSIS_INTERVAL_LABELS[interval])
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                {AgentFeedbackAnalysisInterval.literals.map((interval) => (
-                  <SelectItem key={interval} hideIndicator value={interval}>
-                    {m(AGENT_FEEDBACK_ANALYSIS_INTERVAL_LABELS[interval])}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          }
-        />
-      ) : null}
-    </>
   );
 }
