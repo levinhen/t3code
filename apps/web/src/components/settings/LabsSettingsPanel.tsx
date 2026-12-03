@@ -1,16 +1,31 @@
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAuth } from "@clerk/react";
 import { Link } from "@tanstack/react-router";
+import {
+  DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
+  MAX_WORKFLOW_SKIPPED_RUNS_KEPT,
+} from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { Button } from "../ui/button";
+import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Switch } from "../ui/switch";
+import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { ScopedSwitch } from "./ScopedSwitch";
-import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SettingResetButton,
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  useScopedSettings,
+  useScopedSettingsMixed,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
 
@@ -19,18 +34,20 @@ export function LabsSettingsPanel() {
   const gt = useGT();
   return (
     <SettingsPageContainer>
-      <SettingsSection id="beta" title={gt("Beta")}>
+      <SettingsSection id="beta" title={gt`Beta`}>
         <TaskGroupFoldersRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
+        <WorkflowSkippedRunsRow />
         <PromptSuggestionsRow />
         <SimlockHostsRow />
       </SettingsSection>
     </SettingsPageContainer>
   );
 }
+
 
 function TaskGroupFoldersRow() {
   const searchableSetting = useSearchableSetting();
@@ -40,16 +57,14 @@ function TaskGroupFoldersRow() {
   return (
     <SettingsRow
       {...searchableSetting("task-group-folders")}
-      description={gt(
-        "Split each task group in the sidebar by working folder, with a new-thread button for each folder. Off, a group lists its threads in one run, like a tab group.",
-      )}
+      description={gt`Split each task group in the sidebar by working folder, with a new-thread button for each folder. Off, a group lists its threads in one run, like a tab group.`}
       control={
         <Switch
           checked={settings.taskGroupDirectoryGroupingEnabled}
           onCheckedChange={(checked) =>
             updateSettings({ taskGroupDirectoryGroupingEnabled: Boolean(checked) })
           }
-          aria-label={gt("Task group folders")}
+          aria-label={gt`Task group folders`}
         />
       }
     />
@@ -67,9 +82,7 @@ function GuestLinksRowWithSignIn() {
   return (
     <SettingsRow
       {...searchableSetting("guest-links")}
-      description={gt(
-        "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.",
-      )}
+      description={gt`Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.`}
       control={
         <Button size="sm" variant="outline" onClick={openAuthPrompt}>
           <T>Sign in</T>
@@ -116,7 +129,7 @@ function GuestLinksRow() {
           settingKeys={["guestSharingEnabled"]}
           checked={settings.guestSharingEnabled}
           onCheckedChange={(checked) => updateSettings({ guestSharingEnabled: Boolean(checked) })}
-          aria-label={gt("Guest links")}
+          aria-label={gt`Guest links`}
         />
       }
     />
@@ -150,7 +163,7 @@ function LinkedEnvironmentsRow() {
           onCheckedChange={(checked) =>
             updateSettings({ linkedEnvironmentsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Linked environments")}
+          aria-label={gt`Linked environments`}
         />
       }
     />
@@ -167,21 +180,71 @@ function WorkflowsRow() {
       serverScoped
       {...searchableSetting("workflows-beta")}
       settingKeys={["workflowsEnabled"]}
-      description={gt(
-        "Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
-      )}
+      description={gt`Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.`}
       control={
         <ScopedSwitch
           settingKeys={["workflowsEnabled"]}
           checked={settings.workflowsEnabled}
           onCheckedChange={(checked) => updateSettings({ workflowsEnabled: Boolean(checked) })}
-          aria-label={gt("Workflows")}
+          aria-label={gt`Workflows`}
         />
       }
     />
   );
 }
 
+const NO_GROUPING: Intl.NumberFormatOptions = { useGrouping: false };
+
+export function WorkflowSkippedRunsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const mixed = useScopedSettingsMixed(["workflowSkippedRunsKept"]);
+  const gt = useGT();
+  if (!settings.workflowsEnabled) return null;
+  const kept = settings.workflowSkippedRunsKept;
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("workflow-skipped-runs")}
+      settingKeys={["workflowSkippedRunsKept"]}
+      description={gt`How many skipped runs each workflow keeps in its history. Older skipped runs are deleted; runs that did something are always kept.`}
+      resetAction={
+        mixed || kept !== DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset skipped runs kept to default`}
+            onClick={() =>
+              updateSettings({ workflowSkippedRunsKept: DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT })
+            }
+          />
+        ) : null
+      }
+      control={
+        <div className="w-24">
+          <NumberField
+            value={mixed ? null : kept}
+            min={0}
+            max={MAX_WORKFLOW_SKIPPED_RUNS_KEPT}
+            format={NO_GROUPING}
+            size="sm"
+            onValueCommitted={(value) => {
+              if (value === null || !Number.isInteger(value) || (!mixed && value === kept)) return;
+              updateSettings({ workflowSkippedRunsKept: value });
+            }}
+          >
+            <NumberFieldGroup>
+              <NumberFieldInput
+                aria-label={gt`Skipped runs kept`}
+                placeholder={mixed ? gt`Mixed` : undefined}
+                onKeyDown={commitNumberFieldOnEnter}
+              />
+            </NumberFieldGroup>
+          </NumberField>
+        </div>
+      }
+    />
+  );
+}
 function PromptSuggestionsRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -192,9 +255,7 @@ function PromptSuggestionsRow() {
       serverScoped
       {...searchableSetting("prompt-suggestions-beta")}
       settingKeys={["promptSuggestionsEnabled"]}
-      description={gt(
-        "Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.",
-      )}
+      description={gt`Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.`}
       control={
         <ScopedSwitch
           settingKeys={["promptSuggestionsEnabled"]}
@@ -202,7 +263,7 @@ function PromptSuggestionsRow() {
           onCheckedChange={(checked) =>
             updateSettings({ promptSuggestionsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Suggest next prompt")}
+          aria-label={gt`Suggest next prompt`}
         />
       }
     />
@@ -244,7 +305,7 @@ function SimlockHostsRow() {
           onCheckedChange={(checked) =>
             updateSettings({ simlockDeviceHostsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Simlock device hosts")}
+          aria-label={gt`Simlock device hosts`}
         />
       }
     />

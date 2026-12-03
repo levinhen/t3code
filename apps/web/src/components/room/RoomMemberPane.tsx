@@ -25,7 +25,7 @@ export function RoomMemberPane(props: {
   return (
     <aside
       className="hidden w-[min(34rem,45%)] shrink-0 flex-col border-s bg-background lg:flex"
-      aria-label={gt("{name}'s thread", { name: speaker.name })}
+      aria-label={gt`${{ name: speaker.name }}'s thread`}
       data-testid="room-member-pane"
     >
       <div className="flex h-(--workspace-header-height,3rem) shrink-0 items-center gap-2 border-b px-3">
@@ -49,7 +49,7 @@ export function RoomMemberPane(props: {
         <Button
           size="icon-xs"
           variant="ghost-muted"
-          aria-label={gt("Close the member's thread")}
+          aria-label={gt`Close the member's thread`}
           onClick={props.onClose}
         >
           <XIcon aria-hidden />

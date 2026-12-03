@@ -151,8 +151,9 @@ export const checkFeedbackAnalysis = Effect.fn("FeedbackAnalysis.check")(functio
   const fitted = fitReports(
     rows.map((row) => ({ ...row, userRequested: row.userRequested === 1 })),
   );
-  const first = fitted.reports[0]!;
-  const lastReport = fitted.reports.at(-1)!;
+  const [first, ...rest] = fitted.reports;
+  if (first === undefined) return;
+  const lastReport = rest.at(-1) ?? first;
   // Named by the batch, so a launch retried after a crash replays instead of starting another.
   const key = `${first.id}:${lastReport.id}`;
   const launched = yield* (yield* ThreadLaunch.ThreadLaunchService).launch({
@@ -173,15 +174,18 @@ export const checkFeedbackAnalysis = Effect.fn("FeedbackAnalysis.check")(functio
     creationSource: "server",
   });
   const startedAt = DateTime.formatIso(now);
-  const [row, ...more] = fitted.reports.map((report) => ({
-    report_id: report.id,
-    thread_id: launched.threadId,
-    started_at: startedAt,
-  }));
-  yield* sql`INSERT INTO fork_agent_feedback_analysis ${sql.insert([row!, ...more])}`;
+  const analysisRows = [
+    { report_id: first.id, thread_id: launched.threadId, started_at: startedAt },
+    ...rest.map((report) => ({
+      report_id: report.id,
+      thread_id: launched.threadId,
+      started_at: startedAt,
+    })),
+  ] as const;
+  yield* sql`INSERT INTO fork_agent_feedback_analysis ${sql.insert(analysisRows)}`;
   yield* Effect.logInfo("Started agent feedback analysis", {
     threadId: launched.threadId,
-    reports: fitted.reports.length,
+    reports: analysisRows.length,
   });
 });
 

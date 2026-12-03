@@ -109,7 +109,7 @@ export function RoomView(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const roomsEnabled = useRoomEnvironmentIds().includes(environmentId);
   const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
-  const title = group?.title ?? gt("Room");
+  const title = group?.title ?? gt`Room`;
 
   const room = AsyncResult.isSuccess(result) ? result.value : null;
   return (
@@ -196,7 +196,7 @@ function SharedFolderToggle(props: { readonly pressed: boolean; readonly onClick
       size="icon-xs"
       variant="ghost"
       aria-pressed={props.pressed}
-      aria-label={gt("Shared folder")}
+      aria-label={gt`Shared folder`}
       onClick={props.onClick}
     >
       <FolderIcon aria-hidden />
@@ -329,7 +329,7 @@ function LoadedRoomView(props: {
   };
   /** Why a woken member has not started yet, for the request it waits on. */
   const waitingLabelOf = (threadId: ThreadId) =>
-    activeRunOf(shellOf(threadId)) === null ? null : gt("waits for its current turn to end");
+    activeRunOf(shellOf(threadId)) === null ? null : gt`waits for its current turn to end`;
   const roster: ReadonlyArray<RoomRosterMember> = room.members.map((member, index) => {
     const shell = shellOf(member.threadId);
     const projection = projectionOf(member.threadId);
@@ -371,12 +371,12 @@ function LoadedRoomView(props: {
       environmentId,
       input: { roomId, operationId: randomUUID(), expectedVersion: state.version, action },
     });
-    reportFailure(result, gt("The room could not be changed. Try again."));
+    reportFailure(result, gt`The room could not be changed. Try again.`);
     return result._tag === "Success";
   };
   const saveNotice = async (text: string, expectedRevision: number) => {
     const result = await setNotice({ environmentId, input: { roomId, text, expectedRevision } });
-    reportFailure(result, gt("The notice was not saved. Try again."));
+    reportFailure(result, gt`The notice was not saved. Try again.`);
     return result._tag === "Success";
   };
   const send = async (input: {
@@ -405,7 +405,7 @@ function LoadedRoomView(props: {
             }),
       },
     });
-    reportFailure(result, gt("The message was not sent. Try again."));
+    reportFailure(result, gt`The message was not sent. Try again.`);
     if (result._tag === "Success") setReply(null);
     return result._tag === "Success";
   };
@@ -429,7 +429,7 @@ function LoadedRoomView(props: {
     void updateMember({
       environmentId,
       input: { roomId, threadId, action: { type, seq } },
-    }).then((result) => reportFailure(result, gt("The member could not be woken. Try again.")));
+    }).then((result) => reportFailure(result, gt`The member could not be woken. Try again.`));
 
   const besideMember = room.members.find((member) => member.threadId === besideThreadId);
   const filesBeside = folder !== null && props.filesOpen && besideMember === undefined;
@@ -447,7 +447,7 @@ function LoadedRoomView(props: {
             )}
             {open && state.pausedAt !== null ? (
               <Badge variant="warning">
-                {state.pauseReason === "budget" ? gt("Paused at budget") : gt("Paused")}
+                {state.pauseReason === "budget" ? gt`Paused at budget` : gt`Paused`}
               </Badge>
             ) : null}
             {open ? (
@@ -498,7 +498,7 @@ function LoadedRoomView(props: {
                 variant="ghost"
                 onClick={() =>
                   void closeRoom({ environmentId, input: { roomId } }).then((result) =>
-                    reportFailure(result, gt("The room could not be closed. Try again.")),
+                    reportFailure(result, gt`The room could not be closed. Try again.`),
                   )
                 }
               >
@@ -533,7 +533,7 @@ function LoadedRoomView(props: {
             size="icon-xs"
             variant="ghost"
             aria-pressed={rosterOpen && besideMember === undefined && !filesBeside}
-            aria-label={gt("Members")}
+            aria-label={gt`Members`}
             onClick={() => {
               // With a member's thread or the shared folder beside the room, this brings the roster back.
               if (besideMember !== undefined || filesBeside) {
@@ -590,8 +590,8 @@ function LoadedRoomView(props: {
                       speakerOf(message.author.threadId, message.author.handle, null),
                     )
                   : message.author.type === "user"
-                    ? gt("you")
-                    : gt("system"),
+                    ? gt`you`
+                    : gt`system`,
               mention: message.author.type === "agent" ? message.author.handle : null,
             })
           }
@@ -651,7 +651,7 @@ function LoadedRoomView(props: {
             void updateMember({
               environmentId,
               input: { roomId, threadId, action: { type: "rename", displayName } },
-            }).then((result) => reportFailure(result, gt("That name could not be used.")))
+            }).then((result) => reportFailure(result, gt`That name could not be used.`))
           }
           onMute={(threadId, muted) =>
             void updateMember({

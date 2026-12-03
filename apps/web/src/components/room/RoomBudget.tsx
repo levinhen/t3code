@@ -48,8 +48,8 @@ export function RoomBudget(props: {
       <PopoverTrigger render={<Button size="xs" variant="ghost-muted" data-testid="room-budget" />}>
         <span className="tabular-nums">
           {batch === null
-            ? gt("{granted} wakes", { granted: state.budgetPerBatch })
-            : gt("{used}/{granted} wakes", { used: batch.used, granted: batch.granted })}
+            ? gt`${{ granted: state.budgetPerBatch }} wakes`
+            : gt`${{ used: batch.used }}/${{ granted: batch.granted }} wakes`}
         </span>
       </PopoverTrigger>
       <PopoverPopup align="start" className="w-80">
@@ -82,14 +82,14 @@ export function RoomBudget(props: {
               onValueChange={setDraft}
             >
               <NumberFieldGroup>
-                <NumberFieldDecrement aria-label={gt("Decrease")} />
+                <NumberFieldDecrement aria-label={gt`Decrease`} />
                 <NumberFieldInput
-                  aria-label={gt("Wakes per message")}
+                  aria-label={gt`Wakes per message`}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") void save();
                   }}
                 />
-                <NumberFieldIncrement aria-label={gt("Increase")} />
+                <NumberFieldIncrement aria-label={gt`Increase`} />
               </NumberFieldGroup>
             </NumberField>
             <Button

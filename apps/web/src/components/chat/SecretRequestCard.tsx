@@ -44,6 +44,7 @@ import {
   ShieldCheckIcon,
 } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 
 import { useEnvironmentQuery } from "../../state/query";
 import { secretVaultEnvironment } from "../../state/secretVault";
@@ -206,7 +207,7 @@ function PendingVaultRequest(props: {
       >
         <DialogPopup className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{gt("Add a secret for the agent")}</DialogTitle>
+            <DialogTitle>{gt`Add a secret for the agent`}</DialogTitle>
             <DialogDescription>
               <T>
                 It searched for <Var>{item.label}</Var> and found nothing saved.
@@ -532,10 +533,22 @@ function SecretRequestField(props: {
   const { input } = props;
   const gt = useGT();
   const [revealed, setRevealed] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const masked = input.secret && !revealed;
+  const toggleRevealed = () => {
+    const field = inputRef.current;
+    const start = field?.selectionStart ?? null;
+    const end = field?.selectionEnd ?? null;
+    flushSync(() => setRevealed((current) => !current));
+    // After a click changes a focused input's type, Chromium moves the caret to the
+    // start unless the new type is laid out before the selection is restored.
+    field?.getBoundingClientRect();
+    field?.setSelectionRange(start, end);
+  };
   const control = (
     <InputGroup>
       <InputGroupInput
+        ref={inputRef}
         id={props.id}
         // A CSS-masked text field still exposes its value to screen readers.
         type={masked ? "password" : "text"}
@@ -559,12 +572,12 @@ function SecretRequestField(props: {
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={gt("Show {label}", { label: input.label })}
+            aria-label={gt`Show ${{ label: input.label }}`}
             aria-pressed={revealed}
             disabled={props.disabled}
             // Keep focus, and the caret, in the input.
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setRevealed((current) => !current)}
+            onClick={toggleRevealed}
           >
             {revealed ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
           </Button>

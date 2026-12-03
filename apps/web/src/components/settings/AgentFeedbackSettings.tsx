@@ -4,7 +4,7 @@ import {
   type EnvironmentId,
   type ProjectId,
 } from "@t3tools/contracts";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, type Msg, useGT, useMessages } from "gt-react";
 
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SettingsRow } from "./settingsLayout";
@@ -14,24 +14,21 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { useProjects } from "~/state/entities";
 
 const AGENT_FEEDBACK_MODES = AgentFeedbackMode.literals;
-const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string> = {
-  off: msg("Off"),
-  "on-request": msg("When I ask"),
-  auto: msg("Automatic"),
+const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string | Msg> = {
+  off: msg`Off`,
+  "on-request": msg`When I ask`,
+  auto: msg`Automatic`,
 };
-const AGENT_FEEDBACK_MODE_DESCRIPTIONS: Record<AgentFeedbackMode, string> = {
-  off: msg("Agents save no feedback."),
-  "on-request": msg(
-    "When you ask, agents show you a short report about T3 Code and save it on this machine if you approve. Nothing is sent anywhere.",
-  ),
-  auto: msg(
-    "Agents also save reports about T3 Code problems they hit on their own, such as a T3 tool that failed. Nothing is sent anywhere.",
-  ),
+const AGENT_FEEDBACK_MODE_DESCRIPTIONS: Record<AgentFeedbackMode, string | Msg> = {
+  off: msg`Agents save no feedback.`,
+  "on-request": msg`When you ask, agents show you a short report about T3 Code and save it on this machine if you approve. Nothing is sent anywhere.`,
+  auto: msg`Agents also save reports about T3 Code problems they hit on their own, such as a T3 tool that failed. Nothing is sent anywhere.`,
 };
-const AGENT_FEEDBACK_ANALYSIS_INTERVAL_LABELS: Record<AgentFeedbackAnalysisInterval, string> = {
-  daily: msg("Daily"),
-  weekly: msg("Weekly"),
-};
+const AGENT_FEEDBACK_ANALYSIS_INTERVAL_LABELS: Record<AgentFeedbackAnalysisInterval, string | Msg> =
+  {
+    daily: msg`Daily`,
+    weekly: msg`Weekly`,
+  };
 const NO_ANALYSIS_PROJECT = "none";
 
 /** Shows only when every machine in scope honors it; older servers drop the setting. */
@@ -62,7 +59,7 @@ export function AgentFeedbackRow() {
       settingKeys={["agentFeedback"]}
       description={
         mixed
-          ? gt("The selected machines use different agent feedback modes.")
+          ? gt`The selected machines use different agent feedback modes.`
           : m(AGENT_FEEDBACK_MODE_DESCRIPTIONS[settings.agentFeedback.mode])
       }
       control={
@@ -72,10 +69,10 @@ export function AgentFeedbackRow() {
             if (mode !== null) updateSettings({ agentFeedback: { mode } });
           }}
         >
-          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt("Agent feedback")}>
+          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt`Agent feedback`}>
             <SelectValue>
               {(mode: AgentFeedbackMode | null) =>
-                mode === null ? gt("Mixed") : m(AGENT_FEEDBACK_MODE_LABELS[mode])
+                mode === null ? gt`Mixed` : m(AGENT_FEEDBACK_MODE_LABELS[mode])
               }
             </SelectValue>
           </SelectTrigger>
@@ -115,11 +112,9 @@ function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentI
   return (
     <>
       <SettingsRow
-        title={gt("Analyze reports in")}
+        title={gt`Analyze reports in`}
         className="px-0 py-2 sm:px-0"
-        description={gt(
-          "New reports wait on this machine. When there are any, an agent in this project reads them and replies with an analysis in a new thread. Checking for reports starts no agent.",
-        )}
+        description={gt`New reports wait on this machine. When there are any, an agent in this project reads them and replies with an analysis in a new thread. Checking for reports starts no agent.`}
         control={
           <Select
             value={analysisProjectId ?? NO_ANALYSIS_PROJECT}
@@ -135,19 +130,19 @@ function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentI
             <SelectTrigger
               size="sm"
               className="w-full sm:w-40"
-              aria-label={gt("Project that analyzes agent feedback")}
+              aria-label={gt`Project that analyzes agent feedback`}
             >
               <SelectValue>
                 {(value: string | null) =>
                   value === null || value === NO_ANALYSIS_PROJECT
-                    ? gt("Don't analyze")
-                    : (chosen?.title ?? gt("Removed project"))
+                    ? gt`Don't analyze`
+                    : (chosen?.title ?? gt`Removed project`)
                 }
               </SelectValue>
             </SelectTrigger>
             <SelectPopup align="end" alignItemWithTrigger={false}>
               <SelectItem hideIndicator value={NO_ANALYSIS_PROJECT}>
-                {gt("Don't analyze")}
+                {gt`Don't analyze`}
               </SelectItem>
               {projects.map((project) => (
                 <SelectItem key={project.id} hideIndicator value={project.id}>
@@ -160,11 +155,9 @@ function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentI
       />
       {analysisProjectId !== null ? (
         <SettingsRow
-          title={gt("How often to analyze")}
+          title={gt`How often to analyze`}
           className="px-0 py-2 sm:px-0"
-          description={gt(
-            "Starts at most one analysis per interval, and only when there are new reports. The first starts within an hour.",
-          )}
+          description={gt`Starts at most one analysis per interval, and only when there are new reports. The first starts within an hour.`}
           control={
             <Select
               value={analysisInterval}
@@ -176,7 +169,7 @@ function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentI
               <SelectTrigger
                 size="sm"
                 className="w-full sm:w-40"
-                aria-label={gt("How often agent feedback is analyzed")}
+                aria-label={gt`How often agent feedback is analyzed`}
               >
                 <SelectValue>
                   {(interval: AgentFeedbackAnalysisInterval | null) =>

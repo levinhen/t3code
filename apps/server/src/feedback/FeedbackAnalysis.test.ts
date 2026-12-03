@@ -2,9 +2,9 @@ import { expect, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
   type Project,
-  type ServerSettings,
   ProjectId,
   ProviderInstanceId,
+  type ServerSettings,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -84,7 +84,11 @@ const harness = Effect.gen(function* () {
   const settings = yield* Ref.make<ServerSettings>({
     ...DEFAULT_SERVER_SETTINGS,
     defaultModelSelection: model,
-    agentFeedback: { mode: "auto", analysisProjectId: projectId, analysisInterval: "weekly" },
+    agentFeedback: {
+      mode: "auto",
+      analysisProjectId: projectId,
+      analysisInterval: "weekly",
+    },
   });
   const project = yield* Ref.make(
     Option.some({ id: projectId, title: "t3code", workspaceRoot: "/home/user/t3code" } as Project),

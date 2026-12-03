@@ -36,7 +36,7 @@ export function SettingsSecretsRouteScreen() {
     (environment) => environment.serverConfig.secretVault === true,
   );
   return (
-    <SettingsScreen title={gt("Saved secrets")} menus={[environmentMenu]}>
+    <SettingsScreen title={gt`Saved secrets`} menus={[environmentMenu]}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -53,16 +53,16 @@ export function SettingsSecretsRouteScreen() {
               environment={environment}
               title={
                 environments.length > 1
-                  ? gt("Saved secrets · {environment}", { environment: environment.label })
-                  : gt("Saved secrets")
+                  ? gt`Saved secrets · ${{ environment: environment.label }}`
+                  : gt`Saved secrets`
               }
             />
           ))
         ) : (
           <Text className="px-2 text-base text-foreground-muted">
             {availableTargets.length === 0
-              ? gt("Connect an environment to see the secrets saved for its agents.")
-              : gt("Update T3 Code on the selected environments to save secrets for agents.")}
+              ? gt`Connect an environment to see the secrets saved for its agents.`
+              : gt`Update T3 Code on the selected environments to save secrets for agents.`}
           </Text>
         )}
       </ScrollView>
@@ -91,7 +91,7 @@ function EnvironmentSecrets(props: {
     return (
       <SettingsSection
         title={props.title}
-        footer={gt("Saving secrets needs a session that can manage providers.")}
+        footer={gt`Saving secrets needs a session that can manage providers.`}
       >
         {null}
       </SettingsSection>
@@ -101,16 +101,16 @@ function EnvironmentSecrets(props: {
     query.error !== null
       ? secretVaultFailureMessage(query.failure, m)
       : query.data?.storage === "keychain"
-        ? gt("Sealed with a key kept in the host computer's keychain.")
+        ? gt`Sealed with a key kept in the host computer's keychain.`
         : query.data?.storage === "file"
-          ? gt("Kept in an owner-only file on this server, which has no keychain.")
+          ? gt`Kept in an owner-only file on this server, which has no keychain.`
           : undefined;
   return (
     <SettingsSection title={props.title} {...(footer === undefined ? {} : { footer })}>
       <View className="gap-3 p-4">
         {entries.length === 0 && query.data !== null ? (
           <Text className="font-sans text-sm text-foreground-muted">
-            {gt("No saved secrets yet. Agents find them by tag and key.")}
+            {gt`No saved secrets yet. Agents find them by tag and key.`}
           </Text>
         ) : null}
         {entries.map((entry) =>
@@ -130,15 +130,15 @@ function EnvironmentSecrets(props: {
                 </Text>
                 {entry.injectOnStart ? (
                   <Text className="font-sans text-xs text-foreground-muted">
-                    {gt("Auto-inject")}
+                    {gt`Auto-inject`}
                   </Text>
                 ) : null}
                 <Text className="font-sans text-xs text-foreground-muted">
-                  {entry.tags.length === 0 ? gt("No tags") : entry.tags.join(" · ")}
+                  {entry.tags.length === 0 ? gt`No tags` : entry.tags.join(" · ")}
                 </Text>
               </View>
               <Button
-                label={gt("Edit")}
+                label={gt`Edit`}
                 tone="text"
                 size="compact"
                 disabled={editing !== null}
@@ -155,7 +155,7 @@ function EnvironmentSecrets(props: {
           />
         ) : (
           <Button
-            label={gt("Add secret")}
+            label={gt`Add secret`}
             tone="secondary"
             fullWidth
             disabled={editing !== null || query.data === null}
@@ -163,7 +163,7 @@ function EnvironmentSecrets(props: {
           />
         )}
         {query.error !== null ? (
-          <Button label={gt("Try again")} tone="secondary" onPress={query.refresh} />
+          <Button label={gt`Try again`} tone="secondary" onPress={query.refresh} />
         ) : null}
       </View>
     </SettingsSection>
@@ -218,10 +218,8 @@ function SecretEditor(props: {
         disabled={busy}
       />
       <ListToggleRow
-        label={gt("Inject at agent startup")}
-        description={gt(
-          "Make this secret available as an environment variable to new supported agent processes in this environment. Running processes keep their current value.",
-        )}
+        label={gt`Inject at agent startup`}
+        description={gt`Make this secret available as an environment variable to new supported agent processes in this environment. Running processes keep their current value.`}
         value={draft.injectOnStart}
         disabled={busy}
         onValueChange={(injectOnStart) => setDraft({ ...draft, injectOnStart })}
@@ -232,17 +230,17 @@ function SecretEditor(props: {
         </Text>
       ) : null}
       <Button
-        label={gt("Save secret")}
+        label={gt`Save secret`}
         tone="primary"
         fullWidth
         disabled={busy || input === null}
         onPress={() => void submit()}
       />
       <View className="flex-row flex-wrap justify-between gap-2">
-        <Button label={gt("Cancel")} tone="text" disabled={busy} onPress={props.onDone} />
+        <Button label={gt`Cancel`} tone="text" disabled={busy} onPress={props.onDone} />
         {props.editing !== undefined ? (
           <Button
-            label={confirmingRemove ? gt("Tap again to remove") : gt("Remove secret")}
+            label={confirmingRemove ? gt`Tap again to remove` : gt`Remove secret`}
             tone="text"
             disabled={busy}
             onPress={() => {

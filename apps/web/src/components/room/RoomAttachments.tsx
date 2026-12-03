@@ -98,12 +98,12 @@ export function RoomDraftFiles(props: {
             <span className="min-w-0 truncate">{file.name}</span>
             {upload?.status === "uploading" ? <Spinner size="sm" /> : null}
             {upload?.status === "failed" ? (
-              <span className="shrink-0 text-destructive">{gt("Upload failed")}</span>
+              <span className="shrink-0 text-destructive">{gt`Upload failed`}</span>
             ) : null}
             <Button
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt("Remove {name}", { name: file.name })}
+              aria-label={gt`Remove ${{ name: file.name }}`}
               onClick={() => props.onRemove(file.id)}
             >
               <XIcon aria-hidden />

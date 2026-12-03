@@ -181,7 +181,7 @@ function PendingSecretRequestForm(props: {
       {link !== null ? (
         <View className="gap-1.5">
           <Button
-            label={gt("Open {host}", { host: link.host })}
+            label={gt`Open ${{ host: link.host }}`}
             tone="secondary"
             fullWidth
             onPress={() => void tryOpenExternalUrl(link.href, "secret-request")}
@@ -197,7 +197,7 @@ function PendingSecretRequestForm(props: {
       {sources.length > 0 ? (
         <View className="flex-row flex-wrap gap-2">
           <Chip
-            label={gt("Value", { $context: "noun, enter the secret value directly" })}
+            label={gt({ context: "noun, enter the secret value directly" })`Value`}
             size="small"
             selected={source === null}
             disabled={submitting}
@@ -257,10 +257,7 @@ function PendingSecretRequestForm(props: {
       ) : (
         <TextInput
           key={source.id}
-          accessibilityLabel={gt("{label} reference in {source}", {
-            label: item.label,
-            source: source.label,
-          })}
+          accessibilityLabel={gt`${{ label: item.label }} reference in ${{ source: source.label }}`}
           placeholder={source.referencePlaceholder}
           value={reference}
           onChangeText={(next) => {
@@ -288,7 +285,7 @@ function PendingSecretRequestForm(props: {
         </Text>
       ) : null}
       <Button
-        label={gt("Save securely")}
+        label={gt`Save securely`}
         tone="primary"
         fullWidth
         disabled={submitting || !canSave}
@@ -307,7 +304,7 @@ function PendingSecretRequestForm(props: {
           </Text>
         </View>
         <Button
-          label={gt("Decline", { $context: "verb, refuses the secret request" })}
+          label={gt({ context: "verb, refuses the secret request" })`Decline`}
           tone="text"
           disabled={submitting}
           onPress={() => void send({ type: "decline" })}
@@ -369,7 +366,7 @@ function PendingVaultRequestForm(props: {
     <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
       <View className="gap-1">
         <Text className="font-t3-bold text-base text-foreground">
-          {gt("The agent needs a secret: {label}", { label: item.label })}
+          {gt`The agent needs a secret: ${{ label: item.label }}`}
         </Text>
         {item.reason.trim() ? (
           <Text className="font-sans text-sm leading-5 text-foreground-muted" selectable>
@@ -379,7 +376,7 @@ function PendingVaultRequestForm(props: {
       </View>
       {link !== null ? (
         <Button
-          label={gt("Open {host}", { host: link.host })}
+          label={gt`Open ${{ host: link.host }}`}
           tone="secondary"
           fullWidth
           onPress={() => void tryOpenExternalUrl(link.href, "secret-request")}
@@ -394,16 +391,16 @@ function PendingVaultRequestForm(props: {
       <View className="flex-row items-center justify-between gap-3">
         <View className="flex-1 gap-0.5">
           <Text className="font-t3-medium text-sm text-foreground">
-            {gt("Keep for later searches")}
+            {gt`Keep for later searches`}
           </Text>
           <Text className="font-sans text-xs text-foreground-muted">
             {canKeep
-              ? gt("Off for a one-time code: the agent gets it once.")
-              : gt("Saving secrets needs the providers permission, so this is used once.")}
+              ? gt`Off for a one-time code: the agent gets it once.`
+              : gt`Saving secrets needs the providers permission, so this is used once.`}
           </Text>
         </View>
         <ThemedSwitch
-          accessibilityLabel={gt("Keep for later searches")}
+          accessibilityLabel={gt`Keep for later searches`}
           value={keeping}
           disabled={!canKeep || submitting}
           onValueChange={setKeep}
@@ -419,7 +416,7 @@ function PendingVaultRequestForm(props: {
         </Text>
       ) : null}
       <Button
-        label={gt("Give to agent")}
+        label={gt`Give to agent`}
         tone="primary"
         fullWidth
         disabled={submitting || input === null}
@@ -434,11 +431,11 @@ function PendingVaultRequestForm(props: {
             type="monochrome"
           />
           <Text className="flex-1 font-sans text-xs text-foreground-muted">
-            {gt("No saved secret matched. Add it, and the agent gets it as a private file.")}
+            {gt`No saved secret matched. Add it, and the agent gets it as a private file.`}
           </Text>
         </View>
         <Button
-          label={gt("Decline", { $context: "verb, refuses the secret request" })}
+          label={gt({ context: "verb, refuses the secret request" })`Decline`}
           tone="text"
           disabled={submitting}
           onPress={() =>

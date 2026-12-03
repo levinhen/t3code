@@ -78,7 +78,12 @@ const isEmptyTaskNotificationResult = (message: Json): boolean => {
 };
 
 const rosterTasks = (level: Json | undefined): ReadonlyArray<Json> =>
-  Array.isArray(level?.tasks) ? level.tasks.flatMap((task) => record(task) ?? []) : [];
+  Array.isArray(level?.tasks)
+    ? level.tasks.flatMap((task) => {
+        const entry = record(task);
+        return entry === undefined ? [] : [entry];
+      })
+    : [];
 
 /** The answer a joined idle CLI gives the continuation prompt it never sees. */
 const joinedIdleResult = (sessionId: string | undefined, promptUuid: string | undefined) =>

@@ -29,6 +29,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as Metrics from "../observability/Metrics.ts";
 import * as SecretVault from "./SecretVault.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 
@@ -83,6 +84,10 @@ export class SecretRequests extends Context.Service<
     readonly answer: (
       input: SecretRequestAnswerInput,
     ) => Effect.Effect<void, SecretRequestError | SecretVaultError>;
+    readonly consume: (input: {
+      readonly ref: SecretRef;
+      readonly projectId: ProjectId;
+    }) => Effect.Effect<string, SecretRequestError>;
     /** Moves a saved `file` request's values to owner-only files, one per field. */
     readonly saveToFile: (input: {
       readonly threadId: ThreadId;
@@ -292,8 +297,17 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  // Serialize get/remove so a ref's value is moved to a file once.
+  // Serialize get/remove so concurrent consumers cannot read the same one-use ref.
   const consumeLock = yield* Semaphore.make(1);
+  const consume: SecretRequests["Service"]["consume"] = (input) =>
+    consumeRef(input).pipe(
+      consumeLock.withPermits(1),
+      Effect.tap(() => Metrics.increment(Metrics.secretRefsConsumedTotal, { result: "used" })),
+      Effect.tapError(() =>
+        Metrics.increment(Metrics.secretRefsConsumedTotal, { result: "rejected" }),
+      ),
+      Effect.withSpan("SecretRequests.consume"),
+    );
 
   /** A live ref's value, left in the store. */
   const readRef = Effect.fn("SecretRequests.readRef")(function* (input: {
@@ -316,6 +330,19 @@ const make = Effect.gen(function* () {
       return yield* new SecretRequestError({ reason: "ref_expired" });
     }
     return decoded.value;
+  });
+
+  const consumeRef = Effect.fn("SecretRequests.consumeRef")(function* (input: {
+    readonly ref: SecretRef;
+    readonly projectId: ProjectId;
+  }) {
+    const stored = yield* readRef(input);
+    // One use: the value moves into whatever consumed it. If it cannot be
+    // deleted, it is not handed out, so a ref is never used twice.
+    if (!(yield* removeLogged(storeName(input.ref)))) {
+      return yield* new SecretRequestError({ reason: "consume_failed" });
+    }
+    return stored.value;
   });
 
   const writeSecretFile = (dir: string, file: string, value: string) => {
@@ -442,7 +469,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return SecretRequests.of({ answer, saveToFile, deliverFound });
+  return SecretRequests.of({ answer, consume, saveToFile, deliverFound });
 });
 
 export const layer = Layer.effect(SecretRequests, make);

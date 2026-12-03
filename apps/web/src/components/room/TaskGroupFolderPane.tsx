@@ -41,7 +41,7 @@ export function TaskGroupFolderPane(props: {
         if (result._tag !== "Failure") return;
         toastManager.add({
           type: "error",
-          title: gt("Could not open the shared folder"),
+          title: gt`Could not open the shared folder`,
           description: folder,
         });
       },
@@ -49,14 +49,14 @@ export function TaskGroupFolderPane(props: {
   return (
     <aside
       className="hidden w-[min(26rem,40%)] shrink-0 flex-col border-s bg-background lg:flex"
-      aria-label={gt("Shared folder")}
+      aria-label={gt`Shared folder`}
     >
       <div className="flex h-(--workspace-header-height,3rem) shrink-0 items-center gap-2 border-b px-3">
         {openPath === null ? null : (
           <Button
             size="icon-xs"
             variant="ghost-muted"
-            aria-label={gt("Back to the shared folder")}
+            aria-label={gt`Back to the shared folder`}
             onClick={() => setOpenPath(null)}
           >
             <ArrowLeftIcon aria-hidden />
@@ -64,7 +64,7 @@ export function TaskGroupFolderPane(props: {
         )}
         <span className="min-w-0 flex-1 truncate text-sm font-medium">
           {openPath === null
-            ? gt("Shared folder")
+            ? gt`Shared folder`
             : openPath.startsWith(folder)
               ? openPath.slice(folder.length).replace(/^[\\/]+/, "")
               : openPath}
@@ -73,7 +73,7 @@ export function TaskGroupFolderPane(props: {
           <Button
             size="icon-xs"
             variant="ghost-muted"
-            aria-label={gt("Open in file manager")}
+            aria-label={gt`Open in file manager`}
             onClick={reveal}
           >
             <FolderOpenIcon aria-hidden />
@@ -82,7 +82,7 @@ export function TaskGroupFolderPane(props: {
         <Button
           size="icon-xs"
           variant="ghost-muted"
-          aria-label={gt("Close the shared folder")}
+          aria-label={gt`Close the shared folder`}
           onClick={props.onClose}
         >
           <XIcon aria-hidden />
@@ -92,7 +92,7 @@ export function TaskGroupFolderPane(props: {
         <FileBrowserPanel
           environmentId={environmentId}
           cwd={folder}
-          projectName={gt("Shared folder")}
+          projectName={gt`Shared folder`}
           hostFolder
           selectedPath={null}
           selectedPathRevealId={0}

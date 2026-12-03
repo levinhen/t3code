@@ -17,7 +17,7 @@ import {
 } from "@t3tools/contracts";
 import { DEFAULT_VARIANT_CHOICE_ID, getProviderOptionCurrentValue } from "@t3tools/shared/model";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
-import { msg } from "gt-react";
+import { type Msg, msg, part, plural } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 import type { ProviderInstanceEntry } from "~/providerInstances";
@@ -139,28 +139,30 @@ export function roomSystemText(message: RoomMessage, resolve: MessageResolver = 
   const handle = args.handle ?? "";
   switch (message.systemKind) {
     case "member-joined":
-      return resolve(msg("@{handle} joined the room.", { handle }));
+      return resolve(msg`@${{ handle }} joined the room.`);
     case "member-left":
-      return resolve(msg("@{handle} left the room.", { handle }));
+      return resolve(msg`@${{ handle }} left the room.`);
     case "paused":
       return resolve(msg("You paused the room."));
     case "resumed":
       return resolve(msg("You resumed the room."));
     case "stopped":
       return resolve(msg("You stopped the room's work."));
-    case "budget-reached":
+    case "budget-reached": {
+      const count = Number(args.used ?? 0);
       return resolve(
-        msg(
-          "{count, plural, one {Members woke each other {count} time since your last message.} other {Members woke each other {count} times since your last message.}} Continue to let them go on.",
-          { count: Number(args.used ?? 0) },
-        ),
+        msg`${plural(
+          { count },
+          {
+            one: part`Members woke each other ${{ count }} time since your last message.`,
+            other: part`Members woke each other ${{ count }} times since your last message.`,
+          },
+        )} Continue to let them go on.`,
       );
+    }
     case "wake-blocked":
       return resolve(
-        msg(
-          "@{sender} has fewer permissions than @{target}, so its #{seq} waits for you to wake @{target}.",
-          { sender: args.sender ?? "", target: args.target ?? "", seq: args.seq ?? "" },
-        ),
+        msg`@${{ sender: args.sender ?? "" }} has fewer permissions than @${{ target: args.target ?? "" }}, so its #${{ seq: args.seq ?? "" }} waits for you to wake @${{ target: args.target ?? "" }}.`,
       );
     case "closed":
       return resolve(msg("You closed the room."));
@@ -175,8 +177,8 @@ export function roomSystemText(message: RoomMessage, resolve: MessageResolver = 
       }
       const editor = args.editor ?? "";
       return cleared
-        ? resolve(msg("@{handle} cleared the room notice.", { handle: editor }))
-        : resolve(msg("@{handle} updated the room notice.", { handle: editor }));
+        ? resolve(msg`@${{ handle: editor }} cleared the room notice.`)
+        : resolve(msg`@${{ handle: editor }} updated the room notice.`);
     }
     case undefined:
       return message.text;
@@ -184,32 +186,32 @@ export function roomSystemText(message: RoomMessage, resolve: MessageResolver = 
 }
 
 const REQUEST_STATE_LABEL = {
-  waiting: msg("waiting", { $context: "a room member has not started on a request yet" }),
+  waiting: msg({ context: "a room member has not started on a request yet" })`waiting`,
   held: msg("held by the budget"),
   blocked: msg("needs you to wake it"),
-  delivering: msg("on its way", { $context: "a room request being delivered to a member" }),
+  delivering: msg({ context: "a room request being delivered to a member" })`on its way`,
   working: msg("working on it"),
   replied: msg("replied"),
   ended: msg("ended without replying"),
-  done: msg("done", { $context: "a room member finished the turn your message started" }),
-  interrupted: msg("interrupted", { $context: "a room member's turn was stopped" }),
-  failed: msg("failed", { $context: "a room member's turn" }),
-  dropped: msg("dropped", { $context: "a room request a member will no longer get" }),
-} satisfies Record<RoomRequestState, ReturnType<typeof msg>>;
+  done: msg({ context: "a room member finished the turn your message started" })`done`,
+  interrupted: msg({ context: "a room member's turn was stopped" })`interrupted`,
+  failed: msg({ context: "a room member's turn" })`failed`,
+  dropped: msg({ context: "a room request a member will no longer get" })`dropped`,
+} satisfies Record<RoomRequestState, string | Msg>;
 
 export function roomRequestStateLabel(state: RoomRequestState, resolve: MessageResolver = m) {
   return resolve(REQUEST_STATE_LABEL[state]);
 }
 
 const MEMBER_STATUS_LABEL = {
-  idle: msg("Idle", { $context: "room member status" }),
+  idle: msg({ context: "room member status" })`Idle`,
   working: msg("Working for the room"),
   "working-private": msg("In a private turn"),
-  queued: msg("Queued", { $context: "room member status" }),
+  queued: msg({ context: "room member status" })`Queued`,
   "needs-approval": msg("Needs approval"),
   asking: msg("Asking a question"),
-  failed: msg("Failed", { $context: "room member status" }),
-} satisfies Record<RoomMemberStatus, ReturnType<typeof msg>>;
+  failed: msg({ context: "room member status" })`Failed`,
+} satisfies Record<RoomMemberStatus, string | Msg>;
 
 export function roomMemberStatusLabel(status: RoomMemberStatus, resolve: MessageResolver = m) {
   return resolve(MEMBER_STATUS_LABEL[status]);

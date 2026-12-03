@@ -6,7 +6,7 @@ import {
   ShieldQuestionIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 
 import { cn } from "~/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -33,36 +33,40 @@ export function SidebarSubtreeCounts(props: {
       count: summary.attentionCount,
       Icon: ShieldQuestionIcon,
       className: "text-warning-foreground",
-      label: gt("{count} waiting on you", { count: summary.attentionCount }),
+      label: gt`${{ count: summary.attentionCount }} waiting on you`,
     },
     {
       key: "running",
       count: summary.runningCount,
       Icon: CircleDashedIcon,
       className: "text-info-foreground",
-      label: gt("{count} running", { count: summary.runningCount }),
+      label: gt`${{ count: summary.runningCount }} running`,
     },
     {
       key: "failed",
       count: summary.failedCount,
       Icon: CircleAlertIcon,
       className: "text-error-foreground",
-      label: gt("{count} failed", { count: summary.failedCount }),
+      label: gt`${{ count: summary.failedCount }} failed`,
     },
     {
       key: "done",
       count: summary.doneCount,
       Icon: CircleCheckIcon,
       className: "text-success-foreground/75",
-      label: gt("{count} done", { count: summary.doneCount }),
+      label: gt`${{ count: summary.doneCount }} done`,
     },
   ];
-  const shown = states.filter((part) => part.count > 0);
-  const totalLabel = gt(
-    "{count, plural, one {{count} nested thread} other {{count} nested threads}}",
-    { count: summary.totalCount },
-  );
-  const label = [totalLabel, ...shown.map((part) => part.label)].join(" · ");
+  const shown = states.filter((item) => item.count > 0);
+  const totalCount = summary.totalCount;
+  const totalLabel = gt`${plural(
+    { count: totalCount },
+    {
+      one: part`${{ count: totalCount }} nested thread`,
+      other: part`${{ count: totalCount }} nested threads`,
+    },
+  )}`;
+  const label = [totalLabel, ...shown.map((item) => item.label)].join(" · ");
   return (
     <Tooltip>
       <TooltipTrigger

@@ -1,8 +1,8 @@
 import { TaskGroupColor } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
 
 export interface TaskGroupColorClasses {
-  readonly label: string;
+  readonly label: string | Msg;
   /** The tinted title chip. */
   readonly chip: string;
   /** The rail beside member rows and the dot of a closed or archived group. */
@@ -11,42 +11,42 @@ export interface TaskGroupColorClasses {
 
 const COLORS: Record<TaskGroupColor, TaskGroupColorClasses> = {
   slate: {
-    label: msg("Gray", { $context: "colour name, project icon colour" }),
+    label: msg({ context: "colour name, project icon colour" })`Gray`,
     chip: "bg-slate-500/14 text-slate-700 dark:bg-slate-400/16 dark:text-slate-200",
     accent: "bg-slate-400 dark:bg-slate-400/80",
   },
   blue: {
-    label: msg("Blue", { $context: "colour name, project icon colour" }),
+    label: msg({ context: "colour name, project icon colour" })`Blue`,
     chip: "bg-blue-500/14 text-blue-700 dark:bg-blue-400/18 dark:text-blue-200",
     accent: "bg-blue-500 dark:bg-blue-400/85",
   },
   cyan: {
-    label: msg("Cyan", { $context: "colour name, project icon colour" }),
+    label: msg({ context: "colour name, project icon colour" })`Cyan`,
     chip: "bg-cyan-500/14 text-cyan-800 dark:bg-cyan-400/18 dark:text-cyan-200",
     accent: "bg-cyan-500 dark:bg-cyan-400/85",
   },
   green: {
-    label: msg("Green", { $context: "colour name, project icon colour" }),
+    label: msg({ context: "colour name, project icon colour" })`Green`,
     chip: "bg-green-500/14 text-green-800 dark:bg-green-400/18 dark:text-green-200",
     accent: "bg-green-500 dark:bg-green-400/85",
   },
   amber: {
-    label: msg("Yellow", { $context: "colour name, project icon colour" }),
+    label: msg({ context: "colour name, project icon colour" })`Yellow`,
     chip: "bg-amber-500/16 text-amber-800 dark:bg-amber-400/18 dark:text-amber-200",
     accent: "bg-amber-500 dark:bg-amber-400/85",
   },
   orange: {
-    label: msg("Orange", { $context: "colour name, project icon colour" }),
+    label: msg({ context: "colour name, project icon colour" })`Orange`,
     chip: "bg-orange-500/14 text-orange-800 dark:bg-orange-400/18 dark:text-orange-200",
     accent: "bg-orange-500 dark:bg-orange-400/85",
   },
   pink: {
-    label: msg("Pink", { $context: "colour name, project icon colour" }),
+    label: msg({ context: "colour name, project icon colour" })`Pink`,
     chip: "bg-pink-500/14 text-pink-700 dark:bg-pink-400/18 dark:text-pink-200",
     accent: "bg-pink-500 dark:bg-pink-400/85",
   },
   purple: {
-    label: msg("Purple", { $context: "colour name, project icon colour" }),
+    label: msg({ context: "colour name, project icon colour" })`Purple`,
     chip: "bg-purple-500/14 text-purple-700 dark:bg-purple-400/18 dark:text-purple-200",
     accent: "bg-purple-500 dark:bg-purple-400/85",
   },

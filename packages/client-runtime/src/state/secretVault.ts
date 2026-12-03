@@ -12,7 +12,7 @@ import {
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import {
   createAtomCommandScheduler,
@@ -152,7 +152,7 @@ const KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 
 export function secretVaultDraftKeyError(
   draft: SecretVaultDraft,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string | null {
   const key = draft.key.trim();
   if (draft.injectOnStart && key !== "" && !isSecretVaultEnvironmentKey(key)) {
@@ -199,7 +199,7 @@ const VAULT_FAILURE_MESSAGES = {
  */
 export function secretVaultFailureMessage(
   failure: unknown,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   if (typeof failure === "object" && failure !== null && "_tag" in failure) {
     if (

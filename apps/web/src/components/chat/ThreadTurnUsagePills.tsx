@@ -43,35 +43,26 @@ export const ThreadTurnUsagePills = memo(function ThreadTurnUsagePills({
     // Electron's titlebar drag region swallows hover, so the pills opt out to show their tooltips.
     <div
       role="group"
-      aria-label={gt("Last turn usage")}
+      aria-label={gt`Last turn usage`}
       className="hidden shrink-0 items-center gap-1 [-webkit-app-region:no-drag] md:flex"
     >
       {usage.cacheHitRate === null ? null : (
         <UsagePill
-          tooltip={gt("Last turn read {cached} of its {input} input tokens from cache.", {
-            cached: formatTokens(usage.cachedInputTokens),
-            input: formatTokens(usage.inputTokens),
-          })}
+          tooltip={gt`Last turn read ${{ cached: formatTokens(usage.cachedInputTokens) }} of its ${{ input: formatTokens(usage.inputTokens) }} input tokens from cache.`}
         >
-          {gt("Cache {rate}", { rate: formatPercent(usage.cacheHitRate, 0) })}
+          {gt`Cache ${{ rate: formatPercent(usage.cacheHitRate, 0) }}`}
         </UsagePill>
       )}
       <UsagePill
-        tooltip={gt("Last turn used {input} input and {output} output tokens.", {
-          input: formatTokens(usage.inputTokens),
-          output: formatTokens(usage.outputTokens),
-        })}
+        tooltip={gt`Last turn used ${{ input: formatTokens(usage.inputTokens) }} input and ${{ output: formatTokens(usage.outputTokens) }} output tokens.`}
       >
-        {gt("Turn {tokens}", { tokens: formatTokens(usage.totalTokens) })}
+        {gt`Turn ${{ tokens: formatTokens(usage.totalTokens) }}`}
       </UsagePill>
       {usage.outputTokensPerSecond === null || duration === null ? null : (
         <UsagePill
-          tooltip={gt(
-            "Output tokens per second across the last turn's {duration}, including tool calls and waits.",
-            { duration },
-          )}
+          tooltip={gt`Output tokens per second across the last turn's ${{ duration }}, including tool calls and waits.`}
         >
-          {gt("{speed} tok/s", { speed: formatCount(usage.outputTokensPerSecond, locale) })}
+          {gt`${{ speed: formatCount(usage.outputTokensPerSecond, locale) }} tok/s`}
         </UsagePill>
       )}
     </div>

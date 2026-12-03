@@ -19,6 +19,7 @@ vi.mock("../files/useDirectoryEntries", () => ({
     entries: state.entries,
     load: () => Promise.resolve(),
     refresh: () => {},
+    revalidate: () => {},
     ready: true,
     error: null,
     isPending: false,

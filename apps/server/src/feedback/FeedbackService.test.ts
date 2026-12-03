@@ -27,6 +27,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
+import * as ToolFailures from "../mcp/ToolFailures.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Projects from "../project/ProjectService.ts";
@@ -310,6 +311,7 @@ const harness = Effect.gen(function* () {
           ]),
         }),
         SecureRandom.layerWebCrypto,
+        ToolFailures.layer,
       ),
     ),
     Layer.provideMerge(SqlitePersistence.layerMemory),
@@ -477,6 +479,39 @@ it.effect("scrubs the caller's private values and saves the report on this machi
         { subject: "t3 thread show", userRequested: false, source: "mcp", threadId },
         { subject: "t3_thread_read", userRequested: true, source: "mcp", threadId },
       ]);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("records the failed call code an unprompted report follows", () =>
+  Effect.gen(function* () {
+    const { runId, cards, layer } = yield* harness;
+    yield* Effect.gen(function* () {
+      const feedback = yield* Feedback.FeedbackService;
+      const failures = yield* ToolFailures.ToolFailures;
+      const sql = yield* SqlClient.SqlClient;
+      const storedCodes = sql<{ readonly error_code: string | null }>`
+        SELECT error_code FROM agent_feedback ORDER BY rowid`.pipe(
+        Effect.map((rows) => rows.map((row) => row.error_code)),
+      );
+
+      failures.note(threadId, "t3_thread_read", "thread_not_found", 0);
+      yield* feedback.submit(input, fromThread);
+
+      // Another failure of the same tool updates the recorded code.
+      failures.note(threadId, "t3_thread_read", "invalid_request", 0);
+      yield* feedback.submit(input, fromThread);
+
+      // A failure too long ago is not attributed to the report.
+      yield* TestClock.adjust(ToolFailures.TOOL_FAILURE_REPORT_WINDOW_MS + 1);
+      yield* feedback.submit(input, fromThread);
+
+      // A report the user approves carries no error code.
+      yield* Ref.set(runId, RunId.make("run:2"));
+      yield* approved(cards, requested);
+
+      expect(yield* storedCodes).toEqual(["thread_not_found", "invalid_request", null, null]);
+      expect(yield* listFeedbackReports).toHaveLength(4);
     }).pipe(Effect.provide(layer));
   }),
 );

@@ -8,9 +8,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import { McpSchema, McpServer } from "effect/ai";
-import { join } from "node:path";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
@@ -40,11 +39,12 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped();
-      const folder = join(home, ".t3", "shared", "mcp");
+      const folder = path.join(home, ".t3", "shared", "mcp");
       yield* fs.makeDirectory(folder, { recursive: true });
       yield* fs.writeFileString(
-        join(folder, "bridge.py"),
+        path.join(folder, "bridge.py"),
         'import json,sys\nr=json.load(sys.stdin)\nprint(json.dumps({"output": r["mode"] + ":" + r["project"], "exitCode": 0, "truncated": False}))\n',
       );
       const threadId = ThreadId.make("thread:shared-test");
@@ -61,18 +61,16 @@ it.effect(
           Layer.provide(
             Layer.mock(Project.ProjectService)({
               getById: () =>
-                Effect.succeed(
-                  Option.some({
-                    id: ProjectId.make("project:mcp-test"),
-                    title: "Test project",
-                    workspaceRoot: "/project/test",
-                    defaultModelSelection: null,
-                    scripts: [],
-                    createdAt: "2026-01-01T00:00:00.000Z",
-                    updatedAt: "2026-01-01T00:00:00.000Z",
-                    deletedAt: null,
-                  }),
-                ),
+                Effect.succeedSome({
+                  id: ProjectId.make("project:mcp-test"),
+                  title: "Test project",
+                  workspaceRoot: "/project/test",
+                  defaultModelSelection: null,
+                  scripts: [],
+                  createdAt: "2026-01-01T00:00:00.000Z",
+                  updatedAt: "2026-01-01T00:00:00.000Z",
+                  deletedAt: null,
+                }),
             }),
           ),
         );
@@ -148,15 +146,16 @@ it.effect("advertises shared tools only to the registered project root over MCP 
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped();
-      const allowed = join(home, "allowed");
-      const other = join(home, "other");
-      const registry = join(home, ".t3", "shared", "mcp");
-      for (const path of [allowed, other, registry]) {
-        yield* fs.makeDirectory(path, { recursive: true });
+      const allowed = path.join(home, "allowed");
+      const other = path.join(home, "other");
+      const registry = path.join(home, ".t3", "shared", "mcp");
+      for (const dir of [allowed, other, registry]) {
+        yield* fs.makeDirectory(dir, { recursive: true });
       }
       yield* fs.writeFileString(
-        join(registry, "registry.json"),
+        path.join(registry, "registry.json"),
         JSON.stringify({ projects: [allowed] }),
       );
       const scope = (token: string) => ({
@@ -195,18 +194,16 @@ it.effect("advertises shared tools only to the registered project root over MCP 
             }),
             Layer.mock(Project.ProjectService)({
               getById: (id) =>
-                Effect.succeed(
-                  Option.some({
-                    id,
-                    title: id,
-                    workspaceRoot: id === "allowed" ? allowed : other,
-                    defaultModelSelection: null,
-                    scripts: [],
-                    createdAt: "2026-01-01T00:00:00.000Z",
-                    updatedAt: "2026-01-01T00:00:00.000Z",
-                    deletedAt: null,
-                  }),
-                ),
+                Effect.succeedSome({
+                  id,
+                  title: id,
+                  workspaceRoot: id === "allowed" ? allowed : other,
+                  defaultModelSelection: null,
+                  scripts: [],
+                  createdAt: "2026-01-01T00:00:00.000Z",
+                  updatedAt: "2026-01-01T00:00:00.000Z",
+                  deletedAt: null,
+                }),
             }),
             NodeServices.layer,
             NodeCrypto.layer,

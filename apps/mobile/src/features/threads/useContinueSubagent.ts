@@ -41,7 +41,7 @@ export function useContinueSubagent() {
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         Dialog.alert(
-          gt("Could not continue the subagent in a new thread"),
+          gt`Could not continue the subagent in a new thread`,
           errorDisplayMessage(squashAtomCommandFailure(result), m) ?? "",
         );
       }
@@ -49,8 +49,8 @@ export function useContinueSubagent() {
     }
     if (!(await waitForThreadShell(scopeThreadRef(subagent.environmentId, targetThreadId)))) {
       Dialog.alert(
-        gt("Could not continue the subagent in a new thread"),
-        gt("The thread was created, but it did not reach this device."),
+        gt`Could not continue the subagent in a new thread`,
+        gt`The thread was created, but it did not reach this device.`,
       );
       return;
     }

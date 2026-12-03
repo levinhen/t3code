@@ -422,7 +422,7 @@ export function RoomComposer({
         attributes: {
           role: "textbox",
           "aria-multiline": "true",
-          "aria-label": gt("Message the room"),
+          "aria-label": gt`Message the room`,
           class: "max-h-64 min-h-17.5 overflow-y-auto px-3 py-1.5 outline-none wrap-anywhere",
         },
         handleKeyDown: (view, event) => onKeyDown(view, event),
@@ -458,10 +458,8 @@ export function RoomComposer({
               </ComposerBanner.Icon>
               <ComposerBanner.Content>
                 {props.state.pauseReason === "budget"
-                  ? gt(
-                      "Members used this round's wakes. Continue, or send a message to start a new round.",
-                    )
-                  : gt("The room is paused. Continue, or send a message to start a new round.")}
+                  ? gt`Members used this round's wakes. Continue, or send a message to start a new round.`
+                  : gt`The room is paused. Continue, or send a message to start a new round.`}
               </ComposerBanner.Content>
               {props.disabled ? null : (
                 <ComposerBanner.Actions>
@@ -476,15 +474,12 @@ export function RoomComposer({
         {props.reply !== null ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>
-              {gt("Replying to #{seq} from {author}", {
-                seq: props.reply.seq,
-                author: props.reply.author,
-              })}
+              {gt`Replying to #${{ seq: props.reply.seq }} from ${{ author: props.reply.author }}`}
             </span>
             <Button
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt("Cancel reply")}
+              aria-label={gt`Cancel reply`}
               onClick={props.onCancelReply}
             >
               <XIcon aria-hidden />
@@ -504,7 +499,7 @@ export function RoomComposer({
             >
               <T context="the room members a message asks">To:</T>
               {recipients.length === 0 ? (
-                <span className="text-foreground">{gt("everyone")}</span>
+                <span className="text-foreground">{gt`everyone`}</span>
               ) : null}
               <ChevronDownIcon aria-hidden />
             </MenuTrigger>
@@ -559,7 +554,7 @@ export function RoomComposer({
                 <Button
                   size="icon-xs"
                   variant="ghost-muted"
-                  aria-label={gt("Remove {name}", { name: roomSpeakerLabel(speaker) })}
+                  aria-label={gt`Remove ${{ name: roomSpeakerLabel(speaker) }}`}
                   disabled={props.disabled}
                   onClick={() => {
                     if (editor !== null) removeLeadingMention(editor.view, speaker.handle);
@@ -580,7 +575,7 @@ export function RoomComposer({
           {suggestions.length > 0 ? (
             <div
               role="listbox"
-              aria-label={gt("Members")}
+              aria-label={gt`Members`}
               className="absolute bottom-full left-0 z-10 mb-1 flex max-w-full min-w-40 flex-col rounded-md border bg-popover p-1 shadow-md"
             >
               {suggestions.map((suggestion) => (
@@ -630,8 +625,8 @@ export function RoomComposer({
             {draft.text.length === 0 ? (
               <span className="pointer-events-none absolute start-3 top-1.5 text-muted-foreground">
                 {props.disabled
-                  ? gt("This room is read-only.")
-                  : gt("Message the room. Type @ to ask a member or add a model.")}
+                  ? gt`This room is read-only.`
+                  : gt`Message the room. Type @ to ask a member or add a model.`}
               </span>
             ) : null}
             <RoomMentionSpeakersContext
@@ -669,7 +664,7 @@ export function RoomComposer({
             size="icon-sm"
             variant="ghost-muted"
             disabled={props.disabled}
-            aria-label={gt("Attach files")}
+            aria-label={gt`Attach files`}
             onClick={() => fileInputRef.current?.click()}
           >
             <PaperclipIcon aria-hidden />

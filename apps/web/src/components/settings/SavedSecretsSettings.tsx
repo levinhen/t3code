@@ -68,8 +68,8 @@ export function SavedSecretsSection({
     if (!canManage) {
       return (
         <SettingsRow
-          title={gt("Saved secrets need the providers permission.")}
-          description={gt("Sign in with a session that can manage providers to see or add them.")}
+          title={gt`Saved secrets need the providers permission.`}
+          description={gt`Sign in with a session that can manage providers to see or add them.`}
         />
       );
     }
@@ -84,7 +84,7 @@ export function SavedSecretsSection({
     if (query.data === null && query.error !== null) {
       return (
         <SettingsRow
-          title={gt("Could not load saved secrets")}
+          title={gt`Could not load saved secrets`}
           description={secretVaultFailureMessage(query.failure ?? null, messages)}
           control={
             <Button size="xs" variant="outline" onClick={query.refresh}>
@@ -97,10 +97,8 @@ export function SavedSecretsSection({
     if (entries.length === 0) {
       return (
         <SettingsRow
-          title={gt("No saved secrets yet.")}
-          description={gt(
-            "Add one here, or keep one when an agent asks for it. Agents find them by tag and key.",
-          )}
+          title={gt`No saved secrets yet.`}
+          description={gt`Add one here, or keep one when an agent asks for it. Agents find them by tag and key.`}
         />
       );
     }
@@ -234,7 +232,7 @@ function SecretVaultDialog({
       <DialogPopup className="max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {editing === undefined ? gt("Add a secret") : gt("Edit {key}", { key: editing.key })}
+            {editing === undefined ? gt`Add a secret` : gt`Edit ${{ key: editing.key }}`}
           </DialogTitle>
           <DialogDescription>
             <T>
