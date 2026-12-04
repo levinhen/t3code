@@ -2328,10 +2328,14 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
                     configId,
                     value: String(value),
                   } satisfies EffectAcpSchema.SetSessionConfigOptionRequest);
-            // An update the agent pushed while the write was in flight is
-            // newer than its result: Kiro 2.32 answers a `model` write
-            // without `model`, then advertises it, and that update can be
-            // handled before this fiber resumes. The result then stays out.
+            // An update pushed while the write was in flight is usually newer than its
+            // result (Kiro 2.32 answers a `model` write without `model`, then advertises
+            // it). agy 1.5 instead pushes its starting options mid-write, so a result
+            // showing the written value wins over a push that does not.
+            const showsWrite = (options: ReadonlyArray<EffectAcpSchema.SessionConfigOption>) => {
+              const option = findSessionConfigOption(options, configId);
+              return option !== undefined && configOptionCurrentValueMatches(option, value);
+            };
             return Ref.get(configOptionUpdates).pipe(
               Effect.flatMap((updatesBefore) =>
                 runLoggedSessionWrite(
@@ -2340,9 +2344,15 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
                   acp.agent.setSessionConfigOption(requestPayload),
                 ).pipe(
                   Effect.tap((response) =>
-                    Ref.get(configOptionUpdates).pipe(
-                      Effect.flatMap((updatesNow) =>
-                        updatesNow === updatesBefore ? updateConfigOptions(response) : Effect.void,
+                    Effect.all([
+                      Ref.get(configOptionUpdates),
+                      SubscriptionRef.get(configOptionsRef),
+                    ]).pipe(
+                      Effect.flatMap(([updatesNow, pushed]) =>
+                        updatesNow === updatesBefore ||
+                        (showsWrite(sessionConfigOptionsFromSetup(response)) && !showsWrite(pushed))
+                          ? updateConfigOptions(response)
+                          : Effect.void,
                       ),
                     ),
                   ),

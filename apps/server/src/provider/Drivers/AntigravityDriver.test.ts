@@ -1129,4 +1129,26 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         yield* h.assertClosed;
       }),
   );
+
+  it.effect.skipIf(windowsHost)(
+    "lists the thinking levels of the first model the catalog switches to",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          environment: [
+            { name: "T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL", value: "1" },
+            { name: "T3_ACP_PUSH_STARTING_CONFIG_DURING_WRITE", value: "1" },
+          ],
+        });
+        yield* h.refresh();
+        const levels = (yield* h.instance.snapshot.getSnapshot).models
+          .find((model) => model.slug === "gemini-test-high")
+          ?.capabilities?.optionDescriptors?.find(
+            (descriptor) => descriptor.id === "thought_level",
+          );
+        expect(levels?.type === "select" ? levels.options.map((option) => option.id) : []).toEqual(
+          ["low", "medium", "high"],
+        );
+      }),
+  );
 });

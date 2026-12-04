@@ -87,6 +87,7 @@ const loadSessionDelayMs = Number(process.env.T3_ACP_LOAD_SESSION_DELAY_MS ?? "5
 const modeNotifiedBeforeDelayedLoadReply = process.env.T3_ACP_NOTIFY_MODE_BEFORE_LOAD_REPLY;
 const holdSetConfigOptionUntilLoadReply =
   process.env.T3_ACP_HOLD_SET_CONFIG_OPTION_UNTIL_LOAD_REPLY === "1";
+let pushStartingConfigDuringWrite = process.env.T3_ACP_PUSH_STARTING_CONFIG_DURING_WRITE === "1";
 const loadReplyDelayMs = Number(process.env.T3_ACP_LOAD_REPLY_DELAY_MS ?? "0");
 const loadNeverReplies = process.env.T3_ACP_LOAD_NEVER_REPLIES === "1";
 const rejectPromptUntilLoaded = process.env.T3_ACP_REJECT_PROMPT_UNTIL_LOADED === "1";
@@ -867,6 +868,15 @@ const program = Effect.gen(function* () {
 
   yield* agent.handleSetSessionConfigOption((request) =>
     Effect.gen(function* () {
+      if (pushStartingConfigDuringWrite) {
+        // Like agy 1.5: the session's starting options, pushed after `session/new`,
+        // reach the client while its first write is still in flight.
+        pushStartingConfigDuringWrite = false;
+        yield* agent.client.sessionUpdate({
+          sessionId: String(request.sessionId),
+          update: { sessionUpdate: "config_option_update", configOptions: configOptions() },
+        });
+      }
       if (holdSetConfigOptionUntilLoadReply) {
         // Like an agent that serves requests in order: the delayed load reply
         // goes out first, then this one.
