@@ -27,6 +27,7 @@ import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
+import { MachineTranslatorConfigs, TranslationEngine } from "./turnTranslation.ts";
 import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
 import {
@@ -1703,6 +1704,10 @@ export const ServerSettings = Schema.Struct({
   textGenerators: Schema.Record(ProviderInstanceId, TextGeneratorConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  translationEngine: TranslationEngine.pipe(
+    Schema.withDecodingDefault(Effect.succeed("model" as const)),
+  ),
+  machineTranslators: MachineTranslatorConfigs.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   secretProviders: Schema.Record(SecretProviderId, SecretProviderConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -2115,6 +2120,9 @@ export const ServerSettingsPatch = Schema.Struct({
   textGenerators: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, Schema.NullOr(TextGeneratorConfig)),
   ),
+  translationEngine: Schema.optionalKey(TranslationEngine),
+  // Replaced whole: the order is the order they are tried.
+  machineTranslators: Schema.optionalKey(MachineTranslatorConfigs),
   secretProviders: Schema.optionalKey(
     Schema.Record(SecretProviderId, Schema.NullOr(SecretProviderConfigWrite)),
   ),
@@ -2168,6 +2176,7 @@ export function requiredScopesForServerSettingsPatch(
       key === "providerInstances" ||
       key === "usageLimitSources" ||
       key === "textGenerators" ||
+      key === "machineTranslators" ||
       key === "secretProviders" ||
       // A server is a command T3 runs for every agent, like a provider binary.
       key === "mcpServers"

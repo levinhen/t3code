@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { RunId, ScopedThreadRef } from "@t3tools/contracts";
 import { turnTranslationFailureMessage } from "@t3tools/client-runtime/state/turn-translation";
-import { T, useGT, useLocale, useMessages } from "gt-react";
+import { T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { LanguagesIcon } from "lucide-react";
 import { use } from "react";
 
@@ -102,7 +102,13 @@ function TurnTranslationBlockInner({
   return (
     <div className="mt-2 rounded-lg border border-border/70 px-3 py-2">
       <p className="mb-1 text-muted-foreground text-xs">
-        <T>Translation</T>
+        {state.translator ? (
+          <T>
+            Translation · <Var>{state.translator}</Var>
+          </T>
+        ) : (
+          <T>Translation</T>
+        )}
       </p>
       <ChatMarkdown
         text={state.text}

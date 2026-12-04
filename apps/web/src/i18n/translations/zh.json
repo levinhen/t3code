@@ -17076,6 +17076,13 @@
   "92e794a8d8608c23": "正在翻译…",
   "592916f387b1cd37": "翻译这一轮",
   "f5aa9a2b4b8ddf13": "无法翻译这一轮",
+  "e97039a00a65e147": [
+    "译文 · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "20b51c5658ea0be6": "译文",
   "46119b67f9a0235a": [
     [
@@ -30664,6 +30671,43 @@
   "101fae6e491fcc9e": "追加到新建或重新生成会话标题的提示词中。",
   "c8d5543577ecec87": "重置会话标题说明为默认值",
   "4a1a459e284d0d3e": "标题保持简短，开头点明主题。",
+  "ffe1523dbf752d92": "密钥",
+  "3f2cb00715ddf76e": "认证密钥",
+  "fcd249d29a66705b": "SecretKey",
+  "07eb756dd6d39c72": "机器翻译",
+  "508d10c09964185b": [
+    [
+      "name"
+    ],
+    " 可以正常翻译"
+  ],
+  "a042a2ab52b2a03c": [
+    [
+      "name"
+    ],
+    " 无法翻译"
+  ],
+  "839cac91d1230f7a": "由第一个已开启的服务翻译；它失败时依次换下一个。",
+  "8ef1a6f0f1f1d8d2": "由会话设置里的文本生成模型翻译。",
+  "05a898718afad063": "翻译方式",
+  "4a8ee99c3aa8d78b": "还没有机器翻译服务",
+  "82ba373fd707d666": "用你自己的密钥添加 Google Translate、Azure Translator、DeepL 或 Tencent Cloud TMT。",
+  "f699b7c825da3278": "添加机器翻译服务",
+  "944b26c82e747956": "区域（可选）",
+  "937b7f25a549ac5a": "区域",
+  "876004e3a3fd07f3": "Translator 资源所在的区域。全局资源请留空。",
+  "ec5f1447e521d4d9": "留空则使用 ap-guangzhou。",
+  "84c6b409bae93f31": "添加服务",
+  "528d834e9ebe3af9": [
+    "这会删除保存在 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " 上的密钥。"
+  ],
+  "ac85fa5162f2ae11": "密钥保存在此环境中。保存时会向该服务发送一句测试文本。",
+  "4113e231ce1fffd0": "DeepL API Free 的密钥以 :fx 结尾。",
   "885c3f0f158e54e3": "系统等宽字体",
   "fcb3d30a4941a9ff": "重置界面字体为默认值",
   "cd06083d34011f56": "代码块和终端以外的界面。",
@@ -31511,6 +31555,9 @@
   "5adabd515ad931c3": "用量来源 CLIProxyAPI CLI 代理 hub 配额 订阅 限制 管理 密钥 添加 移除",
   "9064800223f7e641": "文本生成器",
   "4789486105d5b4aa": "模型 api api 密钥 openai openrouter anthropic ollama lm studio 自定义 端点 base url 会话标题 提交信息",
+  "e3d22fbd864c9d6b": "翻译",
+  "d1d41c2c442bd0cf": "翻译 轮次 回复 语言 机器翻译 谷歌翻译 微软翻译 腾讯云 translate google translate azure translator deepl tencent cloud tmt api key 密钥",
+  "8458feaccfae806b": "翻译方式 文本生成模型 机器翻译 顺序 translation engine machine translation order",
   "ba742ef27be1950e": "健康检查间隔",
   "17705d2a5c2f4986": "刷新 可用性 版本 认证状态 模型 后台 探测 秒 关闭",
   "9218dce2812c9f0d": "允许 禁用 启用 打开 操控 预览 工具 智能体会话 项目 覆盖",

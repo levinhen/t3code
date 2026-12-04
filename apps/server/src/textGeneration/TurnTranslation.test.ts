@@ -1,11 +1,20 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { ProviderInstanceId, type ModelSelection } from "@t3tools/contracts";
+import {
+  type MachineTranslatorConfig,
+  ProviderInstanceId,
+  type ModelSelection,
+  type ServerSettings as ServerSettingsShape,
+  type TurnTranslationInput,
+} from "@t3tools/contracts";
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
 import * as ServerSettings from "../serverSettings.ts";
+import { tencentCloudHeaders } from "./machineTranslators.ts";
 import * as TextGeneration from "./TextGeneration.ts";
 import * as TurnTranslation from "./TurnTranslation.ts";
 
@@ -14,23 +23,73 @@ const textGenerationSelection = {
   model: "fake-model",
 };
 
+type ModelCall = { prompt: string; modelSelection: ModelSelection };
+type HttpCall = { url: string; headers: Readonly<Record<string, string>>; body: unknown };
+
+const DEEPL: MachineTranslatorConfig = {
+  id: "deepl",
+  kind: "deepl",
+  apiKey: "deepl-key:fx",
+  enabled: true,
+};
+const GOOGLE: MachineTranslatorConfig = {
+  id: "google",
+  kind: "google",
+  apiKey: "google-key",
+  enabled: true,
+};
+
+/** DeepL is out of quota; Google prefixes each text with "译 ". */
+const respond = (url: string, body: unknown): Response => {
+  if (url.includes("deepl.com")) {
+    return Response.json({ message: "Quota Exceeded" }, { status: 456 });
+  }
+  const { q } = body as { q: ReadonlyArray<string> };
+  return Response.json({
+    data: { translations: q.map((text) => ({ translatedText: `译 ${text}` })) },
+  });
+};
+
 const withTranslation = <A, E>(
-  calls: Ref.Ref<ReadonlyArray<{ prompt: string; modelSelection: ModelSelection }>>,
+  calls: { model: Ref.Ref<ReadonlyArray<ModelCall>>; http: Ref.Ref<ReadonlyArray<HttpCall>> },
+  settings: Partial<ServerSettingsShape>,
   effect: Effect.Effect<A, E, TurnTranslation.TurnTranslation>,
 ) =>
   effect.pipe(
     Effect.provide(
-      TurnTranslation.layer.pipe(
+      Layer.effect(TurnTranslation.TurnTranslation, TurnTranslation.make).pipe(
         Layer.provide(
           Layer.succeed(TextGeneration.TextGeneration, {
-            generateTranscriptionPostProcessing: (input: {
-              prompt: string;
-              modelSelection: ModelSelection;
-            }) =>
-              Ref.update(calls, (all) => [...all, input]).pipe(
+            generateTranscriptionPostProcessing: (input: ModelCall) =>
+              Ref.update(calls.model, (all) => [...all, input]).pipe(
                 Effect.as({ transcription: "\n我来看看。\n<next-message/>\n完成了。\n" }),
               ),
           } as unknown as TextGeneration.TextGeneration["Service"]),
+        ),
+        Layer.provide(
+          Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make((request) =>
+              Effect.gen(function* () {
+                const body =
+                  request.body._tag === "Uint8Array"
+                    ? JSON.parse(new TextDecoder().decode(request.body.body))
+                    : undefined;
+                yield* Ref.update(calls.http, (all) => [
+                  ...all,
+                  { url: request.url, headers: request.headers, body },
+                ]);
+                return HttpClientResponse.fromWeb(request, respond(request.url, body));
+              }),
+            ),
+          ),
+        ),
+        Layer.provide(
+          Layer.succeed(SecretResolver.SecretResolver, {
+            label: (provider) => Effect.succeed(provider),
+            read: (references) => Effect.succeed(references.map(() => undefined)),
+            invalidate: () => Effect.void,
+          }),
         ),
         Layer.provide(
           ServerSettings.layerTest({
@@ -42,6 +101,7 @@ const withTranslation = <A, E>(
               },
             },
             textGenerationModelSelection: textGenerationSelection,
+            ...settings,
           }),
         ),
         Layer.provide(NodeServices.layer),
@@ -49,22 +109,26 @@ const withTranslation = <A, E>(
     ),
   );
 
+const makeCalls = Effect.gen(function* () {
+  return {
+    model: yield* Ref.make<ReadonlyArray<ModelCall>>([]),
+    http: yield* Ref.make<ReadonlyArray<HttpCall>>([]),
+  };
+});
+
+const translate = (input: TurnTranslationInput) =>
+  Effect.flatMap(TurnTranslation.TurnTranslation, (translation) => translation.translate(input));
+
 it.effect("translates a turn's messages in order with the text generation model", () =>
   Effect.gen(function* () {
-    const calls = yield* Ref.make<
-      ReadonlyArray<{ prompt: string; modelSelection: ModelSelection }>
-    >([]);
+    const calls = yield* makeCalls;
     const result = yield* withTranslation(
       calls,
-      Effect.flatMap(TurnTranslation.TurnTranslation, (translation) =>
-        translation.translate({
-          texts: ["  Let me look.  ", "   ", "Done."],
-          targetLocale: "zh",
-        }),
-      ),
+      {},
+      translate({ texts: ["  Let me look.  ", "   ", "Done."], targetLocale: "zh" }),
     );
-    assert.strictEqual(result.text, "我来看看。\n\n---\n\n完成了。");
-    const [call] = yield* Ref.get(calls);
+    assert.deepStrictEqual(result, { text: "我来看看。\n\n---\n\n完成了。" });
+    const [call] = yield* Ref.get(calls.model);
     assert.deepStrictEqual(
       { instanceId: call?.modelSelection.instanceId, model: call?.modelSelection.model },
       textGenerationSelection,
@@ -79,19 +143,89 @@ it.effect("translates a turn's messages in order with the text generation model"
 
 it.effect("refuses a turn too long to translate without calling a model", () =>
   Effect.gen(function* () {
-    const calls = yield* Ref.make<
-      ReadonlyArray<{ prompt: string; modelSelection: ModelSelection }>
-    >([]);
+    const calls = yield* makeCalls;
     const error = yield* withTranslation(
       calls,
-      Effect.flatMap(TurnTranslation.TurnTranslation, (translation) =>
-        translation.translate({
-          texts: ["a".repeat(40_000), "b".repeat(40_000)],
-          targetLocale: "zh",
-        }),
-      ),
+      {},
+      translate({ texts: ["a".repeat(40_000), "b".repeat(40_000)], targetLocale: "zh" }),
     ).pipe(Effect.flip);
     assert.strictEqual(error.detail, "This turn is too long to translate at once.");
-    assert.lengthOf(yield* Ref.get(calls), 0);
+    assert.lengthOf(yield* Ref.get(calls.model), 0);
   }),
 );
+
+it.effect("falls through the machine translators in order and keeps code as written", () =>
+  Effect.gen(function* () {
+    const calls = yield* makeCalls;
+    const result = yield* withTranslation(
+      calls,
+      {
+        translationEngine: "machine",
+        machineTranslators: [{ ...GOOGLE, id: "off", enabled: false }, DEEPL, GOOGLE],
+      },
+      translate({ texts: ["Let me look at `a.ts`.", "Done."], targetLocale: "zh" }),
+    );
+    assert.deepStrictEqual(result, {
+      text: "译 Let me look at `a.ts`.\n\n---\n\n译 Done.",
+      translator: "Google Translate",
+    });
+    const [deepl, google, ...rest] = yield* Ref.get(calls.http);
+    assert.lengthOf(rest, 0);
+    assert.strictEqual(deepl?.url, "https://api-free.deepl.com/v2/translate");
+    assert.strictEqual(deepl?.headers["authorization"], "DeepL-Auth-Key deepl-key:fx");
+    assert.deepInclude(deepl?.body as object, { target_lang: "ZH-HANS", tag_handling: "html" });
+    assert.strictEqual(google?.url, "https://translation.googleapis.com/language/translate/v2");
+    assert.strictEqual(google?.headers["x-goog-api-key"], "google-key");
+    assert.deepStrictEqual(google?.body, {
+      q: ['Let me look at <span translate="no" class="notranslate">{{0}}</span>.', "Done."],
+      target: "zh-CN",
+      format: "html",
+    });
+    assert.lengthOf(yield* Ref.get(calls.model), 0);
+  }),
+);
+
+it.effect("reports every machine translator that failed", () =>
+  Effect.gen(function* () {
+    const calls = yield* makeCalls;
+    const error = yield* withTranslation(
+      calls,
+      { translationEngine: "machine", machineTranslators: [DEEPL, { ...DEEPL, id: "deepl-2" }] },
+      translate({ texts: ["Done."], targetLocale: "zh" }),
+    ).pipe(Effect.flip);
+    assert.strictEqual(
+      error.detail,
+      "DeepL has used up its quota: Quota Exceeded DeepL has used up its quota: Quota Exceeded",
+    );
+  }),
+);
+
+it.effect("tests one machine translator even while the model translates turns", () =>
+  Effect.gen(function* () {
+    const calls = yield* makeCalls;
+    const result = yield* withTranslation(
+      calls,
+      { machineTranslators: [DEEPL, { ...GOOGLE, enabled: false, label: "Work Google" }] },
+      translate({ texts: ["Done."], targetLocale: "zh-TW", machineTranslatorId: "google" }),
+    );
+    assert.deepStrictEqual(result, { text: "译 Done.", translator: "Work Google" });
+    const [google, ...rest] = yield* Ref.get(calls.http);
+    assert.lengthOf(rest, 0);
+    assert.deepInclude(google?.body as object, { target: "zh-TW" });
+  }),
+);
+
+it("signs Tencent Cloud requests as its documented TC3-HMAC-SHA256 sample does", () => {
+  const headers = tencentCloudHeaders({
+    secretId: "AKIDEXAMPLE",
+    secretKey: "SECRETEXAMPLE",
+    region: "ap-guangzhou",
+    body: '{"Source":"auto","Target":"zh","ProjectId":0,"SourceTextList":["Hello"]}',
+    timestamp: 1764748800,
+  });
+  // Computed with the Python sample from Tencent Cloud's API 3.0 signature guide.
+  assert.strictEqual(
+    headers["Authorization"],
+    "TC3-HMAC-SHA256 Credential=AKIDEXAMPLE/2025-12-03/tmt/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=91b80f0b2a770d0b448253ea3eb46d3c94335b7d5fddd0dead971a5a2d17729a",
+  );
+});

@@ -103,6 +103,7 @@ import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as HostResources from "./resourceTelemetry/HostResources.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ProjectNotes from "./project/ProjectNotes.ts";
+import * as TurnTranslation from "./textGeneration/TurnTranslation.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
@@ -1063,6 +1064,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
 const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(TaskGroupService.TaskGroupService)({}),
   Layer.mock(ProjectNotes.ProjectNotes)({}),
+  Layer.mock(TurnTranslation.TurnTranslation)({}),
   Layer.mock(RoomService.RoomService)({ isMember: () => false }),
   Layer.succeed(BuiltInDrivers.SourceControlDrivers, []),
   Layer.mock(DocumentText.DocumentText)({}),

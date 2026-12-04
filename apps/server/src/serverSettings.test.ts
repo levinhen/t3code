@@ -2222,6 +2222,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             maxConcurrentSessions: 2,
           },
         ],
+        machineTranslators: [
+          { id: "deepl", kind: "deepl", apiKey: personal("DeepL/key"), enabled: true },
+        ],
       });
 
       // An older client's save echoes a reference it cannot decode as the redacted marker.
@@ -2249,6 +2252,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.equal(removed.usageLimitSources[hub]?.managementKey, "");
       assert.deepEqual(removed.cloudSpeechCredentials, { openai: "", xai: work, openrouter: "" });
       assert.equal(removed.easDeviceHosts[0]?.accessToken, "");
+      assert.equal(removed.machineTranslators[0]?.apiKey, "");
       assert.deepEqual(Object.keys(removed.secretProviders), ["work"]);
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
@@ -2264,6 +2268,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "simlockDeviceHosts.[].agentToken",
         "usageLimitSources.*.managementKey",
         "textGenerators.*.apiKey",
+        "machineTranslators.[].apiKey",
       ]);
     }),
   );

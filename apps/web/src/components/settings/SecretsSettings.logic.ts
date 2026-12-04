@@ -3,6 +3,8 @@ import {
   CloudSpeechProvider,
   EasDeviceHostConfig,
   isSecretReference,
+  MACHINE_TRANSLATOR_NAMES,
+  MachineTranslatorConfig,
   secretReferencesInSettings,
   type ServerSettings,
   SimlockDeviceHostConfig,
@@ -23,6 +25,7 @@ type SecretUseSettings = Pick<
   | "sourceControlHosts"
   | "usageLimitSources"
   | "textGenerators"
+  | "machineTranslators"
   | "easDeviceHosts"
   | "simlockDeviceHosts"
   | "cloudSpeechCredentials"
@@ -105,6 +108,14 @@ export function secretProviderUses(
         `text-generator:${id}`,
         generator.label ?? generator.baseUrl,
         generator,
+      ),
+    ),
+    ...settings.machineTranslators.flatMap((translator) =>
+      uses(
+        { settingsSchema: MachineTranslatorConfig },
+        `machine-translator:${translator.id}`,
+        translator.label ?? MACHINE_TRANSLATOR_NAMES[translator.kind],
+        translator,
       ),
     ),
     ...settings.easDeviceHosts.flatMap((host) =>

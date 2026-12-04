@@ -1158,6 +1158,24 @@ export const SETTINGS_SEARCH_ITEMS = [
     textGeneratorsOnly: true,
   },
   {
+    id: "translation",
+    title: msg("Translation"),
+    to: "/settings/providers",
+    searchTerms: [
+      msg(
+        "translate turn reply language machine translation google translate azure translator deepl tencent cloud tmt api key",
+      ),
+    ],
+    providerSettingsOnly: true,
+  },
+  {
+    id: "translation-engine",
+    title: msg("Translate with"),
+    to: "/settings/providers",
+    searchTerms: [msg("translation engine text generation model machine translation order")],
+    providerSettingsOnly: true,
+  },
+  {
     id: "provider-health-check-interval",
     title: msg("Health check interval"),
     to: "/settings/providers",

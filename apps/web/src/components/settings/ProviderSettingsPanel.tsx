@@ -102,6 +102,7 @@ import { IntervalSecondsField } from "./IntervalSecondsField";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
 import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
+import { TurnTranslationSettings } from "./TurnTranslationSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, readAntigravityAuthMethod } from "./ProviderSetupSection";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
@@ -1154,6 +1155,13 @@ export function EnvironmentProviderSettings({
           readOnly={readOnly}
         />
       ) : null}
+
+      <TurnTranslationSettings
+        key={`translation:${environmentId}`}
+        environmentId={environmentId}
+        environmentLabel={environmentLabel}
+        readOnly={readOnly}
+      />
 
       <SettingsSection title={gt`Advanced`}>
         <SettingsRow

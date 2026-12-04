@@ -4,6 +4,7 @@ import {
   CloudSpeechCredentials,
   CodexSettings,
   EasDeviceHostConfig,
+  MachineTranslatorConfig,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
   type ServerSettings,
@@ -42,6 +43,7 @@ const providerSecretFields = new Map([
 ]);
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
 const textGeneratorSecretFields = secretSettingsFields(TextGeneratorConfig);
+const machineTranslatorSecretFields = secretSettingsFields(MachineTranslatorConfig);
 const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
@@ -218,6 +220,17 @@ function mapSecretFieldGroups(
     ]),
   ) as ServerSettings["textGenerators"];
 
+  const machineTranslators = settings.machineTranslators.map(
+    (translator) =>
+      mapFields(
+        translator,
+        machineTranslatorSecretFields,
+        (field, serverHost) =>
+          `machine-translator-${encode(translator.id)}-${encode(field)}` +
+          (serverHost === null ? "" : `-${encode(serverHost)}`),
+      ) as MachineTranslatorConfig,
+  );
+
   const easDeviceHosts = settings.easDeviceHosts.map(
     (host) =>
       mapFields(
@@ -252,6 +265,7 @@ function mapSecretFieldGroups(
     sourceControlHosts,
     usageLimitSources,
     textGenerators,
+    machineTranslators,
     easDeviceHosts,
     simlockDeviceHosts,
   };

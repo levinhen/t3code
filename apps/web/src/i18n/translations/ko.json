@@ -16989,6 +16989,13 @@
   "92e794a8d8608c23": "Translating…",
   "592916f387b1cd37": "Translate this turn",
   "f5aa9a2b4b8ddf13": "Could not translate this turn",
+  "e97039a00a65e147": [
+    "Translation · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "20b51c5658ea0be6": "Translation",
   "46119b67f9a0235a": [
     [
@@ -30447,6 +30454,43 @@
   "101fae6e491fcc9e": "새로 만들거나 다시 생성하는 스레드 제목의 프롬프트에 추가됩니다.",
   "c8d5543577ecec87": "스레드 제목 지침 기본값으로 재설정",
   "4a1a459e284d0d3e": "제목은 몇 단어로 작성하세요. 주요 주제로 시작하세요.",
+  "ffe1523dbf752d92": "Key",
+  "3f2cb00715ddf76e": "Authentication key",
+  "fcd249d29a66705b": "SecretKey",
+  "07eb756dd6d39c72": "Machine translation",
+  "508d10c09964185b": [
+    [
+      "name"
+    ],
+    " translates"
+  ],
+  "a042a2ab52b2a03c": [
+    [
+      "name"
+    ],
+    " could not translate"
+  ],
+  "839cac91d1230f7a": "The first service that is on translates the turn. When it fails, the next one tries.",
+  "8ef1a6f0f1f1d8d2": "The text generation model in Threads settings translates the turn.",
+  "05a898718afad063": "Translate with",
+  "4a8ee99c3aa8d78b": "No machine translation services yet",
+  "82ba373fd707d666": "Add Google Translate, Azure Translator, DeepL, or Tencent Cloud TMT with your own key.",
+  "f699b7c825da3278": "Add a machine translation service",
+  "944b26c82e747956": "Region (optional)",
+  "937b7f25a549ac5a": "Region",
+  "876004e3a3fd07f3": "The region of your Translator resource. Leave it empty for a global resource.",
+  "ec5f1447e521d4d9": "Leave it empty for ap-guangzhou.",
+  "84c6b409bae93f31": "Add service",
+  "528d834e9ebe3af9": [
+    "This deletes the key stored on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "ac85fa5162f2ae11": "Your key is stored on this environment. Saving sends a test sentence to the service.",
+  "4113e231ce1fffd0": "Keys for DeepL API Free end in :fx.",
   "885c3f0f158e54e3": "시스템 고정폭",
   "fcb3d30a4941a9ff": "인터페이스 글꼴 기본값으로 재설정",
   "cd06083d34011f56": "코드 블록과 터미널을 제외한 모든 부분입니다.",
@@ -31284,6 +31328,9 @@
   "5adabd515ad931c3": "사용량 소스 CLIProxyAPI CLI 프록시 허브 할당량 구독 한도 관리 키 추가 제거",
   "9064800223f7e641": "텍스트 생성기",
   "4789486105d5b4aa": "모델 API API 키 OpenAI OpenRouter Anthropic Ollama LM Studio 사용자 지정 엔드포인트 기본 URL 스레드 제목 커밋 메시지",
+  "e3d22fbd864c9d6b": "Translation",
+  "d1d41c2c442bd0cf": "translate turn reply language machine translation google translate azure translator deepl tencent cloud tmt api key",
+  "8458feaccfae806b": "translation engine text generation model machine translation order",
   "ba742ef27be1950e": "상태 확인 간격",
   "17705d2a5c2f4986": "새로 고침 가용성 버전 인증 상태 모델 백그라운드 검사 초 끔",
   "9218dce2812c9f0d": "허용 끄기 켜기 열기 조작 미리 보기 도구 세션 프로젝트 재정의",

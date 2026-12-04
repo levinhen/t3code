@@ -14,6 +14,10 @@ Open **Settings → Providers → Text generators → Add generator** (stored pe
 
 Click **Test** beside a model picker to verify the key works, or **Show models** to refresh the catalog. Disabling or removing a generator falls back to the environment's default text generation model.
 
+## Translate with a machine translation service
+
+A turn can also be translated by Google Translate, Azure Translator, DeepL, or Tencent Cloud TMT instead of a model. Add your keys under **Settings → Providers → Translation → Add service**, then set **Translate with** to **Machine translation**. T3 Code tries the services that are on from the top down and moves to the next when one fails (a used-up free quota, for example), so you can stack free tiers. Code, links, and URLs are sent as placeholders and stay as written. Use **Test** in a service's menu to check its key.
+
 ## Limitations
 
 - **Review guides** always require a coding agent (Codex or Claude), not a text generator—choose one under **Settings → Source control & issues → Review guide model**.

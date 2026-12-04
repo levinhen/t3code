@@ -3,7 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { turnTranslationFailureMessage } from "@t3tools/client-runtime/state/turn-translation";
 import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
-import { T, useGT, useLocale, useMessages } from "gt-react-native";
+import { T, useGT, useLocale, useMessages, Var } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Platform, Pressable, Text, View, type ColorValue } from "react-native";
 
@@ -95,7 +95,13 @@ export function TurnTranslationBlock(
   return (
     <View className="mt-2 rounded-xl border border-border px-3 py-2">
       <Text className="mb-1 font-t3-medium text-xs text-foreground-secondary">
-        <T>Translation</T>
+        {state.translator ? (
+          <T>
+            Translation · <Var>{state.translator}</Var>
+          </T>
+        ) : (
+          <T>Translation</T>
+        )}
       </Text>
       {props.renderMarkdown(state.text)}
     </View>

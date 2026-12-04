@@ -16932,6 +16932,13 @@
   "92e794a8d8608c23": "Translating…",
   "592916f387b1cd37": "Translate this turn",
   "f5aa9a2b4b8ddf13": "Could not translate this turn",
+  "e97039a00a65e147": [
+    "Translation · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "20b51c5658ea0be6": "Translation",
   "46119b67f9a0235a": [
     [
@@ -30385,6 +30392,43 @@
   "101fae6e491fcc9e": "新規作成・再生成するスレッドタイトルのプロンプトに追加されます。",
   "c8d5543577ecec87": "スレッドタイトルの指示をデフォルトにリセット",
   "4a1a459e284d0d3e": "タイトルは数語にしてください。主な話題を先頭にしてください。",
+  "ffe1523dbf752d92": "Key",
+  "3f2cb00715ddf76e": "Authentication key",
+  "fcd249d29a66705b": "SecretKey",
+  "07eb756dd6d39c72": "Machine translation",
+  "508d10c09964185b": [
+    [
+      "name"
+    ],
+    " translates"
+  ],
+  "a042a2ab52b2a03c": [
+    [
+      "name"
+    ],
+    " could not translate"
+  ],
+  "839cac91d1230f7a": "The first service that is on translates the turn. When it fails, the next one tries.",
+  "8ef1a6f0f1f1d8d2": "The text generation model in Threads settings translates the turn.",
+  "05a898718afad063": "Translate with",
+  "4a8ee99c3aa8d78b": "No machine translation services yet",
+  "82ba373fd707d666": "Add Google Translate, Azure Translator, DeepL, or Tencent Cloud TMT with your own key.",
+  "f699b7c825da3278": "Add a machine translation service",
+  "944b26c82e747956": "Region (optional)",
+  "937b7f25a549ac5a": "Region",
+  "876004e3a3fd07f3": "The region of your Translator resource. Leave it empty for a global resource.",
+  "ec5f1447e521d4d9": "Leave it empty for ap-guangzhou.",
+  "84c6b409bae93f31": "Add service",
+  "528d834e9ebe3af9": [
+    "This deletes the key stored on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "ac85fa5162f2ae11": "Your key is stored on this environment. Saving sends a test sentence to the service.",
+  "4113e231ce1fffd0": "Keys for DeepL API Free end in :fx.",
   "885c3f0f158e54e3": "システムの等幅フォント",
   "fcb3d30a4941a9ff": "インターフェイスのフォントをデフォルトにリセット",
   "cd06083d34011f56": "コードブロックとターミナル以外のすべて。",
@@ -31220,6 +31264,9 @@
   "5adabd515ad931c3": "使用量 ソース CLIProxyAPI CLI プロキシ ハブ クォータ サブスクリプション 上限 管理キー 追加 削除 usage sources",
   "9064800223f7e641": "テキスト生成",
   "4789486105d5b4aa": "モデル API APIキー OpenAI OpenRouter Anthropic Ollama LM Studio カスタム エンドポイント ベース URL スレッドタイトル コミットメッセージ model api",
+  "e3d22fbd864c9d6b": "Translation",
+  "d1d41c2c442bd0cf": "translate turn reply language machine translation google translate azure translator deepl tencent cloud tmt api key",
+  "8458feaccfae806b": "translation engine text generation model machine translation order",
   "ba742ef27be1950e": "ヘルスチェックの間隔",
   "17705d2a5c2f4986": "更新 可用性 バージョン 認証状態 モデル バックグラウンド プローブ 秒 オフ refresh",
   "9218dce2812c9f0d": "許可 無効 有効 開く 操作 プレビュー ツール セッション プロジェクト 上書き preview",
