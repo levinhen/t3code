@@ -20,6 +20,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 import type { AntigravityAuth } from "../../provider/AntigravityAuth.ts";
+import { ANTIGRAVITY_LONG_RUNNING_COMMAND_INSTRUCTIONS } from "../../provider/acp/antigravityLongRunningCommands.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
   antigravityAppendsSystemPrompt,
@@ -174,7 +175,7 @@ export function makeAntigravityAcpAdapterFlavor(
           options.makeRuntime({
             ...input,
             clientFileReads: true,
-            sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
+            sessionSystemPromptAppend: `${PULL_REQUEST_LINKING_INSTRUCTIONS}\n\n${ANTIGRAVITY_LONG_RUNNING_COMMAND_INSTRUCTIONS}`,
             // A continued thread whose prompt ended still waits on agy's own wake (see below).
             handOffIdle: true,
           }),
