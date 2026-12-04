@@ -12,6 +12,7 @@ const FORK_HISTORY = [
   { migration_id: 4, name: "RoomsPhase2" },
   { migration_id: 5, name: "RoomNotice" },
   { migration_id: 6, name: "AgentFeedbackAnalysis" },
+  { migration_id: 7, name: "TaskGroupEventIndex" },
 ];
 
 const upstreamHistory = Effect.gen(function* () {
@@ -37,6 +38,7 @@ const indexDefinitions = Effect.gen(function* () {
       'idx_orchestration_events_application_high_water',
       'fork_projection_threads_sidebar_idx',
       'fork_orchestration_events_application_high_water',
+      'fork_orchestration_events_task_group_sequence',
       'orchestration_v2_projection_threads_task_group_idx'
     )
     ORDER BY name
@@ -84,6 +86,7 @@ const restoreOldForkIndexes = Effect.gen(function* () {
   `;
   yield* sql`DROP INDEX IF EXISTS fork_projection_threads_sidebar_idx`;
   yield* sql`DROP INDEX IF EXISTS fork_orchestration_events_application_high_water`;
+  yield* sql`DROP INDEX IF EXISTS fork_orchestration_events_task_group_sequence`;
 });
 
 // Fork builds before rooms had none of their tables, nor any fork table added after them.
@@ -112,7 +115,16 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork migrations", (i
       assert.deepStrictEqual(yield* forkHistory, FORK_HISTORY);
       assert.isFalse(yield* hasPendingMigrations());
       const indexes = yield* indexDefinitions;
-      assert.lengthOf(indexes, 5);
+      assert.deepStrictEqual(
+        indexes.map((index) => index.name),
+        [
+          "fork_orchestration_events_task_group_sequence",
+          "fork_projection_threads_sidebar_idx",
+          "idx_orchestration_events_application_high_water",
+          "orchestration_v2_projection_threads_active_shell_idx",
+          "orchestration_v2_projection_threads_task_group_idx",
+        ],
+      );
       for (const upstream of indexes.filter((index) => !index.name.startsWith("fork_"))) {
         if (upstream.name.endsWith("task_group_idx")) continue;
         assert.notMatch(upstream.sql, /sidebarParent|taskGroupId|task_group/u);

@@ -8,6 +8,7 @@ import ForkRooms from "./ForkMigrations/003_Rooms.ts";
 import ForkRoomsPhase2 from "./ForkMigrations/004_RoomsPhase2.ts";
 import ForkRoomNotice from "./ForkMigrations/005_RoomNotice.ts";
 import ForkAgentFeedbackAnalysis from "./ForkMigrations/006_AgentFeedbackAnalysis.ts";
+import ForkTaskGroupEventIndex from "./ForkMigrations/007_TaskGroupEventIndex.ts";
 
 // The migrator skips every id up to the highest recorded, so fork ids in effect_sql_migrations
 // would swallow upstream's next migrations. Fork schema runs after upstream's, in its own ledger,
@@ -21,6 +22,7 @@ const forkMigrationEntries = [
   [4, "RoomsPhase2", ForkRoomsPhase2],
   [5, "RoomNotice", ForkRoomNotice],
   [6, "AgentFeedbackAnalysis", ForkAgentFeedbackAnalysis],
+  [7, "TaskGroupEventIndex", ForkTaskGroupEventIndex],
 ] as const;
 const forkHead = Math.max(...forkMigrationEntries.map(([id]) => id));
 
