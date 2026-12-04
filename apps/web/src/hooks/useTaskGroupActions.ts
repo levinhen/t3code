@@ -26,6 +26,7 @@ import { useUiStateStore } from "../uiStateStore";
 
 /** Where the sidebar keeps a task group's open state, beside thread subtrees. */
 export const taskGroupExpansionKey = (groupKey: string) => `task-group:${groupKey}`;
+export const taskGroupSettledExpansionKey = (groupKey: string) => `task-group-settled:${groupKey}`;
 
 const openTaskGroupColors = (
   groups: ReadonlyArray<EnvironmentTaskGroupShell>,

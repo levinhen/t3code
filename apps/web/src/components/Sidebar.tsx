@@ -59,11 +59,9 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   AuthOrchestrationOperateScope,
-  type ContextMenuItem,
   type ContextMenuSource,
   ProjectId,
   type ScopedThreadRef,
-  type TaskGroupUpdateInput,
   type ThreadId,
 } from "@t3tools/contracts";
 import {
@@ -136,7 +134,6 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
-import { refreshRoom, roomEnvironment, useRoomEnvironmentIds } from "../state/rooms";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
@@ -163,18 +160,20 @@ import {
   useQuietThreadShells,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
-import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
+import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
-import { taskGroupEnvironment, type EnvironmentTaskGroupShell } from "../state/taskGroups";
-import { TASK_GROUP_COLORS, taskGroupColorClasses } from "../taskGroupColors";
-import { taskGroupExpansionKey, useTaskGroupActions } from "../hooks/useTaskGroupActions";
+import type { EnvironmentTaskGroupShell } from "../state/taskGroups";
+import {
+  taskGroupExpansionKey,
+  taskGroupSettledExpansionKey,
+  useTaskGroupActions,
+} from "../hooks/useTaskGroupActions";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { taskGroupFolderPath } from "./room/room.logic";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openProjectNotes } from "./files/openProjectNotes";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
@@ -309,8 +308,8 @@ import {
   sidebarJoinKey,
   sidebarTaskGroupDropKey,
   sidebarTaskGroupRowId,
-  taskGroupKey,
 } from "./sidebar/taskGroups.logic";
+import { useForkSidebarTaskGroups } from "./sidebar/forkSidebarTaskGroups";
 import { SidebarSubagentTreeRow, SidebarThreadFamilyMount } from "./sidebar/SidebarSubagentTreeRow";
 import {
   buildSidebarChildThreadsByParent,
@@ -856,7 +855,6 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
 
 const ungroupVerb = (verb: SidebarDropVerb | null): SidebarDropVerb | null =>
   verb === "promote" ? "ungroup" : verb;
-const taskGroupSettledExpansionKey = (groupKey: string) => `task-group-settled:${groupKey}`;
 
 /** The sidebar's scope per environment: the scoped projects there, or every project. */
 function olderSettledScopes(
@@ -1118,18 +1116,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const setThreadTaskGroup = useOrchestrationCommand(threadEnvironment.setTaskGroup, {
     reportFailure: true,
   });
-  const updateTaskGroup = useOrchestrationCommand(taskGroupEnvironment.updateTaskGroup, {
-    reportFailure: true,
-  });
-  const deleteTaskGroup = useOrchestrationCommand(taskGroupEnvironment.deleteTaskGroup, {
-    reportFailure: true,
-  });
-  const regenerateTaskGroupTitle = useOrchestrationCommand(
-    taskGroupEnvironment.regenerateTaskGroupTitle,
-    { reportFailure: true },
-  );
-  const roomEnvironmentIds = useRoomEnvironmentIds();
-  const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
   const {
     taskGroups,
     taskGroupByKey,
@@ -1140,16 +1126,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     menuState: taskGroupMenuState,
     runMenuAction: runTaskGroupMenuAction,
   } = useTaskGroupActions();
-  const [renamingTaskGroupKey, setRenamingTaskGroupKey] = useState<string | null>(null);
-  // Group callbacks outlive the render, so they read the members through this.
-  const taskGroupBlocksRef = useRef<
-    ReadonlyArray<{
-      readonly key: string;
-      readonly openThreads: readonly EnvironmentThreadShell[];
-      readonly settledThreads: readonly EnvironmentThreadShell[];
-    }>
-  >([]);
-  const [archivedTaskGroupsExpanded, setArchivedTaskGroupsExpanded] = useState(false);
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -1565,220 +1541,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  const taskGroupProjectRef = (
-    group: EnvironmentTaskGroupShell,
-    members: readonly EnvironmentThreadShell[],
-  ): ScopedProjectRef | null => {
-    // A new thread in a group starts where its members last worked.
-    const latest = members.toSorted((left, right) =>
-      right.updatedAt.localeCompare(left.updatedAt),
-    )[0];
-    if (latest !== undefined) return scopeProjectRef(latest.environmentId, latest.projectId);
-    const fallback = newThreadContext.defaultProjectRef;
-    if (fallback !== null && fallback.environmentId === group.environmentId) return fallback;
-    const project = projects.find(
-      (candidate) =>
-        candidate.environmentId === group.environmentId && candidate.archivedAt == null,
-    );
-    return project ? scopeProjectRef(project.environmentId, project.id) : null;
-  };
-  const taskGroupMembers = (groupKey: string) => {
-    const block = taskGroupBlocksRef.current.find((candidate) => candidate.key === groupKey);
-    return block ? [...block.openThreads, ...block.settledThreads] : EMPTY_THREADS;
-  };
-  const startThreadInTaskGroup = useStableCallback(
-    (group: EnvironmentTaskGroupShell, projectRef?: ScopedProjectRef) => {
-      const target =
-        projectRef ??
-        taskGroupProjectRef(group, taskGroupMembers(taskGroupKey(group.environmentId, group.id)));
-      if (target === null) return;
-      if (isMobile) setOpenMobile(false);
-      void handleNewThread(target, { taskGroupId: group.id });
-    },
-  );
-  const toggleTaskGroup = useStableCallback((groupKey: string, collapsed: boolean) =>
-    setThreadSubtreeExpanded(taskGroupExpansionKey(groupKey), collapsed),
-  );
-  const toggleTaskGroupSettled = useStableCallback((groupKey: string, expanded: boolean) =>
-    setThreadSubtreeExpanded(taskGroupSettledExpansionKey(groupKey), !expanded),
-  );
-  const startTaskGroupRename = useStableCallback((groupKey: string) =>
-    setRenamingTaskGroupKey(groupKey),
-  );
-  const cancelTaskGroupRename = useStableCallback(() => setRenamingTaskGroupKey(null));
-  const commitTaskGroupRename = useStableCallback(
-    (group: EnvironmentTaskGroupShell, title: string) => {
-      setRenamingTaskGroupKey(null);
-      const trimmed = title.trim();
-      if (trimmed.length === 0 || trimmed === group.title) return;
-      void updateTaskGroup({
-        environmentId: group.environmentId,
-        input: { taskGroupId: group.id, title: trimmed },
-      });
-    },
-  );
-  const restoreTaskGroup = useStableCallback((group: EnvironmentTaskGroupShell) => {
-    void updateTaskGroup({
-      environmentId: group.environmentId,
-      input: { taskGroupId: group.id, archived: false },
-    });
-  });
-  const handleTaskGroupContextMenu = useStableCallback(
-    (
-      group: EnvironmentTaskGroupShell,
-      position: { x: number; y: number },
-      source: ContextMenuSource,
-    ) => {
-      const api = readLocalApi();
-      if (!api) return;
-      void (async () => {
-        const canOperate = readEnvironmentScope(group.environmentId, AuthOrchestrationOperateScope);
-        const groupKey = taskGroupKey(group.environmentId, group.id);
-        const sharedFolder = taskGroupFolderPath(
-          appAtomRegistry.get(serverEnvironment.configValueAtom(group.environmentId)),
-          group.id,
-        );
-        const items: ContextMenuItem<string>[] =
-          group.archivedAt !== null
-            ? [
-                { id: "restore", label: gt`Restore task group`, icon: "refresh-cw" },
-                {
-                  id: "delete",
-                  label: gt`Ungroup threads`,
-                  icon: "trash",
-                  destructive: true,
-                  separatorBefore: true,
-                },
-              ]
-            : [
-                {
-                  id: "new-thread",
-                  label: gt`New thread in task group`,
-                  icon: "message-square-plus",
-                  disabled: taskGroupProjectRef(group, taskGroupMembers(groupKey)) === null,
-                },
-                ...(group.room != null
-                  ? [{ id: "room-view", label: gt`Open room chat`, icon: "message-square" }]
-                  : roomEnvironmentIds.includes(group.environmentId)
-                    ? [{ id: "room-open", label: gt`Turn on room chat`, icon: "message-square" }]
-                    : []),
-                ...(sharedFolder === null
-                  ? []
-                  : [{ id: "shared-folder", label: gt`Open shared folder`, icon: "folder-tree" }]),
-                {
-                  id: "rename",
-                  label: gt`Rename task group`,
-                  icon: "pencil",
-                  separatorBefore: true,
-                },
-                { id: "regenerate", label: gt`Regenerate name`, icon: "refresh-cw" },
-                {
-                  id: "color",
-                  label: gt({ context: "submenu, task group colour" })`Color`,
-                  children: TASK_GROUP_COLORS.map((color) => ({
-                    id: `color:${color}`,
-                    label: m(taskGroupColorClasses(color).label),
-                    checked: group.color === color,
-                  })),
-                },
-                group.pinnedAt !== null
-                  ? { id: "unpin", label: gt`Unpin task group`, icon: "pin-off" }
-                  : { id: "pin", label: gt`Pin task group`, icon: "pin" },
-                {
-                  id: "archive",
-                  label: gt`Complete task group`,
-                  detail: gt`Settles threads, deletes the folder`,
-                  icon: "circle-check",
-                  separatorBefore: true,
-                },
-                {
-                  id: "delete",
-                  label: gt`Ungroup threads`,
-                  detail: gt`Deletes the shared folder`,
-                  icon: "trash",
-                  destructive: true,
-                },
-              ];
-        const clicked = await settlePromise(() =>
-          api.contextMenu.show(
-            canOperate
-              ? items
-              : items.map((item) =>
-                  item.id === "new-thread" || item.id === "room-view" || item.id === "shared-folder"
-                    ? item
-                    : { ...item, disabled: true },
-                ),
-            position,
-            source,
-          ),
-        );
-        if (clicked._tag === "Failure" || clicked.value === null) return;
-        const action = clicked.value;
-        const update = (input: Omit<TaskGroupUpdateInput, "taskGroupId">) =>
-          void updateTaskGroup({
-            environmentId: group.environmentId,
-            input: { taskGroupId: group.id, ...input },
-          });
-        if (action.startsWith("color:")) {
-          const color = TASK_GROUP_COLORS.find((candidate) => `color:${candidate}` === action);
-          if (color !== undefined && color !== group.color) update({ color });
-          return;
-        }
-        const showRoom = (files?: true) =>
-          void router.navigate({
-            to: "/room/$environmentId/$taskGroupId",
-            params: { environmentId: group.environmentId, taskGroupId: group.id },
-            search: files === undefined ? {} : { files },
-          });
-        switch (action) {
-          case "new-thread":
-            startThreadInTaskGroup(group);
-            return;
-          case "room-view":
-            showRoom();
-            return;
-          case "shared-folder":
-            showRoom(true);
-            return;
-          case "room-open":
-            void openRoom({ environmentId: group.environmentId, input: { roomId: group.id } }).then(
-              (result) => {
-                if (result._tag !== "Success") return;
-                refreshRoom(group.environmentId, group.id);
-                showRoom();
-              },
-            );
-            return;
-          case "rename":
-            setRenamingTaskGroupKey(groupKey);
-            return;
-          case "regenerate":
-            void regenerateTaskGroupTitle({
-              environmentId: group.environmentId,
-              input: { taskGroupId: group.id },
-            });
-            return;
-          case "pin":
-          case "unpin":
-            update({ pinned: action === "pin" });
-            return;
-          case "archive":
-            update({ archived: true, settleMemberThreads: true });
-            return;
-          case "restore":
-            update({ archived: false });
-            return;
-          case "delete":
-            void deleteTaskGroup({
-              environmentId: group.environmentId,
-              input: { taskGroupId: group.id },
-            });
-            return;
-        }
-      })();
-    },
-  );
-
   const {
     workingShelfEnabled,
     pinnedThreads,
@@ -1837,6 +1599,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+  });
+  const taskGroupUi = useForkSidebarTaskGroups({
+    taskGroups,
+    taskGroupBlocks,
+    projects,
+    newThreadContext,
   });
 
   // Ranked across environments as the palette ranks them, so one
@@ -2356,7 +2124,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledThreadKeysRef.current = settledThreadKeys;
     snoozedThreadKeysRef.current = snoozedThreadKeys;
     sectionByThreadKeyRef.current = sectionByThreadKey;
-    taskGroupBlocksRef.current = taskGroupBlocks;
   });
   const startActionSweep = useStableCallback(
     (threadRef: ScopedThreadRef, action: SidebarSweepAction, event: PointerEvent) => {
@@ -2493,11 +2260,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     });
   };
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
-  const archivedTaskGroups = taskGroups
-    .filter((group) => group.archivedAt !== null)
-    .toSorted((left, right) => (right.archivedAt ?? "").localeCompare(left.archivedAt ?? ""))
-    .map((group) => ({ key: taskGroupKey(group.environmentId, group.id), group }));
-  const hasTaskGroupRegion = taskGroupBlocks.length > 0 || archivedTaskGroups.length > 0;
+  const hasTaskGroupRegion =
+    taskGroupBlocks.length > 0 || taskGroupUi.archivedTaskGroups.length > 0;
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
@@ -4667,7 +4431,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                           onNewThread={
                                             groupOperable
                                               ? () =>
-                                                  startThreadInTaskGroup(
+                                                  taskGroupUi.startThread(
                                                     block.group,
                                                     scopeProjectRef(
                                                       first.environmentId,
@@ -4711,7 +4475,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     hiddenThreads={block.hiddenThreads}
                                     canOperate={groupOperable}
                                     canStartThread={
-                                      taskGroupProjectRef(block.group, [
+                                      taskGroupUi.projectRef(block.group, [
                                         ...block.openThreads,
                                         ...block.settledThreads,
                                       ]) !== null
@@ -4726,18 +4490,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                             threadShellKey(thread) === dragState.activeKey,
                                         )
                                     }
-                                    isRenaming={renamingTaskGroupKey === block.key}
+                                    isRenaming={taskGroupUi.renamingKey === block.key}
                                     settledCount={block.settledThreads.length}
                                     settledExpanded={block.settledExpanded}
                                     memberRows={memberRows}
                                     settledRows={settledRows}
-                                    onToggle={toggleTaskGroup}
-                                    onToggleSettled={toggleTaskGroupSettled}
-                                    onNewThread={startThreadInTaskGroup}
-                                    onStartRename={startTaskGroupRename}
-                                    onCommitRename={commitTaskGroupRename}
-                                    onCancelRename={cancelTaskGroupRename}
-                                    onContextMenu={handleTaskGroupContextMenu}
+                                    onToggle={taskGroupUi.toggle}
+                                    onToggleSettled={taskGroupUi.toggleSettled}
+                                    onNewThread={taskGroupUi.startThread}
+                                    onStartRename={taskGroupUi.startRename}
+                                    onCommitRename={taskGroupUi.commitRename}
+                                    onCancelRename={taskGroupUi.cancelRename}
+                                    onContextMenu={taskGroupUi.openContextMenu}
                                   />
                                 );
                               })}
@@ -4886,11 +4650,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     </li>
                   ) : null}
                   <SidebarArchivedTaskGroups
-                    groups={archivedTaskGroups}
-                    expanded={archivedTaskGroupsExpanded}
-                    onToggle={() => setArchivedTaskGroupsExpanded((expanded) => !expanded)}
-                    onRestore={restoreTaskGroup}
-                    onContextMenu={handleTaskGroupContextMenu}
+                    groups={taskGroupUi.archivedTaskGroups}
+                    expanded={taskGroupUi.archivedExpanded}
+                    onToggle={taskGroupUi.toggleArchived}
+                    onRestore={taskGroupUi.restore}
+                    onContextMenu={taskGroupUi.openContextMenu}
                   />
                 </ul>
               </SortableContext>
