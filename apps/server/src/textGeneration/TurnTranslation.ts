@@ -1,23 +1,29 @@
 import {
   type MachineTranslatorConfig,
+  type MachineTranslatorUsage,
   TextGenerationError,
   type TurnTranslationInput,
   type TurnTranslationResult,
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import { formatModelSlugName } from "@t3tools/shared/model";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 
+import * as ServerConfig from "../config.ts";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { prepareMarkdown } from "./machineTranslationMarkdown.ts";
+import { makeUsageLedger, type UsageLedger } from "./machineTranslationUsage.ts";
 import {
   MACHINE_TRANSLATOR_DRIVERS,
+  type MachineTranslatorAccount,
   type MachineTranslatorDriver,
   MachineTranslatorRequestError,
 } from "./machineTranslators.ts";
@@ -29,6 +35,8 @@ export class TurnTranslation extends Context.Service<
     readonly translate: (
       input: TurnTranslationInput,
     ) => Effect.Effect<TurnTranslationResult, TextGenerationError>;
+    /** Each machine translator's characters this month and where T3 Code stops it. */
+    readonly usage: Effect.Effect<ReadonlyArray<MachineTranslatorUsage>, TextGenerationError>;
   }
 >()("t3/textGeneration/TurnTranslation") {}
 
@@ -67,6 +75,10 @@ Return only a JSON object with a single "transcription" string containing the tr
 }
 
 const MESSAGE_SEPARATOR = "\n\n---\n\n";
+const USAGE_FILE = "machine-translation-usage.json";
+
+const characterCount = (texts: ReadonlyArray<string>) =>
+  texts.reduce((total, text) => total + text.length, 0);
 
 // The model marks message boundaries; a bare "---" it wrote under a line would make that line a heading.
 const joinMessages = (translated: string) =>
@@ -96,26 +108,38 @@ const batches = (texts: ReadonlyArray<string>, driver: MachineTranslatorDriver) 
   return groups;
 };
 
-/** One service translates every message of the turn, or fails as a whole. */
-const translateWith = Effect.fn("TurnTranslation.translateWith")(function* (
+const readAccount = Effect.fn("TurnTranslation.readAccount")(function* (
   secrets: SecretResolver.SecretResolver["Service"],
   config: MachineTranslatorConfig,
-  label: string,
-  texts: ReadonlyArray<string>,
-  targetLocale: string,
 ) {
-  const driver = MACHINE_TRANSLATOR_DRIVERS[config.kind];
+  const label = config.label ?? MACHINE_TRANSLATOR_DRIVERS[config.kind].name;
   const apiKey = yield* requireSettingsSecret(secrets, config.apiKey).pipe(
     Effect.mapError((cause) => new MachineTranslatorRequestError({ detail: cause.message, cause })),
   );
   if (!apiKey) {
     return yield* new MachineTranslatorRequestError({ detail: `${label} has no key.` });
   }
-  const account = { apiKey, keyId: config.keyId, region: config.region, label };
+  return { apiKey, keyId: config.keyId, region: config.region, label };
+});
+
+/** One service translates every message of the turn, or fails as a whole. */
+const translateWith = Effect.fn("TurnTranslation.translateWith")(function* (
+  ledger: UsageLedger,
+  config: MachineTranslatorConfig,
+  account: MachineTranslatorAccount,
+  texts: ReadonlyArray<string>,
+  targetLocale: string,
+) {
+  const { label } = account;
+  const driver = MACHINE_TRANSLATOR_DRIVERS[config.kind];
   const prepared = texts.map((text) => prepareMarkdown(text, driver.markup));
   const units = prepared.flatMap((message) => message.units);
+  const requests = batches(units, driver);
+  // A turn the free allowance can't finish sends nothing, rather than paying for half of it.
+  yield* ledger.check(config.kind, account, characterCount(units));
   const translated: string[] = [];
-  for (const batch of batches(units, driver)) {
+  for (const batch of requests) {
+    yield* ledger.reserve(config.kind, account, characterCount(batch));
     translated.push(...(yield* driver.translate(account, batch, targetLocale)));
   }
   let offset = 0;
@@ -136,6 +160,10 @@ const translateWith = Effect.fn("TurnTranslation.translateWith")(function* (
 export const make = Effect.gen(function* () {
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const ledger = yield* makeUsageLedger(
+    path.join((yield* ServerConfig.ServerConfig).stateDir, USAGE_FILE),
+  );
   const textGeneration = yield* TextGeneration.TextGeneration;
   const secrets = yield* SecretResolver.SecretResolver;
   const http = yield* HttpClient.HttpClient;
@@ -150,27 +178,44 @@ export const make = Effect.gen(function* () {
   ) {
     const failures: string[] = [];
     for (const config of pool) {
-      const label = config.label ?? MACHINE_TRANSLATOR_DRIVERS[config.kind].name;
       const result = yield* Effect.result(
-        translateWith(secrets, config, label, texts, targetLocale).pipe(
+        readAccount(secrets, config).pipe(
+          Effect.flatMap((account) =>
+            translateWith(ledger, config, account, texts, targetLocale).pipe(
+              Effect.map((text) => ({ text, translator: account.label })),
+            ),
+          ),
           Effect.provideService(HttpClient.HttpClient, http),
         ),
       );
-      if (Result.isSuccess(result)) return { text: result.success, translator: label };
+      if (Result.isSuccess(result)) return result.success;
       failures.push(result.failure.detail);
     }
     return yield* fail(failures.join(" "));
   });
+  const readSettings = settingsService.getSettings.pipe(
+    Effect.mapError((cause) => fail("Could not read the translation settings.", cause)),
+  );
   return TurnTranslation.of({
+    usage: Effect.gen(function* () {
+      const settings = yield* readSettings;
+      const usages = yield* Effect.forEach(settings.machineTranslators, (config) =>
+        readAccount(secrets, config).pipe(
+          Effect.flatMap((account) => ledger.usage(config.kind, account)),
+          Effect.map((usage) => [{ id: config.id, ...usage }]),
+          // Without a readable key or usage file it sends nothing, and translating says why.
+          Effect.orElseSucceed(() => []),
+        ),
+      );
+      return usages.flat();
+    }),
     translate: Effect.fn("TurnTranslation.translate")(function* (input) {
       const texts = input.texts.map((text) => text.trim()).filter((text) => text.length > 0);
       if (texts.length === 0) return { text: "" };
-      if (texts.reduce((total, text) => total + text.length, 0) > MAX_TURN_CHARACTERS) {
+      if (characterCount(texts) > MAX_TURN_CHARACTERS) {
         return yield* fail("This turn is too long to translate at once.");
       }
-      const settings = yield* settingsService.getSettings.pipe(
-        Effect.mapError((cause) => fail("Could not read the translation settings.", cause)),
-      );
+      const settings = yield* readSettings;
       if (input.machineTranslatorId !== undefined) {
         const chosen = settings.machineTranslators.filter(
           (translator) => translator.id === input.machineTranslatorId,
@@ -196,7 +241,12 @@ export const make = Effect.gen(function* () {
         prompt: buildTurnTranslationPrompt(texts, targetLanguageName(input.targetLocale)),
         modelSelection: settings.textGenerationModelSelection,
       });
-      return { text: joinMessages(generated.transcription.trim()) };
+      return {
+        text: joinMessages(generated.transcription.trim()),
+        translator: formatModelSlugName(
+          (generated.modelSelection ?? settings.textGenerationModelSelection).model,
+        ),
+      };
     }, Effect.scoped),
   });
 });

@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { turnTranslationFailureMessage } from "@t3tools/client-runtime/state/turn-translation";
 import {
   type EnvironmentId,
@@ -9,6 +10,7 @@ import {
   type TranslationEngine,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { msg, type Msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { MoreVertical, PlusIcon } from "lucide-react";
@@ -51,11 +53,35 @@ const decodeTranslator = Schema.decodeUnknownOption(MachineTranslatorConfig);
 const SERVICES: ReadonlyArray<{
   readonly kind: MachineTranslatorKind;
   readonly keyLabel: string | Msg;
+  /** What keeps the service free; T3 Code stops each one short of its free monthly allowance. */
+  readonly freeTier: string | Msg;
 }> = [
-  { kind: "google", keyLabel: msg("API key") },
-  { kind: "azure", keyLabel: msg("Key") },
-  { kind: "deepl", keyLabel: msg("Authentication key") },
-  { kind: "tencent", keyLabel: msg("SecretKey") },
+  {
+    kind: "google",
+    keyLabel: msg("API key"),
+    freeTier: msg(
+      "T3 Code stops before Google's free monthly credit runs out. It can't see other apps using the same billing account.",
+    ),
+  },
+  {
+    kind: "azure",
+    keyLabel: msg("Key"),
+    freeTier: msg(
+      "Use a Free (F0) Translator resource. T3 Code stops before its free monthly characters run out, but can't tell a paid resource apart.",
+    ),
+  },
+  {
+    kind: "deepl",
+    keyLabel: msg("Authentication key"),
+    freeTier: msg(
+      "Use a DeepL API Free key; those end in :fx. T3 Code doesn't use paid DeepL API Pro keys.",
+    ),
+  },
+  {
+    kind: "tencent",
+    keyLabel: msg("SecretKey"),
+    freeTier: msg("T3 Code stops before Tencent Cloud's free monthly characters run out."),
+  },
 ];
 
 const translatorName = (config: MachineTranslatorConfig) =>
@@ -85,6 +111,12 @@ export function TurnTranslationSettings({
   const [editing, setEditing] = useState<MachineTranslatorConfig | "new" | null>(null);
   const [removing, setRemoving] = useState<MachineTranslatorConfig | null>(null);
   const translators = settings.machineTranslators;
+  const usage = new Map(
+    AsyncResult.getOrElse(useAtomValue(turnTranslation.usageAtom(environmentId)), () => []).map(
+      (entry) => [entry.id, entry],
+    ),
+  );
+  const numbers = new Intl.NumberFormat(locale);
 
   const check = async (config: MachineTranslatorConfig) => {
     const name = translatorName(config);
@@ -134,7 +166,7 @@ export function TurnTranslationSettings({
           {...setting("translation-engine")}
           description={
             settings.translationEngine === "machine"
-              ? gt`The first service that is on translates the turn. When it fails, the next one tries.`
+              ? gt`The first service that is on translates the turn. When it fails or would pass its free monthly allowance, the next one tries.`
               : gt`The text generation model in Threads settings translates the turn.`
           }
           control={
@@ -171,6 +203,7 @@ export function TurnTranslationSettings({
         ) : null}
         {translators.map((config, index) => {
           const name = translatorName(config);
+          const used = usage.get(config.id);
           return (
             <SettingsRow
               key={config.id}
@@ -187,6 +220,11 @@ export function TurnTranslationSettings({
                     config.enabled ? null : gt`Off`,
                     config.label ? MACHINE_TRANSLATOR_NAMES[config.kind] : null,
                     config.region,
+                    used === undefined
+                      ? null
+                      : used.limit === 0
+                        ? gt`Paid key, not used`
+                        : gt`${{ used: numbers.format(used.used) }} of ${{ limit: numbers.format(used.limit) }} free characters this month`,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -442,11 +480,7 @@ function MachineTranslatorDialog({
                 // Focus lands here rather than on the first service, which would look chosen.
                 autoFocus={kind !== "tencent"}
               />
-              {kind === "deepl" ? (
-                <p className="text-muted-foreground text-xs">
-                  <T>Keys for DeepL API Free end in :fx.</T>
-                </p>
-              ) : null}
+              <p className="text-muted-foreground text-xs">{messages(service.freeTier)}</p>
             </div>
             {kind === "azure" || kind === "tencent" ? (
               <div className="grid gap-1.5">

@@ -51,6 +51,14 @@ export const MachineTranslatorConfigs = Schema.Array(MachineTranslatorConfig).ch
   ),
 );
 
+/** Characters T3 Code sent with one machine translator this month, and where it stops it. */
+export const MachineTranslatorUsage = Schema.Struct({
+  id: MachineTranslatorId,
+  used: Schema.Number,
+  limit: Schema.Number,
+});
+export type MachineTranslatorUsage = typeof MachineTranslatorUsage.Type;
+
 /** What one agent wrote in a turn, in order: its working notes and its answer. */
 export const TurnTranslationInput = Schema.Struct({
   texts: Schema.Array(Schema.String.check(Schema.isMaxLength(100_000))).check(
@@ -67,7 +75,7 @@ export type TurnTranslationInput = typeof TurnTranslationInput.Type;
 /** The turn translated as one Markdown document, its messages separated by rules. */
 export const TurnTranslationResult = Schema.Struct({
   text: Schema.String,
-  /** The machine translation service that wrote it; absent when the model did. */
+  /** Who wrote it: the machine translation service, or the model's name. */
   translator: Schema.optional(Schema.String),
 });
 export type TurnTranslationResult = typeof TurnTranslationResult.Type;

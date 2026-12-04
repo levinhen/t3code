@@ -23,7 +23,7 @@ export type TurnTranslationState =
   | {
       readonly status: "translated";
       readonly text: string;
-      /** The machine translation service that wrote it; absent when the model did. */
+      /** Who wrote it: the machine translation service, or the model's name. */
       readonly translator: string | undefined;
       readonly shown: boolean;
     };
@@ -58,6 +58,24 @@ export function createTurnTranslationAtoms<R, E>(
     label: "environment-data:commands:thread:translate-turn",
     tag: WS_METHODS.threadsTranslateTurn,
   });
+  const readUsage = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:commands:server:machine-translation-usage",
+    tag: WS_METHODS.serverMachineTranslationUsage,
+  });
+  const usageReadsFamily = Atom.family((_environmentId: string) =>
+    Atom.make(0).pipe(Atom.keepAlive),
+  );
+  /** Characters each machine translator sent this month, read again after every translation. */
+  const usageAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => {
+      get(usageReadsFamily(environmentId));
+      return readUsage.run(get.registry, { environmentId, input: {} });
+    }).pipe(Atom.setIdleTTL(60_000)),
+  );
+  const rereadUsage = (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) => {
+    const reads = usageReadsFamily(environmentId);
+    registry.set(reads, registry.get(reads) + 1);
+  };
 
   /** Hides or shows a finished translation; otherwise asks for one. Resolves to a failure to show. */
   const toggle = async (
@@ -83,6 +101,7 @@ export function createTurnTranslationAtoms<R, E>(
       environmentId: input.ref.environmentId,
       input: { texts, targetLocale: input.targetLocale },
     });
+    rereadUsage(registry, input.ref.environmentId);
     if (result._tag === "Success") {
       registry.set(atom, {
         status: "translated",
@@ -113,11 +132,12 @@ export function createTurnTranslationAtoms<R, E>(
         machineTranslatorId: input.machineTranslatorId,
       },
     });
+    rereadUsage(registry, input.environmentId);
     if (result._tag === "Success") return { translation: result.value.text };
     return isAtomCommandInterrupted(result) ? null : { failure: squashAtomCommandFailure(result) };
   };
 
-  return { stateAtom, translate, toggle, check };
+  return { stateAtom, translate, toggle, check, usageAtom };
 }
 
 /** A failed translation for the UI: the server's reason when it gave one. */

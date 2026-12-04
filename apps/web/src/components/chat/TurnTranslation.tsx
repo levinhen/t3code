@@ -104,7 +104,7 @@ function TurnTranslationBlockInner({
       <p className="mb-1 text-muted-foreground text-xs">
         {state.translator ? (
           <T>
-            Translation · <Var>{state.translator}</Var>
+            Translated by <Var>{state.translator}</Var>
           </T>
         ) : (
           <T>Translation</T>

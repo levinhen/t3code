@@ -540,7 +540,11 @@ import {
   RoomSubscribeInput,
   RoomUpdateMemberInput,
 } from "./room.ts";
-import { TurnTranslationInput, TurnTranslationResult } from "./turnTranslation.ts";
+import {
+  MachineTranslatorUsage,
+  TurnTranslationInput,
+  TurnTranslationResult,
+} from "./turnTranslation.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -570,6 +574,7 @@ export const WS_METHODS = {
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
   threadsTranslateTurn: "threads.translateTurn",
+  serverMachineTranslationUsage: "server.machineTranslationUsage",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1958,6 +1963,12 @@ const WsThreadsTranslateTurnRpc = Rpc.make(WS_METHODS.threadsTranslateTurn, {
   error: Schema.Union([TextGenerationError, EnvironmentAuthorizationError]),
 });
 
+const WsServerMachineTranslationUsageRpc = Rpc.make(WS_METHODS.serverMachineTranslationUsage, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(MachineTranslatorUsage),
+  error: Schema.Union([TextGenerationError, EnvironmentAuthorizationError]),
+});
+
 const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
   payload: LaunchEditorInput,
   error: Schema.Union([ExternalLauncherError, EnvironmentAuthorizationError]),
@@ -2951,6 +2962,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
   WsThreadsTranslateTurnRpc,
+  WsServerMachineTranslationUsageRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
   WsTaskGroupCreateRpc,

@@ -13418,20 +13418,6 @@
   "7f1ecb85ce32596b": "Falha ao copiar o branch",
   "373e4ba119612e4e": "Falha ao copiar o ID da thread",
   "55dc68f82618f1ed": "Notes",
-  "4044142a7488a83f": "Restore task group",
-  "016a8894ec3445da": "Ungroup threads",
-  "3ad0bed813601676": "New thread in task group",
-  "59e4961dfcd1bb69": "Open room chat",
-  "992dae4ffa83adfe": "Turn on room chat",
-  "e7b777b3860884a8": "Open shared folder",
-  "fda0c26a68e3a31c": "Rename task group",
-  "9bf6f795bccf18ce": "Regenerate name",
-  "b67bfec99e65dbbb": "Color",
-  "7b1e6fcaf31d45ff": "Unpin task group",
-  "20b0ba4904b0f5cb": "Pin task group",
-  "4210355b2482d06d": "Complete task group",
-  "19deb8760543be48": "Settles threads, deletes the folder",
-  "9eb0ebbaaf683c8a": "Deletes the shared folder",
   "98fc8937fe327596": "O título da thread não pode ficar vazio",
   "44d341907571bd4f": "Falha ao renomear a thread",
   "19180f7cff28da58": "Falha ao concluir a thread",
@@ -19309,8 +19295,8 @@
   "92e794a8d8608c23": "Translating…",
   "592916f387b1cd37": "Translate this turn",
   "f5aa9a2b4b8ddf13": "Could not translate this turn",
-  "e97039a00a65e147": [
-    "Translation · ",
+  "09532d9946a8634c": [
+    "Translated by ",
     {
       "i": 1,
       "v": "v"
@@ -33648,9 +33634,13 @@
   "101fae6e491fcc9e": "Acrescentado ao prompt de títulos de threads novos e regenerados.",
   "c8d5543577ecec87": "Redefinir as instruções de título da thread para o padrão",
   "4a1a459e284d0d3e": "Mantenha os títulos com poucas palavras. Comece pelo assunto principal.",
+  "62d87786016a3719": "T3 Code stops before Google's free monthly credit runs out. It can't see other apps using the same billing account.",
   "ffe1523dbf752d92": "Key",
+  "8d74b854ffbc74ab": "Use a Free (F0) Translator resource. T3 Code stops before its free monthly characters run out, but can't tell a paid resource apart.",
   "3f2cb00715ddf76e": "Authentication key",
+  "06cec3e11ace8364": "Use a DeepL API Free key; those end in :fx. T3 Code doesn't use paid DeepL API Pro keys.",
   "fcd249d29a66705b": "SecretKey",
+  "c597f718bd007a6d": "T3 Code stops before Tencent Cloud's free monthly characters run out.",
   "07eb756dd6d39c72": "Machine translation",
   "508d10c09964185b": [
     [
@@ -33664,11 +33654,22 @@
     ],
     " could not translate"
   ],
-  "839cac91d1230f7a": "The first service that is on translates the turn. When it fails, the next one tries.",
+  "82493971ae5a1918": "The first service that is on translates the turn. When it fails or would pass its free monthly allowance, the next one tries.",
   "8ef1a6f0f1f1d8d2": "The text generation model in Threads settings translates the turn.",
   "05a898718afad063": "Translate with",
   "4a8ee99c3aa8d78b": "No machine translation services yet",
   "82ba373fd707d666": "Add Google Translate, Azure Translator, DeepL, or Tencent Cloud TMT with your own key.",
+  "14b9bf25051f5df3": "Paid key, not used",
+  "1383bdfc9cd193b6": [
+    [
+      "used"
+    ],
+    " of ",
+    [
+      "limit"
+    ],
+    " free characters this month"
+  ],
   "f699b7c825da3278": "Add a machine translation service",
   "944b26c82e747956": "Region (optional)",
   "937b7f25a549ac5a": "Region",
@@ -33684,7 +33685,6 @@
     "."
   ],
   "ac85fa5162f2ae11": "Your key is stored on this environment. Saving sends a test sentence to the service.",
-  "4113e231ce1fffd0": "Keys for DeepL API Free end in :fx.",
   "885c3f0f158e54e3": "Monoespaçada do sistema",
   "fcb3d30a4941a9ff": "Redefinir a fonte da interface para o padrão",
   "cd06083d34011f56": "Tudo fora dos blocos de código e do terminal.",
@@ -34924,6 +34924,7 @@
   "e3abf838fca18624": "Task group actions",
   "5498fb071a64ab55": "New messages",
   "6254781024cd955b": "Completed tasks",
+  "4044142a7488a83f": "Restore task group",
   "fe597715e45f57f8": "Task group name",
   "b8748b7091d641c5": "Add here",
   "5f74fd06b3b86e16": "Room chat",
@@ -35400,6 +35401,19 @@
   "3d9a2f6b9c114039": "Provedores",
   "f4baf8deafbb227d": "Ignorado",
   "f938bb483eb3d189": "reinicia por último",
+  "016a8894ec3445da": "Ungroup threads",
+  "3ad0bed813601676": "New thread in task group",
+  "59e4961dfcd1bb69": "Open room chat",
+  "992dae4ffa83adfe": "Turn on room chat",
+  "e7b777b3860884a8": "Open shared folder",
+  "fda0c26a68e3a31c": "Rename task group",
+  "9bf6f795bccf18ce": "Regenerate name",
+  "b67bfec99e65dbbb": "Color",
+  "7b1e6fcaf31d45ff": "Unpin task group",
+  "20b0ba4904b0f5cb": "Pin task group",
+  "4210355b2482d06d": "Complete task group",
+  "19deb8760543be48": "Settles threads, deletes the folder",
+  "9eb0ebbaaf683c8a": "Deletes the shared folder",
   "c7a96a282279387e": "atualize o T3 Code nessa máquina",
   "4a537961b4c9ed6d": "não conectado",
   "b65827a0bb2842d9": "precisa de atualização manual",

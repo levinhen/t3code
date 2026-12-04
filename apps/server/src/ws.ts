@@ -3250,6 +3250,7 @@ export const layerWsRpc = (
               ),
             ),
         [WS_METHODS.threadsTranslateTurn]: turnTranslation.translate,
+        [WS_METHODS.serverMachineTranslationUsage]: () => turnTranslation.usage,
         [WS_METHODS.threadsMoveWorkspace]: (input) =>
           threadWorkspace
             .moveWorkspace(input)

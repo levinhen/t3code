@@ -13,6 +13,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { tencentCloudHeaders } from "./machineTranslators.ts";
 import * as TextGeneration from "./TextGeneration.ts";
@@ -62,7 +63,14 @@ const withTranslation = <A, E>(
           Layer.succeed(TextGeneration.TextGeneration, {
             generateTranscriptionPostProcessing: (input: ModelCall) =>
               Ref.update(calls.model, (all) => [...all, input]).pipe(
-                Effect.as({ transcription: "\n我来看看。\n<next-message/>\n完成了。\n" }),
+                // The router fell back to another model.
+                Effect.as({
+                  transcription: "\n我来看看。\n<next-message/>\n完成了。\n",
+                  modelSelection: {
+                    instanceId: ProviderInstanceId.make("claudeAgent"),
+                    model: "claude-haiku-4-5",
+                  },
+                }),
               ),
           } as unknown as TextGeneration.TextGeneration["Service"]),
         ),
@@ -104,6 +112,7 @@ const withTranslation = <A, E>(
             ...settings,
           }),
         ),
+        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-turn-translation-" })),
         Layer.provide(NodeServices.layer),
       ),
     ),
@@ -127,7 +136,10 @@ it.effect("translates a turn's messages in order with the text generation model"
       {},
       translate({ texts: ["  Let me look.  ", "   ", "Done."], targetLocale: "zh" }),
     );
-    assert.deepStrictEqual(result, { text: "我来看看。\n\n---\n\n完成了。" });
+    assert.deepStrictEqual(result, {
+      text: "我来看看。\n\n---\n\n完成了。",
+      translator: "Claude Haiku 4.5",
+    });
     const [call] = yield* Ref.get(calls.model);
     assert.deepStrictEqual(
       { instanceId: call?.modelSelection.instanceId, model: call?.modelSelection.model },
@@ -157,18 +169,29 @@ it.effect("refuses a turn too long to translate without calling a model", () =>
 it.effect("falls through the machine translators in order and keeps code as written", () =>
   Effect.gen(function* () {
     const calls = yield* makeCalls;
-    const result = yield* withTranslation(
+    const [result, usage] = yield* withTranslation(
       calls,
       {
         translationEngine: "machine",
-        machineTranslators: [{ ...GOOGLE, id: "off", enabled: false }, DEEPL, GOOGLE],
+        machineTranslators: [
+          { ...GOOGLE, id: "off", enabled: false },
+          { ...DEEPL, id: "deepl-pro", apiKey: "deepl-pro-key" },
+          DEEPL,
+          GOOGLE,
+        ],
       },
-      translate({ texts: ["Let me look at `a.ts`.", "Done."], targetLocale: "zh" }),
+      Effect.flatMap(TurnTranslation.TurnTranslation, (translation) =>
+        Effect.all([
+          translation.translate({ texts: ["Let me look at `a.ts`.", "Done."], targetLocale: "zh" }),
+          translation.usage,
+        ]),
+      ),
     );
     assert.deepStrictEqual(result, {
       text: "译 Let me look at `a.ts`.\n\n---\n\n译 Done.",
       translator: "Google Translate",
     });
+    // The paid DeepL key sent nothing; the free one was refused but still counts.
     const [deepl, google, ...rest] = yield* Ref.get(calls.http);
     assert.lengthOf(rest, 0);
     assert.strictEqual(deepl?.url, "https://api-free.deepl.com/v2/translate");
@@ -176,12 +199,16 @@ it.effect("falls through the machine translators in order and keeps code as writ
     assert.deepInclude(deepl?.body as object, { target_lang: "ZH-HANS", tag_handling: "html" });
     assert.strictEqual(google?.url, "https://translation.googleapis.com/language/translate/v2");
     assert.strictEqual(google?.headers["x-goog-api-key"], "google-key");
-    assert.deepStrictEqual(google?.body, {
-      q: ['Let me look at <span translate="no" class="notranslate">{{0}}</span>.', "Done."],
-      target: "zh-CN",
-      format: "html",
-    });
+    const sent = ['Let me look at <span translate="no" class="notranslate">{{0}}</span>.', "Done."];
+    assert.deepStrictEqual(google?.body, { q: sent, target: "zh-CN", format: "html" });
     assert.lengthOf(yield* Ref.get(calls.model), 0);
+    const characters = sent.join("").length;
+    assert.deepStrictEqual(usage, [
+      { id: "off", used: characters, limit: 450_000 },
+      { id: "deepl-pro", used: 0, limit: 0 },
+      { id: "deepl", used: characters, limit: 450_000 },
+      { id: "google", used: characters, limit: 450_000 },
+    ]);
   }),
 );
 

@@ -97,7 +97,7 @@ export function TurnTranslationBlock(
       <Text className="mb-1 font-t3-medium text-xs text-foreground-secondary">
         {state.translator ? (
           <T>
-            Translation · <Var>{state.translator}</Var>
+            Translated by <Var>{state.translator}</Var>
           </T>
         ) : (
           <T>Translation</T>
