@@ -4676,6 +4676,48 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         }),
     );
 
+    it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+      "links the real index instead of copying it to count untracked files",
+      () =>
+        Effect.gen(function* () {
+          const cwd = yield* makeTmpDir();
+          yield* initRepoWithCommit(cwd);
+          yield* writeTextFile(cwd, "untracked.txt", "new\n");
+          const indexPath = NodePath.join(cwd, ".git", "index");
+          const originalIndex = NodeFS.readFileSync(indexPath);
+          const sharesRealIndex: boolean[] = [];
+          const delegate = yield* ChildProcessSpawner.ChildProcessSpawner;
+          const spawner = ChildProcessSpawner.make((command) => {
+            const tempIndex =
+              ChildProcess.isStandardCommand(command) && command.args.includes("--no-split-index")
+                ? command.options.env?.GIT_INDEX_FILE
+                : undefined;
+            if (tempIndex !== undefined) {
+              sharesRealIndex.push(
+                NodeFS.statSync(tempIndex, { bigint: true }).ino ===
+                  NodeFS.statSync(indexPath, { bigint: true }).ino,
+              );
+            }
+            return delegate.spawn(command);
+          });
+          const driver = yield* makeGitVcsDriverCore().pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.provide(layerServerConfig),
+          );
+
+          const preview = yield* driver.getReviewDiffPreview({ cwd });
+          const status = yield* driver.statusDetailsLocal(cwd, { includeBranchChanges: true });
+
+          assert.include(
+            preview.sources.find((source) => source.kind === "working-tree")?.diff,
+            "+new",
+          );
+          assert.equal(status.branchChanges?.insertions, 1);
+          assert.deepStrictEqual(sharesRealIndex, [true, true]);
+          assert.deepStrictEqual(NodeFS.readFileSync(indexPath), originalIndex);
+        }),
+    );
+
     it.effect.each([
       [1_700_000_000, false],
       [1_700_000_000.9999, false],

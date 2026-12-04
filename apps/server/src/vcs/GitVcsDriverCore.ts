@@ -5094,9 +5094,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const prefix = `t3code-review-index-${process.pid}-`;
     // The pathspec excludes every other entry, so an index holding only the added paths diffs
     // the same as a copy of the real one. Git reads the missing file as an empty index.
-    const tempIndexPath = isolated
-      ? path.join(yield* fileSystem.makeTempDirectoryScoped({ prefix }), "index")
-      : yield* fileSystem.makeTempFileScoped({ prefix });
+    const tempIndexPath = path.join(yield* fileSystem.makeTempDirectoryScoped({ prefix }), "index");
     const env = { GIT_INDEX_FILE: tempIndexPath } satisfies NodeJS.ProcessEnv;
     const tempIndexConfig = [
       "-c",
@@ -5108,13 +5106,25 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       const indexPath = knownIndexPath ?? path.resolve(cwd, indexValue.replace(/\n$/, ""));
       const indexExists = yield* fileSystem.exists(indexPath);
       if (indexExists) {
-        const { mtime } = yield* fileSystem.stat(indexPath);
-        yield* fileSystem.copyFile(indexPath, tempIndexPath);
-        // stat truncates bigint times to ms; floor seconds to avoid making preceding-second files racy.
-        const indexTime = Option.isSome(mtime)
-          ? Math.max(0, Math.floor(mtime.value.getTime() / 1000))
-          : 0;
-        yield* fileSystem.utimes(tempIndexPath, indexTime, indexTime);
+        // Git replaces an index through a lock file and never writes one in place, so a hard
+        // link reads exactly like the real index, mtime included, without rewriting a large
+        // index on every review and status refresh. Node cannot clone files on macOS. Windows
+        // keeps the copy, since a link there can block the temp directory's removal.
+        const linked =
+          hostPlatform !== "win32" &&
+          (yield* fileSystem.link(indexPath, tempIndexPath).pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          ));
+        if (!linked) {
+          const { mtime } = yield* fileSystem.stat(indexPath);
+          yield* fileSystem.copyFile(indexPath, tempIndexPath);
+          // stat truncates bigint times to ms; floor seconds to avoid making preceding-second files racy.
+          const indexTime = Option.isSome(mtime)
+            ? Math.max(0, Math.floor(mtime.value.getTime() / 1000))
+            : 0;
+          yield* fileSystem.utimes(tempIndexPath, indexTime, indexTime);
+        }
       } else {
         yield* executeGit("GitVcsDriver.review.emptyIndex", cwd, ["read-tree", "--empty"], {
           env,
