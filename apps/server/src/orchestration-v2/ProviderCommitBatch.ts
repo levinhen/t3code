@@ -18,10 +18,20 @@ const MAX_HOLD_NANOS = 100_000_000n;
 const STARVATION_MILLIS = 30_000;
 // Bounds snapshots held across stream queues; a full backlog makes streams wait to read more.
 const MAX_QUEUED = 4 * MAX_EVENTS;
+// Shutdown lets queued snapshots commit for at most this long before cancelling them.
+const DRAIN_MILLIS = 1_000;
 const encodeQueue = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 export const enabled = Config.Boolean("T3CODE_PROVIDER_COMMIT_BATCHING").pipe(
   Config.withDefault(true),
+  Effect.orDie,
+);
+/**
+ * How long snapshots of threads nobody views may wait to share a transaction. Every commit
+ * rewrites the same index pages, and a later snapshot of an entity drops the earlier one unwritten.
+ */
+export const unviewedLinger = Config.Int("T3CODE_PROVIDER_COMMIT_LINGER_MS").pipe(
+  Config.withDefault(1_000),
   Effect.orDie,
 );
 
@@ -157,12 +167,15 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
   ) => Effect.Effect<void, CommitBatchError> = (work) => work,
   /** Whether a client has the thread open; its streams rank first. */
   isViewed: (threadId: string) => boolean = () => false,
+  /** How long a stream's snapshots may wait for more when nobody needs them sooner. */
+  linger = 0,
 ) {
   const wake = yield* Queue.sliding<void>(1);
   const backlog = yield* Semaphore.make(MAX_QUEUED);
   const streams = new Set<StreamState>();
   const pending = new Set<Job>();
   let closed = false;
+  let closing = false;
   let servings = 0;
   // The snapshots each unfinished `barrier` write waits on.
   const waitingWrites = new Set<ReadonlySet<Job>>();
@@ -380,9 +393,32 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
         return committed.length;
       }),
     ).pipe(Effect.withSpan("orchestrationV2.ProviderCommitBatch.flush"));
+  // How long the writer may wait for more snapshots: 0 once any queued stream is due (the rest
+  // ride along), or when nothing is queued.
+  const lingerFor = (now: number) => {
+    let queued = 0;
+    let wait = linger;
+    for (const stream of streams) {
+      const oldest = stream.jobs[0];
+      if (oldest === undefined) continue;
+      queued += stream.jobs.length;
+      const due =
+        closing ||
+        stream.finishing ||
+        // A stream this full is about to stop reading, and fills a transaction anyway.
+        stream.jobs.length >= MAX_EVENTS ||
+        (stream.priority !== undefined && isViewed(stream.priority.threadId)) ||
+        stream.jobs.some((job) => isViewed(job.threadId)) ||
+        Array.from(waitingWrites).some((jobs) => stream.jobs.some((job) => jobs.has(job)));
+      wait = Math.min(wait, due ? 0 : oldest.queuedAt + linger - now);
+    }
+    return queued === 0 || queued >= MAX_QUEUED ? 0 : Math.max(0, wait);
+  };
   if (enabled) {
     yield* Effect.forever(
       Effect.gen(function* () {
+        const wait = lingerFor(yield* Clock.currentTimeMillis);
+        if (wait > 0) return yield* Queue.take(wake).pipe(Effect.timeoutOption(wait));
         const batch = nextBatch(yield* Clock.currentTimeMillis);
         if (batch === undefined) return yield* Queue.take(wake);
         yield* backlog.release(batch.dequeued);
@@ -390,6 +426,18 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
         while (units.length > 0) units = units.slice(yield* commitPrefix(units, batch.reason));
       }),
     ).pipe(Effect.ensuring(shutdown), Effect.forkScoped);
+    // Added after the writer's fork, so closing runs it while the writer still runs: lingering
+    // snapshots commit instead of being cancelled. An interrupted consumer cancels its own queue.
+    yield* Effect.addFinalizer(() =>
+      Effect.suspend(() => {
+        closing = true;
+        const jobs = Array.from(pending);
+        return Queue.offer(wake, undefined).pipe(
+          Effect.andThen(Effect.forEach(jobs, (job) => job.settled, { discard: true })),
+          Effect.timeoutOption(DRAIN_MILLIS),
+        );
+      }),
+    );
   }
   /**
    * Runs `effect` after queued snapshots for `threadIds` commit; omitted, after every queued
@@ -410,6 +458,7 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
       waitingWrites.add(jobs);
       return restore(
         Effect.gen(function* () {
+          if (jobs.size > 0) yield* Queue.offer(wake, undefined);
           for (const job of jobs) yield* job.settled;
           if (closed) return yield* Effect.interrupt;
           return yield* effect;
@@ -475,6 +524,7 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
             );
           } else {
             if (stream.unsettled > 0) stream.finishing = true;
+            if (stream.finishing) yield* Queue.offer(wake, undefined);
             if (signal._tag === "End") reply = Effect.succeed(true);
             else if (signal._tag === "Failure") reply = Effect.failCause(signal.cause);
             else {

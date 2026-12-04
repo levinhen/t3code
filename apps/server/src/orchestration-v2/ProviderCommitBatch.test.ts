@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
@@ -55,6 +56,7 @@ const control: ProviderAdapter.ProviderAdapterV2Event = {
 const recordBatches = Effect.fn("test.recordProviderBatches")(function* (
   beforeCommit: Effect.Effect<void> = Effect.void,
   isViewed?: (threadId: string) => boolean,
+  linger?: number,
 ) {
   const output = yield* Queue.unbounded<ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>>();
   let current: ProviderAdapter.ProviderAdapterV2Event[] = [];
@@ -69,6 +71,7 @@ const recordBatches = Effect.fn("test.recordProviderBatches")(function* (
     true,
     undefined,
     isViewed,
+    linger,
   );
   const process = (raw: ProviderAdapter.ProviderAdapterV2Event) =>
     raw.type === "background_work.updated"
@@ -733,5 +736,180 @@ it.effect("settles calls made after the coordinator's scope closes", () =>
       .barrier(Effect.die("must not execute after shutdown"))
       .pipe(Effect.exit);
     assert.isTrue(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause));
+  }),
+);
+
+const linger = 1_000;
+// The writer asks `isViewed` about queued snapshots' threads before it decides to wait, so `asked`
+// completes once it has seen a snapshot of `threadId` waiting.
+const watchWriter = (threadId: string) => {
+  const asked = Deferred.makeUnsafe<void>();
+  return {
+    asked,
+    isViewed: (candidate: string) => {
+      if (candidate === threadId) Deferred.doneUnsafe(asked, Effect.void);
+      return candidate === "viewed";
+    },
+  };
+};
+const thenOpen = (...events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+  Stream.concat(Stream.fromIterable(events), Stream.never);
+
+it.effect("lets unviewed snapshots linger, then commits only an entity's latest", () =>
+  Effect.gen(function* () {
+    const writer = watchWriter("single-thread");
+    const recorder = yield* recordBatches(undefined, writer.isViewed, linger);
+    const snapshots = [snapshot("a", "a:1"), snapshot("a", "a:2")];
+    yield* recorder
+      .consume(thenOpen(...snapshots), recorder.process, Effect.succeed(false))
+      .pipe(Effect.forkScoped({ startImmediately: true }));
+    yield* Deferred.await(writer.asked);
+    yield* TestClock.adjust(linger - 1);
+    assert.equal(yield* Queue.size(recorder.output), 0);
+    yield* TestClock.adjust(1);
+    assert.deepEqual(yield* Queue.take(recorder.output), [snapshots[1]!]);
+  }),
+);
+
+it.effect.each(["stream", "snapshot"] as const)(
+  "commits at once when a client views the %s's thread, taking lingering snapshots along",
+  (viewed) =>
+    Effect.gen(function* () {
+      const writer = watchWriter("other");
+      const recorder = yield* recordBatches(undefined, writer.isViewed, linger);
+      const lingering = snapshot("other", "other", "other");
+      yield* recorder
+        .consume(
+          thenOpen(lingering),
+          recorder.process,
+          Effect.succeed(false),
+          Effect.succeed(true),
+          {
+            threadId: "other",
+            delegated: false,
+          },
+        )
+        .pipe(Effect.forkScoped({ startImmediately: true }));
+      yield* Deferred.await(writer.asked);
+      assert.equal(yield* Queue.size(recorder.output), 0);
+      // A parent's stream also carries its subagents' snapshots.
+      const fresh = snapshot("fresh", "fresh", viewed === "snapshot" ? "viewed" : "subagent");
+      yield* recorder
+        .consume(thenOpen(fresh), recorder.process, Effect.succeed(false), Effect.succeed(true), {
+          threadId: viewed === "stream" ? "viewed" : "parent",
+          delegated: false,
+        })
+        .pipe(Effect.forkScoped({ startImmediately: true }));
+      assert.sameDeepMembers([...(yield* Queue.take(recorder.output))], [lingering, fresh]);
+    }),
+);
+
+it.effect.each(["control", "end", "failure"] as const)(
+  "commits lingering snapshots at once before a %s",
+  (next) =>
+    Effect.gen(function* () {
+      const writer = watchWriter("single-thread");
+      const recorder = yield* recordBatches(undefined, writer.isViewed, linger);
+      const input = yield* Queue.unbounded<
+        ProviderAdapter.ProviderAdapterV2Event,
+        string | Cause.Done
+      >();
+      const raw = snapshot("a", "a");
+      yield* Queue.offer(input, raw);
+      const consumer = yield* recorder
+        .consume(Stream.fromQueue(input), recorder.process, Effect.succeed(true))
+        .pipe(Effect.exit, Effect.forkScoped({ startImmediately: true }));
+      yield* Deferred.await(writer.asked);
+      yield* next === "control"
+        ? Queue.offer(input, control)
+        : next === "end"
+          ? Queue.end(input)
+          : Queue.fail(input, "provider failed");
+      assert.equal(Exit.isFailure(yield* Fiber.join(consumer)), next === "failure");
+      assert.deepEqual(
+        yield* Queue.clear(recorder.output),
+        next === "control" ? [[raw], [control]] : [[raw]],
+      );
+    }),
+);
+
+it.effect("commits the lingering snapshots a write waits on at once", () =>
+  Effect.gen(function* () {
+    const writer = watchWriter("thread-a");
+    const recorder = yield* recordBatches(undefined, writer.isViewed, linger);
+    const raw = snapshot("a", "a", "thread-a");
+    yield* recorder
+      .consume(thenOpen(raw), recorder.process, Effect.succeed(false))
+      .pipe(Effect.forkScoped({ startImmediately: true }));
+    yield* Deferred.await(writer.asked);
+    yield* TestClock.adjust(linger / 2);
+    // Another thread's write neither waits for it nor flushes it.
+    yield* recorder.barrier(Effect.void, ["thread-b"]);
+    assert.equal(yield* Queue.size(recorder.output), 0);
+    yield* recorder.barrier(Queue.offer(recorder.output, [control]), ["thread-a"]);
+    assert.deepEqual(yield* Queue.clear(recorder.output), [[raw], [control]]);
+  }),
+);
+
+it.effect.each([
+  { streams: 1, each: 64 },
+  { streams: 8, each: 32 },
+])(
+  "commits before the linger once $streams stream(s) queue $each snapshots each",
+  ({ streams, each }) =>
+    Effect.gen(function* () {
+      const recorder = yield* recordBatches(undefined, undefined, linger);
+      const pulled = yield* Queue.unbounded<void>();
+      const inputs = yield* Effect.forEach(Array.from({ length: streams }), () =>
+        Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>(),
+      );
+      yield* Effect.forEach(
+        inputs,
+        (input) =>
+          recorder
+            .consume(
+              Stream.fromQueue(input).pipe(Stream.tap(() => Queue.offer(pulled, undefined))),
+              recorder.process,
+              Effect.succeed(false),
+            )
+            .pipe(Effect.forkScoped({ startImmediately: true })),
+        { discard: true },
+      );
+      const offer = (from: number, to: number) =>
+        Effect.forEach(
+          inputs,
+          (input, stream) =>
+            Queue.offerAll(
+              input,
+              Array.from({ length: to - from }, (_, index) =>
+                snapshot(`${stream}:${from + index}`, `${stream}:${from + index}`),
+              ),
+            ),
+          { discard: true },
+        );
+      yield* offer(0, each - 1);
+      yield* Queue.takeN(pulled, streams * (each - 1));
+      yield* TestClock.adjust(0);
+      assert.equal(yield* Queue.size(recorder.output), 0);
+      yield* offer(each - 1, each);
+      assert.lengthOf(yield* Queue.take(recorder.output), 64);
+    }),
+);
+
+it.effect("commits lingering snapshots when the coordinator closes", () =>
+  Effect.gen(function* () {
+    const writer = watchWriter("single-thread");
+    const scope = yield* Scope.make();
+    const recorder = yield* recordBatches(undefined, writer.isViewed, linger).pipe(
+      Scope.provide(scope),
+    );
+    const raw = snapshot("a", "a");
+    yield* recorder
+      .consume(thenOpen(raw), recorder.process, Effect.succeed(false))
+      .pipe(Effect.forkScoped({ startImmediately: true }));
+    yield* Deferred.await(writer.asked);
+    assert.equal(yield* Queue.size(recorder.output), 0);
+    yield* Scope.close(scope, Exit.void);
+    assert.deepEqual(yield* Queue.clear(recorder.output), [[raw]]);
   }),
 );

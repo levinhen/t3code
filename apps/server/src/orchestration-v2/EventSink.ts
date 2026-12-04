@@ -1357,6 +1357,7 @@ const layerBase: Layer.Layer<
         );
       }),
       threadViewers.isViewed,
+      yield* ProviderCommitBatch.unviewedLinger,
     );
 
     return EventSinkV2.of({
