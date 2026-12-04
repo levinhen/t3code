@@ -942,10 +942,15 @@ export class ProjectionStoreV2 extends Context.Service<ProjectionStoreV2, Projec
 ) {}
 
 // The provider batch owns the writer, so no other write can change these rows before it commits.
+export interface ThreadTouch {
+  readonly updatedAt: string;
+  /** Streaming snapshots skip the bump while `updated_at` is under THREAD_TOUCH_THROTTLE_MS old. */
+  readonly throttled: boolean;
+}
 export interface ProviderBatchProjection {
   readonly nodeReads: Map<NodeId, string | undefined>;
   /** Thread `updated_at` bumps, written once by `writeThreadTouches` before the batch commits. */
-  readonly threadTouches: Map<ThreadId, string>;
+  readonly threadTouches: Map<ThreadId, ThreadTouch>;
 }
 export class ProviderBatchProjectionState extends Context.Reference<
   ProviderBatchProjection | undefined
@@ -956,18 +961,42 @@ export class ProviderBatchProjectionState extends Context.Reference<
 // Runs per projected event or once per batch; the projection or batch commit span traces it.
 export const writeThreadTouches = Effect.fnUntraced(function* (
   sql: SqlClient.SqlClient,
-  touches: ReadonlyMap<ThreadId, string>,
+  touches: ReadonlyMap<ThreadId, ThreadTouch>,
 ) {
-  for (const [threadId, updatedAt] of touches) {
-    yield* sql`
-      UPDATE orchestration_v2_projection_threads
-      SET
-        updated_at = ${updatedAt},
-        payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
-      WHERE thread_id = ${threadId}
-    `;
+  for (const [threadId, { updatedAt, throttled }] of touches) {
+    const floorMs = throttled ? Date.parse(updatedAt) - THREAD_TOUCH_THROTTLE_MS : Number.NaN;
+    yield* Number.isNaN(floorMs)
+      ? sql`
+        UPDATE orchestration_v2_projection_threads
+        SET
+          updated_at = ${updatedAt},
+          payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
+        WHERE thread_id = ${threadId}
+      `
+      : sql`
+        UPDATE orchestration_v2_projection_threads
+        SET
+          updated_at = ${updatedAt},
+          payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
+        WHERE thread_id = ${threadId}
+          AND (updated_at IS NULL OR updated_at <= ${DateTime.formatIso(DateTime.makeUnsafe(floorMs))})
+      `;
   }
 });
+
+// Rewriting payload_json rewrites every thread index built on it, and shells already hold
+// updatedAt-only changes for this long, so streaming snapshots bump the thread at most this often.
+const THREAD_TOUCH_THROTTLE_MS = 5_000;
+const THROTTLED_TOUCH_EVENTS: ReadonlySet<string> = new Set([
+  "turn-item.updated",
+  "message.updated",
+  "node.updated",
+  "plan.updated",
+  "provider-turn.updated",
+  "provider-thread.updated",
+  "provider-session.updated",
+  "subagent.updated",
+]);
 
 export const ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION = 2;
 
@@ -2617,15 +2646,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             : event.type === "provider-thread.updated"
               ? event.payload.appThreadId
               : null;
-          const deferredUpdatedAt =
+          const deferredTouch =
             rewrittenThreadId === null ? undefined : batch?.threadTouches.get(rewrittenThreadId);
-          if (
-            batch !== undefined &&
-            rewrittenThreadId !== null &&
-            deferredUpdatedAt !== undefined
-          ) {
+          if (batch !== undefined && rewrittenThreadId !== null && deferredTouch !== undefined) {
             batch.threadTouches.delete(rewrittenThreadId);
-            yield* writeThreadTouches(sql, new Map([[rewrittenThreadId, deferredUpdatedAt]]));
+            yield* writeThreadTouches(sql, new Map([[rewrittenThreadId, deferredTouch]]));
           }
           switch (event.type) {
             case "thread.pull-request-link-updated": {
@@ -3148,8 +3173,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 LIMIT 1
               `;
                 const threadRow = threadRows[0];
-                if (threadRow !== undefined) {
-                  const thread = yield* decodeThreadPayload(threadRow.payload_json);
+                const thread =
+                  threadRow === undefined
+                    ? undefined
+                    : yield* decodeThreadPayload(threadRow.payload_json);
+                // An unchanged active provider thread leaves only updatedAt, which the touch bumps.
+                if (thread !== undefined && thread.activeProviderThreadId !== event.payload.id) {
                   const updatedThread = {
                     ...thread,
                     activeProviderThreadId: event.payload.id,
@@ -3344,6 +3373,29 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             case "turn-item.updated": {
               const payloadJson = yield* encodeTurnItemPayload(event.payload);
               const updatedAt = yield* encodePayloadTimestamp(event.payload.updatedAt);
+              const inlineWorkOutput =
+                event.payload.type === "dynamic_tool" && isInlineWorkOutput(payloadJson) ? 1 : 0;
+              // SQLite rewrites every index on an assigned column, changed or not; most of this
+              // table's 18 indexes cover columns a streaming update never changes.
+              const updatedInPlace = yield* sql`
+              UPDATE orchestration_v2_projection_turn_items
+              SET
+                status = ${event.payload.status},
+                updated_at = ${updatedAt},
+                payload_json = ${payloadJson},
+                inline_work_output = ${inlineWorkOutput}
+              WHERE turn_item_id = ${event.payload.id}
+                AND thread_id = ${event.payload.threadId}
+                AND run_id IS ${event.payload.runId}
+                AND node_id IS ${event.payload.nodeId}
+                AND provider_thread_id IS ${event.payload.providerThreadId}
+                AND provider_turn_id IS ${event.payload.providerTurnId}
+                AND parent_item_id IS ${event.payload.parentItemId}
+                AND ordinal = ${event.payload.ordinal}
+                AND type = ${event.payload.type}
+              RETURNING 1
+            `;
+              if (updatedInPlace.length > 0) break;
               yield* sql`
               INSERT INTO orchestration_v2_projection_turn_items (
                 turn_item_id,
@@ -3373,7 +3425,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.status},
                 ${updatedAt},
                 ${payloadJson},
-                ${event.payload.type === "dynamic_tool" && isInlineWorkOutput(payloadJson) ? 1 : 0}
+                ${inlineWorkOutput}
               )
               ON CONFLICT(turn_item_id)
               DO UPDATE SET
@@ -3585,8 +3637,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             event.type !== "thread.guest-share-updated"
           ) {
             const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt);
-            if (batch !== undefined) batch.threadTouches.set(event.threadId, updatedAt);
-            else yield* writeThreadTouches(sql, new Map([[event.threadId, updatedAt]]));
+            const throttled =
+              THROTTLED_TOUCH_EVENTS.has(event.type) &&
+              (batch?.threadTouches.get(event.threadId)?.throttled ?? true);
+            const touch = { updatedAt, throttled };
+            if (batch !== undefined) batch.threadTouches.set(event.threadId, touch);
+            else yield* writeThreadTouches(sql, new Map([[event.threadId, touch]]));
           }
         },
         (effect, event) =>

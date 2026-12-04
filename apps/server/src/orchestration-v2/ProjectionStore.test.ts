@@ -2967,6 +2967,78 @@ it.effect("SQL projection keeps background thread updates out of updatedAt", () 
   backgroundThreadUpdatesKeepTimestamp.pipe(Effect.provide(layerTest)),
 );
 
+it.effect("streaming item updates bump thread activity at most every five seconds", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const threadId = yield* addRolledBackRecoveryCandidate("touch-throttle");
+    const runId = RunId.make("run:touch-throttle:rolled-back");
+    const nodeId = NodeId.make("node:touch-throttle:rolled-back");
+    const started = (yield* store.getThread(threadId)).updatedAt;
+    const at = (seconds: number) => DateTime.add(started, { seconds });
+    const itemId = TurnItemId.make("item:touch-throttle:streaming");
+    const stream = (seconds: number, ordinal = 2) =>
+      store.apply({
+        id: EventId.make(`event:touch-throttle:item-${seconds}`),
+        type: "turn-item.updated",
+        threadId,
+        runId,
+        nodeId,
+        driver,
+        occurredAt: at(seconds),
+        payload: {
+          id: itemId,
+          threadId,
+          runId,
+          nodeId,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal,
+          status: "running",
+          title: `output at ${seconds}s`,
+          startedAt: started,
+          completedAt: null,
+          updatedAt: at(seconds),
+          type: "command_execution",
+          input: "tail -f build.log",
+        },
+      });
+    const activity = store.getThread(threadId).pipe(Effect.map((thread) => thread.updatedAt));
+    const streamed = store
+      .getThreadProjection(threadId)
+      .pipe(Effect.map((projection) => projection.turnItems.find((item) => item.id === itemId)));
+
+    yield* stream(3);
+    assert.deepEqual(yield* activity, started);
+    yield* stream(6);
+    assert.deepEqual(yield* activity, at(6));
+    yield* stream(8);
+    assert.deepEqual(yield* activity, at(6));
+    assert.equal((yield* streamed)?.title, "output at 8s");
+
+    // A changed key column cannot take the in-place update, so the full upsert rewrites it.
+    yield* stream(9, 3);
+    assert.equal((yield* streamed)?.ordinal, 3);
+
+    const run = (yield* store.getThreadProjection(threadId)).runs.find(
+      (entry) => entry.id === runId,
+    );
+    assert.isDefined(run);
+    yield* store.apply({
+      id: EventId.make("event:touch-throttle:run-completed"),
+      type: "run.updated",
+      threadId,
+      runId,
+      nodeId,
+      driver,
+      occurredAt: at(10),
+      payload: { ...run!, status: "completed", completedAt: at(10) },
+    });
+    assert.deepEqual(yield* activity, at(10));
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("awareness snapshots leave a linked environment's finished task to its parent", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
