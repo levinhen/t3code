@@ -8,6 +8,15 @@ import {
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import { AgentToolsList, AgentToolsListError, AgentToolsListInput } from "./agentTools.ts";
 import {
+  AgentLibraryCollectSkillInput,
+  AgentLibraryError,
+  AgentLibraryLinkSkillsInput,
+  AgentLibraryRemoveSkillInput,
+  AgentLibraryRemoveSkillResult,
+  AgentLibrarySkills,
+  AgentLibrarySkillsListInput,
+} from "./agentLibrary.ts";
+import {
   McpAppCallToolInput,
   McpAppCallToolResult,
   McpAppReadResourceInput,
@@ -668,6 +677,10 @@ export const WS_METHODS = {
   serverGetNpmRelease: "server.getNpmRelease",
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
+  agentLibrarySkillsList: "agentLibrary.skills.list",
+  agentLibrarySkillsCollect: "agentLibrary.skills.collect",
+  agentLibrarySkillsRemove: "agentLibrary.skills.remove",
+  agentLibrarySkillsLink: "agentLibrary.skills.link",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1041,6 +1054,30 @@ const WsToolsListRpc = Rpc.make(WS_METHODS.toolsList, {
   payload: AgentToolsListInput,
   success: AgentToolsList,
   error: Schema.Union([AgentToolsListError, ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibrarySkillsListRpc = Rpc.make(WS_METHODS.agentLibrarySkillsList, {
+  payload: AgentLibrarySkillsListInput,
+  success: AgentLibrarySkills,
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibrarySkillsCollectRpc = Rpc.make(WS_METHODS.agentLibrarySkillsCollect, {
+  payload: AgentLibraryCollectSkillInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibrarySkillsRemoveRpc = Rpc.make(WS_METHODS.agentLibrarySkillsRemove, {
+  payload: AgentLibraryRemoveSkillInput,
+  success: AgentLibraryRemoveSkillResult,
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibrarySkillsLinkRpc = Rpc.make(WS_METHODS.agentLibrarySkillsLink, {
+  payload: AgentLibraryLinkSkillsInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
 });
 
 const WsServerRunStorageCleanupRpc = Rpc.make(WS_METHODS.serverRunStorageCleanup, {
@@ -2809,6 +2846,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
+  WsAgentLibrarySkillsListRpc,
+  WsAgentLibrarySkillsCollectRpc,
+  WsAgentLibrarySkillsRemoveRpc,
+  WsAgentLibrarySkillsLinkRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

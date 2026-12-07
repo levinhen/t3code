@@ -1,0 +1,102 @@
+import {
+  WS_METHODS,
+  type AgentLibraryDriver,
+  type AgentLibrarySkill,
+  type AgentLibrarySkillReach,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { Atom } from "effect/reactivity";
+import { mFallback, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
+
+import {
+  createAtomCommandScheduler,
+  createEnvironmentRpcCommand,
+  createEnvironmentRpcQueryAtomFamily,
+} from "./runtime.ts";
+import type { EnvironmentRegistry } from "../connection/registry.ts";
+import * as Persistence from "../platform/persistence.ts";
+
+/**
+ * The environment's shared skills library: what each provider reaches, and the moves and links
+ * that change it. Every change refreshes the list.
+ */
+export function createAgentLibraryEnvironmentAtoms<R, E>(
+  runtime: Atom.AtomRuntime<EnvironmentRegistry | Persistence.EnvironmentCacheStore | R, E>,
+) {
+  const commandScheduler = createAtomCommandScheduler();
+  const skills = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:agent-library:skills",
+    tag: WS_METHODS.agentLibrarySkillsList,
+  });
+  const refreshSkills = (environmentId: Parameters<typeof skills>[0]["environmentId"]) =>
+    skills({ environmentId, input: {} });
+  const serialPerEnvironment = {
+    mode: "serial" as const,
+    key: ({ environmentId }: { readonly environmentId: string }) => environmentId,
+  };
+  const skillCommand = <Tag extends SkillCommandTag>(label: string, tag: Tag) =>
+    createEnvironmentRpcCommand(runtime, {
+      label: `environment-data:agent-library:${label}`,
+      tag,
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+      onSettled: (target, registry) =>
+        Effect.sync(() => registry.refresh(refreshSkills(target.environmentId))),
+    });
+  return {
+    skills,
+    refreshSkills,
+    collectSkill: skillCommand("collect-skill", WS_METHODS.agentLibrarySkillsCollect),
+    removeSkill: skillCommand("remove-skill", WS_METHODS.agentLibrarySkillsRemove),
+    linkSkills: skillCommand("link-skills", WS_METHODS.agentLibrarySkillsLink),
+  };
+}
+
+type SkillCommandTag =
+  | typeof WS_METHODS.agentLibrarySkillsCollect
+  | typeof WS_METHODS.agentLibrarySkillsRemove
+  | typeof WS_METHODS.agentLibrarySkillsLink;
+
+/** One provider's reach for a skill, or undefined when it doesn't see it at all. */
+export function agentLibrarySkillReach(
+  skill: Pick<AgentLibrarySkill, "reach">,
+  driver: AgentLibraryDriver,
+): AgentLibrarySkillReach | undefined {
+  return skill.reach.find((reach) => reach.driver === driver);
+}
+
+/** Library skills some provider can't see until the links are made. */
+export function agentLibraryUnlinkedCount(skills: ReadonlyArray<AgentLibrarySkill>): number {
+  return skills.filter((skill) => skill.reach.some((reach) => reach.link === "missing")).length;
+}
+
+/** Agent library errors in the UI language; anything else gets generic copy. */
+export function agentLibraryFailureMessage(failure: unknown, resolve: M = mFallback): string {
+  if (typeof failure === "object" && failure !== null && "_tag" in failure) {
+    if (failure._tag === "AgentLibraryError" && "reason" in failure) {
+      const subject =
+        "subject" in failure && typeof failure.subject === "string" ? failure.subject : "";
+      switch (failure.reason) {
+        case "missing":
+          return resolve(msg`${{ subject }} is no longer there. Refresh and try again.`);
+        case "taken":
+          return resolve(
+            msg`The library already has a skill named ${{ subject }}. Remove one of the two copies first.`,
+          );
+        case "filesystem":
+          return resolve(msg`Could not change ${{ subject }}. Check its permissions.`);
+        case "settings":
+          return resolve(msg("Could not read this environment's settings."));
+      }
+    }
+    if (
+      failure._tag === "EnvironmentAuthorizationError" &&
+      "message" in failure &&
+      typeof failure.message === "string"
+    ) {
+      return failure.message;
+    }
+  }
+  return resolve(msg("Something went wrong. Try again."));
+}

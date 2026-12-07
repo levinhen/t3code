@@ -1,0 +1,193 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import type {
+  AgentLibraryDriver,
+  AgentLibrarySkill,
+  AgentLibrarySkillReach,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+
+import * as SkillLibrary from "./skillLibrary.ts";
+
+const makeHome = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agent-library-" });
+  const layout: SkillLibrary.SkillLibraryLayout = {
+    library: path.join(home, ".agents", "skills"),
+    trash: path.join(home, "state", "trash"),
+    folders: {
+      claudeAgent: [path.join(home, ".claude", "skills")],
+      codex: [path.join(home, ".codex", "skills")],
+      cursor: [path.join(home, ".cursor", "skills")],
+      antigravity: [
+        path.join(home, ".gemini", "config", "skills"),
+        path.join(home, ".gemini", "antigravity-cli", "skills"),
+      ],
+    },
+    installed: ["claudeAgent", "codex", "cursor", "antigravity"],
+  };
+  const writeSkill = (folder: string, directory: string, description = `${directory} skill`) =>
+    Effect.gen(function* () {
+      yield* fs.makeDirectory(path.join(folder, directory), { recursive: true });
+      yield* fs.writeFileString(
+        path.join(folder, directory, "SKILL.md"),
+        `---\nname: ${directory}\ndescription: ${description}\n---\n\nBody\n`,
+      );
+    });
+  return { fs, path, layout, writeSkill };
+});
+
+const reachOf = (row: AgentLibrarySkill) =>
+  Object.fromEntries(row.reach.map((reach) => [reach.driver, reach])) as Record<
+    AgentLibraryDriver,
+    AgentLibrarySkillReach
+  >;
+
+it.layer(NodeServices.layer)("skillLibrary", (it) => {
+  it.effect("reports who reaches each skill and links library skills to Claude and agy", () =>
+    Effect.gen(function* () {
+      const { fs, path, layout, writeSkill } = yield* makeHome;
+      yield* writeSkill(layout.library, "shared");
+      yield* writeSkill(layout.folders.claudeAgent[0]!, "claude-only");
+      yield* writeSkill(layout.folders.codex[0]!, "codex-only");
+
+      const before = yield* SkillLibrary.listSkills(layout, []);
+      const shared = before.skills.find((skill) => skill.directory === "shared")!;
+      assert.equal(shared.description, "shared skill");
+      const sharedReach = reachOf(shared);
+      assert.equal(sharedReach.codex.via, "library");
+      assert.equal(sharedReach.cursor.via, "library");
+      assert.equal(sharedReach.claudeAgent.link, "missing");
+      assert.equal(sharedReach.antigravity.link, "missing");
+      // Cursor also reads Claude's and Codex's folders.
+      const claudeOnly = before.skills.find((skill) => skill.directory === "claude-only")!;
+      assert.deepEqual(Object.keys(reachOf(claudeOnly)).toSorted(), ["claudeAgent", "cursor"]);
+
+      yield* SkillLibrary.linkSkills(layout);
+      const linkPath = path.join(layout.folders.claudeAgent[0]!, "shared");
+      assert.equal(yield* fs.readLink(linkPath), path.join(layout.library, "shared"));
+      const after = yield* SkillLibrary.listSkills(layout, []);
+      const linked = reachOf(after.skills.find((skill) => skill.directory === "shared")!);
+      assert.equal(linked.claudeAgent.link, undefined);
+      assert.equal(linked.antigravity.link, undefined);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("never links over a provider's own skill of the same name", () =>
+    Effect.gen(function* () {
+      const { fs, path, layout, writeSkill } = yield* makeHome;
+      yield* writeSkill(layout.library, "dup", "library copy");
+      yield* writeSkill(layout.folders.claudeAgent[0]!, "dup", "claude copy");
+
+      yield* SkillLibrary.linkSkills(layout);
+      const claudeCopy = path.join(layout.folders.claudeAgent[0]!, "dup", "SKILL.md");
+      assert.include(yield* fs.readFileString(claudeCopy), "claude copy");
+      const row = (yield* SkillLibrary.listSkills(layout, [])).skills[0]!;
+      assert.equal(reachOf(row).claudeAgent.via, "folder");
+      assert.deepEqual(
+        row.folders.map((folder) => folder.driver),
+        ["claudeAgent"],
+      );
+
+      const error = yield* Effect.flip(SkillLibrary.collectSkill(layout, "claudeAgent", "dup"));
+      assert.equal(error._tag, "AgentLibraryError");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("collects a provider's skill into the library and removes it to the trash", () =>
+    Effect.gen(function* () {
+      const { fs, path, layout, writeSkill } = yield* makeHome;
+      yield* writeSkill(layout.folders.codex[0]!, "review");
+
+      yield* SkillLibrary.collectSkill(layout, "codex", "review");
+      assert.isFalse(yield* fs.exists(path.join(layout.folders.codex[0]!, "review")));
+      assert.isTrue(yield* fs.exists(path.join(layout.library, "review", "SKILL.md")));
+      const row = (yield* SkillLibrary.listSkills(layout, [])).skills[0]!;
+      assert.deepEqual(row.folders, []);
+      assert.deepEqual(
+        row.reach.map((reach) => [reach.driver, reach.via, reach.link ?? "ok"]),
+        [
+          ["claudeAgent", "library", "ok"],
+          ["codex", "library", "ok"],
+          ["cursor", "library", "ok"],
+          ["antigravity", "library", "ok"],
+        ],
+      );
+
+      const trashPath = yield* SkillLibrary.removeSkill(
+        layout,
+        "review",
+        DateTime.makeUnsafe("2026-12-07T10:00:00Z"),
+      );
+      assert.isTrue(yield* fs.exists(path.join(trashPath, "SKILL.md")));
+      assert.isFalse(yield* fs.exists(path.join(layout.library, "review")));
+      const claudeLink = path.join(layout.folders.claudeAgent[0]!, "review");
+      assert.isFalse(
+        yield* fs.readLink(claudeLink).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        ),
+      );
+      assert.deepEqual((yield* SkillLibrary.listSkills(layout, [])).skills, []);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("drops links left behind by a library skill removed outside T3", () =>
+    Effect.gen(function* () {
+      const { fs, path, layout, writeSkill } = yield* makeHome;
+      yield* writeSkill(layout.library, "gone");
+      yield* SkillLibrary.linkSkills(layout);
+      yield* fs.remove(path.join(layout.library, "gone"), { recursive: true });
+
+      yield* SkillLibrary.linkSkills(layout);
+      const link = path.join(layout.folders.antigravity[0]!, "gone");
+      assert.isFalse(
+        yield* fs.readLink(link).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        ),
+      );
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("lists plugin and built-in skills outside the managed folders separately", () =>
+    Effect.gen(function* () {
+      const { path, layout, writeSkill } = yield* makeHome;
+      yield* writeSkill(layout.folders.codex[0]!, "mine");
+      const list = yield* SkillLibrary.listSkills(layout, [
+        {
+          driver: "codex",
+          enabled: true,
+          skills: [
+            {
+              name: "mine",
+              path: path.join(layout.folders.codex[0]!, "mine", "SKILL.md"),
+              enabled: true,
+            },
+            {
+              name: "imagegen",
+              path: path.join(layout.folders.codex[0]!, ".system", "imagegen", "SKILL.md"),
+              enabled: true,
+            },
+          ],
+        } as never,
+      ]);
+      assert.deepEqual(
+        list.extras.map((extra) => [extra.driver, extra.name]),
+        [["codex", "imagegen"]],
+      );
+    }).pipe(Effect.scoped),
+  );
+
+  it("parses names and descriptions from frontmatter", () => {
+    assert.deepEqual(
+      SkillLibrary.parseSkillMeta("---\nname: x\ndescription: >\n  folded\n  text\n---\n"),
+      { name: "x", description: "folded text" },
+    );
+    assert.deepEqual(SkillLibrary.parseSkillMeta("no frontmatter"), {});
+  });
+});

@@ -255,6 +255,7 @@ import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ProjectNotes from "./project/ProjectNotes.ts";
+import * as AgentLibrary from "./agentLibrary/AgentLibrary.ts";
 import * as TurnTranslation from "./textGeneration/TurnTranslation.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
@@ -1529,6 +1530,7 @@ export const layerWsRpc = (
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
       const projectNotes = yield* ProjectNotes.ProjectNotes;
+      const agentLibrary = yield* AgentLibrary.AgentLibrary;
       const turnTranslation = yield* TurnTranslation.TurnTranslation;
       const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
@@ -2044,6 +2046,7 @@ export const layerWsRpc = (
           secretReferences: true,
           secretRequestReferences: true,
           secretVault: true,
+          agentLibrary: true,
           featureFlags: {
             secretProviders: featureFlags.secretProviders,
             tanstackSource: featureFlags.tanstackSource,
@@ -2949,6 +2952,11 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(peerLinkRequests.answer(input)),
           ),
+        [WS_METHODS.agentLibrarySkillsList]: () => agentLibrary.listSkills,
+        [WS_METHODS.agentLibrarySkillsCollect]: (input) =>
+          agentLibrary.collectSkill(input).pipe(Effect.as({})),
+        [WS_METHODS.agentLibrarySkillsRemove]: (input) => agentLibrary.removeSkill(input),
+        [WS_METHODS.agentLibrarySkillsLink]: () => agentLibrary.linkSkills.pipe(Effect.as({})),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
           const thread =
             input.threadId === undefined

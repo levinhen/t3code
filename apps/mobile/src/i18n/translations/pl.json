@@ -9481,6 +9481,28 @@
     " wysłał niezgodną konfigurację serwera."
   ],
   "e64a058cde21bcdc": "Zaktualizuj klienta i serwer do zgodnych wersji.",
+  "0b1331d5d342452e": [
+    [
+      "subject"
+    ],
+    " is no longer there. Refresh and try again."
+  ],
+  "9fc548451f0d67cd": [
+    "The library already has a skill named ",
+    [
+      "subject"
+    ],
+    ". Remove one of the two copies first."
+  ],
+  "fa328ed0281ad7ca": [
+    "Could not change ",
+    [
+      "subject"
+    ],
+    ". Check its permissions."
+  ],
+  "11f4cff18f461372": "Could not read this environment's settings.",
+  "0f6d03b1323bca27": "Something went wrong. Try again.",
   "2682ac8c9cb59733": "Nie udało się wysłać. Dotknij, aby spróbować ponownie.",
   "e8e07f50232cd188": "0 bajtów",
   "afdd4f7405c2b82b": [

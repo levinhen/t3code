@@ -6244,6 +6244,28 @@
     " a envoyé une configuration de serveur incompatible."
   ],
   "e64a058cde21bcdc": "Mettez à jour le client et le serveur vers des versions compatibles.",
+  "0b1331d5d342452e": [
+    [
+      "subject"
+    ],
+    " is no longer there. Refresh and try again."
+  ],
+  "9fc548451f0d67cd": [
+    "The library already has a skill named ",
+    [
+      "subject"
+    ],
+    ". Remove one of the two copies first."
+  ],
+  "fa328ed0281ad7ca": [
+    "Could not change ",
+    [
+      "subject"
+    ],
+    ". Check its permissions."
+  ],
+  "11f4cff18f461372": "Could not read this environment's settings.",
+  "0f6d03b1323bca27": "Une erreur s’est produite. Réessayez.",
   "2682ac8c9cb59733": "Échec de l’envoi. Touchez pour réessayer.",
   "e8e07f50232cd188": "0 octet",
   "afdd4f7405c2b82b": [
@@ -21643,7 +21665,6 @@
   "889dc706634b035f": "Impossible de charger le dossier.",
   "5b1c5de444b1e917": "Impossible de télécharger le fichier",
   "d498e8e9a32fe62b": "Impossible de joindre le serveur.",
-  "0f6d03b1323bca27": "Une erreur s’est produite. Réessayez.",
   "7227c80299491e90": "Envoyé",
   "d9fb5f81e4193e31": "Non envoyé",
   "480022a9b9a61408": "Ce lien a expiré ou n’est pas valide",
@@ -26119,6 +26140,138 @@
   "057d761b446f96f7": "How often to analyze",
   "aaacccb9ccb081d2": "Starts at most one analysis per interval, and only when there are new reports. The first starts within an hour.",
   "899d4e767f8698ca": "How often agent feedback is analyzed",
+  "8e448534ea8837d0": "Could not load skills",
+  "eae3f5cc48262502": "Could not link the library",
+  "ee72dfca195182f4": "The library is empty.",
+  "6a847fccab93b1bd": "Move a skill in from a provider below, or put a skill folder in the library yourself.",
+  "555e7ca8f62bf501": "These live in a provider's own skills folder.",
+  "d451346156952c5b": "Move one into the library to give it to every provider.",
+  "9c4720419b522ce4": [
+    "Could not move ",
+    [
+      "skill"
+    ],
+    " into the library"
+  ],
+  "48529cdfef002e59": [
+    "Let agents use ",
+    [
+      "skill"
+    ]
+  ],
+  "5597818788d2c9a5": [
+    "Actions for ",
+    [
+      "skill"
+    ]
+  ],
+  "24b926c1f21ac759": [
+    [
+      "provider"
+    ],
+    " isn't set up on this machine."
+  ],
+  "757ab6cd3071c969": [
+    [
+      "provider"
+    ],
+    " doesn't have this skill."
+  ],
+  "2b087e07fd68d704": [
+    "Not linked into ",
+    [
+      "provider"
+    ],
+    "'s skills folder yet."
+  ],
+  "93cc40fe708c5a09": [
+    "Something else named ",
+    [
+      "name"
+    ],
+    " is in ",
+    [
+      "provider"
+    ],
+    "'s skills folder."
+  ],
+  "6f94c632d8c7dc53": [
+    [
+      "provider"
+    ],
+    " reads it from the library."
+  ],
+  "7fd6a6e3995e5df5": [
+    [
+      "provider"
+    ],
+    " reads it from ",
+    [
+      "path"
+    ]
+  ],
+  "33222cf7e0c2ff8d": [
+    "Could not remove ",
+    [
+      "skill"
+    ]
+  ],
+  "f056b097fe9a0bf0": [
+    "Removed ",
+    [
+      "skill"
+    ]
+  ],
+  "30df9155dd51db17": [
+    "Moved to ",
+    [
+      "path"
+    ],
+    ". Move it back to restore it."
+  ],
+  "c0aaa3127a4f1c79": [
+    "Plugin and built-in skills (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "dea28303aabf9903": "Connect an environment to manage the skills its agents use.",
+  "145c6e2972c8b09f": [
+    "Update T3 Code on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " to manage its skills here."
+  ],
+  "6b14ee9a3154eafb": "Codex and Cursor read this folder; Claude and Antigravity get a link to each skill. The switch hides a skill from agents in T3 Code (Claude and Codex only).",
+  "d9bb2cc6de82adba": [
+    "Link ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " to Claude and Antigravity"
+  ],
+  "30307e9e24beda39": [
+    "Move into the library from ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "30ad1e0168a90415": "Remove from the library",
+  "61eaf1fb96450200": [
+    "Remove ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " from the library?"
+  ],
+  "d234dc6827effee9": "No provider will see it anymore. The folder moves to T3 Code's trash, and its links in Claude's and Antigravity's skills folders are removed.",
+  "84971e17f765464c": "Remove skill",
   "2f0c483a5aea8b35": "Illustration",
   "e1ade8e1d15f6e0d": "Illustration Nightly",
   "e37677a15b1dc4dc": "Illustration Dev",
@@ -34236,6 +34389,7 @@
   "009cca2f3dd7fb4d": "Discussion",
   "057b5e3a90013be0": "Diffs et pull requests",
   "6cc80e231e32f6d3": "Raccourcis clavier",
+  "c7381ba8b58f0961": "Skills & MCP",
   "c1d65ff684515b18": "Tâches planifiées",
   "d539069ef50b4453": "Gestion de versions et tickets",
   "e3c934558953f8ae": "Partage et accès",
@@ -34460,6 +34614,10 @@
   "4bfcc5874edbfbc4": "Répartition de charge",
   "71d313d6073a3f20": "automatique machine environnement ressources cpu mémoire capacité préférence poids projets partagés",
   "27c0cd860622936f": "Partage des pull requests",
+  "bfc709fe24d24e25": "Skills library",
+  "ab47918285df4c19": "skills shared library agents folder link move claude codex cursor antigravity",
+  "e154b62dcf8d27bc": "Provider skills",
+  "5ccd4d55c58d9ea7": "skills only one provider move into library",
   "7bc5223d35e7c6d7": "Saved secrets",
   "28ca2703d7870058": "api key token password agents search tags keychain vault",
   "14eb6c50836c2a49": "Inject at agent startup",

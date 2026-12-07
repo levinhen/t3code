@@ -25,6 +25,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectNotes from "../project/ProjectNotes.ts";
+import * as AgentLibrary from "../agentLibrary/AgentLibrary.ts";
 import * as TurnTranslation from "../textGeneration/TurnTranslation.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
@@ -510,6 +511,7 @@ export const layerProduction = Layer.mergeAll(
   layer,
   layerManagedProjectFoldersProvided,
   ProjectNotes.layer.pipe(Layer.provide(ProjectStore.layer)),
+  AgentLibrary.layer,
   TurnTranslation.layer.pipe(
     Layer.provide(TextGeneration.layer.pipe(Layer.provide(ProviderInstallationGate.layer))),
   ),

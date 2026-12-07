@@ -1,7 +1,7 @@
 # MCP servers and skills
 
 T3 Code can add MCP servers to the agent sessions on an environment and hide skills from its
-agents. There's no settings page for this yet. Ask an agent to add a server: it asks you for any key
+agents. There's no settings page for servers yet. Ask an agent to add a server: it asks you for any key
 in a private card, and T3 Code keeps the key in its secret store, never in settings.json. You can also edit
 the environment's `<t3-home>/userdata/settings.json` (`~/.t3/userdata/settings.json` by default)
 yourself. T3 Code reads the file as soon as it's saved. Agent sessions get the change when they
@@ -71,9 +71,19 @@ supported yet.
 
 ## Skills
 
-`"disabledSkills": ["grill-me"]` hides those skills from agents on the environment. Use each skill's
-exact name. Only Claude, Codex and OpenCode apply it; other agents have no way to hide one skill, so they
-can still use it.
+**Settings → Skills & MCP** shows which skills Claude, Codex, Cursor and Antigravity each have, and
+keeps one shared library in `~/.agents/skills`. Codex and Cursor (including Grok Build, which reads
+Cursor's folders) load that folder themselves; T3 Code links each library skill into Claude's and
+Antigravity's skills folders, and never replaces a skill already there under the same name.
+
+- **Move into the library** takes a skill out of one provider's folder so every provider gets it.
+- **Remove from the library** moves the skill folder to `<t3-home>/userdata/agent-library/trash` and
+  removes its links. Move the folder back into the library to restore it.
+- Skills from plugins or built into a provider are listed on their own and stay where they are.
+
+The switch beside each skill sets `"disabledSkills"`, which hides skills from agents on the
+environment: `"disabledSkills": ["grill-me"]`. Use each skill's exact name. Only Claude, Codex and
+OpenCode apply it; other agents have no way to hide one skill, so they can still use it.
 
 ## Per project
 

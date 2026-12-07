@@ -439,6 +439,10 @@
       "types": "./src/state/secretVault.ts",
       "default": "./src/state/secretVault.ts"
     },
+    "./state/agent-library": {
+      "types": "./src/state/agentLibrary.ts",
+      "default": "./src/state/agentLibrary.ts"
+    },
     "./state/turn-translation": {
       "types": "./src/state/turnTranslation.ts",
       "default": "./src/state/turnTranslation.ts"

@@ -786,6 +786,8 @@ export const ServerConfig = Schema.Struct({
   secretRequestReferences: Schema.optionalKey(Schema.Boolean),
   /** Serves `secretVault.*` and the `search_secrets` card. */
   secretVault: Schema.optionalKey(Schema.Boolean),
+  /** Serves `agentLibrary.*`: the shared skills library and its links into each provider. */
+  agentLibrary: Schema.optionalKey(Schema.Boolean),
   scratchWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /** Holds each open task group's shared folder, named by `taskGroupFolderName`. */
   taskGroupFoldersRoot: Schema.optionalKey(TrimmedNonEmptyString),
