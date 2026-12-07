@@ -16462,6 +16462,13 @@
   "e7bc4bcbd3a22324": "Stoppa generering",
   "5274e0fdc6fa45c5": "Stoppar…",
   "54ecd49e45235577": "Avbryt",
+  "a082cfba804653ff": [
+    "Kontext: ",
+    [
+      "used"
+    ],
+    " % använt"
+  ],
   "b81daff902d87761": "Föregående fråga",
   "786e36352b17e2bf": "Föregående",
   "1c536540feb64924": "Uppdatera köat meddelande",
@@ -18466,13 +18473,6 @@
       "usedTokens"
     ],
     " token använda"
-  ],
-  "a082cfba804653ff": [
-    "Kontext: ",
-    [
-      "used"
-    ],
-    " % använt"
   ],
   "c881c77ced4aa81e": [
     "Kontext: ",

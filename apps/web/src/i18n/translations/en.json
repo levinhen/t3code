@@ -16476,6 +16476,13 @@
   "e7bc4bcbd3a22324": "Stop generation",
   "5274e0fdc6fa45c5": "Stopping…",
   "54ecd49e45235577": "Interrupt",
+  "a082cfba804653ff": [
+    "Context: ",
+    [
+      "used"
+    ],
+    "% used"
+  ],
   "b81daff902d87761": "Previous question",
   "786e36352b17e2bf": "Previous",
   "1c536540feb64924": "Update queued message",
@@ -18487,13 +18494,6 @@
       "usedTokens"
     ],
     " tokens used"
-  ],
-  "a082cfba804653ff": [
-    "Context: ",
-    [
-      "used"
-    ],
-    "% used"
   ],
   "c881c77ced4aa81e": [
     "Context: ",

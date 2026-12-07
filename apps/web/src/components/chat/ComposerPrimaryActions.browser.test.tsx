@@ -217,3 +217,27 @@ it("previews Steer only for the modifier that sends the alternate action on macO
   await expect.element(screen.getByRole("button", { name: "Steer message" })).toBeVisible();
   await press("keyup", "Meta");
 });
+
+it("rings the send button and Stop with the context used", async () => {
+  const props = { ...setup(), isRunning: false, canInterrupt: false, hasSendableContent: true };
+  const ring = () => document.querySelector("[data-composer-context-ring]");
+  await using screen = await render(
+    <ComposerPrimaryActions {...props} contextUsedTokens={170_000} contextLimitTokens={200_000} />,
+  );
+  const send = screen.getByRole("button", { name: "Submit message" }).element();
+  expect(ring()?.getAttribute("data-composer-context-ring")).toBe("85");
+  expect(ring()?.parentElement?.contains(send)).toBe(true);
+  expect(ring()?.querySelectorAll("circle")[1]?.classList.contains("stroke-warning")).toBe(true);
+
+  const running = { ...props, isRunning: true, canInterrupt: true, hasSendableContent: false };
+  await screen.rerender(<ComposerPrimaryActions {...running} />);
+  const stop = screen.getByRole("button", { name: "Stop generation" }).element();
+  expect(ring()).toBeNull();
+  await screen.rerender(
+    <ComposerPrimaryActions {...running} contextUsedTokens={20_000} contextLimitTokens={200_000} />,
+  );
+  // A reading arriving mid-run must not remount Stop under the pointer.
+  expect(screen.getByRole("button", { name: "Stop generation" }).element()).toBe(stop);
+  expect(ring()?.getAttribute("data-composer-context-ring")).toBe("10");
+  expect(ring()?.parentElement?.contains(stop)).toBe(true);
+});

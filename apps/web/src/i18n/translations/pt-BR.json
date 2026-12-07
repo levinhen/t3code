@@ -16477,6 +16477,13 @@
   "e7bc4bcbd3a22324": "Parar a geração",
   "5274e0fdc6fa45c5": "Parando…",
   "54ecd49e45235577": "Interromper",
+  "a082cfba804653ff": [
+    "Contexto: ",
+    [
+      "used"
+    ],
+    "% usado"
+  ],
   "b81daff902d87761": "Pergunta anterior",
   "786e36352b17e2bf": "Anterior",
   "1c536540feb64924": "Atualizar mensagem na fila",
@@ -18472,13 +18479,6 @@
       "usedTokens"
     ],
     " tokens usados"
-  ],
-  "a082cfba804653ff": [
-    "Contexto: ",
-    [
-      "used"
-    ],
-    "% usado"
   ],
   "c881c77ced4aa81e": [
     "Contexto: ",

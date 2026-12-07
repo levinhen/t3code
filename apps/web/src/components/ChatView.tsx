@@ -238,6 +238,7 @@ import { ComposerTaskGroupSelector } from "./ComposerTaskGroupSelector";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
+import { contextWindowLimit } from "../lib/contextWindow";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
@@ -2873,6 +2874,13 @@ export default function ChatView(props: ChatViewProps) {
     })
       ? activeContextWindow.usedTokens
       : null;
+  const sendContext =
+    activeContextWindow && pendingHandoff === null && !freshSessionPending
+      ? {
+          usedTokens: activeContextWindow.usedTokens,
+          limitTokens: contextWindowLimit(activeContextWindow),
+        }
+      : null;
   const [fullHistoryThreadKeys, setFullHistoryThreadKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -4127,6 +4135,8 @@ export default function ChatView(props: ChatViewProps) {
                                     : composerBannerItems
                                 }
                                 resumeCompactionTokens={resumeCompactionTokens}
+                                contextUsedTokens={sendContext?.usedTokens ?? null}
+                                contextLimitTokens={sendContext?.limitTokens ?? null}
                                 keepFullHistory={keepFullHistory}
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}

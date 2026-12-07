@@ -25,7 +25,12 @@ import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
-import { formatContextWindowTokens } from "../../lib/contextWindow";
+import {
+  contextWindowLimit,
+  contextWindowTone,
+  contextWindowUsedPercent,
+  formatContextWindowTokens,
+} from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
@@ -219,18 +224,9 @@ export function ThreadDetailsContext({
   readonly usage: ContextWindowSnapshot;
   readonly breakdown: OrchestrationV2ContextBreakdown | null;
 }) {
-  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const threshold = usage.autoCompactThreshold ?? null;
-  // Context runs out where it compacts, so a compaction window below the model's is the limit.
-  const limit =
-    [usage.autoCompactWindow, threshold].find(
-      (tokens): tokens is number =>
-        tokens != null && tokens > 0 && (maxTokens === null || tokens < maxTokens),
-    ) ?? maxTokens;
-  const used =
-    limit !== null
-      ? Math.round(Math.max(0, Math.min(100, (usage.usedTokens / limit) * 100)))
-      : null;
+  const limit = contextWindowLimit(usage);
+  const used = limit !== null ? contextWindowUsedPercent(usage.usedTokens, limit) : null;
   const tick =
     limit !== null && threshold !== null && threshold > 0 && threshold < limit
       ? (threshold / limit) * 100
@@ -252,7 +248,7 @@ export function ThreadDetailsContext({
         <UsageRow
           label={gt({ context: "context window row label" })`Context`}
           fill={used}
-          tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
+          tone={used === null ? null : contextWindowTone(used)}
           tick={tick}
           muted
           {...(rows !== null

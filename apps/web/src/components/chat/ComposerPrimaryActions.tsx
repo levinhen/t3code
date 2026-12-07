@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import type { MessageResolver } from "~/i18n/messages";
-import { formatContextWindowTokens } from "~/lib/contextWindow";
+import { contextWindowUsedPercent, formatContextWindowTokens } from "~/lib/contextWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
@@ -25,6 +25,7 @@ import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ComposerContextRing } from "./ComposerContextRing";
 import {
   alternateComposerDispatchAction,
   resolveComposerDispatchMode,
@@ -67,6 +68,9 @@ interface ComposerPrimaryActionsProps {
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
   compactBeforeSendTokens?: number | null;
+  /** The thread's context use; with a limit, the round send or stop button wears it as a ring. */
+  contextUsedTokens?: number | null;
+  contextLimitTokens?: number | null;
   hideCompactToggle?: boolean;
   keepFullHistory?: boolean;
   onToggleKeepFullHistory?: () => void;
@@ -144,6 +148,8 @@ function StopGenerationButton({
   canOperateThread,
   insidePendingAction,
   preserveComposerFocusOnPointerDown,
+  contextUsedPercent = null,
+  contextLine = null,
   onStopRequested,
   onInterrupt,
 }: {
@@ -151,40 +157,54 @@ function StopGenerationButton({
   canOperateThread: boolean;
   insidePendingAction: boolean;
   preserveComposerFocusOnPointerDown: boolean;
+  contextUsedPercent?: number | null;
+  contextLine?: string | null;
   onStopRequested: () => void;
   onInterrupt: () => void;
 }) {
   const gt = useGT();
   const isStopDisabled = stopPhase === "pending";
+  const ariaLabel = stopPhase === "pending" ? gt`Stopping` : gt`Stop generation`;
+  const label =
+    stopPhase === "pending"
+      ? gt`Stopping…`
+      : gt({ context: "verb, stops the running agent" })`Interrupt`;
   return (
-    <SharedTooltipTrigger
-      render={
-        <button
-          type="button"
-          className={cn(
-            "flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-destructive/90 text-white shadow-xs shadow-destructive/24 inset-shadow-control-highlight transition-colors duration-150 hover:bg-destructive active:inset-shadow-control-pressed active:shadow-none disabled:cursor-default disabled:opacity-64 disabled:hover:bg-destructive/90 [&_svg]:pointer-events-none",
-            insidePendingAction ? "size-8 sm:size-7" : "size-8 sm:h-8 sm:w-8",
-          )}
-          onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
-          disabled={!canOperateThread || isStopDisabled}
-          onClick={() => {
-            if (!canOperateThread || isStopDisabled) return;
-            onStopRequested();
-            onInterrupt();
-          }}
-          aria-label={stopPhase === "pending" ? gt`Stopping` : gt`Stop generation`}
-        />
-      }
-      label={
-        stopPhase === "pending"
-          ? gt`Stopping…`
-          : gt({ context: "verb, stops the running agent" })`Interrupt`
-      }
-    >
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-        <rect x="2" y="2" width="8" height="8" rx="1.5" />
-      </svg>
-    </SharedTooltipTrigger>
+    <ComposerContextRing usedPercent={contextUsedPercent}>
+      <SharedTooltipTrigger
+        render={
+          <button
+            type="button"
+            className={cn(
+              "flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-destructive/90 text-white shadow-xs shadow-destructive/24 inset-shadow-control-highlight transition-colors duration-150 hover:bg-destructive active:inset-shadow-control-pressed active:shadow-none disabled:cursor-default disabled:opacity-64 disabled:hover:bg-destructive/90 [&_svg]:pointer-events-none",
+              insidePendingAction ? "size-8 sm:size-7" : "size-8 sm:h-8 sm:w-8",
+            )}
+            onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
+            disabled={!canOperateThread || isStopDisabled}
+            onClick={() => {
+              if (!canOperateThread || isStopDisabled) return;
+              onStopRequested();
+              onInterrupt();
+            }}
+            aria-label={ariaLabel}
+          />
+        }
+        label={
+          contextLine ? (
+            <>
+              <div>{label}</div>
+              <div className="text-muted-foreground">{contextLine}</div>
+            </>
+          ) : (
+            label
+          )
+        }
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+          <rect x="2" y="2" width="8" height="8" rx="1.5" />
+        </svg>
+      </SharedTooltipTrigger>
+    </ComposerContextRing>
   );
 }
 
@@ -258,6 +278,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   onPreviousPendingQuestion,
   onInterrupt,
   compactBeforeSendTokens = null,
+  contextUsedTokens = null,
+  contextLimitTokens = null,
   hideCompactToggle = false,
   keepFullHistory = false,
   onToggleKeepFullHistory,
@@ -283,14 +305,23 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
+  const contextUsedPercent =
+    contextUsedTokens !== null && contextLimitTokens !== null && contextLimitTokens > 0
+      ? contextWindowUsedPercent(contextUsedTokens, contextLimitTokens)
+      : null;
+  const contextLine =
+    contextUsedPercent !== null
+      ? `${gt`Context: ${{ used: contextUsedPercent }}% used`} · ${formatContextWindowTokens(contextUsedTokens)}/${formatContextWindowTokens(contextLimitTokens)}`
+      : null;
 
-  const renderStopGenerationButton = (insidePendingAction: boolean) => (
+  const renderStopGenerationButton = (insidePendingAction: boolean, showsContext = false) => (
     <StopGenerationButton
       key="interrupt"
       stopPhase={stopPhase}
       canOperateThread={canOperateThread}
       insidePendingAction={insidePendingAction}
       preserveComposerFocusOnPointerDown={preserveComposerFocusOnPointerDown}
+      {...(showsContext ? { contextUsedPercent, contextLine } : {})}
       onStopRequested={() => setStopPhase("pending")}
       onInterrupt={onInterrupt}
     />
@@ -378,7 +409,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     return (
       <>
         {children}
-        {renderStopGenerationButton(false)}
+        {renderStopGenerationButton(false, true)}
       </>
     );
   }
@@ -490,8 +521,19 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 
   const submit = (
     <Tooltip key="submit">
-      <TooltipTrigger render={<span className="inline-flex" />}>{sendButton}</TooltipTrigger>
-      <TooltipPopup>{submitTooltip}</TooltipPopup>
+      <TooltipTrigger render={<span className="inline-flex" />}>
+        <ComposerContextRing usedPercent={contextUsedPercent}>{sendButton}</ComposerContextRing>
+      </TooltipTrigger>
+      <TooltipPopup>
+        {contextLine ? (
+          <>
+            <div>{submitTooltip}</div>
+            <div className="text-muted-foreground">{contextLine}</div>
+          </>
+        ) : (
+          submitTooltip
+        )}
+      </TooltipPopup>
     </Tooltip>
   );
   if (compactTokens === null || hideCompactToggle) {

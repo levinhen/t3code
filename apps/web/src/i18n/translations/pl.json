@@ -20938,6 +20938,13 @@
   "e7bc4bcbd3a22324": "Zatrzymaj generowanie",
   "5274e0fdc6fa45c5": "Zatrzymywanie…",
   "54ecd49e45235577": "Przerwij",
+  "a082cfba804653ff": [
+    "Kontekst: ",
+    [
+      "used"
+    ],
+    "% w użyciu"
+  ],
   "b81daff902d87761": "Poprzednie pytanie",
   "786e36352b17e2bf": "Poprzednie",
   "1c536540feb64924": "Zaktualizuj wiadomość w kolejce",
@@ -23183,13 +23190,6 @@
       "usedTokens"
     ],
     " tokenów w użyciu"
-  ],
-  "a082cfba804653ff": [
-    "Kontekst: ",
-    [
-      "used"
-    ],
-    "% w użyciu"
   ],
   "c881c77ced4aa81e": [
     "Kontekst: ",
