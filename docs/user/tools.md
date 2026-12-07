@@ -66,8 +66,8 @@ providers, untick them in the server's settings, or list their ids in `"disabled
 as `["codex"]`; every other provider still gets it. The names `t3-code` and
 `t3-code-direct` are taken by T3 Code's own servers.
 
-These servers come on top of the ones each agent loads from its own config, which T3 Code never
-edits. Claude, Codex, Grok Build, OpenCode and the ACP agents (such as Kiro and Antigravity) get
+These servers come on top of the ones each agent loads from its own config, which T3 Code edits
+only when you turn on copies (below). Claude, Codex, Grok Build, OpenCode and the ACP agents (such as Kiro and Antigravity) get
 them; an ACP agent that doesn't support URL servers gets only the command ones. OpenCode 1.x gets
 them only when T3 Code starts the OpenCode server, not on one set by URL. Muse Code and Pi aren't
 supported yet.
@@ -76,6 +76,15 @@ The servers in Claude's, Codex's, Cursor's and Antigravity's own configs are lis
 providers' own configs**. **Import** copies one into T3 Code, so every provider gets it. Providers
 that already have a server by that name keep their own copy and don't get T3 Code's. T3 Code can't
 run SSE servers, so those can't be imported.
+
+To use T3 Code's servers outside T3 Code too, turn a provider on in that list. T3 Code copies its
+servers into the provider's config, updates the copies when you change a server, and removes them
+when you turn the provider off. Secret values are written there as plain text. A server the
+provider already has by that name stays the provider's own. A server isn't copied when the
+provider's config can't name its `${NAME}` variables (Codex only takes a whole value, such as
+`Bearer ${TOKEN}`; Antigravity takes none) or when it uses an `oauth` client; the page says which.
+If you edit a copy by hand, T3 Code shows **Update copies**, and puts its own version back the
+next time its servers change or it starts.
 
 ## Skills
 

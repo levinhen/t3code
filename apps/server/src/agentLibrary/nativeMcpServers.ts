@@ -3,6 +3,7 @@ import {
   AgentLibraryError,
   type AgentLibraryDriver,
   type AgentLibraryNativeMcpConfig,
+  type AgentLibraryNativeMcpCopies,
   type AgentLibraryNativeMcpServer,
   type McpServerConfig,
   McpServerName,
@@ -22,6 +23,8 @@ import { parse as parseToml } from "smol-toml";
 /** Each provider's own MCP config file. */
 export interface NativeMcpLayout {
   readonly configs: Readonly<Record<AgentLibraryDriver, string>>;
+  /** What T3 Code copied into each config, so it can update and remove only its own servers. */
+  readonly copies: string;
 }
 
 export interface NativeMcpEntry {
@@ -51,6 +54,8 @@ function serversTable(value: unknown): Record<string, unknown> {
 
 /** The servers in a config file's text; throws when the text isn't the file's format. */
 export function nativeEntries(driver: AgentLibraryDriver, text: string): NativeMcpEntry[] {
+  // agy's CLI writes an empty config before it has any server.
+  if (text.trim().length === 0) return [];
   let servers: Record<string, unknown>;
   if (driver === "codex") {
     servers = serversTable(parseToml(text).mcp_servers);
@@ -93,7 +98,11 @@ export function nativeTransport(raw: unknown): McpServerTransport | undefined {
       type: "stdio",
       command: raw.command.trim(),
       args: stringsOf(raw.args),
-      env: variablesOf(raw.env),
+      // Codex passes `env_vars` through from its own environment.
+      env: [
+        ...variablesOf(raw.env),
+        ...stringsOf(raw.env_vars).map((name) => variable(name, `\${${name}}`)),
+      ],
     };
   }
   if (raw.type === "sse" || raw.transport === "sse") return undefined;
@@ -116,56 +125,69 @@ export function nativeTransport(raw: unknown): McpServerTransport | undefined {
   return { type: "http", url: url.trim(), headers };
 }
 
-const readEntries = Effect.fn("AgentLibrary.readNativeMcpConfig")(function* (
+export const readConfig = Effect.fn("AgentLibrary.readNativeMcpConfig")(function* (
   driver: AgentLibraryDriver,
   file: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   if (!(yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false)))) {
-    return { state: "missing" as const, entries: [] };
+    return { state: "missing" as const, text: "", entries: [] };
   }
-  const entries = yield* fs.readFileString(file).pipe(
+  const read = yield* fs.readFileString(file).pipe(
     Effect.flatMap((text) =>
       Effect.try({
-        try: () => nativeEntries(driver, text),
+        try: () => ({ text, entries: nativeEntries(driver, text) }),
         catch: (cause) => new AgentLibraryError({ reason: "filesystem", subject: file, cause }),
       }),
     ),
     Effect.option,
   );
-  return Option.isSome(entries)
-    ? { state: "ok" as const, entries: entries.value }
-    : { state: "unreadable" as const, entries: [] };
+  return Option.isSome(read)
+    ? { state: "ok" as const, ...read.value }
+    : { state: "unreadable" as const, text: "", entries: [] };
 });
+
+/** A config's servers by name, as the provider wrote them. */
+export const serversByName = (entries: ReadonlyArray<NativeMcpEntry>) =>
+  Object.fromEntries(entries.map((entry) => [entry.name, entry.raw]));
 
 export const listNativeServers = Effect.fn("AgentLibrary.listNativeMcpServers")(function* (
   layout: NativeMcpLayout,
+  copiesOf: (
+    driver: AgentLibraryDriver,
+    servers: Readonly<Record<string, unknown>>,
+  ) => { readonly copies: AgentLibraryNativeMcpCopies; readonly copied: ReadonlySet<string> },
 ) {
   return yield* Effect.forEach(
     AGENT_LIBRARY_DRIVERS,
     (driver) =>
-      readEntries(driver, layout.configs[driver]).pipe(
-        Effect.map(({ state, entries }): AgentLibraryNativeMcpConfig => ({
-          driver,
-          path: layout.configs[driver],
-          state,
-          servers: entries.map((entry): AgentLibraryNativeMcpServer => {
-            const transport = nativeTransport(entry.raw);
-            const importName = transport === undefined ? undefined : importNameOf(entry.name);
-            const url = Predicate.isObject(entry.raw) ? entry.raw.url : undefined;
-            return {
-              name: entry.name,
-              summary:
-                transport !== undefined
-                  ? mcpServerTransportSummary(transport)
-                  : typeof url === "string"
-                    ? url
-                    : "",
-              enabled: entry.enabled,
-              ...(importName === undefined ? {} : { importName }),
-            };
-          }),
-        })),
+      readConfig(driver, layout.configs[driver]).pipe(
+        Effect.map(({ state, entries }): AgentLibraryNativeMcpConfig => {
+          const { copies, copied } = copiesOf(driver, serversByName(entries));
+          return {
+            driver,
+            path: layout.configs[driver],
+            state,
+            copies,
+            servers: entries.map((entry): AgentLibraryNativeMcpServer => {
+              const transport = nativeTransport(entry.raw);
+              const importName = transport === undefined ? undefined : importNameOf(entry.name);
+              const url = Predicate.isObject(entry.raw) ? entry.raw.url : undefined;
+              return {
+                name: entry.name,
+                summary:
+                  transport !== undefined
+                    ? mcpServerTransportSummary(transport)
+                    : typeof url === "string"
+                      ? url
+                      : "",
+                enabled: entry.enabled,
+                ...(importName === undefined ? {} : { importName }),
+                copied: copied.has(entry.name),
+              };
+            }),
+          };
+        }),
       ),
     { concurrency: "unbounded" },
   );
@@ -181,7 +203,7 @@ export const importConfig = Effect.fn("AgentLibrary.importNativeMcpServer")(func
   name: string,
   t3Servers: Readonly<Record<string, unknown>>,
 ) {
-  const source = yield* readEntries(driver, layout.configs[driver]);
+  const source = yield* readConfig(driver, layout.configs[driver]);
   const entry = source.entries.find((candidate) => candidate.name === name);
   const transport = entry === undefined ? undefined : nativeTransport(entry.raw);
   const importName = transport === undefined ? undefined : importNameOf(name);
@@ -194,7 +216,7 @@ export const importConfig = Effect.fn("AgentLibrary.importNativeMcpServer")(func
   const holders = yield* Effect.filter(AGENT_LIBRARY_DRIVERS, (candidate) =>
     candidate === driver
       ? Effect.succeed(true)
-      : readEntries(candidate, layout.configs[candidate]).pipe(
+      : readConfig(candidate, layout.configs[candidate]).pipe(
           Effect.map(({ entries }) =>
             entries.some((other) => importNameOf(other.name) === importName),
           ),

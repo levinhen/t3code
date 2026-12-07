@@ -140,8 +140,30 @@ export const AgentLibraryNativeMcpServer = Schema.Struct({
   enabled: Schema.Boolean,
   /** The T3 name it imports as; absent when T3 can't run it (an SSE server, say). */
   importName: Schema.optionalKey(McpServerName),
+  /** T3 Code wrote it there as a copy of its own server. */
+  copied: Schema.Boolean,
 });
 export type AgentLibraryNativeMcpServer = typeof AgentLibraryNativeMcpServer.Type;
+
+/**
+ * A T3 server left out of a provider's config. `taken`: the provider has its own server by that
+ * name. `variables`: its config can't name an environment variable the way the server does.
+ * `oauth`: it signs in with an OAuth client that T3 Code holds.
+ */
+export const AgentLibraryNativeMcpSkip = Schema.Struct({
+  name: Schema.String,
+  reason: Schema.Literals(["taken", "variables", "oauth"]),
+});
+export type AgentLibraryNativeMcpSkip = typeof AgentLibraryNativeMcpSkip.Type;
+
+/** Whether T3 Code copies its servers into a provider's own config. */
+export const AgentLibraryNativeMcpCopies = Schema.Struct({
+  enabled: Schema.Boolean,
+  /** The copies there don't match T3's servers, such as after someone edited one. */
+  stale: Schema.Boolean,
+  skipped: Schema.Array(AgentLibraryNativeMcpSkip),
+});
+export type AgentLibraryNativeMcpCopies = typeof AgentLibraryNativeMcpCopies.Type;
 
 export const AgentLibraryNativeMcpConfig = Schema.Struct({
   driver: AgentLibraryDriver,
@@ -149,6 +171,7 @@ export const AgentLibraryNativeMcpConfig = Schema.Struct({
   /** `missing`: no config file, so no servers. `unreadable`: the file isn't valid. */
   state: Schema.Literals(["ok", "missing", "unreadable"]),
   servers: Schema.Array(AgentLibraryNativeMcpServer),
+  copies: AgentLibraryNativeMcpCopies,
 });
 export type AgentLibraryNativeMcpConfig = typeof AgentLibraryNativeMcpConfig.Type;
 
@@ -172,6 +195,15 @@ export const AgentLibraryImportMcpServerResult = Schema.Struct({
   disabledProviders: Schema.Array(AgentLibraryDriver),
 });
 export type AgentLibraryImportMcpServerResult = typeof AgentLibraryImportMcpServerResult.Type;
+
+export const AgentLibrarySetNativeMcpCopiesInput = Schema.Struct({
+  driver: AgentLibraryDriver,
+  enabled: Schema.Boolean,
+});
+export type AgentLibrarySetNativeMcpCopiesInput = typeof AgentLibrarySetNativeMcpCopiesInput.Type;
+
+export const AgentLibrarySyncNativeMcpCopiesInput = Schema.Struct({});
+export type AgentLibrarySyncNativeMcpCopiesInput = typeof AgentLibrarySyncNativeMcpCopiesInput.Type;
 
 export class AgentLibraryError extends Schema.TaggedError<AgentLibraryError>()(
   "AgentLibraryError",

@@ -65,16 +65,17 @@ export function createAgentLibraryEnvironmentAtoms<R, E>(
     label: "environment-data:agent-library:native-mcp",
     tag: WS_METHODS.agentLibraryNativeMcpList,
   });
-  const importMcpServer = createEnvironmentRpcCommand(runtime, {
-    label: "environment-data:agent-library:import-mcp-server",
-    tag: WS_METHODS.agentLibraryNativeMcpImport,
-    scheduler: commandScheduler,
-    concurrency: serialPerEnvironment,
-    onSettled: (target, registry) =>
-      Effect.sync(() =>
-        registry.refresh(nativeMcpServers({ environmentId: target.environmentId, input: {} })),
-      ),
-  });
+  const nativeMcpCommand = <Tag extends NativeMcpCommandTag>(label: string, tag: Tag) =>
+    createEnvironmentRpcCommand(runtime, {
+      label: `environment-data:agent-library:${label}`,
+      tag,
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+      onSettled: (target, registry) =>
+        Effect.sync(() =>
+          registry.refresh(nativeMcpServers({ environmentId: target.environmentId, input: {} })),
+        ),
+    });
   return {
     skills,
     refreshSkills,
@@ -96,9 +97,22 @@ export function createAgentLibraryEnvironmentAtoms<R, E>(
       WS_METHODS.agentLibraryInstructionsSync,
     ),
     nativeMcpServers,
-    importMcpServer,
+    importMcpServer: nativeMcpCommand("import-mcp-server", WS_METHODS.agentLibraryNativeMcpImport),
+    setNativeMcpCopies: nativeMcpCommand(
+      "set-native-mcp-copies",
+      WS_METHODS.agentLibraryNativeMcpSetCopies,
+    ),
+    syncNativeMcpCopies: nativeMcpCommand(
+      "sync-native-mcp-copies",
+      WS_METHODS.agentLibraryNativeMcpSyncCopies,
+    ),
   };
 }
+
+type NativeMcpCommandTag =
+  | typeof WS_METHODS.agentLibraryNativeMcpImport
+  | typeof WS_METHODS.agentLibraryNativeMcpSetCopies
+  | typeof WS_METHODS.agentLibraryNativeMcpSyncCopies;
 
 type SkillCommandTag =
   | typeof WS_METHODS.agentLibrarySkillsCollect

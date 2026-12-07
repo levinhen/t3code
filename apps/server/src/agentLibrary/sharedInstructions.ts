@@ -10,6 +10,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
+import * as ManagedBlock from "./managedBlock.ts";
+
 export interface SharedInstructionsLayout {
   /** The shared instructions file every turned-on provider gets a copy of. */
   readonly shared: string;
@@ -45,38 +47,14 @@ export function renderCursorRule(content: string): string {
   return `---\ndescription: Shared instructions from ~/.agents/AGENTS.md, kept by T3 Code\nalwaysApply: true\n---\n${body.length === 0 ? "" : `\n${body}\n`}`;
 }
 
-/** The last complete block: a stray start marker above it is left alone. */
-function findBlock(text: string): { readonly start: number; readonly end: number } | undefined {
-  const endMarker = text.indexOf(BLOCK_END);
-  if (endMarker === -1) return undefined;
-  const start = text.lastIndexOf(BLOCK_START, endMarker);
-  if (start === -1) return undefined;
-  return { start, end: endMarker + BLOCK_END.length };
-}
+const MARKERS: ManagedBlock.BlockMarkers = { start: BLOCK_START, end: BLOCK_END };
 
-export function blockOf(text: string): string | undefined {
-  const block = findBlock(text);
-  return block === undefined ? undefined : text.slice(block.start, block.end);
-}
+export const blockOf = (text: string) => ManagedBlock.blockOf(text, MARKERS);
 
-export function withBlock(text: string, content: string): string {
-  const rendered = renderBlock(content);
-  const block = findBlock(text);
-  if (block !== undefined) {
-    return text.slice(0, block.start) + rendered + text.slice(block.end);
-  }
-  const before = text.trimEnd();
-  return before.length === 0 ? `${rendered}\n` : `${before}\n\n${rendered}\n`;
-}
+export const withBlock = (text: string, content: string) =>
+  ManagedBlock.replaceBlock(text, MARKERS, renderBlock(content));
 
-export function withoutBlock(text: string): string {
-  const block = findBlock(text);
-  if (block === undefined) return text;
-  const before = text.slice(0, block.start).replace(/\n+$/, "");
-  const after = text.slice(block.end).replace(/^\n+/, "");
-  const joined = before.length > 0 && after.length > 0 ? `${before}\n\n${after}` : before + after;
-  return joined.length > 0 && !joined.endsWith("\n") ? `${joined}\n` : joined;
-}
+export const withoutBlock = (text: string) => ManagedBlock.removeBlock(text, MARKERS);
 
 const readText = Effect.fn("AgentLibrary.readInstructionsFile")(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;

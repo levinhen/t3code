@@ -113,6 +113,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.agentLibraryInstructionsSetTarget]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibraryInstructionsSync]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibraryNativeMcpImport]: AuthSettingsWriteScope,
+  [WS_METHODS.agentLibraryNativeMcpSetCopies]: AuthSettingsWriteScope,
+  [WS_METHODS.agentLibraryNativeMcpSyncCopies]: AuthSettingsWriteScope,
   [WS_METHODS.peerLinksList]: AuthAccessReadScope,
   // Names only, so a client that reads threads can open a linked environment's.
   [WS_METHODS.peerLinksNames]: AuthOrchestrationReadScope,

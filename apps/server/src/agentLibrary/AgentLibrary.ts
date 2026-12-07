@@ -11,6 +11,7 @@ import {
   type AgentLibraryRemoveSkillResult,
   type AgentLibrarySaveInstructionsInput,
   type AgentLibrarySetInstructionsTargetInput,
+  type AgentLibrarySetNativeMcpCopiesInput,
   type AgentLibrarySkills,
   ProviderDriverKind,
   type ServerSettings,
@@ -25,10 +26,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettingsModule from "../serverSettings.ts";
+import * as NativeMcpCopies from "./nativeMcpCopies.ts";
 import * as NativeMcpServers from "./nativeMcpServers.ts";
 import * as SharedInstructions from "./sharedInstructions.ts";
 import * as SkillLibrary from "./skillLibrary.ts";
@@ -56,6 +59,10 @@ export class AgentLibrary extends Context.Service<
     readonly importNativeMcpServer: (
       input: AgentLibraryImportMcpServerInput,
     ) => Effect.Effect<AgentLibraryImportMcpServerResult, AgentLibraryError>;
+    readonly setNativeMcpCopies: (
+      input: AgentLibrarySetNativeMcpCopiesInput,
+    ) => Effect.Effect<void, AgentLibraryError>;
+    readonly syncNativeMcpCopies: Effect.Effect<void, AgentLibraryError>;
   }
 >()("t3/agentLibrary/AgentLibrary") {}
 
@@ -134,6 +141,7 @@ export const resolveLayout = Effect.fn("AgentLibrary.resolveLayout")(function* (
       cursor: path.join(cursorHome, "mcp.json"),
       antigravity: path.join(geminiHome, "config", "mcp_config.json"),
     },
+    copies: path.join(stateDir, "agent-library", "mcp-copies.json"),
   };
   return { skills, instructions, nativeMcp };
 });
@@ -179,6 +187,39 @@ export const make = Effect.gen(function* () {
     effect: Effect.Effect<A, AgentLibraryError, FileSystem.FileSystem | Path.Path>,
   ) => lock.withPermits(1)(effect).pipe(Effect.provide(services));
 
+  const syncAllCopies = Effect.gen(function* () {
+    const current = yield* nativeMcpLayout;
+    const servers = yield* t3Servers;
+    yield* Effect.forEach(
+      AGENT_LIBRARY_DRIVERS,
+      (driver) => NativeMcpCopies.syncCopies(current, servers, driver, "keep"),
+      { discard: true },
+    );
+  });
+
+  // Copies follow T3's servers however they change: this page, an agent, or settings.json.
+  yield* Stream.unwrap(
+    Effect.map(settingsService.subscribeChanges, (changes) =>
+      Stream.concat(Stream.succeed(undefined), changes),
+    ),
+  ).pipe(
+    Stream.mapEffect(() =>
+      t3Servers.pipe(
+        Effect.map((servers) => NativeMcpCopies.fingerprint(servers)),
+        Effect.orElseSucceed(() => ""),
+      ),
+    ),
+    Stream.changes,
+    Stream.runForEach(() =>
+      write(syncAllCopies).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not update MCP server copies in provider configs", { cause }),
+        ),
+      ),
+    ),
+    Effect.forkScoped,
+  );
+
   return AgentLibrary.of({
     listSkills: Effect.gen(function* () {
       const current = yield* layout;
@@ -220,11 +261,19 @@ export const make = Effect.gen(function* () {
         ),
       );
     }),
-    listNativeMcpServers: Effect.flatMap(nativeMcpLayout, NativeMcpServers.listNativeServers).pipe(
-      Effect.map((configs) => ({ configs })),
-      Effect.provide(services),
-      Effect.withSpan("AgentLibrary.listNativeMcpServers"),
-    ),
+    listNativeMcpServers: Effect.gen(function* () {
+      const current = yield* nativeMcpLayout;
+      const ledger = yield* NativeMcpCopies.readLedger(current.copies);
+      const servers = yield* t3Servers;
+      const configs = yield* NativeMcpServers.listNativeServers(current, (driver, natives) =>
+        NativeMcpCopies.copiesState(
+          ledger[driver],
+          NativeMcpCopies.desiredCopies(driver, servers),
+          natives,
+        ),
+      );
+      return { configs };
+    }).pipe(Effect.provide(services), Effect.withSpan("AgentLibrary.listNativeMcpServers")),
     importNativeMcpServer: Effect.fn("AgentLibrary.importNativeMcpServer")(function* (input) {
       const imported = yield* write(
         Effect.gen(function* () {
@@ -245,6 +294,21 @@ export const make = Effect.gen(function* () {
     syncInstructions: write(
       Effect.flatMap(instructionsLayout, SharedInstructions.syncTargets),
     ).pipe(Effect.withSpan("AgentLibrary.syncInstructions")),
+    setNativeMcpCopies: Effect.fn("AgentLibrary.setNativeMcpCopies")(function* (input) {
+      yield* write(
+        Effect.gen(function* () {
+          yield* NativeMcpCopies.syncCopies(
+            yield* nativeMcpLayout,
+            yield* t3Servers,
+            input.driver,
+            input.enabled ? "on" : "off",
+          );
+        }),
+      );
+    }),
+    syncNativeMcpCopies: write(syncAllCopies).pipe(
+      Effect.withSpan("AgentLibrary.syncNativeMcpCopies"),
+    ),
   });
 });
 

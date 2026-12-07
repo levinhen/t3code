@@ -23505,8 +23505,29 @@
     ],
     ")"
   ],
-  "77932f0fbb3dd7c3": [
-    "Could not read ",
+  "fe93fddbe62ad61b": [
+    "Could not copy servers into ",
+    [
+      "provider"
+    ],
+    "'s config"
+  ],
+  "32893fe56dfe22ed": [
+    "Could not remove the copies from ",
+    [
+      "provider"
+    ],
+    "'s config"
+  ],
+  "a0f7fb87691ec98a": "Could not update the copies",
+  "b968e9dafd7ddd49": [
+    "Not copied: ",
+    [
+      "servers"
+    ]
+  ],
+  "f1ed25df79a7dfa8": [
+    "Copy T3 Code's servers into ",
     [
       "provider"
     ],
@@ -23556,13 +23577,31 @@
     ]
   ],
   "3bcdb4aa83c99ebf": "Value",
+  "43d3b11c2d0aad98": [
+    [
+      "provider"
+    ],
+    " has its own"
+  ],
+  "6c4147035823d0ec": [
+    [
+      "provider"
+    ],
+    " can't read its variables"
+  ],
+  "3c9f198c41ce51dd": "uses an OAuth client",
   "27b44316eab62b46": "Add server",
   "4e5743dd505a036a": "No MCP servers yet.",
   "0fc85c34f7048183": "T3 Code adds these to the agent sessions it starts, beside the servers each agent loads from its own config.",
+  "21704296ce1eb891": "Copy T3 Code's servers",
+  "18309d6b8c06ee65": "Turn on a provider to copy T3 Code's servers into its config for use outside T3 Code. T3 Code keeps the copies current and removes them when turned off. Secrets are written as plain text.",
   "8e73b883d41d4102": "끔",
+  "4fb5688c72112dad": "Copied from T3 Code",
   "1b3ecb993b7c2723": "T3 Code can't run this kind",
   "413620694d8f0740": "In T3 Code",
   "e30b840393c5dc4c": "Import",
+  "312015e50c7c244d": "T3 Code can't read this file.",
+  "2c48f7cd5fe9f09e": "Update copies",
   "111a44209dc6e701": "제거",
   "df0e96f4a88e5206": "New agent sessions stop getting it, and its saved keys are deleted. Servers in the agents' own configs aren't affected.",
   "6f883f00675fd2e6": "T3 Code adds it to the agent sessions it starts. Secret values go to the secret store, never into settings.json.",
@@ -23676,7 +23715,6 @@
   ],
   "881c0865442784d1": "Could not load the shared instructions",
   "2b451ef73148344d": "Could not save the shared instructions",
-  "a0f7fb87691ec98a": "Could not update the copies",
   "2ecce43547a431ee": "Shared instructions",
   "fde8b17a9478956f": "Instructions every agent should follow, such as how you like answers written.",
   "0bf5a9ecf8fdf3c0": [
@@ -23735,7 +23773,6 @@
   "d234dc6827effee9": "No provider will see it anymore. The folder moves to T3 Code's trash, and its links in Claude's and Antigravity's skills folders are removed.",
   "84971e17f765464c": "Remove skill",
   "b6979de9eade0193": "Each provider turned on below gets a copy in its own instructions file, between T3 Code markers; the rest of that file stays as it is. New agent sessions read it.",
-  "2c48f7cd5fe9f09e": "Update copies",
   "e0fa312b18e3b85c": "Cursor has no global instructions file; this rule reaches projects inside your home folder.",
   "a63bff215ceda734": "Not set up on this machine.",
   "3e68fa73a03842e8": "Out of date",

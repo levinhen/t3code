@@ -2967,6 +2967,10 @@ export const layerWsRpc = (
         [WS_METHODS.agentLibraryNativeMcpList]: () => agentLibrary.listNativeMcpServers,
         [WS_METHODS.agentLibraryNativeMcpImport]: (input) =>
           agentLibrary.importNativeMcpServer(input),
+        [WS_METHODS.agentLibraryNativeMcpSetCopies]: (input) =>
+          agentLibrary.setNativeMcpCopies(input).pipe(Effect.as({})),
+        [WS_METHODS.agentLibraryNativeMcpSyncCopies]: () =>
+          agentLibrary.syncNativeMcpCopies.pipe(Effect.as({})),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
           const thread =
             input.threadId === undefined

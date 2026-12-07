@@ -83,6 +83,7 @@ it.layer(NodeServices.layer)("nativeMcpServers", (it) => {
           cursor: path.join(home, ".cursor", "mcp.json"),
           antigravity: path.join(home, ".gemini", "config", "mcp_config.json"),
         },
+        copies: path.join(home, "t3", "mcp-copies.json"),
       };
       yield* fs.writeFileString(
         layout.configs.claudeAgent,
@@ -96,7 +97,10 @@ it.layer(NodeServices.layer)("nativeMcpServers", (it) => {
       yield* fs.makeDirectory(path.dirname(layout.configs.antigravity), { recursive: true });
       yield* fs.writeFileString(layout.configs.antigravity, "not json");
 
-      const configs = yield* NativeMcpServers.listNativeServers(layout);
+      const configs = yield* NativeMcpServers.listNativeServers(layout, () => ({
+        copies: { enabled: false, stale: false, skipped: [] },
+        copied: new Set(),
+      }));
       assert.deepEqual(
         configs.map((config) => [config.driver, config.state, config.servers.length]),
         [

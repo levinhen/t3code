@@ -5,13 +5,14 @@ import {
   AGENT_LIBRARY_DRIVERS,
   type AgentLibraryDriver,
   type AgentLibraryNativeMcpConfig,
+  type AgentLibraryNativeMcpSkip,
   type EnvironmentId,
   type McpServerConfig,
   mcpServerTransportSummary,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { agentLibraryEnvironment } from "../../state/agentLibrary";
@@ -148,9 +149,8 @@ function NativeMcpServers({
     reportFailure: false,
   });
   const configs = query.data?.configs ?? [];
-  const rows = configs.flatMap((config) => config.servers.map((server) => ({ config, server })));
-  const unreadable = configs.filter((config) => config.state === "unreadable");
-  if (rows.length === 0 && unreadable.length === 0) return null;
+  if (configs.length === 0) return null;
+  const count = configs.reduce((total, config) => total + config.servers.length, 0);
 
   const runImport = async (config: AgentLibraryNativeMcpConfig, name: string) => {
     const result = await importServer({ environmentId, input: { driver: config.driver, name } });
@@ -178,65 +178,170 @@ function NativeMcpServers({
     <FoldedSettingsSection
       id="agent-library-native-mcp"
       headerPlacement="outside"
-      title={gt`In the providers' own configs (${{ count: rows.length }})`}
+      title={gt`In the providers' own configs (${{ count }})`}
     >
-      {unreadable.map((config) => (
-        <SettingsRow
-          key={`unreadable:${config.driver}`}
-          title={gt`Could not read ${{ provider: DRIVER_NAMES[config.driver] }}'s config`}
-          description={<span className="font-mono wrap-anywhere">{config.path}</span>}
-        />
-      ))}
-      {rows.map(({ config, server }) => (
-        <SettingsRow
-          key={`${config.driver}:${server.name}`}
-          title={<span className="font-mono text-sm wrap-anywhere">{server.name}</span>}
-          description={
-            <span className="line-clamp-1 font-mono wrap-anywhere">{server.summary}</span>
-          }
-          control={
-            <>
-              {server.enabled ? null : (
-                <span className="text-xs text-muted-foreground">
-                  <T>Off</T>
-                </span>
-              )}
-              <SharedTooltipTrigger
-                label={config.path}
-                render={
-                  <span
-                    tabIndex={0}
-                    aria-label={DRIVER_NAMES[config.driver]}
-                    className="inline-flex rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                  />
-                }
-              >
-                <DriverLogo driver={config.driver} />
-              </SharedTooltipTrigger>
-              {server.importName === undefined ? (
-                <span className="text-xs text-muted-foreground">
-                  <T>T3 Code can't run this kind</T>
-                </span>
-              ) : server.importName in t3Servers ? (
-                <span className="text-xs text-muted-foreground">
-                  <T>In T3 Code</T>
-                </span>
-              ) : (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={readOnly || !canImport}
-                  onClick={() => void runImport(config, server.name)}
-                >
-                  <T>Import</T>
-                </Button>
-              )}
-            </>
-          }
-        />
+      <SettingsRow
+        title={<T>Copy T3 Code's servers</T>}
+        description={
+          <T>
+            Turn on a provider to copy T3 Code's servers into its config for use outside T3 Code. T3
+            Code keeps the copies current and removes them when turned off. Secrets are written as
+            plain text.
+          </T>
+        }
+      />
+      {configs.map((config) => (
+        <Fragment key={config.driver}>
+          <NativeMcpConfigRow environmentId={environmentId} config={config} readOnly={readOnly} />
+          {config.servers.map((server) => (
+            <SettingsRow
+              key={`${config.driver}:${server.name}`}
+              className="ps-9 sm:ps-10"
+              title={<span className="font-mono text-sm wrap-anywhere">{server.name}</span>}
+              description={
+                <span className="line-clamp-1 font-mono wrap-anywhere">{server.summary}</span>
+              }
+              control={
+                <>
+                  {server.enabled ? null : (
+                    <span className="text-xs text-muted-foreground">
+                      <T>Off</T>
+                    </span>
+                  )}
+                  {server.copied ? (
+                    <span className="text-xs text-muted-foreground">
+                      <T>Copied from T3 Code</T>
+                    </span>
+                  ) : server.importName === undefined ? (
+                    <span className="text-xs text-muted-foreground">
+                      <T>T3 Code can't run this kind</T>
+                    </span>
+                  ) : server.importName in t3Servers ? (
+                    <span className="text-xs text-muted-foreground">
+                      <T>In T3 Code</T>
+                    </span>
+                  ) : (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={readOnly || !canImport}
+                      onClick={() => void runImport(config, server.name)}
+                    >
+                      <T>Import</T>
+                    </Button>
+                  )}
+                </>
+              }
+            />
+          ))}
+        </Fragment>
       ))}
     </FoldedSettingsSection>
   );
+}
+
+function NativeMcpConfigRow({
+  environmentId,
+  config,
+  readOnly,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly config: AgentLibraryNativeMcpConfig;
+  readonly readOnly: boolean;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const canChange = useAtomValue(
+    agentLibraryEnvironment.setNativeMcpCopies.permissionAtom(environmentId),
+  );
+  const setCopies = useAtomCommand(agentLibraryEnvironment.setNativeMcpCopies, {
+    reportFailure: false,
+  });
+  const syncCopies = useAtomCommand(agentLibraryEnvironment.syncNativeMcpCopies, {
+    reportFailure: false,
+  });
+  const provider = DRIVER_NAMES[config.driver];
+  const editable = !readOnly && canChange;
+  const report = (title: string, failure: unknown) =>
+    toastManager.add({
+      type: "error",
+      title,
+      description: agentLibraryFailureMessage(failure, messages),
+    });
+  const setEnabled = async (enabled: boolean) => {
+    const result = await setCopies({ environmentId, input: { driver: config.driver, enabled } });
+    if (result._tag === "Failure") {
+      report(
+        enabled
+          ? gt`Could not copy servers into ${{ provider }}'s config`
+          : gt`Could not remove the copies from ${{ provider }}'s config`,
+        squashAtomCommandFailure(result),
+      );
+    }
+  };
+  const update = async () => {
+    const result = await syncCopies({ environmentId, input: {} });
+    if (result._tag === "Failure") {
+      report(gt`Could not update the copies`, squashAtomCommandFailure(result));
+    }
+  };
+  const skipped = config.copies.skipped
+    .map((skip) => `${skip.name} (${skipReason(skip.reason, provider, gt)})`)
+    .join(", ");
+
+  return (
+    <SettingsRow
+      title={
+        <span className="flex items-center gap-2">
+          <DriverLogo driver={config.driver} />
+          {provider}
+        </span>
+      }
+      description={
+        <>
+          <span className="font-mono wrap-anywhere">{config.path}</span>
+          {config.state === "unreadable" ? (
+            <span className="block text-destructive-foreground">
+              <T>T3 Code can't read this file.</T>
+            </span>
+          ) : null}
+          {skipped.length > 0 ? (
+            <span className="block">{gt`Not copied: ${{ servers: skipped }}`}</span>
+          ) : null}
+        </>
+      }
+      control={
+        <>
+          {config.copies.stale ? (
+            <Button size="xs" variant="outline" disabled={!editable} onClick={() => void update()}>
+              <T>Update copies</T>
+            </Button>
+          ) : null}
+          <Switch
+            checked={config.copies.enabled}
+            disabled={!editable || config.state === "unreadable"}
+            onCheckedChange={(checked) => void setEnabled(checked)}
+            aria-label={gt`Copy T3 Code's servers into ${{ provider }}'s config`}
+          />
+        </>
+      }
+    />
+  );
+}
+
+function skipReason(
+  reason: AgentLibraryNativeMcpSkip["reason"],
+  provider: string,
+  gt: ReturnType<typeof useGT>,
+): string {
+  switch (reason) {
+    case "taken":
+      return gt`${{ provider }} has its own`;
+    case "variables":
+      return gt`${{ provider }} can't read its variables`;
+    case "oauth":
+      return gt`uses an OAuth client`;
+  }
 }
 
 function McpServerRow({
