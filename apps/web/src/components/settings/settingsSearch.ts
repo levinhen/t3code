@@ -1163,7 +1163,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/providers",
     searchTerms: [
       msg(
-        "translate turn reply language machine translation google translate azure translator deepl tencent cloud tmt api key",
+        "translate turn reply language machine translation google translate azure translator tencent cloud tmt api key",
       ),
     ],
     providerSettingsOnly: true,

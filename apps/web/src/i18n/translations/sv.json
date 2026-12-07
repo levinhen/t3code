@@ -33642,8 +33642,6 @@
   "62d87786016a3719": "T3 Code stops before Google's free monthly credit runs out. It can't see other apps using the same billing account.",
   "ffe1523dbf752d92": "Key",
   "8d74b854ffbc74ab": "Use a Free (F0) Translator resource. T3 Code stops before its free monthly characters run out, but can't tell a paid resource apart.",
-  "3f2cb00715ddf76e": "Authentication key",
-  "06cec3e11ace8364": "Use a DeepL API Free key; those end in :fx. T3 Code doesn't use paid DeepL API Pro keys.",
   "fcd249d29a66705b": "SecretKey",
   "c597f718bd007a6d": "T3 Code stops before Tencent Cloud's free monthly characters run out.",
   "07eb756dd6d39c72": "Machine translation",
@@ -33663,8 +33661,7 @@
   "8ef1a6f0f1f1d8d2": "The text generation model in Threads settings translates the turn.",
   "05a898718afad063": "Translate with",
   "4a8ee99c3aa8d78b": "No machine translation services yet",
-  "82ba373fd707d666": "Add Google Translate, Azure Translator, DeepL, or Tencent Cloud TMT with your own key.",
-  "14b9bf25051f5df3": "Paid key, not used",
+  "4fbade82d90baaf6": "Add Google Translate, Azure Translator, or Tencent Cloud TMT with your own key.",
   "1383bdfc9cd193b6": [
     [
       "used"
@@ -34554,7 +34551,7 @@
   "9064800223f7e641": "Textgeneratorer",
   "4789486105d5b4aa": "modell api api-nyckel openai openrouter anthropic ollama lm studio anpassad slutpunkt bas-url trådtitlar commit-meddelanden",
   "e3d22fbd864c9d6b": "Translation",
-  "d1d41c2c442bd0cf": "translate turn reply language machine translation google translate azure translator deepl tencent cloud tmt api key",
+  "e9439c2896aa2026": "translate turn reply language machine translation google translate azure translator tencent cloud tmt api key",
   "8458feaccfae806b": "translation engine text generation model machine translation order",
   "ba742ef27be1950e": "Intervall för hälsokontroll",
   "17705d2a5c2f4986": "uppdatera tillgänglighet versioner autentiseringsstatus modeller bakgrundskontroller sekunder av",

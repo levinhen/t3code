@@ -16,9 +16,9 @@ Click **Test** beside a model picker to verify the key works, or **Show models**
 
 ## Translate with a machine translation service
 
-A turn can also be translated by Google Translate, Azure Translator, DeepL, or Tencent Cloud TMT instead of a model. Add your keys under **Settings → Providers → Translation → Add service**, then set **Translate with** to **Machine translation**. T3 Code tries the services that are on from the top down and moves to the next when one fails (a used-up free quota, for example), so you can stack free tiers. Code, links, and URLs are sent as placeholders and stay as written. Use **Test** in a service's menu to check its key.
+A turn can also be translated by Google Translate, Azure Translator, or Tencent Cloud TMT instead of a model. Add your keys under **Settings → Providers → Translation → Add service**, then set **Translate with** to **Machine translation**. T3 Code tries the services that are on from the top down and moves to the next when one fails (a used-up free quota, for example), so you can stack free tiers. Code, links, and URLs are sent as placeholders and stay as written. Use **Test** in a service's menu to check its key.
 
-T3 Code only spends free allowances. It counts the characters it sends with each key and skips a service once a turn would take it past 90% of that service's free monthly allowance (Google's monthly credit, Azure's Free (F0) tier, DeepL API Free, Tencent Cloud's free characters); each service's row shows this month's count. It never uses a DeepL API Pro key. It can't see what other apps send with the same account, and it can't tell a paid Azure resource from a free one, so use free-tier keys for translation only.
+T3 Code only spends free allowances. It counts the characters it sends with each key and skips a service once a turn would take it past 90% of that service's free monthly allowance (Google's monthly credit, Azure's Free (F0) tier, Tencent Cloud's free characters); each service's row shows this month's count. It can't see what other apps send with the same account, and it can't tell a paid Azure resource from a free one, so use free-tier keys for translation only.
 
 ## Limitations
 

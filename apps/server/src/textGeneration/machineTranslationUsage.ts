@@ -14,27 +14,25 @@ import {
   MachineTranslatorRequestError,
 } from "./machineTranslators.ts";
 
-/** Characters a month each service translates without charging: Google's $10 credit, Azure F0, DeepL API Free, Tencent Cloud TMT. */
+/** Characters a month each service translates without charging: Google's $10 credit, Azure F0, Tencent Cloud TMT. */
 const FREE_MONTHLY_CHARACTERS: Readonly<Record<MachineTranslatorKind, number>> = {
   google: 500_000,
   azure: 2_000_000,
-  deepl: 500_000,
   tencent: 5_000_000,
 };
 
 const BILLING_TIME_ZONES: Readonly<Record<MachineTranslatorKind, string>> = {
   google: "America/Los_Angeles",
   azure: "UTC",
-  deepl: "UTC",
   tencent: "Asia/Shanghai",
 };
 
 /**
  * T3 Code counts only what it sends, not other apps on the same account, so it stops short of the
- * free allowance. DeepL API Pro keys have none.
+ * free allowance.
  */
-export const monthlyCharacterLimit = (kind: MachineTranslatorKind, apiKey: string) =>
-  kind === "deepl" && !apiKey.endsWith(":fx") ? 0 : Math.floor(FREE_MONTHLY_CHARACTERS[kind] * 0.9);
+export const monthlyCharacterLimit = (kind: MachineTranslatorKind) =>
+  Math.floor(FREE_MONTHLY_CHARACTERS[kind] * 0.9);
 
 /** The month by the service's billing clock, e.g. "2026-12". */
 export const billingMonth = (kind: MachineTranslatorKind, epochMillis: number) =>
@@ -95,21 +93,17 @@ export const makeUsageLedger = Effect.fn("MachineTranslationUsage.make")(functio
     const entry = file[accountKey(kind, account)];
     return {
       used: entry?.month === month ? entry.characters : 0,
-      limit: monthlyCharacterLimit(kind, account.apiKey),
+      limit: monthlyCharacterLimit(kind),
     };
   };
 
   const refuse = (
-    kind: MachineTranslatorKind,
     account: MachineTranslatorAccount,
     { used, limit }: MachineTranslationUsage,
     characters: number,
   ) =>
     new MachineTranslatorRequestError({
-      detail:
-        limit === 0
-          ? `${account.label}'s key is a paid DeepL API Pro key, which T3 Code won't use. Use a DeepL API Free key (it ends in ":fx").`
-          : `${account.label} has ${Math.max(0, limit - used).toLocaleString("en-US")} of its ${limit.toLocaleString("en-US")} free characters left this month; this needs ${characters.toLocaleString("en-US")}.`,
+      detail: `${account.label} has ${Math.max(0, limit - used).toLocaleString("en-US")} of its ${limit.toLocaleString("en-US")} free characters left this month; this needs ${characters.toLocaleString("en-US")}.`,
     });
 
   const usage = Effect.fn("MachineTranslationUsage.usage")(function* (
@@ -128,7 +122,7 @@ export const makeUsageLedger = Effect.fn("MachineTranslationUsage.make")(functio
   ) {
     const current = yield* usage(kind, account);
     if (current.used + characters > current.limit) {
-      return yield* refuse(kind, account, current, characters);
+      return yield* refuse(account, current, characters);
     }
   });
 
@@ -145,7 +139,7 @@ export const makeUsageLedger = Effect.fn("MachineTranslationUsage.make")(functio
           const month = billingMonth(kind, yield* Clock.currentTimeMillis);
           const current = usageIn(file, kind, account, month);
           if (current.used + characters > current.limit) {
-            return yield* refuse(kind, account, current, characters);
+            return yield* refuse(account, current, characters);
           }
           const next: UsageFile = {
             ...file,

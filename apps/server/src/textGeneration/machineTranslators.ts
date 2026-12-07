@@ -69,9 +69,7 @@ const describeStatus = (label: string, status: number, message: string | undefin
       ? "rejected the key"
       : status === 429
         ? "is rate-limiting requests"
-        : status === 456
-          ? "has used up its quota"
-          : `returned HTTP ${status}`;
+        : `returned HTTP ${status}`;
   const detail = message?.trim().slice(0, MAX_ERROR_DETAIL_LENGTH);
   return `${label} ${reason}${detail ? `: ${detail}` : "."}`;
 };
@@ -224,45 +222,6 @@ const azure: MachineTranslatorDriver = {
   },
 };
 
-const DeepLReply = Schema.Struct({
-  translations: Schema.Array(Schema.Struct({ text: Schema.String })),
-});
-
-const deepl: MachineTranslatorDriver = {
-  name: MACHINE_TRANSLATOR_NAMES.deepl,
-  markup: "html",
-  maxTexts: 50,
-  maxCharacters: 30_000,
-  translate: (account, texts, targetLocale) => {
-    const locale = parseLocale(targetLocale);
-    const target =
-      locale.language === "zh"
-        ? locale.traditional
-          ? "ZH-HANT"
-          : "ZH-HANS"
-        : locale.language === "en"
-          ? locale.region === "GB"
-            ? "EN-GB"
-            : "EN-US"
-          : locale.language === "pt"
-            ? locale.region === "PT"
-              ? "PT-PT"
-              : "PT-BR"
-            : locale.language.toUpperCase();
-    // DeepL API Free keys end in ":fx" and only work on the free endpoint.
-    const host = account.apiKey.endsWith(":fx") ? "api-free.deepl.com" : "api.deepl.com";
-    const request = HttpClientRequest.post(`https://${host}/v2/translate`).pipe(
-      HttpClientRequest.setHeader("Authorization", `DeepL-Auth-Key ${account.apiKey}`),
-      HttpClientRequest.bodyJsonUnsafe({ text: texts, target_lang: target, tag_handling: "html" }),
-    );
-    return sendJson(account.label, request, DeepLReply).pipe(
-      Effect.map((reply) => reply.translations.map((entry) => entry.text)),
-      Effect.flatMap(sameCount(account.label, texts.length)),
-      withTimeout(account.label),
-    );
-  },
-};
-
 const TencentReply = Schema.Struct({
   Response: Schema.Struct({
     TargetTextList: Schema.optional(Schema.Array(Schema.String)),
@@ -372,4 +331,4 @@ const tencent: MachineTranslatorDriver = {
 
 export const MACHINE_TRANSLATOR_DRIVERS: Readonly<
   Record<MachineTranslatorKind, MachineTranslatorDriver>
-> = { google, azure, deepl, tencent };
+> = { google, azure, tencent };

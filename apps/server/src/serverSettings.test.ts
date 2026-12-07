@@ -2223,7 +2223,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           },
         ],
         machineTranslators: [
-          { id: "deepl", kind: "deepl", apiKey: personal("DeepL/key"), enabled: true },
+          { id: "google", kind: "google", apiKey: personal("Google/key"), enabled: true },
         ],
       });
 

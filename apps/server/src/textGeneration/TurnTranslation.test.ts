@@ -9,12 +9,15 @@ import {
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { makeUsageLedger } from "./machineTranslationUsage.ts";
 import { tencentCloudHeaders } from "./machineTranslators.ts";
 import * as TextGeneration from "./TextGeneration.ts";
 import * as TurnTranslation from "./TurnTranslation.ts";
@@ -27,10 +30,10 @@ const textGenerationSelection = {
 type ModelCall = { prompt: string; modelSelection: ModelSelection };
 type HttpCall = { url: string; headers: Readonly<Record<string, string>>; body: unknown };
 
-const DEEPL: MachineTranslatorConfig = {
-  id: "deepl",
-  kind: "deepl",
-  apiKey: "deepl-key:fx",
+const AZURE: MachineTranslatorConfig = {
+  id: "azure",
+  kind: "azure",
+  apiKey: "azure-key",
   enabled: true,
 };
 const GOOGLE: MachineTranslatorConfig = {
@@ -40,10 +43,13 @@ const GOOGLE: MachineTranslatorConfig = {
   enabled: true,
 };
 
-/** DeepL is out of quota; Google prefixes each text with "译 ". */
+/** Azure is out of quota; Google prefixes each text with "译 ". */
 const respond = (url: string, body: unknown): Response => {
-  if (url.includes("deepl.com")) {
-    return Response.json({ message: "Quota Exceeded" }, { status: 456 });
+  if (url.includes("microsofttranslator.com")) {
+    return Response.json(
+      { error: { code: 403001, message: "Free quota exceeded." } },
+      { status: 403 },
+    );
   }
   const { q } = body as { q: ReadonlyArray<string> };
   return Response.json({
@@ -54,7 +60,11 @@ const respond = (url: string, body: unknown): Response => {
 const withTranslation = <A, E>(
   calls: { model: Ref.Ref<ReadonlyArray<ModelCall>>; http: Ref.Ref<ReadonlyArray<HttpCall>> },
   settings: Partial<ServerSettingsShape>,
-  effect: Effect.Effect<A, E, TurnTranslation.TurnTranslation>,
+  effect: Effect.Effect<
+    A,
+    E,
+    TurnTranslation.TurnTranslation | ServerConfig.ServerConfig | FileSystem.FileSystem | Path.Path
+  >,
 ) =>
   effect.pipe(
     Effect.provide(
@@ -112,8 +122,10 @@ const withTranslation = <A, E>(
             ...settings,
           }),
         ),
-        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-turn-translation-" })),
-        Layer.provide(NodeServices.layer),
+        Layer.provideMerge(
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-turn-translation-" }),
+        ),
+        Layer.provideMerge(NodeServices.layer),
       ),
     ),
   );
@@ -175,28 +187,35 @@ it.effect("falls through the machine translators in order and keeps code as writ
         translationEngine: "machine",
         machineTranslators: [
           { ...GOOGLE, id: "off", enabled: false },
-          { ...DEEPL, id: "deepl-pro", apiKey: "deepl-pro-key" },
-          DEEPL,
+          { ...AZURE, id: "azure-full", apiKey: "azure-full-key" },
+          AZURE,
           GOOGLE,
         ],
       },
-      Effect.flatMap(TurnTranslation.TurnTranslation, (translation) =>
-        Effect.all([
+      Effect.gen(function* () {
+        const { stateDir } = yield* ServerConfig.ServerConfig;
+        const ledger = yield* makeUsageLedger(`${stateDir}/machine-translation-usage.json`);
+        yield* ledger.reserve(
+          "azure",
+          { apiKey: "azure-full-key", keyId: undefined, region: undefined, label: "Azure" },
+          1_799_990,
+        );
+        const translation = yield* TurnTranslation.TurnTranslation;
+        return yield* Effect.all([
           translation.translate({ texts: ["Let me look at `a.ts`.", "Done."], targetLocale: "zh" }),
           translation.usage,
-        ]),
-      ),
+        ]);
+      }),
     );
     assert.deepStrictEqual(result, {
       text: "译 Let me look at `a.ts`.\n\n---\n\n译 Done.",
       translator: "Google Translate",
     });
-    // The paid DeepL key sent nothing; the free one was refused but still counts.
-    const [deepl, google, ...rest] = yield* Ref.get(calls.http);
+    // The Azure account that would pass its allowance sent nothing; the other was refused but still counts.
+    const [azure, google, ...rest] = yield* Ref.get(calls.http);
     assert.lengthOf(rest, 0);
-    assert.strictEqual(deepl?.url, "https://api-free.deepl.com/v2/translate");
-    assert.strictEqual(deepl?.headers["authorization"], "DeepL-Auth-Key deepl-key:fx");
-    assert.deepInclude(deepl?.body as object, { target_lang: "ZH-HANS", tag_handling: "html" });
+    assert.strictEqual(azure?.url, "https://api.cognitive.microsofttranslator.com/translate");
+    assert.strictEqual(azure?.headers["ocp-apim-subscription-key"], "azure-key");
     assert.strictEqual(google?.url, "https://translation.googleapis.com/language/translate/v2");
     assert.strictEqual(google?.headers["x-goog-api-key"], "google-key");
     const sent = ['Let me look at <span translate="no" class="notranslate">{{0}}</span>.', "Done."];
@@ -205,8 +224,8 @@ it.effect("falls through the machine translators in order and keeps code as writ
     const characters = sent.join("").length;
     assert.deepStrictEqual(usage, [
       { id: "off", used: characters, limit: 450_000 },
-      { id: "deepl-pro", used: 0, limit: 0 },
-      { id: "deepl", used: characters, limit: 450_000 },
+      { id: "azure-full", used: 1_799_990, limit: 1_800_000 },
+      { id: "azure", used: characters, limit: 1_800_000 },
       { id: "google", used: characters, limit: 450_000 },
     ]);
   }),
@@ -217,12 +236,12 @@ it.effect("reports every machine translator that failed", () =>
     const calls = yield* makeCalls;
     const error = yield* withTranslation(
       calls,
-      { translationEngine: "machine", machineTranslators: [DEEPL, { ...DEEPL, id: "deepl-2" }] },
+      { translationEngine: "machine", machineTranslators: [AZURE, { ...AZURE, id: "azure-2" }] },
       translate({ texts: ["Done."], targetLocale: "zh" }),
     ).pipe(Effect.flip);
     assert.strictEqual(
       error.detail,
-      "DeepL has used up its quota: Quota Exceeded DeepL has used up its quota: Quota Exceeded",
+      "Azure Translator rejected the key: Free quota exceeded. Azure Translator rejected the key: Free quota exceeded.",
     );
   }),
 );
@@ -232,7 +251,7 @@ it.effect("tests one machine translator even while the model translates turns", 
     const calls = yield* makeCalls;
     const result = yield* withTranslation(
       calls,
-      { machineTranslators: [DEEPL, { ...GOOGLE, enabled: false, label: "Work Google" }] },
+      { machineTranslators: [AZURE, { ...GOOGLE, enabled: false, label: "Work Google" }] },
       translate({ texts: ["Done."], targetLocale: "zh-TW", machineTranslatorId: "google" }),
     );
     assert.deepStrictEqual(result, { text: "译 Done.", translator: "Work Google" });

@@ -71,13 +71,6 @@ const SERVICES: ReadonlyArray<{
     ),
   },
   {
-    kind: "deepl",
-    keyLabel: msg("Authentication key"),
-    freeTier: msg(
-      "Use a DeepL API Free key; those end in :fx. T3 Code doesn't use paid DeepL API Pro keys.",
-    ),
-  },
-  {
     kind: "tencent",
     keyLabel: msg("SecretKey"),
     freeTier: msg("T3 Code stops before Tencent Cloud's free monthly characters run out."),
@@ -198,7 +191,7 @@ export function TurnTranslationSettings({
         {translators.length === 0 ? (
           <SettingsRow
             title={gt`No machine translation services yet`}
-            description={gt`Add Google Translate, Azure Translator, DeepL, or Tencent Cloud TMT with your own key.`}
+            description={gt`Add Google Translate, Azure Translator, or Tencent Cloud TMT with your own key.`}
           />
         ) : null}
         {translators.map((config, index) => {
@@ -222,9 +215,7 @@ export function TurnTranslationSettings({
                     config.region,
                     used === undefined
                       ? null
-                      : used.limit === 0
-                        ? gt`Paid key, not used`
-                        : gt`${{ used: numbers.format(used.used) }} of ${{ limit: numbers.format(used.limit) }} free characters this month`,
+                      : gt`${{ used: numbers.format(used.used) }} of ${{ limit: numbers.format(used.limit) }} free characters this month`,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -369,7 +360,7 @@ function MachineTranslatorDialog({
   const gt = useGT();
   const messages = useMessages();
   const formId = useId();
-  const [kind, setKind] = useState<MachineTranslatorKind>(existing?.kind ?? "deepl");
+  const [kind, setKind] = useState<MachineTranslatorKind>(existing?.kind ?? "google");
   const [label, setLabel] = useState(existing?.label ?? "");
   const [keyId, setKeyId] = useState(existing?.keyId ?? "");
   const [region, setRegion] = useState(existing?.region ?? "");
@@ -430,7 +421,7 @@ function MachineTranslatorDialog({
                 <span className="text-sm font-medium">
                   <T>Service</T>
                 </span>
-                <div role="radiogroup" aria-label={gt`Service`} className="grid grid-cols-2 gap-2">
+                <div role="radiogroup" aria-label={gt`Service`} className="grid grid-cols-3 gap-2">
                   {SERVICES.map((candidate) => {
                     const selected = candidate.kind === kind;
                     return (

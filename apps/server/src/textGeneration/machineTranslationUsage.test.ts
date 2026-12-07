@@ -43,19 +43,6 @@ it.effect("stops an account at its monthly limit, across restarts, until its nex
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect("never sends with a DeepL API Pro key, which has no free allowance", () =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const ledger = yield* makeUsageLedger(
-      `${yield* fileSystem.makeTempDirectoryScoped()}/usage.json`,
-    );
-    const account = { ...GOOGLE, apiKey: "deepl-pro-key", label: "DeepL" };
-    const refused = yield* ledger.check("deepl", account, 1).pipe(Effect.flip);
-    assert.include(refused.detail, "paid DeepL API Pro key");
-    yield* ledger.check("deepl", { ...account, apiKey: "deepl-free-key:fx" }, 1);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
 it.effect("sends nothing when it can't read what it already used", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;

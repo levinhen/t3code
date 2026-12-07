@@ -8,14 +8,13 @@ import { SettingsSecretValue } from "./settingsSecretValue.ts";
 export const TranslationEngine = Schema.Literals(["model", "machine"]);
 export type TranslationEngine = typeof TranslationEngine.Type;
 
-export const MachineTranslatorKind = Schema.Literals(["google", "azure", "deepl", "tencent"]);
+export const MachineTranslatorKind = Schema.Literals(["google", "azure", "tencent"]);
 export type MachineTranslatorKind = typeof MachineTranslatorKind.Type;
 
 /** Product names, which stay untranslated. */
 export const MACHINE_TRANSLATOR_NAMES: Readonly<Record<MachineTranslatorKind, string>> = {
   google: "Google Translate",
   azure: "Azure Translator",
-  deepl: "DeepL",
   tencent: "Tencent Cloud TMT",
 };
 
@@ -28,7 +27,7 @@ export const MachineTranslatorConfig = Schema.Struct({
   kind: MachineTranslatorKind,
   label: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
   /**
-   * Google or Azure key, DeepL authentication key, or Tencent Cloud SecretKey.
+   * Google or Azure key, or Tencent Cloud SecretKey.
    * This is `secretSetting` from settings.ts, which imports this module.
    */
   apiKey: SettingsSecretValue.pipe(
