@@ -70,11 +70,6 @@ const SERVICES: ReadonlyArray<{
       "Use a Free (F0) Translator resource. T3 Code stops before its free monthly characters run out, but can't tell a paid resource apart.",
     ),
   },
-  {
-    kind: "tencent",
-    keyLabel: msg("SecretKey"),
-    freeTier: msg("T3 Code stops before Tencent Cloud's free monthly characters run out."),
-  },
 ];
 
 const translatorName = (config: MachineTranslatorConfig) =>
@@ -191,7 +186,7 @@ export function TurnTranslationSettings({
         {translators.length === 0 ? (
           <SettingsRow
             title={gt`No machine translation services yet`}
-            description={gt`Add Google Translate, Azure Translator, or Tencent Cloud TMT with your own key.`}
+            description={gt`Add Google Translate or Azure Translator with your own key.`}
           />
         ) : null}
         {translators.map((config, index) => {
@@ -362,7 +357,6 @@ function MachineTranslatorDialog({
   const formId = useId();
   const [kind, setKind] = useState<MachineTranslatorKind>(existing?.kind ?? "google");
   const [label, setLabel] = useState(existing?.label ?? "");
-  const [keyId, setKeyId] = useState(existing?.keyId ?? "");
   const [region, setRegion] = useState(existing?.region ?? "");
   const secretSources = useSecretSources(environmentId);
   const [keyDraft, setKeyDraft] = useState<string | SecretReference>(
@@ -377,15 +371,10 @@ function MachineTranslatorDialog({
     kind,
     ...(label.trim() ? { label: label.trim() } : {}),
     apiKey,
-    ...(kind === "tencent" && keyId.trim() ? { keyId: keyId.trim() } : {}),
-    ...((kind === "azure" || kind === "tencent") && region.trim() ? { region: region.trim() } : {}),
+    ...(kind === "azure" && region.trim() ? { region: region.trim() } : {}),
     enabled: existing?.enabled ?? true,
   });
-  const canSave =
-    keyValid &&
-    Option.isSome(config) &&
-    apiKey !== "" &&
-    (kind !== "tencent" || config.value.keyId !== undefined);
+  const canSave = keyValid && Option.isSome(config) && apiKey !== "";
 
   return (
     <Dialog
@@ -421,7 +410,7 @@ function MachineTranslatorDialog({
                 <span className="text-sm font-medium">
                   <T>Service</T>
                 </span>
-                <div role="radiogroup" aria-label={gt`Service`} className="grid grid-cols-3 gap-2">
+                <div role="radiogroup" aria-label={gt`Service`} className="grid grid-cols-2 gap-2">
                   {SERVICES.map((candidate) => {
                     const selected = candidate.kind === kind;
                     return (
@@ -444,19 +433,6 @@ function MachineTranslatorDialog({
                 </div>
               </div>
             ) : null}
-            {kind === "tencent" ? (
-              <div className="grid gap-1.5">
-                <Label htmlFor="machine-translator-key-id">SecretId</Label>
-                <Input
-                  id="machine-translator-key-id"
-                  value={keyId}
-                  autoFocus
-                  onChange={(event) => setKeyId(event.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </div>
-            ) : null}
             <div className="grid gap-1.5">
               <Label htmlFor="machine-translator-key">{messages(service.keyLabel)}</Label>
               <SecretSourceInput
@@ -469,27 +445,25 @@ function MachineTranslatorDialog({
                 onSecretChange={(secret) => setKeyDraft(secret ?? "")}
                 onValidityChange={setKeyValid}
                 // Focus lands here rather than on the first service, which would look chosen.
-                autoFocus={kind !== "tencent"}
+                autoFocus
               />
               <p className="text-muted-foreground text-xs">{messages(service.freeTier)}</p>
             </div>
-            {kind === "azure" || kind === "tencent" ? (
+            {kind === "azure" ? (
               <div className="grid gap-1.5">
                 <Label htmlFor="machine-translator-region">
-                  {kind === "azure" ? gt`Region (optional)` : gt`Region`}
+                  {gt`Region (optional)`}
                 </Label>
                 <Input
                   id="machine-translator-region"
-                  placeholder={kind === "azure" ? "eastasia" : "ap-guangzhou"}
+                  placeholder="eastasia"
                   value={region}
                   onChange={(event) => setRegion(event.target.value)}
                   autoComplete="off"
                   spellCheck={false}
                 />
                 <p className="text-muted-foreground text-xs">
-                  {kind === "azure"
-                    ? gt`The region of your Translator resource. Leave it empty for a global resource.`
-                    : gt`Leave it empty for ap-guangzhou.`}
+                  {gt`The region of your Translator resource. Leave it empty for a global resource.`}
                 </p>
               </div>
             ) : null}

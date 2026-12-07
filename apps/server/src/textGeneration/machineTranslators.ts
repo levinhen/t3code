@@ -1,5 +1,3 @@
-import * as NodeCrypto from "node:crypto";
-
 import { MACHINE_TRANSLATOR_NAMES, type MachineTranslatorKind } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -15,7 +13,6 @@ import type { MarkupMode } from "./machineTranslationMarkdown.ts";
 /** A machine translation account, its key already read from wherever settings keep it. */
 export interface MachineTranslatorAccount {
   readonly apiKey: string;
-  readonly keyId: string | undefined;
   readonly region: string | undefined;
   /** Names the account in errors. */
   readonly label: string;
@@ -222,113 +219,6 @@ const azure: MachineTranslatorDriver = {
   },
 };
 
-const TencentReply = Schema.Struct({
-  Response: Schema.Struct({
-    TargetTextList: Schema.optional(Schema.Array(Schema.String)),
-    Error: Schema.optional(Schema.Struct({ Code: Schema.String, Message: Schema.String })),
-  }),
-});
-
-const TENCENT_HOST = "tmt.tencentcloudapi.com";
-const TENCENT_ACTION = "TextTranslateBatch";
-const TENCENT_CONTENT_TYPE = "application/json; charset=utf-8";
-
-const sha256 = (value: string) => NodeCrypto.createHash("sha256").update(value).digest("hex");
-const hmac = (key: string | Buffer, value: string) =>
-  NodeCrypto.createHmac("sha256", key).update(value).digest();
-
-/** Tencent Cloud API 3.0 signature (TC3-HMAC-SHA256) headers for one request body. */
-export function tencentCloudHeaders(input: {
-  readonly secretId: string;
-  readonly secretKey: string;
-  readonly region: string;
-  readonly body: string;
-  readonly timestamp: number;
-}): Record<string, string> {
-  const date = new Date(input.timestamp * 1000).toISOString().slice(0, 10);
-  const service = "tmt";
-  const signedHeaders = "content-type;host;x-tc-action";
-  const canonicalRequest = [
-    "POST",
-    "/",
-    "",
-    `content-type:${TENCENT_CONTENT_TYPE}\nhost:${TENCENT_HOST}\nx-tc-action:${TENCENT_ACTION.toLowerCase()}\n`,
-    signedHeaders,
-    sha256(input.body),
-  ].join("\n");
-  const scope = `${date}/${service}/tc3_request`;
-  const stringToSign = [
-    "TC3-HMAC-SHA256",
-    String(input.timestamp),
-    scope,
-    sha256(canonicalRequest),
-  ].join("\n");
-  const signingKey = hmac(hmac(hmac(`TC3${input.secretKey}`, date), service), "tc3_request");
-  const signature = NodeCrypto.createHmac("sha256", signingKey).update(stringToSign).digest("hex");
-  return {
-    Authorization: `TC3-HMAC-SHA256 Credential=${input.secretId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
-    "X-TC-Action": TENCENT_ACTION,
-    "X-TC-Timestamp": String(input.timestamp),
-    "X-TC-Version": "2018-03-21",
-    "X-TC-Region": input.region,
-  };
-}
-
-const translateWithTencent = Effect.fn("MachineTranslator.tencent")(function* (
-  account: MachineTranslatorAccount,
-  texts: ReadonlyArray<string>,
-  targetLocale: string,
-) {
-  if (!account.keyId) {
-    return yield* new MachineTranslatorRequestError({
-      detail: `${account.label} needs a SecretId.`,
-    });
-  }
-  const locale = parseLocale(targetLocale);
-  const target = locale.language === "zh" ? (locale.traditional ? "zh-TW" : "zh") : locale.language;
-  const body = JSON.stringify({
-    Source: "auto",
-    Target: target,
-    ProjectId: 0,
-    SourceTextList: texts,
-  });
-  const request = HttpClientRequest.post(`https://${TENCENT_HOST}/`).pipe(
-    HttpClientRequest.setHeaders(
-      tencentCloudHeaders({
-        secretId: account.keyId,
-        secretKey: account.apiKey,
-        region: account.region ?? "ap-guangzhou",
-        body,
-        timestamp: Math.floor(Date.now() / 1000),
-      }),
-    ),
-    HttpClientRequest.bodyText(body, TENCENT_CONTENT_TYPE),
-  );
-  const reply = yield* sendJson(account.label, request, TencentReply);
-  // Tencent Cloud answers errors with HTTP 200 and an Error object.
-  const error = reply.Response.Error;
-  if (error) {
-    const reason = error.Code.startsWith("AuthFailure")
-      ? "rejected the key"
-      : error.Code.includes("LimitExceeded") || error.Code.includes("NoFreeAmount")
-        ? "has used up its quota or rate limit"
-        : "couldn't translate";
-    return yield* new MachineTranslatorRequestError({
-      detail: `${account.label} ${reason}: ${error.Code}: ${error.Message.slice(0, MAX_ERROR_DETAIL_LENGTH)}`,
-    });
-  }
-  return yield* sameCount(account.label, texts.length)(reply.Response.TargetTextList ?? []);
-});
-
-const tencent: MachineTranslatorDriver = {
-  name: MACHINE_TRANSLATOR_NAMES.tencent,
-  markup: "plain",
-  maxTexts: 50,
-  maxCharacters: 5_000,
-  translate: (account, texts, targetLocale) =>
-    translateWithTencent(account, texts, targetLocale).pipe(withTimeout(account.label)),
-};
-
 export const MACHINE_TRANSLATOR_DRIVERS: Readonly<
   Record<MachineTranslatorKind, MachineTranslatorDriver>
-> = { google, azure, tencent };
+> = { google, azure };

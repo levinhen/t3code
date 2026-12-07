@@ -30661,8 +30661,6 @@
   "62d87786016a3719": "Google 的每月免费额度用完之前，T3 Code 就会停用它。它看不到同一结算账号下其他应用的用量。",
   "ffe1523dbf752d92": "密钥",
   "8d74b854ffbc74ab": "请使用免费（F0）层级的 Translator 资源。每月免费字符用完之前 T3 Code 就会停用它，但它分辨不出付费资源。",
-  "fcd249d29a66705b": "SecretKey",
-  "c597f718bd007a6d": "腾讯云每月免费字符用完之前，T3 Code 就会停用它。",
   "07eb756dd6d39c72": "机器翻译",
   "508d10c09964185b": [
     [
@@ -30680,7 +30678,7 @@
   "8ef1a6f0f1f1d8d2": "由会话设置里的文本生成模型翻译。",
   "05a898718afad063": "翻译方式",
   "4a8ee99c3aa8d78b": "还没有机器翻译服务",
-  "4fbade82d90baaf6": "用你自己的密钥添加 Google Translate、Azure Translator 或 Tencent Cloud TMT。",
+  "09930ec6c847878f": "用你自己的密钥添加 Google Translate 或 Azure Translator。",
   "1383bdfc9cd193b6": [
     "本月免费字符已用 ",
     [
@@ -30693,9 +30691,7 @@
   ],
   "f699b7c825da3278": "添加机器翻译服务",
   "944b26c82e747956": "区域（可选）",
-  "937b7f25a549ac5a": "区域",
   "876004e3a3fd07f3": "Translator 资源所在的区域。全局资源请留空。",
-  "ec5f1447e521d4d9": "留空则使用 ap-guangzhou。",
   "84c6b409bae93f31": "添加服务",
   "528d834e9ebe3af9": [
     "这会删除保存在 ",
@@ -31554,7 +31550,7 @@
   "9064800223f7e641": "文本生成器",
   "4789486105d5b4aa": "模型 api api 密钥 openai openrouter anthropic ollama lm studio 自定义 端点 base url 会话标题 提交信息",
   "e3d22fbd864c9d6b": "翻译",
-  "e9439c2896aa2026": "翻译 轮次 回复 语言 机器翻译 谷歌翻译 微软翻译 腾讯云 translate google translate azure translator tencent cloud tmt api key 密钥",
+  "ca1ea2cd47b994a7": "翻译 轮次 回复 语言 机器翻译 谷歌翻译 微软翻译 translate google translate azure translator api key 密钥",
   "8458feaccfae806b": "翻译方式 文本生成模型 机器翻译 顺序 translation engine machine translation order",
   "ba742ef27be1950e": "健康检查间隔",
   "17705d2a5c2f4986": "刷新 可用性 版本 认证状态 模型 后台 探测 秒 关闭",

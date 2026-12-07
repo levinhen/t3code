@@ -18,7 +18,6 @@ import * as Ref from "effect/Ref";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { makeUsageLedger } from "./machineTranslationUsage.ts";
-import { tencentCloudHeaders } from "./machineTranslators.ts";
 import * as TextGeneration from "./TextGeneration.ts";
 import * as TurnTranslation from "./TurnTranslation.ts";
 
@@ -197,7 +196,7 @@ it.effect("falls through the machine translators in order and keeps code as writ
         const ledger = yield* makeUsageLedger(`${stateDir}/machine-translation-usage.json`);
         yield* ledger.reserve(
           "azure",
-          { apiKey: "azure-full-key", keyId: undefined, region: undefined, label: "Azure" },
+          { apiKey: "azure-full-key", region: undefined, label: "Azure" },
           1_799_990,
         );
         const translation = yield* TurnTranslation.TurnTranslation;
@@ -260,18 +259,3 @@ it.effect("tests one machine translator even while the model translates turns", 
     assert.deepInclude(google?.body as object, { target: "zh-TW" });
   }),
 );
-
-it("signs Tencent Cloud requests as its documented TC3-HMAC-SHA256 sample does", () => {
-  const headers = tencentCloudHeaders({
-    secretId: "AKIDEXAMPLE",
-    secretKey: "SECRETEXAMPLE",
-    region: "ap-guangzhou",
-    body: '{"Source":"auto","Target":"zh","ProjectId":0,"SourceTextList":["Hello"]}',
-    timestamp: 1764748800,
-  });
-  // Computed with the Python sample from Tencent Cloud's API 3.0 signature guide.
-  assert.strictEqual(
-    headers["Authorization"],
-    "TC3-HMAC-SHA256 Credential=AKIDEXAMPLE/2025-12-03/tmt/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=91b80f0b2a770d0b448253ea3eb46d3c94335b7d5fddd0dead971a5a2d17729a",
-  );
-});

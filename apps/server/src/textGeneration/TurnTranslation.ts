@@ -119,7 +119,7 @@ const readAccount = Effect.fn("TurnTranslation.readAccount")(function* (
   if (!apiKey) {
     return yield* new MachineTranslatorRequestError({ detail: `${label} has no key.` });
   }
-  return { apiKey, keyId: config.keyId, region: config.region, label };
+  return { apiKey, region: config.region, label };
 });
 
 /** One service translates every message of the turn, or fails as a whole. */

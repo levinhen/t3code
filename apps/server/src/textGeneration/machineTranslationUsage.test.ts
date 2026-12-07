@@ -8,7 +8,6 @@ import { makeUsageLedger } from "./machineTranslationUsage.ts";
 
 const GOOGLE = {
   apiKey: "google-key",
-  keyId: undefined,
   region: undefined,
   label: "Google Translate",
 };

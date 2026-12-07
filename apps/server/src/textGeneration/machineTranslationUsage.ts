@@ -14,17 +14,15 @@ import {
   MachineTranslatorRequestError,
 } from "./machineTranslators.ts";
 
-/** Characters a month each service translates without charging: Google's $10 credit, Azure F0, Tencent Cloud TMT. */
+/** Characters a month each service translates without charging: Google's $10 credit, Azure F0. */
 const FREE_MONTHLY_CHARACTERS: Readonly<Record<MachineTranslatorKind, number>> = {
   google: 500_000,
   azure: 2_000_000,
-  tencent: 5_000_000,
 };
 
 const BILLING_TIME_ZONES: Readonly<Record<MachineTranslatorKind, string>> = {
   google: "America/Los_Angeles",
   azure: "UTC",
-  tencent: "Asia/Shanghai",
 };
 
 /**
@@ -45,7 +43,7 @@ export const billingMonth = (kind: MachineTranslatorKind, epochMillis: number) =
 // Keyed by the key, not the settings entry: removing and adding the account again keeps its count.
 const accountKey = (kind: MachineTranslatorKind, account: MachineTranslatorAccount) =>
   NodeCrypto.createHash("sha256")
-    .update(`${kind}\0${account.keyId ?? ""}\0${account.apiKey}`)
+    .update(`${kind}\0${account.apiKey}`)
     .digest("hex")
     .slice(0, 16);
 
