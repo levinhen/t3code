@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { McpServerName } from "./agentTools.ts";
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /**
@@ -129,6 +130,48 @@ export type AgentLibrarySetInstructionsTargetInput =
 
 export const AgentLibrarySyncInstructionsInput = Schema.Struct({});
 export type AgentLibrarySyncInstructionsInput = typeof AgentLibrarySyncInstructionsInput.Type;
+
+/** A server in a provider's own MCP config, shown read-only; never its secret values. */
+export const AgentLibraryNativeMcpServer = Schema.Struct({
+  /** As the provider's config names it. */
+  name: Schema.String,
+  /** Its command line or URL. */
+  summary: Schema.String,
+  enabled: Schema.Boolean,
+  /** The T3 name it imports as; absent when T3 can't run it (an SSE server, say). */
+  importName: Schema.optionalKey(McpServerName),
+});
+export type AgentLibraryNativeMcpServer = typeof AgentLibraryNativeMcpServer.Type;
+
+export const AgentLibraryNativeMcpConfig = Schema.Struct({
+  driver: AgentLibraryDriver,
+  path: TrimmedNonEmptyString,
+  /** `missing`: no config file, so no servers. `unreadable`: the file isn't valid. */
+  state: Schema.Literals(["ok", "missing", "unreadable"]),
+  servers: Schema.Array(AgentLibraryNativeMcpServer),
+});
+export type AgentLibraryNativeMcpConfig = typeof AgentLibraryNativeMcpConfig.Type;
+
+export const AgentLibraryNativeMcpServers = Schema.Struct({
+  configs: Schema.Array(AgentLibraryNativeMcpConfig),
+});
+export type AgentLibraryNativeMcpServers = typeof AgentLibraryNativeMcpServers.Type;
+
+export const AgentLibraryNativeMcpListInput = Schema.Struct({});
+export type AgentLibraryNativeMcpListInput = typeof AgentLibraryNativeMcpListInput.Type;
+
+export const AgentLibraryImportMcpServerInput = Schema.Struct({
+  driver: AgentLibraryDriver,
+  name: Schema.String.check(Schema.isMaxLength(255)),
+});
+export type AgentLibraryImportMcpServerInput = typeof AgentLibraryImportMcpServerInput.Type;
+
+export const AgentLibraryImportMcpServerResult = Schema.Struct({
+  name: McpServerName,
+  /** Providers that keep their own copy, so T3 doesn't add it to their sessions. */
+  disabledProviders: Schema.Array(AgentLibraryDriver),
+});
+export type AgentLibraryImportMcpServerResult = typeof AgentLibraryImportMcpServerResult.Type;
 
 export class AgentLibraryError extends Schema.TaggedError<AgentLibraryError>()(
   "AgentLibraryError",

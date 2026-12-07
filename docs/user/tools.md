@@ -72,6 +72,11 @@ them; an ACP agent that doesn't support URL servers gets only the command ones. 
 them only when T3 Code starts the OpenCode server, not on one set by URL. Muse Code and Pi aren't
 supported yet.
 
+The servers in Claude's, Codex's, Cursor's and Antigravity's own configs are listed under **In the
+providers' own configs**. **Import** copies one into T3 Code, so every provider gets it. Providers
+that already have a server by that name keep their own copy and don't get T3 Code's. T3 Code can't
+run SSE servers, so those can't be imported.
+
 ## Skills
 
 **Settings → Skills & MCP** shows which skills Claude, Codex, Cursor and Antigravity each have, and

@@ -3,7 +3,10 @@ import {
   AgentLibraryError,
   type AgentLibraryCollectSkillInput,
   type AgentLibraryDriver,
+  type AgentLibraryImportMcpServerInput,
+  type AgentLibraryImportMcpServerResult,
   type AgentLibraryInstructions,
+  type AgentLibraryNativeMcpServers,
   type AgentLibraryRemoveSkillInput,
   type AgentLibraryRemoveSkillResult,
   type AgentLibrarySaveInstructionsInput,
@@ -26,6 +29,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as ServerConfig from "../config.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettingsModule from "../serverSettings.ts";
+import * as NativeMcpServers from "./nativeMcpServers.ts";
 import * as SharedInstructions from "./sharedInstructions.ts";
 import * as SkillLibrary from "./skillLibrary.ts";
 
@@ -48,6 +52,10 @@ export class AgentLibrary extends Context.Service<
       input: AgentLibrarySetInstructionsTargetInput,
     ) => Effect.Effect<void, AgentLibraryError>;
     readonly syncInstructions: Effect.Effect<void, AgentLibraryError>;
+    readonly listNativeMcpServers: Effect.Effect<AgentLibraryNativeMcpServers, AgentLibraryError>;
+    readonly importNativeMcpServer: (
+      input: AgentLibraryImportMcpServerInput,
+    ) => Effect.Effect<AgentLibraryImportMcpServerResult, AgentLibraryError>;
   }
 >()("t3/agentLibrary/AgentLibrary") {}
 
@@ -115,7 +123,19 @@ export const resolveLayout = Effect.fn("AgentLibrary.resolveLayout")(function* (
     },
     installed,
   };
-  return { skills, instructions };
+  // Claude keeps its user config beside the default config folder, or inside a custom one.
+  const nativeMcp: NativeMcpServers.NativeMcpLayout = {
+    configs: {
+      claudeAgent:
+        claudeHome === path.join(home, ".claude")
+          ? path.join(home, ".claude.json")
+          : path.join(claudeHome, ".claude.json"),
+      codex: path.join(codexHome, "config.toml"),
+      cursor: path.join(cursorHome, "mcp.json"),
+      antigravity: path.join(geminiHome, "config", "mcp_config.json"),
+    },
+  };
+  return { skills, instructions, nativeMcp };
 });
 
 export const make = Effect.gen(function* () {
@@ -132,6 +152,12 @@ export const make = Effect.gen(function* () {
   );
   const layout = Effect.map(layouts, (current) => current.skills);
   const instructionsLayout = Effect.map(layouts, (current) => current.instructions);
+  const nativeMcpLayout = Effect.map(layouts, (current) => current.nativeMcp);
+  const settingsFailure = (cause: unknown) => new AgentLibraryError({ reason: "settings", cause });
+  const t3Servers = settingsService.getSettings.pipe(
+    Effect.map((settings) => settings.mcpServers),
+    Effect.mapError(settingsFailure),
+  );
 
   // Providers rescan their skills on their own schedule; ask now so composers catch up.
   const rescan = (drivers: ReadonlyArray<AgentLibraryDriver>) =>
@@ -193,6 +219,28 @@ export const make = Effect.gen(function* () {
           SharedInstructions.setTarget(current, input.driver, input.enabled),
         ),
       );
+    }),
+    listNativeMcpServers: Effect.flatMap(nativeMcpLayout, NativeMcpServers.listNativeServers).pipe(
+      Effect.map((configs) => ({ configs })),
+      Effect.provide(services),
+      Effect.withSpan("AgentLibrary.listNativeMcpServers"),
+    ),
+    importNativeMcpServer: Effect.fn("AgentLibrary.importNativeMcpServer")(function* (input) {
+      const imported = yield* write(
+        Effect.gen(function* () {
+          const result = yield* NativeMcpServers.importConfig(
+            yield* nativeMcpLayout,
+            input.driver,
+            input.name,
+            yield* t3Servers,
+          );
+          yield* settingsService
+            .updateSettings({ mcpServers: { [result.name]: result.config } })
+            .pipe(Effect.mapError(settingsFailure));
+          return result;
+        }),
+      );
+      return { name: imported.name, disabledProviders: imported.disabledProviders };
     }),
     syncInstructions: write(
       Effect.flatMap(instructionsLayout, SharedInstructions.syncTargets),

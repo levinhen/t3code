@@ -26359,6 +26359,44 @@
   "057d761b446f96f7": "How often to analyze",
   "aaacccb9ccb081d2": "Starts at most one analysis per interval, and only when there are new reports. The first starts within an hour.",
   "899d4e767f8698ca": "How often agent feedback is analyzed",
+  "b9c29d7a0dd37862": [
+    "Could not import ",
+    [
+      "name"
+    ]
+  ],
+  "bcba0547ff1ae132": [
+    "Imported as ",
+    [
+      "name"
+    ]
+  ],
+  "3790884e502099bd": [
+    [
+      "provider"
+    ],
+    " keeps its own copy, so T3 Code doesn't add it to its sessions."
+  ],
+  "80f2de3aaa011edd": [
+    [
+      "providers"
+    ],
+    " keep their own copy, so T3 Code doesn't add it to their sessions."
+  ],
+  "d20adadf1e712cf4": [
+    "In the providers' own configs (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "77932f0fbb3dd7c3": [
+    "Could not read ",
+    [
+      "provider"
+    ],
+    "'s config"
+  ],
   "9b08f75a454662e6": [
     [
       "provider"
@@ -26406,6 +26444,10 @@
   "27b44316eab62b46": "Add server",
   "4e5743dd505a036a": "No MCP servers yet.",
   "0fc85c34f7048183": "T3 Code adds these to the agent sessions it starts, beside the servers each agent loads from its own config.",
+  "8e73b883d41d4102": "Desactivado",
+  "1b3ecb993b7c2723": "T3 Code can't run this kind",
+  "413620694d8f0740": "In T3 Code",
+  "e30b840393c5dc4c": "Import",
   "111a44209dc6e701": "Quitar",
   "df0e96f4a88e5206": "New agent sessions stop getting it, and its saved keys are deleted. Servers in the agents' own configs aren't affected.",
   "6f883f00675fd2e6": "T3 Code adds it to the agent sessions it starts. Secret values go to the secret store, never into settings.json.",
@@ -30026,7 +30068,6 @@
     },
     " de este proyecto prepara los hilos en worktrees con sus propios comandos. Se ejecutan en la máquina de este entorno con tus permisos y solo tal como se aprobaron aquí: un comando cuyo texto cambia necesita aprobación de nuevo."
   ],
-  "8e73b883d41d4102": "Desactivado",
   "f6a91589456cca50": "Aprobado",
   "c92657bb7f2293ff": "Necesita aprobación",
   "f1e5c1be1ac92361": "Aprobar",

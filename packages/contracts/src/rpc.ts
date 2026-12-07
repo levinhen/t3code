@@ -10,9 +10,13 @@ import { AgentToolsList, AgentToolsListError, AgentToolsListInput } from "./agen
 import {
   AgentLibraryCollectSkillInput,
   AgentLibraryError,
+  AgentLibraryImportMcpServerInput,
+  AgentLibraryImportMcpServerResult,
   AgentLibraryInstructions,
   AgentLibraryInstructionsGetInput,
   AgentLibraryLinkSkillsInput,
+  AgentLibraryNativeMcpListInput,
+  AgentLibraryNativeMcpServers,
   AgentLibraryRemoveSkillInput,
   AgentLibraryRemoveSkillResult,
   AgentLibrarySaveInstructionsInput,
@@ -690,6 +694,8 @@ export const WS_METHODS = {
   agentLibraryInstructionsSave: "agentLibrary.instructions.save",
   agentLibraryInstructionsSetTarget: "agentLibrary.instructions.setTarget",
   agentLibraryInstructionsSync: "agentLibrary.instructions.sync",
+  agentLibraryNativeMcpList: "agentLibrary.nativeMcp.list",
+  agentLibraryNativeMcpImport: "agentLibrary.nativeMcp.import",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1113,6 +1119,18 @@ const WsAgentLibraryInstructionsSetTargetRpc = Rpc.make(
 const WsAgentLibraryInstructionsSyncRpc = Rpc.make(WS_METHODS.agentLibraryInstructionsSync, {
   payload: AgentLibrarySyncInstructionsInput,
   success: Schema.Struct({}),
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibraryNativeMcpListRpc = Rpc.make(WS_METHODS.agentLibraryNativeMcpList, {
+  payload: AgentLibraryNativeMcpListInput,
+  success: AgentLibraryNativeMcpServers,
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibraryNativeMcpImportRpc = Rpc.make(WS_METHODS.agentLibraryNativeMcpImport, {
+  payload: AgentLibraryImportMcpServerInput,
+  success: AgentLibraryImportMcpServerResult,
   error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
 });
 
@@ -2890,6 +2908,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentLibraryInstructionsSaveRpc,
   WsAgentLibraryInstructionsSetTargetRpc,
   WsAgentLibraryInstructionsSyncRpc,
+  WsAgentLibraryNativeMcpListRpc,
+  WsAgentLibraryNativeMcpImportRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

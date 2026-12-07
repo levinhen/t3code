@@ -63,6 +63,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.agentLibraryInstructionsSave]: "server",
   [WS_METHODS.agentLibraryInstructionsSetTarget]: "server",
   [WS_METHODS.agentLibraryInstructionsSync]: "server",
+  [WS_METHODS.agentLibraryNativeMcpList]: "server",
+  [WS_METHODS.agentLibraryNativeMcpImport]: "server",
   [WS_METHODS.serverUpdateProvider]: "server",
   [WS_METHODS.providerAuthStart]: "provider",
   [WS_METHODS.providerConsumeResetCredit]: "provider",

@@ -1,15 +1,22 @@
+import { useAtomValue } from "@effect/atom-react";
+import { agentLibraryFailureMessage } from "@t3tools/client-runtime/state/agent-library";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   AGENT_LIBRARY_DRIVERS,
   type AgentLibraryDriver,
+  type AgentLibraryNativeMcpConfig,
   type EnvironmentId,
   type McpServerConfig,
   mcpServerTransportSummary,
 } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { agentLibraryEnvironment } from "../../state/agentLibrary";
+import { useEnvironmentQuery } from "../../state/query";
+import { useAtomCommand } from "../../state/use-atom-command";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -36,8 +43,10 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
+import { toastManager } from "../ui/toast";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { DRIVER_NAMES, DriverLogo } from "./agentLibraryDrivers";
+import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import {
   EMPTY_MCP_SERVER_DRAFT,
   type McpServerDraft,
@@ -70,48 +79,163 @@ export function McpServersSection({
   const entries = Object.entries(servers).toSorted(([left], [right]) => left.localeCompare(right));
 
   return (
-    <SettingsSection
-      {...setting("agent-library-mcp")}
-      headerAction={
-        readOnly ? null : (
-          <Button size="xs" variant="ghost" onClick={() => setDialog({ mode: "add" })}>
-            <PlusIcon />
-            <T>Add server</T>
-          </Button>
-        )
-      }
+    <>
+      <SettingsSection
+        {...setting("agent-library-mcp")}
+        headerAction={
+          readOnly ? null : (
+            <Button size="xs" variant="ghost" onClick={() => setDialog({ mode: "add" })}>
+              <PlusIcon />
+              <T>Add server</T>
+            </Button>
+          )
+        }
+      >
+        {entries.length === 0 ? (
+          <SettingsRow
+            title={<T>No MCP servers yet.</T>}
+            description={
+              <T>
+                T3 Code adds these to the agent sessions it starts, beside the servers each agent
+                loads from its own config.
+              </T>
+            }
+          />
+        ) : (
+          entries.map(([name, config]) => (
+            <McpServerRow
+              key={name}
+              environmentId={environmentId}
+              name={name}
+              config={config}
+              readOnly={readOnly}
+              onEdit={() => setDialog({ mode: "edit", name, config })}
+            />
+          ))
+        )}
+        {dialog !== null ? (
+          <McpServerDialog
+            environmentId={environmentId}
+            takenNames={dialog.mode === "add" ? entries.map(([name]) => name) : []}
+            editing={dialog.mode === "edit" ? dialog : undefined}
+            onClose={() => setDialog(null)}
+          />
+        ) : null}
+      </SettingsSection>
+      <NativeMcpServers environmentId={environmentId} t3Servers={servers} readOnly={readOnly} />
+    </>
+  );
+}
+
+function NativeMcpServers({
+  environmentId,
+  t3Servers,
+  readOnly,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly t3Servers: Readonly<Record<string, unknown>>;
+  readonly readOnly: boolean;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const canImport = useAtomValue(
+    agentLibraryEnvironment.importMcpServer.permissionAtom(environmentId),
+  );
+  const query = useEnvironmentQuery(
+    agentLibraryEnvironment.nativeMcpServers({ environmentId, input: {} }),
+  );
+  const importServer = useAtomCommand(agentLibraryEnvironment.importMcpServer, {
+    reportFailure: false,
+  });
+  const configs = query.data?.configs ?? [];
+  const rows = configs.flatMap((config) => config.servers.map((server) => ({ config, server })));
+  const unreadable = configs.filter((config) => config.state === "unreadable");
+  if (rows.length === 0 && unreadable.length === 0) return null;
+
+  const runImport = async (config: AgentLibraryNativeMcpConfig, name: string) => {
+    const result = await importServer({ environmentId, input: { driver: config.driver, name } });
+    if (result._tag === "Failure") {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not import ${{ name }}`,
+        description: agentLibraryFailureMessage(squashAtomCommandFailure(result), messages),
+      });
+      return;
+    }
+    const holders = result.value.disabledProviders;
+    const keep = holders.map((driver) => DRIVER_NAMES[driver]).join(", ");
+    toastManager.add({
+      type: "success",
+      title: gt`Imported as ${{ name: result.value.name }}`,
+      description:
+        holders.length === 1
+          ? gt`${{ provider: keep }} keeps its own copy, so T3 Code doesn't add it to its sessions.`
+          : gt`${{ providers: keep }} keep their own copy, so T3 Code doesn't add it to their sessions.`,
+    });
+  };
+
+  return (
+    <FoldedSettingsSection
+      id="agent-library-native-mcp"
+      headerPlacement="outside"
+      title={gt`In the providers' own configs (${{ count: rows.length }})`}
     >
-      {entries.length === 0 ? (
+      {unreadable.map((config) => (
         <SettingsRow
-          title={<T>No MCP servers yet.</T>}
+          key={`unreadable:${config.driver}`}
+          title={gt`Could not read ${{ provider: DRIVER_NAMES[config.driver] }}'s config`}
+          description={<span className="font-mono wrap-anywhere">{config.path}</span>}
+        />
+      ))}
+      {rows.map(({ config, server }) => (
+        <SettingsRow
+          key={`${config.driver}:${server.name}`}
+          title={<span className="font-mono text-sm wrap-anywhere">{server.name}</span>}
           description={
-            <T>
-              T3 Code adds these to the agent sessions it starts, beside the servers each agent
-              loads from its own config.
-            </T>
+            <span className="line-clamp-1 font-mono wrap-anywhere">{server.summary}</span>
+          }
+          control={
+            <>
+              {server.enabled ? null : (
+                <span className="text-xs text-muted-foreground">
+                  <T>Off</T>
+                </span>
+              )}
+              <SharedTooltipTrigger
+                label={config.path}
+                render={
+                  <span
+                    tabIndex={0}
+                    aria-label={DRIVER_NAMES[config.driver]}
+                    className="inline-flex rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  />
+                }
+              >
+                <DriverLogo driver={config.driver} />
+              </SharedTooltipTrigger>
+              {server.importName === undefined ? (
+                <span className="text-xs text-muted-foreground">
+                  <T>T3 Code can't run this kind</T>
+                </span>
+              ) : server.importName in t3Servers ? (
+                <span className="text-xs text-muted-foreground">
+                  <T>In T3 Code</T>
+                </span>
+              ) : (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={readOnly || !canImport}
+                  onClick={() => void runImport(config, server.name)}
+                >
+                  <T>Import</T>
+                </Button>
+              )}
+            </>
           }
         />
-      ) : (
-        entries.map(([name, config]) => (
-          <McpServerRow
-            key={name}
-            environmentId={environmentId}
-            name={name}
-            config={config}
-            readOnly={readOnly}
-            onEdit={() => setDialog({ mode: "edit", name, config })}
-          />
-        ))
-      )}
-      {dialog !== null ? (
-        <McpServerDialog
-          environmentId={environmentId}
-          takenNames={dialog.mode === "add" ? entries.map(([name]) => name) : []}
-          editing={dialog.mode === "edit" ? dialog : undefined}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
-    </SettingsSection>
+      ))}
+    </FoldedSettingsSection>
   );
 }
 

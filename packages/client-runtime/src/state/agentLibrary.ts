@@ -19,7 +19,8 @@ import * as Persistence from "../platform/persistence.ts";
 
 /**
  * The environment's agent library: shared skills (what each provider reaches, and the moves and
- * links that change it) and shared instructions. Every change refreshes what it touched.
+ * links that change it), shared instructions, and the MCP servers in each provider's own config.
+ * Every change refreshes what it touched.
  */
 export function createAgentLibraryEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | Persistence.EnvironmentCacheStore | R, E>,
@@ -60,6 +61,20 @@ export function createAgentLibraryEnvironmentAtoms<R, E>(
       onSettled: (target, registry) =>
         Effect.sync(() => registry.refresh(refreshInstructions(target.environmentId))),
     });
+  const nativeMcpServers = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:agent-library:native-mcp",
+    tag: WS_METHODS.agentLibraryNativeMcpList,
+  });
+  const importMcpServer = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:agent-library:import-mcp-server",
+    tag: WS_METHODS.agentLibraryNativeMcpImport,
+    scheduler: commandScheduler,
+    concurrency: serialPerEnvironment,
+    onSettled: (target, registry) =>
+      Effect.sync(() =>
+        registry.refresh(nativeMcpServers({ environmentId: target.environmentId, input: {} })),
+      ),
+  });
   return {
     skills,
     refreshSkills,
@@ -80,6 +95,8 @@ export function createAgentLibraryEnvironmentAtoms<R, E>(
       "sync-instructions",
       WS_METHODS.agentLibraryInstructionsSync,
     ),
+    nativeMcpServers,
+    importMcpServer,
   };
 }
 
