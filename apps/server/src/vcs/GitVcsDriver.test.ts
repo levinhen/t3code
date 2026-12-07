@@ -934,6 +934,21 @@ it.effect.each([
     change: trackIgnoredFileOnBranch,
   },
   {
+    name: "HEAD committed a file outside the captured subfolder",
+    workspace: "nested",
+    reuses: true,
+    // Older than the kept index, so add rewrites nothing and only the claim changes the index.
+    setup: ({ fs, path, cwd }: CaptureIndexChange) =>
+      Effect.forEach(["nested/large.txt", "nested/small.txt"], (file) =>
+        fs.utimes(path.join(cwd, file), 946_684_800, 946_684_800),
+      ),
+    change: ({ git, write }: CaptureIndexChange) =>
+      write("outside.txt", "outside\n").pipe(
+        Effect.andThen(git(["add", "outside.txt"])),
+        Effect.andThen(git(["commit", "--quiet", "-m", "outside"])),
+      ),
+  },
+  {
     name: "HEAD was reset past the commit tracking an ignored file",
     reuses: true,
     setup: trackIgnoredFileOnBranch,
@@ -1194,7 +1209,8 @@ it.effect.each([
 
       yield* change(context);
       yield* driver.checkpoints.captureCheckpoint({ cwd: captureCwd, checkpointRef });
-      // Another scope has no kept index, so it captures the way every capture used to.
+      // Without a kept index, a capture stages the way every capture used to.
+      yield* fs.remove(path.join(cwd, ".git", "t3-checkpoint-indexes"), { recursive: true });
       const freshRef = CheckpointRef.make("refs/t3/fresh/0");
       yield* (yield* GitVcsDriver.makeVcsDriverShape()).checkpoints.captureCheckpoint({
         cwd: captureCwd,
@@ -1273,12 +1289,25 @@ it.effect("a capture through a kept index skips the index rebuild and its scan",
       }),
     );
     const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-capture-index-count-" });
-    const { checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
+    const { git, checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
     yield* fs.writeFileString(path.join(cwd, "untracked.txt"), "untracked\n");
+    // Older than the kept index, so no entry is racy and add has nothing to refresh.
+    for (const file of ["file.txt", "untracked.txt"]) {
+      yield* fs.utimes(path.join(cwd, file), 946_684_800, 946_684_800);
+    }
     yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
     const rebuilt = commands;
     commands = [];
-    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+    const store = path.join(cwd, ".git", "t3-checkpoint-indexes");
+    const keptIndex = Effect.gen(function* () {
+      const files = yield* fs.glob("*/index.*", { root: store });
+      assert.lengthOf(files, 1);
+      return Option.getOrThrow((yield* fs.stat(path.join(store, files[0]!))).ino);
+    });
+    const kept = yield* keptIndex;
+    // Another thread capturing the same folder starts from the index the first one kept.
+    const otherRef = CheckpointRef.make("refs/t3/checkpoints/other-thread/0");
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef: otherRef });
 
     const [start, end] = [
       ["rev-parse", "log", "config"],
@@ -1292,17 +1321,21 @@ it.effect("a capture through a kept index skips the index rebuild and its scan",
       "write-tree",
       ...end,
     ]);
-    // HEAD lacks untracked.txt, so check-ignore runs; the last diff-tree checks .gitattributes.
+    // HEAD lacks untracked.txt, so check-ignore runs. Nothing changed, so no command rewrote
+    // the kept index: it is still the same file.
     assert.deepStrictEqual(commands, [
       ...start,
       "diff-tree",
       "check-ignore",
       "cat-file",
       "add",
-      "write-tree",
-      "diff-tree",
       ...end,
     ]);
+    assert.strictEqual(yield* keptIndex, kept);
+    assert.strictEqual(
+      (yield* git(["rev-parse", `${otherRef}^{tree}`])).stdout,
+      (yield* git(["rev-parse", `${checkpointRef}^{tree}`])).stdout,
+    );
   }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 

@@ -1499,11 +1499,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           head === undefined || topLevel === undefined || sparseCheckout || workspaceIgnored
             ? undefined
             : {
-                location: captureIndexes.locate({
-                  gitCommonDir,
-                  checkpointRef: input.checkpointRef,
-                  cwd: input.cwd,
-                }),
+                location: captureIndexes.locate({ gitCommonDir, cwd: input.cwd }),
                 fingerprint: yield* captureIndexes.fingerprint({
                   cwd: input.cwd,
                   config: `${config.exitCode}\0${config.stdout}`,
@@ -1513,7 +1509,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
                   hostEnv,
                 }),
               };
-        const previousTree =
+        const claimed =
           captureIndex === undefined || input.rebuildIndex === true
             ? undefined
             : yield* captureIndexes.claim({
@@ -1526,6 +1522,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
                 env: commitEnv,
                 indexConfig,
               });
+        const previousTree = claimed?.tree;
         if (headExists && previousTree === undefined) {
           const reusedIndex = yield* Effect.gen(function* () {
             const userIndexPath =
@@ -1824,13 +1821,17 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           }),
         );
 
-        const writeTreeResult = yield* execute({
-          operation,
-          cwd: input.cwd,
-          args: [...indexConfig, ...durableWrite, "write-tree"],
-          env: commitEnv,
-        });
-        const treeOid = writeTreeResult.stdout.trim();
+        // write-tree rewrites the whole index even when its cache tree is valid, so it runs only
+        // when the claim or add changed the claimed index.
+        const treeOid =
+          claimed !== undefined && (yield* captureIndexes.holdsClaimedTree(tempIndexPath, claimed))
+            ? claimed.tree
+            : (yield* execute({
+                operation,
+                cwd: input.cwd,
+                args: [...indexConfig, ...durableWrite, "write-tree"],
+                env: commitEnv,
+              })).stdout.trim();
         if (treeOid.length === 0) {
           return yield* new VcsProcessExitError({
             operation,
@@ -1843,6 +1844,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         // Git converts a file whose stat is unchanged by the rules it was first hashed under.
         if (
           previousTree !== undefined &&
+          treeOid !== previousTree &&
           (yield* captureIndexes.attributesChanged({
             cwd: input.cwd,
             previousTree,

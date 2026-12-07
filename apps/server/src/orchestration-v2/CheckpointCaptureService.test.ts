@@ -1802,7 +1802,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
               commands: (yield* thread.takeGitCommands).map(gitSubcommand),
             };
           });
-        // Turn 1 kept the scope's index, so no read-tree or ls-files rebuilds it. diff-tree
+        // Turn 1 kept the folder's index, so no read-tree or ls-files rebuilds it. diff-tree
         // lists where it differs from HEAD, cat-file checks its blobs survived gc, and the
         // second diff-tree checks no .gitattributes changed under it.
         const snapshot = [
@@ -1818,13 +1818,35 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           "commit-tree",
           "update-ref",
         ];
+        const fileSystem = yield* FileSystem.FileSystem;
+        // Older than the index turn 2 keeps, so turn 3's add has nothing to refresh.
+        const edit = thread
+          .write(`${root}/README.md`, "# two\n")
+          .pipe(
+            Effect.andThen(fileSystem.utimes(`${root}/README.md`, 946_684_800, 946_684_800)),
+            Effect.orDie,
+          );
 
-        assert.deepEqual(yield* capture(2, thread.write(`${root}/README.md`, "# two\n")), {
+        assert.deepEqual(yield* capture(2, edit), {
           files: ["README.md"],
           commands: [...snapshot, "diff"],
         });
-        // Nothing changed, so there is nothing to diff.
-        assert.deepEqual(yield* capture(3, Effect.void), { files: [], commands: snapshot });
+        // Nothing changed, so there is nothing to diff, and the index add left alone still holds
+        // the tree it was kept with: no write-tree, and no .gitattributes to compare.
+        assert.deepEqual(yield* capture(3, Effect.void), {
+          files: [],
+          commands: [
+            "rev-parse",
+            "log",
+            "config",
+            "diff-tree",
+            "cat-file",
+            "add",
+            "log",
+            "commit-tree",
+            "update-ref",
+          ],
+        });
         // A commit moves HEAD; its paths are read without resolving the range again.
         const committed = yield* capture(
           4,

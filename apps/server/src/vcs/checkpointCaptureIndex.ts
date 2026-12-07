@@ -10,12 +10,13 @@ import type * as VcsDriver from "./VcsDriver.ts";
 import * as VcsProcess from "./VcsProcess.ts";
 
 /**
- * Each checkpoint scope keeps the scratch index of its last capture, so the next capture's
- * `git add` trusts the stat data of files it already hashed instead of rehashing every untracked
- * or modified file. The index lives in the common Git directory, never in the worktree.
+ * Each captured folder keeps the scratch index of its last capture, whichever thread took it, so
+ * the next capture's `git add` trusts the stat data of files it already hashed instead of rehashing
+ * every untracked or modified file. The index lives in the common Git directory, never in the
+ * worktree.
  */
 const DIRECTORY = "t3-checkpoint-indexes";
-// Archived threads stop capturing; their indexes age out instead of waiting for a delete.
+// Folders that stop being captured age out.
 const IDLE_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_INDEXES = 32;
 const LIST_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
@@ -23,7 +24,6 @@ const LIST_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const operation = VcsProcess.CHECKPOINT_CAPTURE_OPERATION;
 
 const Meta = Schema.Struct({
-  scope: Schema.String,
   cwd: Schema.String,
   tree: Schema.String,
   fingerprint: Schema.String,
@@ -38,10 +38,6 @@ export class StaleCaptureIndex extends Schema.TaggedError<StaleCaptureIndex>()(
   {},
 ) {}
 
-/** Refs of one scope differ only in their last segment, the ordinal. */
-const scopeOf = (checkpointRef: string) =>
-  checkpointRef.slice(0, checkpointRef.lastIndexOf("/") + 1);
-
 const hex = (value: string) => (Hash.string(value) >>> 0).toString(16).padStart(8, "0");
 
 /** Names every capture index of a scope, whatever folder it captured. */
@@ -50,7 +46,7 @@ export const scopeDirectoryPrefix = (scopeRefPrefix: string) => `${hex(scopeRefP
 export const storeRoot = (path: Path.Path, gitCommonDir: string) =>
   path.join(gitCommonDir, DIRECTORY);
 
-/** Removes the capture indexes of scopes whose refs were deleted. */
+/** Removes the per-scope capture indexes older builds kept, once the scope's refs are deleted. */
 export const removeForScopes = Effect.fn("GitVcsDriver.checkpoints.removeCaptureIndexes")(
   function* (
     fileSystem: FileSystem.FileSystem,
@@ -109,18 +105,10 @@ export const make = (
   fileSystem: FileSystem.FileSystem,
   path: Path.Path,
 ) => {
-  const locate = (input: {
-    readonly gitCommonDir: string;
-    readonly checkpointRef: string;
-    readonly cwd: string;
-  }) => {
-    const scope = scopeOf(input.checkpointRef);
-    const directory = path.join(
-      storeRoot(path, input.gitCommonDir),
-      `${scopeDirectoryPrefix(scope)}${hex(input.cwd)}`,
-    );
-    return { scope, cwd: input.cwd, directory };
-  };
+  const locate = (input: { readonly gitCommonDir: string; readonly cwd: string }) => ({
+    cwd: input.cwd,
+    directory: path.join(storeRoot(path, input.gitCommonDir), hex(input.cwd)),
+  });
   type Location = ReturnType<typeof locate>;
 
   /**
@@ -175,7 +163,7 @@ export const make = (
   );
 
   /**
-   * Moves the scope's index to `indexFile` and makes it hold exactly what a rebuilt index would
+   * Moves the folder's index to `indexFile` and makes it hold exactly what a rebuilt index would
    * before `git add`: HEAD outside the staged pathspec, and inside it every previously captured
    * path that `git add -A` would still stage, except a nested checkout HEAD does not track.
    * Returns the tree it held, or undefined to rebuild.
@@ -202,11 +190,7 @@ export const make = (
         path.join(input.location.directory, `index.${meta.tree}`),
         input.indexFile,
       );
-      if (
-        meta.scope !== input.location.scope ||
-        meta.cwd !== input.location.cwd ||
-        meta.fingerprint !== input.fingerprint
-      ) {
+      if (meta.cwd !== input.location.cwd || meta.fingerprint !== input.fingerprint) {
         return undefined;
       }
       const excluded = input.excludePaths.map(
@@ -350,11 +334,27 @@ export const make = (
           env: input.env,
         });
         yield* fileSystem.utimes(input.indexFile, indexTime, indexTime);
+        return { tree: meta.tree };
       }
-      return meta.tree;
+      return { tree: meta.tree, saved: yield* statSignature(fileSystem, input.indexFile) };
     },
     Effect.orElseSucceed(() => undefined),
   );
+
+  /**
+   * Whether `indexFile` is still the file a claim left as it was saved (`saved` is its stat
+   * signature then), so it holds the claimed tree. Git replaces an index through a lock file and
+   * never writes one in place.
+   */
+  const holdsClaimedTree = (
+    indexFile: string,
+    claimed: { readonly tree: string; readonly saved?: string },
+  ) =>
+    claimed.saved === undefined
+      ? Effect.succeed(false)
+      : statSignature(fileSystem, indexFile).pipe(
+          Effect.map((signature) => signature !== "-" && signature === claimed.saved),
+        );
 
   /** Throws a capture's index away when `git add` may have trusted stale conversion rules. */
   const attributesChanged = (input: {
@@ -401,7 +401,6 @@ export const make = (
       yield* fileSystem.writeFileString(
         `${metaFile}.tmp`,
         yield* encodeMeta({
-          scope: input.location.scope,
           cwd: input.location.cwd,
           tree: input.tree,
           fingerprint: input.fingerprint,
@@ -449,5 +448,5 @@ export const make = (
       ),
   );
 
-  return { locate, fingerprint, claim, attributesChanged, save };
+  return { locate, fingerprint, claim, holdsClaimedTree, attributesChanged, save };
 };
