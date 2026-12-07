@@ -14,6 +14,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
+import * as RoomStore from "../room/RoomStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as TaskGroupFolders from "./TaskGroupFolders.ts";
 import * as TaskGroupStore from "./TaskGroupStore.ts";
@@ -140,5 +141,43 @@ it.layer(
 
       assert.deepEqual(yield* fs.readDirectory(root), [openId]);
     }),
+  );
+
+  it.effect("marks roomMember only for top-level threads in an open room", () =>
+    Effect.gen(function* () {
+      const folders = yield* TaskGroupFolders.TaskGroupFolders;
+
+      const topMember = yield* folders.forThread(listed(openId));
+      assert.strictEqual(topMember?.roomMember, true);
+
+      const child = yield* folders.forThread(subagent);
+      assert.isUndefined(child?.roomMember);
+    }).pipe(
+      Effect.provide(
+        TaskGroupFolders.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.mock(TaskGroupStore.TaskGroupStore)({
+                getShell: (id) =>
+                  Effect.succeed(Option.fromNullishOr(groups.find((g) => g.id === id))),
+                listShells: () => Effect.succeed(groups),
+              }),
+              Layer.mock(ProjectionStore.ProjectionStoreV2)({
+                getThreadShell: (threadId) =>
+                  Effect.succeed(
+                    threadId === rootThreadId
+                      ? ({ taskGroupId: openId } as OrchestrationV2ThreadShell)
+                      : null,
+                  ),
+              }),
+              Layer.mock(RoomStore.RoomStore)({
+                getState: (roomId) =>
+                  Effect.succeed(roomId === openId ? ({ status: "open" } as never) : null),
+              }),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 });

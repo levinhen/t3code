@@ -67,12 +67,13 @@ are answered in the member's own thread.
 
 ## Notice
 
-The room's notice sits under its header, and every member gets it with each room message: the
-place for who does what, branches and decisions that should not get lost in the chat. Your first
-message starts it when it is empty. Edit it with **Edit**, or **Add notice** in the header;
-members update it themselves when the room settles something. Changing it wakes no one. Each
-change shows in the timeline with who made it; **Show** on that line brings up that version, and
-**Restore this version** puts it back.
+The room's notice sits under its header, and every thread in the task group gets it on its next
+turn, both in the room and in its own thread: a compact shared index for who does what, branches,
+key files and notes in the group's shared folder, so threads don't explore the same code twice.
+Your first room message starts it when it is empty. Edit it with **Edit**, or **Add notice** in the
+header; members keep it current as they uncover reusable entry points, save shared-folder notes, or
+settle decisions. Changing it wakes no one. Each change shows in the timeline with who made it;
+**Show** on that line brings up that version, and **Restore this version** puts it back.
 
 ## Budget, pause and stop
 

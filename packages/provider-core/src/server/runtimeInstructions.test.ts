@@ -169,7 +169,15 @@ describe("buildRuntimeInstructions", () => {
     });
     assert.isTrue(alone.startsWith("<task_group_folder>\n"));
     assert.include(alone, `share this folder: ${sharedFolder}\n`);
+    assert.notInclude(alone, "room_set_notice");
     assert.notInclude(alone, "<workspace_folders>");
+
+    const withRoom = buildWorkspaceInstructions({
+      ...base,
+      workspace: { folders: [], extraRoots: [sharedFolder], sharedFolder, roomMember: true },
+    });
+    assert.include(withRoom, "room_set_notice");
+    assert.include(withRoom, "expectedRevision: 0");
 
     const both = buildWorkspaceInstructions({
       ...base,
@@ -181,10 +189,11 @@ describe("buildRuntimeInstructions", () => {
         })),
         extraRoots: [sharedFolder],
         sharedFolder,
+        roomMember: true,
       },
     });
     assert.isTrue(both.startsWith("<workspace_folders>\n"));
-    assert.isTrue(both.endsWith(`\n\n${alone}`));
+    assert.isTrue(both.endsWith(`\n\n${withRoom}`));
     assert.isBelow(new TextEncoder().encode(both).length, 4000);
   });
 });

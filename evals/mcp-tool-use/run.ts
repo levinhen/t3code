@@ -94,7 +94,7 @@ import { transportFailure } from "../../apps/server/src/peer/PeerMcpClient.ts";
 import { proxyConfig } from "../shared/proxy.ts";
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.ts";
 import { type BackgroundWait, makeBackgroundWait } from "./backgroundWait.ts";
-import { RoomCaseSetup, roomDeliveryPrompt, roomResult } from "./rooms.ts";
+import { RoomCaseSetup, roomDeliveryPrompt, roomNoticeContext, roomResult } from "./rooms.ts";
 import { DeviceExpect, gradeDevice } from "./device-grading.ts";
 import { FileLinksExpect, gradeFileLinks } from "./file-link-grading.ts";
 import {
@@ -620,10 +620,11 @@ const visibleT3Tools = (options: {
   );
 
 /** What T3's runtime policy gives a task group's thread with no other folders. */
-const sharedWorkspace = (sharedFolder: string) => ({
+const sharedWorkspace = (sharedFolder: string, roomMember?: boolean) => ({
   folders: [],
   extraRoots: [sharedFolder],
   sharedFolder,
+  ...(roomMember === true ? { roomMember: true } : {}),
 });
 
 /**
@@ -637,6 +638,7 @@ const claudeQueryOptions = (
   browser = true,
   agentFeedback: Contracts.AgentFeedbackMode = "off",
   sharedFolder?: string,
+  roomMember = false,
 ) => {
   // Refs whose text follows a capability read its flag; older ones ignore it.
   const input: Parameters<typeof makeClaudeQueryOptions>[0] & {
@@ -651,7 +653,7 @@ const claudeQueryOptions = (
     agentFeedback,
     deviceToolsAvailable: device,
     browserToolsAvailable: browser,
-    ...(sharedFolder === undefined ? {} : { workspace: sharedWorkspace(sharedFolder) }),
+    ...(sharedFolder === undefined ? {} : { workspace: sharedWorkspace(sharedFolder, roomMember) }),
   };
   return makeClaudeQueryOptions(input);
 };
@@ -663,8 +665,16 @@ export const t3SystemAppend = (
   browser = true,
   agentFeedback: Contracts.AgentFeedbackMode = "off",
   sharedFolder?: string,
+  roomMember = false,
 ) => {
-  const { systemPrompt } = claudeQueryOptions(model, device, browser, agentFeedback, sharedFolder);
+  const { systemPrompt } = claudeQueryOptions(
+    model,
+    device,
+    browser,
+    agentFeedback,
+    sharedFolder,
+    roomMember,
+  );
   if (isRecord(systemPrompt) && systemPrompt.type === "preset" && systemPrompt.append) {
     return systemPrompt.append;
   }
@@ -782,6 +792,8 @@ export const buildBase = (
     .toSorted()
     .join("\n");
   const { model } = options;
+  const roomMember =
+    options.room === true && options.subagent !== true && options.nativeSubagent !== true;
   const append = options.nativeSubagent
     ? ""
     : forArm(
@@ -791,6 +803,7 @@ export const buildBase = (
           options.browserAccess,
           options.agentFeedback,
           options.sharedFolder,
+          roomMember,
         ),
         options.arm,
       );
@@ -918,7 +931,10 @@ const buildCodexBase = (
   if (options.sharedFolder !== undefined) {
     const workspace = buildWorkspaceInstructions({
       cwd: null,
-      workspace: sharedWorkspace(options.sharedFolder),
+      workspace: sharedWorkspace(
+        options.sharedFolder,
+        options.room === true && options.subagent !== true,
+      ),
     });
     input.push(message(`<t3_code_workspace>${workspace}</t3_code_workspace>`));
   }
@@ -1324,7 +1340,21 @@ export const buildMessages = (sample: Sample) => {
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
-  if (casePrompt !== "") push("user", text(role === "delegated-child" ? childPrompt() : prompt));
+  const directRoomNotice =
+    testCase.setup.room !== undefined && testCase.setup.room.triggers === undefined
+      ? roomNoticeContext(testCase.setup.room, {
+          roomMember: role === "top" && sideChat === undefined,
+        })
+      : null;
+  if (casePrompt !== "") {
+    push(
+      "user",
+      ...(directRoomNotice === null
+        ? []
+        : [text(`<external_room_notice>${directRoomNotice}</external_room_notice>`)]),
+      text(role === "delegated-child" ? childPrompt() : prompt),
+    );
+  }
   // Claude Code gives a subagent its SubagentStart hooks' context as a reminder after the task.
   if (native && base.subagentContext) {
     push("user", reminder(`SubagentStart hook additional context: ${base.subagentContext}`));

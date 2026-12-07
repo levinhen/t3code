@@ -114,7 +114,7 @@ const handlers = {
         message:
           notice.text.length === 0
             ? `The room notice is empty (revision ${notice.revision}).`
-            : `The room notice is at revision ${notice.revision}. Members get it with their next room message.`,
+            : `The room notice is at revision ${notice.revision}. Threads in the task group get it on their next turn.`,
       };
     }),
   ),

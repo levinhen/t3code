@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import {
+  isDelegatedAppThread,
   isListedThreadLineage,
   type OrchestrationV2AppThread,
   type TaskGroupId,
@@ -15,13 +16,22 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
+import * as RoomStore from "../room/RoomStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as TaskGroupStore from "./TaskGroupStore.ts";
+
+export type TaskGroupThreadRef = Pick<
+  OrchestrationV2AppThread,
+  "taskGroupId" | "lineage" | "delegatedFrom"
+> &
+  Partial<Pick<OrchestrationV2AppThread, "deletedAt" | "archivedAt">>;
 
 export interface SharedFolder {
   readonly path: string;
   /** `path` and its real path: agents are told the first, sandboxes check the second. */
   readonly roots: ReadonlyArray<string>;
+  /** True when `thread` itself is a member of the group's open room (`room_*` tools are offered). */
+  readonly roomMember?: boolean;
 }
 
 export class TaskGroupFolders extends Context.Service<
@@ -31,9 +41,7 @@ export class TaskGroupFolders extends Context.Service<
      * The folder an open task group's threads share. Subagents and side chats share their root
      * thread's. Null outside an open group, or when the folder cannot be made.
      */
-    readonly forThread: (
-      thread: Pick<OrchestrationV2AppThread, "taskGroupId" | "lineage">,
-    ) => Effect.Effect<SharedFolder | null>;
+    readonly forThread: (thread: TaskGroupThreadRef) => Effect.Effect<SharedFolder | null>;
     /** Makes the group's folder, so the user can open it before any agent writes there. */
     readonly ensure: (taskGroupId: TaskGroupId) => Effect.Effect<void>;
     /** Deletes the group's folder, as archiving or deleting the group does. */
@@ -56,6 +64,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const taskGroups = yield* TaskGroupStore.TaskGroupStore;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const rooms = yield* Effect.serviceOption(RoomStore.RoomStore);
   const root = taskGroupFoldersRoot(config.stateDir, path);
   const folderOf = (taskGroupId: TaskGroupId) => path.join(root, folderName(taskGroupId));
 
@@ -68,8 +77,15 @@ const make = Effect.gen(function* () {
     return rootThread?.taskGroupId ?? null;
   });
 
+  const isEligibleRoomMember = (thread: TaskGroupThreadRef): boolean =>
+    thread.taskGroupId != null &&
+    (thread.deletedAt ?? null) === null &&
+    (thread.archivedAt ?? null) === null &&
+    isListedThreadLineage(thread.lineage) &&
+    !isDelegatedAppThread(thread);
+
   const forThread = Effect.fn("TaskGroupFolders.forThread")(
-    function* (thread: Pick<OrchestrationV2AppThread, "taskGroupId" | "lineage">) {
+    function* (thread: TaskGroupThreadRef) {
       const taskGroupId = yield* groupOf(thread);
       if (taskGroupId === null) return null;
       const group = yield* taskGroups.getShell(taskGroupId);
@@ -77,7 +93,16 @@ const make = Effect.gen(function* () {
       const folder = folderOf(taskGroupId);
       yield* fs.makeDirectory(folder, { recursive: true });
       const real = yield* fs.realPath(folder);
-      return { path: folder, roots: [...new Set([folder, real])] } satisfies SharedFolder;
+      const roomMember =
+        isEligibleRoomMember(thread) &&
+        Option.isSome(rooms) &&
+        (yield* rooms.value.getState(taskGroupId).pipe(Effect.orElseSucceed(() => null)))
+          ?.status === "open";
+      return {
+        path: folder,
+        roots: [...new Set([folder, real])],
+        ...(roomMember ? { roomMember: true } : {}),
+      } satisfies SharedFolder;
     },
     Effect.catch((cause) =>
       Effect.logWarning("Could not prepare the task group's shared folder.", cause).pipe(

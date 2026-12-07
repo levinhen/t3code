@@ -775,6 +775,43 @@ it("lists link tools only while a case turns the beta on, and sends chips as T3 
   assert.include(prompt?.text, "environmentId: environment-vps");
 });
 
+it("injects room notice instructions and external_room_notice on direct turns in a task group", () => {
+  const sharedFolder = "/home/user/.t3/userdata/task-groups/g1";
+  const base = buildBase(template, {
+    model: "claude-opus-5-5",
+    keepUserInstructions: false,
+    room: true,
+    sharedFolder,
+  });
+  const systemText = base.system.map((b) => String(b.text)).join("\n");
+  assert.include(systemText, "room_set_notice");
+  assert.include(systemText, "expectedRevision: 0");
+
+  const withNotice: McpToolUseCase = {
+    ...childCase,
+    setup: {
+      role: "top",
+      sharedFolder,
+      room: {
+        title: "Webhooks",
+        you: "dev",
+        members: [
+          { handle: "dev", model: "claude-opus-5-5", workspace: "project checkout", writer: true },
+        ],
+        messages: [],
+        notice: { text: "Entry: src/webhooks/worker.ts", revision: 2 },
+      },
+    },
+    prompt: "Add Retry-After handling.",
+  };
+  const lastContent = buildMessages(makeSample(withNotice, base)).at(-1)?.content ?? [];
+  assert.equal(
+    lastContent.at(-2)?.text,
+    "<external_room_notice>Room notice (revision 2; room_set_notice changes it):\nEntry: src/webhooks/worker.ts</external_room_notice>",
+  );
+  assert.equal(lastContent.at(-1)?.text, "Add Retry-After handling.");
+});
+
 it("replays earlier capability results with the model under test as the caller", () => {
   const base = buildBase(template, { model: "claude-opus-5-5", keepUserInstructions: false });
   const capabilities = {

@@ -61,6 +61,8 @@ export const ProviderAdapterV2RuntimeWorkspace = Schema.Struct({
   extraRoots: Schema.Array(Schema.String),
   /** The folder the thread's task group shares; `extraRoots` already grants it. */
   sharedFolder: Schema.optional(Schema.String),
+  /** True while the thread is a member of its task group's open room (`room_*` tools are offered). */
+  roomMember: Schema.optional(Schema.Boolean),
 });
 export type ProviderAdapterV2RuntimeWorkspace = typeof ProviderAdapterV2RuntimeWorkspace.Type;
 

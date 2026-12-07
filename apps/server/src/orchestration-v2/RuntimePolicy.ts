@@ -208,7 +208,12 @@ export const layerFromProjectStore: Layer.Layer<
                   extraRoots: [
                     ...new Set([...(workspace?.extraRoots ?? []), ...(sharedFolder?.roots ?? [])]),
                   ],
-                  ...(sharedFolder === null ? {} : { sharedFolder: sharedFolder.path }),
+                  ...(sharedFolder === null
+                    ? {}
+                    : {
+                        sharedFolder: sharedFolder.path,
+                        ...(sharedFolder.roomMember === true ? { roomMember: true } : {}),
+                      }),
                 },
               }),
         });

@@ -11,7 +11,11 @@ import {
   ThreadId,
   roomLeadingMentions,
 } from "@t3tools/contracts";
-import { type RoomWakeOutcome, roomPostedLine } from "@t3tools/provider-core/server/roomDelivery";
+import {
+  formatRoomNoticeContext,
+  type RoomWakeOutcome,
+  roomPostedLine,
+} from "@t3tools/provider-core/server/roomDelivery";
 import * as Schema from "effect/Schema";
 
 import { buildRoomDigest, roomMessageLine } from "../../apps/server/src/room/roomDigest.ts";
@@ -132,6 +136,12 @@ export const roomDeliveryPrompt = (room: RoomCaseSetup): string | undefined => {
   });
 };
 
+/** The room notice block T3 injects into a direct turn's context for a thread in the group. */
+export const roomNoticeContext = (
+  room: RoomCaseSetup,
+  options?: { readonly roomMember?: boolean | undefined },
+): string | null => formatRoomNoticeContext(noticeOf(room), options);
+
 const nextSeq = (room: RoomCaseSetup, posted: number) =>
   Math.max(0, ...room.messages.map((message) => message.seq)) + posted + 1;
 
@@ -187,7 +197,7 @@ export const roomResult = (
     }
     return {
       revision: revision + 1,
-      message: `The room notice is at revision ${revision + 1}. Members get it with their next room message.`,
+      message: `The room notice is at revision ${revision + 1}. Threads in the task group get it on their next turn.`,
     };
   }
   return undefined;

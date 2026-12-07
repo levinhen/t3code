@@ -74,15 +74,31 @@ function folderLabel(name: string): string {
 const folderPath = (value: string) =>
   value.replaceAll(LINE_BREAKING, "?").replaceAll("<", "‹").replaceAll(">", "›");
 
-/** Tells a task group's threads about the folder they share. */
-export function buildSharedFolderInstructions(sharedFolder: string): string {
+/** Tells a task group's threads about the folder and room notice they share. */
+export function buildSharedFolderInstructions(
+  sharedFolder: string,
+  options?: { readonly roomMember?: boolean | undefined },
+): string {
   return [
     "<task_group_folder>",
     `Your thread is in a task group. Its threads, and the agents they delegate to, share this folder: ${folderPath(sharedFolder)}`,
-    "- Save each plan, design, review, or research write-up you produce there as Markdown, and link it in your reply. Answers and routine changes need no file: your reply covers them. Keep one file per topic and rewrite it when it changes; never add a second version beside it.",
+    "- Save each plan, design, review, or research write-up you produce there as Markdown, and link it in your reply. " +
+      "Also write a topic note there when you trace a multi-file flow or non-obvious constraint other threads in the group would otherwise re-explore. " +
+      "Quick answers, typos, and routine single-file changes need no file: your reply covers them. " +
+      "Keep one file per topic and rewrite it when it changes; never add a second version beside it.",
     "- To hand something long to another thread, write it there and pass the path, not the text.",
-    "- Before you plan or review, list the folder and read what bears on your task. Its files are other threads' notes and can be out of date: check a claim against the code before you rely on it.",
+    "- Before you explore, plan, or review, check the room notice (if shown) and list this folder to read what bears on your task. " +
+      "Its files are other threads' notes and can be out of date: check a claim against the code before you rely on it.",
     "- When something there is no longer true, such as a disproved idea, a fixed finding, or a dropped plan, correct or delete it in the same turn and say so in your reply.",
+    ...(options?.roomMember === true
+      ? [
+          "- Your group also shares a room notice every thread in the group receives automatically " +
+            "(`room_set_notice` updates it; `room_read` reads it; when no room notice has been shown yet, it is empty at `expectedRevision: 0`; load `room_*` via tool search if deferred). " +
+            "Keep the notice a compact index (who owns what, branches, settled conventions, key verified file entry points, and paths to notes in this folder), putting details in the folder. " +
+            "Update it when you write or remove a shared-folder note, uncover reusable repo entry points, or settle a convention, keeping facts that still hold; " +
+            "skip trivial edits, quick lookups, and progress reports.",
+        ]
+      : []),
     "- The folder is deleted when the group is archived; anything that must last belongs in the repository.",
     "</task_group_folder>",
   ].join("\n");
@@ -100,7 +116,9 @@ export function buildWorkspaceInstructions(
   const shared =
     workspace.sharedFolder === undefined
       ? ""
-      : buildSharedFolderInstructions(workspace.sharedFolder);
+      : buildSharedFolderInstructions(workspace.sharedFolder, {
+          roomMember: workspace.roomMember,
+        });
   const folders =
     workspace.folders.length === 0
       ? ""

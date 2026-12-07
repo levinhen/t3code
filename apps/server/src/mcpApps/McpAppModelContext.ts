@@ -58,7 +58,7 @@ export const forProvider = Effect.fn("McpAppModelContext.forProvider")(function*
     // The item id alone is unique and needs no escaping; server and
     // tool names are free text that would break the tag Codex wraps
     // the context in.
-    key: `mcp_app_${entry.itemId.replace(/[^\w.-]/g, "_")}`,
+    key: entry.server === "" ? entry.itemId : `mcp_app_${entry.itemId.replace(/[^\w.-]/g, "_")}`,
     text: entry.text,
     updatedAt: entry.updatedAt,
   }));

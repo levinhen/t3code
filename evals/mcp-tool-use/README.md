@@ -322,7 +322,7 @@ After the change, the first reference to a file is an absolute link. The remaini
 
 ## Task group folder cases
 
-`cases/task-group-folder.ndjson` checks how a thread in a task group uses the folder the group shares. With `setup.sharedFolder`, T3's text names that folder in a `<task_group_folder>` block, as it does for a grouped thread. Two `bad` cases want a write: a plan another thread will review, and a review finding the turn fixes, which must be corrected in the shared review. Two controls, a quick question and a one-line edit, must leave the folder alone. The cases come from the shared folder design (2026-12-02).
+`cases/task-group-folder.ndjson` checks how a thread in a task group uses the folder the group shares, and how a member of an open room pairs detailed folder notes with a compact index in `room_set_notice` on direct turns. With `setup.sharedFolder`, T3's text names that folder in a `<task_group_folder>` block, as it does for a grouped thread; when `setup.room` is also present, the block includes the room-notice guidance and direct turns receive `<external_room_notice>` once a notice exists. Four `bad` cases want writes: a plan another thread will review, a review finding the turn fixes (corrected in the shared review), a multi-file exploration in an open-room group (details saved to the folder and indexed in `room_set_notice`), and a shared-folder plan in an open-room group (plan path added to `room_set_notice` while keeping existing facts). Three controls (a quick question, a one-line edit, and a typo fix in an open-room group) must leave the folder and notice alone. The original four cases come from the shared folder design (2026-12-02).
 
 ### Results
 

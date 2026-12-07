@@ -126,6 +126,8 @@ export class RoomService extends Context.Service<
     readonly reconcileThread: (threadId: ThreadId) => Effect.Effect<void>;
     /** Whether the thread is a member of an open room now, for listing room tools. */
     readonly isMember: (threadId: ThreadId) => boolean;
+    /** Like `isMember`, reconciling a grouped thread first when its join signal has not run yet. */
+    readonly checkMember?: (threadId: ThreadId) => Effect.Effect<boolean>;
     /** Whether the thread's history, or that of a thread it was forked from, has room messages. */
     readonly hasRoomHistory: (threadId: ThreadId) => Effect.Effect<boolean>;
     /** For the delivery worker: wait until something may be deliverable. */
@@ -564,12 +566,27 @@ const make = Effect.gen(function* () {
   });
 
   const requireMember = Effect.fn("RoomService.requireMember")(function* (threadId: ThreadId) {
-    const member = yield* store.memberOf(threadId).pipe(Effect.mapError(unavailable(NOT_A_MEMBER)));
+    let member = yield* store.memberOf(threadId).pipe(Effect.mapError(unavailable(NOT_A_MEMBER)));
+    if (member === null) {
+      yield* reconcileThread(threadId);
+      member = yield* store.memberOf(threadId).pipe(Effect.mapError(unavailable(NOT_A_MEMBER)));
+    }
     if (member === null) {
       return yield* new RoomError({ roomId: NOT_A_MEMBER, reason: "not-member" });
     }
     return member;
   });
+
+  const checkMember = Effect.fn("RoomService.checkMember")(
+    function* (threadId: ThreadId) {
+      if (members.has(threadId)) return true;
+      const shell = yield* threads.getShell(threadId);
+      if (eligibleRoomOf(shell) === null) return false;
+      yield* reconcileThread(threadId);
+      return members.has(threadId);
+    },
+    Effect.orElseSucceed(() => false),
+  );
 
   /** Whether a wake can join the member's running turn: this room's, for this generation, steerable. */
   const joinsRoomTurn = Effect.fn("RoomService.joinsRoomTurn")(
@@ -988,6 +1005,7 @@ const make = Effect.gen(function* () {
     }),
     reconcileThread,
     isMember: (threadId) => members.has(threadId),
+    checkMember,
     hasRoomHistory,
     awaitWork: Queue.take(work),
     requestWork,

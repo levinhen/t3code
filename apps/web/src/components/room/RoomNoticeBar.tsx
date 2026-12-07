@@ -85,7 +85,7 @@ export function RoomNoticeBar(props: {
           value={draft.text}
           maxLength={ROOM_NOTICE_MAX_CHARS}
           aria-label={gt`Room notice`}
-          placeholder={gt`What every member should keep in mind: who does what, branches, decisions.`}
+          placeholder={gt`Compact shared index: who does what, branches, key files, shared-folder notes.`}
           onChange={(event) => props.onDraftChange({ ...draft, text: event.target.value })}
           onKeyDown={(event) => {
             if (event.key === "Escape") props.onDraftChange(null);
@@ -98,10 +98,14 @@ export function RoomNoticeBar(props: {
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 text-xs text-muted-foreground">
             {notice.revision === draft.revision ? (
-              <T>Members get the notice with each room message. Saving wakes no one.</T>
+              <T>
+                Threads in the task group get the notice on their next turn. Saving wakes no one.
+              </T>
             ) : (
               <span className="text-warning-foreground">
-                <T>Someone changed the notice while you edited it. Saving replaces their version.</T>
+                <T>
+                  Someone changed the notice while you edited it. Saving replaces their version.
+                </T>
               </span>
             )}
           </p>

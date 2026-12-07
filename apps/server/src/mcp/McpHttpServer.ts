@@ -467,7 +467,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const room =
       limited.thread !== undefined &&
       Option.isSome(rooms) &&
-      rooms.value.isMember(limited.thread.threadId);
+      (rooms.value.checkMember !== undefined
+        ? yield* rooms.value.checkMember(limited.thread.threadId)
+        : rooms.value.isMember(limited.thread.threadId));
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
