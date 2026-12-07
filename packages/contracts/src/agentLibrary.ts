@@ -5,7 +5,8 @@ import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 /**
  * The agent library: skills, shared instructions and MCP servers kept once and handed to each
  * provider in the form it reads natively. Skills live in `~/.agents/skills`, which Codex and
- * Cursor read themselves; Claude and Antigravity get a link in their own skills folder.
+ * Cursor read themselves; Claude and Antigravity get a link in their own skills folder. Shared
+ * instructions live in `~/.agents/AGENTS.md`, copied into each turned-on provider's own file.
  */
 
 export const AGENT_LIBRARY_DRIVERS = ["claudeAgent", "codex", "cursor", "antigravity"] as const;
@@ -89,11 +90,54 @@ export type AgentLibraryRemoveSkillResult = typeof AgentLibraryRemoveSkillResult
 export const AgentLibraryLinkSkillsInput = Schema.Struct({});
 export type AgentLibraryLinkSkillsInput = typeof AgentLibraryLinkSkillsInput.Type;
 
+/** Longest shared instructions T3 Code edits; providers load them into every session. */
+export const AGENT_LIBRARY_INSTRUCTIONS_MAX_LENGTH = 100_000;
+
+/**
+ * One provider's copy of the shared instructions, in the global instructions file it reads.
+ * `off`: no T3 Code copy there. `stale`: the copy differs from the shared file.
+ */
+export const AgentLibraryInstructionsTarget = Schema.Struct({
+  driver: AgentLibraryDriver,
+  path: TrimmedNonEmptyString,
+  state: Schema.Literals(["off", "synced", "stale"]),
+});
+export type AgentLibraryInstructionsTarget = typeof AgentLibraryInstructionsTarget.Type;
+
+export const AgentLibraryInstructions = Schema.Struct({
+  path: TrimmedNonEmptyString,
+  content: Schema.String,
+  installed: Schema.Array(AgentLibraryDriver),
+  targets: Schema.Array(AgentLibraryInstructionsTarget),
+});
+export type AgentLibraryInstructions = typeof AgentLibraryInstructions.Type;
+
+export const AgentLibraryInstructionsGetInput = Schema.Struct({});
+export type AgentLibraryInstructionsGetInput = typeof AgentLibraryInstructionsGetInput.Type;
+
+export const AgentLibrarySaveInstructionsInput = Schema.Struct({
+  content: Schema.String.check(Schema.isMaxLength(AGENT_LIBRARY_INSTRUCTIONS_MAX_LENGTH)),
+});
+export type AgentLibrarySaveInstructionsInput = typeof AgentLibrarySaveInstructionsInput.Type;
+
+export const AgentLibrarySetInstructionsTargetInput = Schema.Struct({
+  driver: AgentLibraryDriver,
+  enabled: Schema.Boolean,
+});
+export type AgentLibrarySetInstructionsTargetInput =
+  typeof AgentLibrarySetInstructionsTargetInput.Type;
+
+export const AgentLibrarySyncInstructionsInput = Schema.Struct({});
+export type AgentLibrarySyncInstructionsInput = typeof AgentLibrarySyncInstructionsInput.Type;
+
 export class AgentLibraryError extends Schema.TaggedError<AgentLibraryError>()(
   "AgentLibraryError",
   {
-    /** `missing`: no such skill there. `taken`: the library already has the name. */
-    reason: Schema.Literals(["missing", "taken", "filesystem", "settings"]),
+    /**
+     * `missing`: no such skill or provider there. `taken`: the library already has the name.
+     * `tooLarge`: an instructions file past what T3 Code edits.
+     */
+    reason: Schema.Literals(["missing", "taken", "tooLarge", "filesystem", "settings"]),
     /** The skill folder or file the failure is about, for the client's message. */
     subject: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),

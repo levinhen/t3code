@@ -3,8 +3,11 @@ import {
   AgentLibraryError,
   type AgentLibraryCollectSkillInput,
   type AgentLibraryDriver,
+  type AgentLibraryInstructions,
   type AgentLibraryRemoveSkillInput,
   type AgentLibraryRemoveSkillResult,
+  type AgentLibrarySaveInstructionsInput,
+  type AgentLibrarySetInstructionsTargetInput,
   type AgentLibrarySkills,
   ProviderDriverKind,
   type ServerSettings,
@@ -23,6 +26,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as ServerConfig from "../config.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettingsModule from "../serverSettings.ts";
+import * as SharedInstructions from "./sharedInstructions.ts";
 import * as SkillLibrary from "./skillLibrary.ts";
 
 export class AgentLibrary extends Context.Service<
@@ -36,6 +40,14 @@ export class AgentLibrary extends Context.Service<
       input: AgentLibraryRemoveSkillInput,
     ) => Effect.Effect<AgentLibraryRemoveSkillResult, AgentLibraryError>;
     readonly linkSkills: Effect.Effect<void, AgentLibraryError>;
+    readonly readInstructions: Effect.Effect<AgentLibraryInstructions, AgentLibraryError>;
+    readonly saveInstructions: (
+      input: AgentLibrarySaveInstructionsInput,
+    ) => Effect.Effect<void, AgentLibraryError>;
+    readonly setInstructionsTarget: (
+      input: AgentLibrarySetInstructionsTargetInput,
+    ) => Effect.Effect<void, AgentLibraryError>;
+    readonly syncInstructions: Effect.Effect<void, AgentLibraryError>;
   }
 >()("t3/agentLibrary/AgentLibrary") {}
 
@@ -50,8 +62,8 @@ function configuredHome(settings: ServerSettings, driver: AgentLibraryDriver, ho
     : undefined;
 }
 
-/** Each provider's folders as its default instance uses them. */
-export const resolveSkillLibraryLayout = Effect.fn("AgentLibrary.resolveLayout")(function* (
+/** Each provider's folders and files as its default instance uses them. */
+export const resolveLayout = Effect.fn("AgentLibrary.resolveLayout")(function* (
   settings: ServerSettings,
   stateDir: string,
 ) {
@@ -77,7 +89,7 @@ export const resolveSkillLibraryLayout = Effect.fn("AgentLibrary.resolveLayout")
   const installed = yield* Effect.filter(AGENT_LIBRARY_DRIVERS, (driver) =>
     fs.exists(homes[driver]).pipe(Effect.orElseSucceed(() => false)),
   );
-  return {
+  const skills: SkillLibrary.SkillLibraryLayout = {
     library: path.join(home, ".agents", "skills"),
     trash: path.join(stateDir, "agent-library", "trash"),
     folders: {
@@ -90,7 +102,20 @@ export const resolveSkillLibraryLayout = Effect.fn("AgentLibrary.resolveLayout")
       ],
     },
     installed,
-  } satisfies SkillLibrary.SkillLibraryLayout;
+  };
+  // Cursor has no global instructions file; it loads `.cursor/rules` from the project's folder
+  // and every folder above it, so this rule reaches projects under the home folder.
+  const instructions: SharedInstructions.SharedInstructionsLayout = {
+    shared: path.join(home, ".agents", "AGENTS.md"),
+    targets: {
+      claudeAgent: path.join(claudeHome, "CLAUDE.md"),
+      codex: path.join(codexHome, "AGENTS.md"),
+      cursor: path.join(cursorHome, "rules", "t3code-shared.mdc"),
+      antigravity: path.join(geminiHome, "GEMINI.md"),
+    },
+    installed,
+  };
+  return { skills, instructions };
 });
 
 export const make = Effect.gen(function* () {
@@ -101,10 +126,12 @@ export const make = Effect.gen(function* () {
   // Moves and links read a folder, then change it; one at a time keeps that read current.
   const lock = yield* Semaphore.make(1);
 
-  const layout = settingsService.getSettings.pipe(
+  const layouts = settingsService.getSettings.pipe(
     Effect.mapError((cause) => new AgentLibraryError({ reason: "settings", cause })),
-    Effect.flatMap((settings) => resolveSkillLibraryLayout(settings, config.stateDir)),
+    Effect.flatMap((settings) => resolveLayout(settings, config.stateDir)),
   );
+  const layout = Effect.map(layouts, (current) => current.skills);
+  const instructionsLayout = Effect.map(layouts, (current) => current.instructions);
 
   // Providers rescan their skills on their own schedule; ask now so composers catch up.
   const rescan = (drivers: ReadonlyArray<AgentLibraryDriver>) =>
@@ -121,6 +148,10 @@ export const make = Effect.gen(function* () {
         Effect.tap(() => rescan(AGENT_LIBRARY_DRIVERS)),
         Effect.provide(services),
       );
+  // Sessions read instructions files when they start; nothing to rescan.
+  const write = <A>(
+    effect: Effect.Effect<A, AgentLibraryError, FileSystem.FileSystem | Path.Path>,
+  ) => lock.withPermits(1)(effect).pipe(Effect.provide(services));
 
   return AgentLibrary.of({
     listSkills: Effect.gen(function* () {
@@ -145,6 +176,27 @@ export const make = Effect.gen(function* () {
     linkSkills: mutate(Effect.flatMap(layout, SkillLibrary.linkSkills)).pipe(
       Effect.withSpan("AgentLibrary.linkSkills"),
     ),
+    readInstructions: Effect.flatMap(instructionsLayout, SharedInstructions.readInstructions).pipe(
+      Effect.provide(services),
+      Effect.withSpan("AgentLibrary.readInstructions"),
+    ),
+    saveInstructions: Effect.fn("AgentLibrary.saveInstructions")(function* (input) {
+      yield* write(
+        Effect.flatMap(instructionsLayout, (current) =>
+          SharedInstructions.saveShared(current, input.content),
+        ),
+      );
+    }),
+    setInstructionsTarget: Effect.fn("AgentLibrary.setInstructionsTarget")(function* (input) {
+      yield* write(
+        Effect.flatMap(instructionsLayout, (current) =>
+          SharedInstructions.setTarget(current, input.driver, input.enabled),
+        ),
+      );
+    }),
+    syncInstructions: write(
+      Effect.flatMap(instructionsLayout, SharedInstructions.syncTargets),
+    ).pipe(Effect.withSpan("AgentLibrary.syncInstructions")),
   });
 });
 

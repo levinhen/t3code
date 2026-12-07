@@ -31,6 +31,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.agentLibrarySkillsCollect]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibrarySkillsRemove]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibrarySkillsLink]: AuthSettingsWriteScope,
+  [WS_METHODS.agentLibraryInstructionsSave]: AuthSettingsWriteScope,
+  [WS_METHODS.agentLibraryInstructionsSetTarget]: AuthSettingsWriteScope,
+  [WS_METHODS.agentLibraryInstructionsSync]: AuthSettingsWriteScope,
   // Restarts the server, as an update does.
   [WS_METHODS.serverReclaimDatabaseSpace]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverCheckOtlpEndpoint]: AuthSettingsWriteScope,

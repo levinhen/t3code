@@ -1599,6 +1599,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     environmentOnly: true,
   },
   {
+    id: "agent-library-instructions",
+    title: msg("Shared instructions"),
+    to: "/settings/agent-library",
+    searchTerms: [
+      msg("global instructions agents.md claude.md gemini.md rules memory all providers"),
+    ],
+    environmentOnly: true,
+  },
+  {
     id: "saved-secrets",
     title: msg("Saved secrets"),
     to: "/settings/secrets",

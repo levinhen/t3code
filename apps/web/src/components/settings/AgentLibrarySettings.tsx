@@ -9,6 +9,7 @@ import {
   AGENT_LIBRARY_DRIVERS,
   type AgentLibraryDriver,
   type AgentLibraryExtraSkill,
+  type AgentLibraryInstructionsTarget,
   type AgentLibrarySkill,
   type AgentLibrarySkills,
   type EnvironmentId,
@@ -40,6 +41,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Skeleton } from "../ui/skeleton";
 import { Switch } from "../ui/switch";
+import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -112,6 +114,11 @@ export function AgentLibrarySettingsPanel() {
     <SettingsPageContainer>
       <SkillLibrary
         key={environment.environmentId}
+        environmentId={environment.environmentId}
+        readOnly={projectScoped}
+      />
+      <SharedInstructions
+        key={`instructions:${environment.environmentId}`}
         environmentId={environment.environmentId}
         readOnly={projectScoped}
       />
@@ -499,5 +506,201 @@ function ExtraSkills({ extras }: { readonly extras: ReadonlyArray<AgentLibraryEx
         />
       ))}
     </FoldedSettingsSection>
+  );
+}
+
+function SharedInstructions({
+  environmentId,
+  readOnly,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly readOnly: boolean;
+}) {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const messages = useMessages();
+  const canManage = useAtomValue(
+    agentLibraryEnvironment.saveInstructions.permissionAtom(environmentId),
+  );
+  const query = useEnvironmentQuery(
+    agentLibraryEnvironment.instructions({ environmentId, input: {} }),
+  );
+  const save = useAtomCommand(agentLibraryEnvironment.saveInstructions, { reportFailure: false });
+  const sync = useAtomCommand(agentLibraryEnvironment.syncInstructions, { reportFailure: false });
+  // Null until edited, so a change made outside T3 Code shows up while nothing is typed.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const editable = canManage && !readOnly;
+  const data = query.data;
+
+  if (data === null) {
+    return (
+      <SettingsSection {...setting("agent-library-instructions")}>
+        {query.error !== null ? (
+          <SettingsRow
+            title={gt`Could not load the shared instructions`}
+            description={agentLibraryFailureMessage(query.failure, messages)}
+            control={
+              <Button size="xs" variant="outline" onClick={query.refresh}>
+                <T>Retry</T>
+              </Button>
+            }
+          />
+        ) : (
+          <div className="grid gap-3 px-4 py-3">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        )}
+      </SettingsSection>
+    );
+  }
+
+  const text = draft ?? data.content;
+  const dirty = draft !== null && draft !== data.content;
+  const stale = data.targets.filter((target) => target.state === "stale").length;
+  const saveDraft = async () => {
+    if (draft === null) return;
+    setSaving(true);
+    const result = await save({ environmentId, input: { content: draft } });
+    setSaving(false);
+    if (result._tag === "Failure") {
+      reportFailure(
+        gt`Could not save the shared instructions`,
+        squashAtomCommandFailure(result),
+        messages,
+      );
+      return;
+    }
+    setDraft(null);
+  };
+  const syncAll = async () => {
+    const result = await sync({ environmentId, input: {} });
+    if (result._tag === "Failure") {
+      reportFailure(gt`Could not update the copies`, squashAtomCommandFailure(result), messages);
+    }
+  };
+
+  return (
+    <SettingsSection {...setting("agent-library-instructions")}>
+      <SettingsRow
+        title={<span className="font-mono text-sm wrap-anywhere">{data.path}</span>}
+        description={
+          <T>
+            Each provider turned on below gets a copy in its own instructions file, between T3 Code
+            markers; the rest of that file stays as it is. New agent sessions read it.
+          </T>
+        }
+        control={
+          editable && stale > 0 ? (
+            <Button size="xs" variant="outline" onClick={() => void syncAll()}>
+              <T>Update copies</T>
+            </Button>
+          ) : null
+        }
+      >
+        <div className="max-w-2xl space-y-2 pb-3">
+          <Textarea
+            value={text}
+            readOnly={!editable}
+            onChange={(event) => setDraft(event.target.value)}
+            rows={6}
+            aria-label={gt`Shared instructions`}
+            placeholder={gt`Instructions every agent should follow, such as how you like answers written.`}
+          />
+          {editable && dirty ? (
+            <div className="flex justify-end gap-2">
+              <Button size="xs" variant="ghost" onClick={() => setDraft(null)} disabled={saving}>
+                <T>Discard</T>
+              </Button>
+              <Button size="xs" onClick={() => void saveDraft()} disabled={saving}>
+                <T>Save</T>
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </SettingsRow>
+      {data.targets.map((target) => (
+        <InstructionsTargetRow
+          key={target.driver}
+          environmentId={environmentId}
+          target={target}
+          installed={data.installed.includes(target.driver)}
+          editable={editable}
+        />
+      ))}
+    </SettingsSection>
+  );
+}
+
+function InstructionsTargetRow({
+  environmentId,
+  target,
+  installed,
+  editable,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly target: AgentLibraryInstructionsTarget;
+  readonly installed: boolean;
+  readonly editable: boolean;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const setTarget = useAtomCommand(agentLibraryEnvironment.setInstructionsTarget, {
+    reportFailure: false,
+  });
+  const name = DRIVER_NAMES[target.driver];
+  const setEnabled = async (enabled: boolean) => {
+    const result = await setTarget({ environmentId, input: { driver: target.driver, enabled } });
+    if (result._tag === "Failure") {
+      reportFailure(
+        enabled ? gt`Could not turn on ${{ name }}` : gt`Could not turn off ${{ name }}`,
+        squashAtomCommandFailure(result),
+        messages,
+      );
+    }
+  };
+
+  return (
+    <SettingsRow
+      title={
+        <span className="flex items-center gap-2">
+          <DriverLogo driver={target.driver} muted={!installed} />
+          {name}
+        </span>
+      }
+      description={
+        installed ? (
+          <>
+            <span className="font-mono wrap-anywhere">{target.path}</span>
+            {target.driver === "cursor" ? (
+              <span className="block">
+                <T>
+                  Cursor has no global instructions file; this rule reaches projects inside your
+                  home folder.
+                </T>
+              </span>
+            ) : null}
+          </>
+        ) : (
+          <T>Not set up on this machine.</T>
+        )
+      }
+      control={
+        <>
+          {target.state === "stale" ? (
+            <span className="text-xs text-warning-foreground">
+              <T>Out of date</T>
+            </span>
+          ) : null}
+          <Switch
+            checked={target.state !== "off"}
+            disabled={!editable || (!installed && target.state === "off")}
+            onCheckedChange={(checked) => void setEnabled(checked)}
+            aria-label={gt`Give ${{ name }} the shared instructions`}
+          />
+        </>
+      }
+    />
   );
 }

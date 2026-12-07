@@ -85,6 +85,18 @@ The switch beside each skill sets `"disabledSkills"`, which hides skills from ag
 environment: `"disabledSkills": ["grill-me"]`. Use each skill's exact name. Only Claude, Codex and
 OpenCode apply it; other agents have no way to hide one skill, so they can still use it.
 
+## Shared instructions
+
+**Settings → Skills & MCP → Shared instructions** edits `~/.agents/AGENTS.md`, instructions for
+every agent. Turn a provider on to give it a copy in the instructions file it already reads:
+`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, or `~/.gemini/GEMINI.md` for Antigravity. The copy sits
+between `T3 CODE SHARED INSTRUCTIONS` markers, and T3 Code never changes the rest of the file.
+Turning the provider off removes only the copy. Cursor has no global instructions file, so it gets
+the rule `~/.cursor/rules/t3code-shared.mdc`, which it reads in projects inside your home folder.
+
+Saving updates every copy. If you edit `~/.agents/AGENTS.md` somewhere else, the page marks the
+copies out of date until you choose **Update copies**. Agent sessions read the copy when they start.
+
 ## Per project
 
 Ask an agent to add a server for one project only, or to switch one off there. In the file,

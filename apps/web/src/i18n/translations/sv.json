@@ -6350,6 +6350,12 @@
     ],
     ". Remove one of the two copies first."
   ],
+  "8c2d423a1fa5cb8a": [
+    [
+      "subject"
+    ],
+    " is too large to edit here."
+  ],
   "fa328ed0281ad7ca": [
     "Could not change ",
     [
@@ -26398,6 +26404,30 @@
     ],
     ")"
   ],
+  "881c0865442784d1": "Could not load the shared instructions",
+  "2b451ef73148344d": "Could not save the shared instructions",
+  "a0f7fb87691ec98a": "Could not update the copies",
+  "2ecce43547a431ee": "Shared instructions",
+  "fde8b17a9478956f": "Instructions every agent should follow, such as how you like answers written.",
+  "0bf5a9ecf8fdf3c0": [
+    "Could not turn on ",
+    [
+      "name"
+    ]
+  ],
+  "d38fce8457ceb6f6": [
+    "Could not turn off ",
+    [
+      "name"
+    ]
+  ],
+  "2207a18adad58f4f": [
+    "Give ",
+    [
+      "name"
+    ],
+    " the shared instructions"
+  ],
   "dea28303aabf9903": "Connect an environment to manage the skills its agents use.",
   "145c6e2972c8b09f": [
     "Update T3 Code on ",
@@ -26434,6 +26464,11 @@
   ],
   "d234dc6827effee9": "No provider will see it anymore. The folder moves to T3 Code's trash, and its links in Claude's and Antigravity's skills folders are removed.",
   "84971e17f765464c": "Remove skill",
+  "b6979de9eade0193": "Each provider turned on below gets a copy in its own instructions file, between T3 Code markers; the rest of that file stays as it is. New agent sessions read it.",
+  "2c48f7cd5fe9f09e": "Update copies",
+  "e0fa312b18e3b85c": "Cursor has no global instructions file; this rule reaches projects inside your home folder.",
+  "a63bff215ceda734": "Not set up on this machine.",
+  "3e68fa73a03842e8": "Out of date",
   "2f0c483a5aea8b35": "Grafik",
   "e1ade8e1d15f6e0d": "Nightly-grafik",
   "e37677a15b1dc4dc": "Dev-grafik",
@@ -34786,6 +34821,7 @@
   "ab47918285df4c19": "skills shared library agents folder link move claude codex cursor antigravity",
   "e154b62dcf8d27bc": "Provider skills",
   "5ccd4d55c58d9ea7": "skills only one provider move into library",
+  "7e8a454bd9d071ad": "global instructions agents.md claude.md gemini.md rules memory all providers",
   "7bc5223d35e7c6d7": "Saved secrets",
   "28ca2703d7870058": "api key token password agents search tags keychain vault",
   "14eb6c50836c2a49": "Inject at agent startup",

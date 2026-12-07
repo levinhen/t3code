@@ -4818,6 +4818,12 @@
     ],
     " 的 skill。请先删除其中一份。"
   ],
+  "8c2d423a1fa5cb8a": [
+    [
+      "subject"
+    ],
+    " 太大了，无法在这里编辑。"
+  ],
   "fa328ed0281ad7ca": [
     "无法修改 ",
     [
@@ -23716,6 +23722,31 @@
     ],
     "）"
   ],
+  "881c0865442784d1": "无法加载共享指令",
+  "2b451ef73148344d": "无法保存共享指令",
+  "a0f7fb87691ec98a": "无法更新副本",
+  "2ecce43547a431ee": "共享指令",
+  "fde8b17a9478956f": "每个 agent 都该遵守的指令，比如你希望回答怎么写。",
+  "0bf5a9ecf8fdf3c0": [
+    "无法为 ",
+    [
+      "name"
+    ],
+    " 开启"
+  ],
+  "d38fce8457ceb6f6": [
+    "无法为 ",
+    [
+      "name"
+    ],
+    " 关闭"
+  ],
+  "2207a18adad58f4f": [
+    "把共享指令给 ",
+    [
+      "name"
+    ]
+  ],
   "dea28303aabf9903": "连接一个环境后，就能管理它的 agent 使用的 skill。",
   "145c6e2972c8b09f": [
     "请更新 ",
@@ -23753,6 +23784,11 @@
   ],
   "d234dc6827effee9": "所有 provider 都将看不到它。文件夹会移到 T3 Code 的回收区，Claude 和 Antigravity 的 skill 文件夹里指向它的链接也会被删除。",
   "84971e17f765464c": "删除 skill",
+  "b6979de9eade0193": "下面开启的每个 provider 都会在自己的指令文件里得到一份副本，放在 T3 Code 标记之间；文件的其余内容保持不变。新的 agent 会话会读取它。",
+  "2c48f7cd5fe9f09e": "更新副本",
+  "e0fa312b18e3b85c": "Cursor 没有全局指令文件；这条规则对你主目录下的项目生效。",
+  "a63bff215ceda734": "这台机器上没有配置。",
+  "3e68fa73a03842e8": "已过期",
   "2f0c483a5aea8b35": "背景图",
   "e1ade8e1d15f6e0d": "Nightly 背景图",
   "e37677a15b1dc4dc": "开发版背景图",
@@ -31791,6 +31827,7 @@
   "ab47918285df4c19": "技能 skill 共享库 agent 文件夹 链接 移动 claude codex cursor antigravity",
   "e154b62dcf8d27bc": "Provider 的 skill",
   "5ccd4d55c58d9ea7": "技能 skill 单个 provider 移进共享库",
+  "7e8a454bd9d071ad": "全局指令 agents.md claude.md gemini.md 规则 记忆 所有 provider 共享指令",
   "7bc5223d35e7c6d7": "已保存的密钥",
   "28ca2703d7870058": "api key token password agents search tags keychain vault 密钥 令牌 密码 钥匙串",
   "14eb6c50836c2a49": "启动 Agent 时自动注入",

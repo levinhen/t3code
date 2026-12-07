@@ -18,8 +18,8 @@ import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as Persistence from "../platform/persistence.ts";
 
 /**
- * The environment's shared skills library: what each provider reaches, and the moves and links
- * that change it. Every change refreshes the list.
+ * The environment's agent library: shared skills (what each provider reaches, and the moves and
+ * links that change it) and shared instructions. Every change refreshes what it touched.
  */
 export function createAgentLibraryEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | Persistence.EnvironmentCacheStore | R, E>,
@@ -44,12 +44,42 @@ export function createAgentLibraryEnvironmentAtoms<R, E>(
       onSettled: (target, registry) =>
         Effect.sync(() => registry.refresh(refreshSkills(target.environmentId))),
     });
+  const instructions = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:agent-library:instructions",
+    tag: WS_METHODS.agentLibraryInstructionsGet,
+  });
+  const refreshInstructions = (
+    environmentId: Parameters<typeof instructions>[0]["environmentId"],
+  ) => instructions({ environmentId, input: {} });
+  const instructionsCommand = <Tag extends InstructionsCommandTag>(label: string, tag: Tag) =>
+    createEnvironmentRpcCommand(runtime, {
+      label: `environment-data:agent-library:${label}`,
+      tag,
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+      onSettled: (target, registry) =>
+        Effect.sync(() => registry.refresh(refreshInstructions(target.environmentId))),
+    });
   return {
     skills,
     refreshSkills,
     collectSkill: skillCommand("collect-skill", WS_METHODS.agentLibrarySkillsCollect),
     removeSkill: skillCommand("remove-skill", WS_METHODS.agentLibrarySkillsRemove),
     linkSkills: skillCommand("link-skills", WS_METHODS.agentLibrarySkillsLink),
+    instructions,
+    refreshInstructions,
+    saveInstructions: instructionsCommand(
+      "save-instructions",
+      WS_METHODS.agentLibraryInstructionsSave,
+    ),
+    setInstructionsTarget: instructionsCommand(
+      "set-instructions-target",
+      WS_METHODS.agentLibraryInstructionsSetTarget,
+    ),
+    syncInstructions: instructionsCommand(
+      "sync-instructions",
+      WS_METHODS.agentLibraryInstructionsSync,
+    ),
   };
 }
 
@@ -57,6 +87,11 @@ type SkillCommandTag =
   | typeof WS_METHODS.agentLibrarySkillsCollect
   | typeof WS_METHODS.agentLibrarySkillsRemove
   | typeof WS_METHODS.agentLibrarySkillsLink;
+
+type InstructionsCommandTag =
+  | typeof WS_METHODS.agentLibraryInstructionsSave
+  | typeof WS_METHODS.agentLibraryInstructionsSetTarget
+  | typeof WS_METHODS.agentLibraryInstructionsSync;
 
 /** One provider's reach for a skill, or undefined when it doesn't see it at all. */
 export function agentLibrarySkillReach(
@@ -84,6 +119,8 @@ export function agentLibraryFailureMessage(failure: unknown, resolve: M = mFallb
           return resolve(
             msg`The library already has a skill named ${{ subject }}. Remove one of the two copies first.`,
           );
+        case "tooLarge":
+          return resolve(msg`${{ subject }} is too large to edit here.`);
         case "filesystem":
           return resolve(msg`Could not change ${{ subject }}. Check its permissions.`);
         case "settings":

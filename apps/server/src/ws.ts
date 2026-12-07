@@ -2957,6 +2957,13 @@ export const layerWsRpc = (
           agentLibrary.collectSkill(input).pipe(Effect.as({})),
         [WS_METHODS.agentLibrarySkillsRemove]: (input) => agentLibrary.removeSkill(input),
         [WS_METHODS.agentLibrarySkillsLink]: () => agentLibrary.linkSkills.pipe(Effect.as({})),
+        [WS_METHODS.agentLibraryInstructionsGet]: () => agentLibrary.readInstructions,
+        [WS_METHODS.agentLibraryInstructionsSave]: (input) =>
+          agentLibrary.saveInstructions(input).pipe(Effect.as({})),
+        [WS_METHODS.agentLibraryInstructionsSetTarget]: (input) =>
+          agentLibrary.setInstructionsTarget(input).pipe(Effect.as({})),
+        [WS_METHODS.agentLibraryInstructionsSync]: () =>
+          agentLibrary.syncInstructions.pipe(Effect.as({})),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
           const thread =
             input.threadId === undefined
