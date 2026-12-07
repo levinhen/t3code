@@ -50,6 +50,11 @@ import { resolveSpawnCommand, runsGitWithoutConsole } from "@t3tools/shared/shel
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
 import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../observability/Metrics.ts";
+import {
+  fingerprintBranchTotals,
+  indexMayBeSplit,
+  makeBranchTotalsCache,
+} from "./branchTotalsFingerprint.ts";
 import { branchNameFromHeadRef } from "./gitRefs.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import { removeEmptyDirectory, type RemoveEmptyDirectoryError } from "./removeEmptyDirectory.ts";
@@ -2310,6 +2315,11 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       readonly detail: string;
     }
   >();
+  const branchTotalsCache = makeBranchTotalsCache<{
+    readonly baseRef: string | null;
+    readonly insertions: number;
+    readonly deletions: number;
+  }>();
   const statusRemoteRefreshFailureKey = (cacheKey: StatusRemoteRefreshCacheKey) =>
     `${cacheKey.gitCommonDir}\0${cacheKey.remoteName}`;
   const recordStatusRemoteRefreshFailure = Effect.fn(
@@ -3835,6 +3845,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               untrackedRoots,
               headOid,
               ...(index ? { indexPath: index } : {}),
+              ...(repositoryPaths?.worktreeRoot
+                ? { changes: { status: statusStdout, paths: changedFilesWithoutNumstat } }
+                : {}),
             }).pipe(Effect.orElseSucceed(() => undefined))
           : Effect.undefined,
       ],
@@ -5130,12 +5143,14 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           env,
         });
       }
-      yield* executeGit(
-        "GitVcsDriver.readUnifiedWorkingTreeReviewDiff.expandSplitIndex",
-        cwd,
-        [...tempIndexConfig, "update-index", "--no-split-index"],
-        { env },
-      );
+      if (indexExists && (yield* indexMayBeSplit(indexPath))) {
+        yield* executeGit(
+          "GitVcsDriver.readUnifiedWorkingTreeReviewDiff.expandSplitIndex",
+          cwd,
+          [...tempIndexConfig, "update-index", "--no-split-index"],
+          { env },
+        );
+      }
     }
     yield* executeGit(
       "GitVcsDriver.readUnifiedWorkingTreeReviewDiff.addUntracked",
@@ -5169,31 +5184,38 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     return stdout.trim();
   });
 
+  const listUntrackedReviewPaths = (
+    cwd: string,
+    pathArgs: ReadonlyArray<string>,
+    withTree: boolean,
+  ) =>
+    executeGit(
+      "GitVcsDriver.review.listUntracked",
+      cwd,
+      [
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        ...(withTree ? ["--with-tree=HEAD"] : []),
+        "-z",
+        "--",
+        ...pathArgs,
+      ],
+      { maxOutputBytes: REVIEW_METADATA_MAX_OUTPUT_BYTES, allowNonZeroExit: withTree },
+    );
+
   const prepareUntrackedReviewIndexOrReason = Effect.fn("prepareUntrackedReviewIndex")(function* (
     cwd: string,
     pathArgs: ReadonlyArray<string>,
     onlyPath: string | undefined,
     allowPartial: boolean,
     knownIndexPath?: string,
+    listed?: GitVcsDriver.ExecuteGitResult,
   ) {
     // Only the untracked path itself in the pathspec: a rename's tracked previous path needs its
     // real index entry.
     const isolated = onlyPath !== undefined && pathArgs.length === 1;
-    const listUntracked = (withTree: boolean) =>
-      executeGit(
-        "GitVcsDriver.review.listUntracked",
-        cwd,
-        [
-          "ls-files",
-          "--others",
-          "--exclude-standard",
-          ...(withTree ? ["--with-tree=HEAD"] : []),
-          "-z",
-          "--",
-          ...pathArgs,
-        ],
-        { maxOutputBytes: REVIEW_METADATA_MAX_OUTPUT_BYTES, allowNonZeroExit: withTree },
-      );
+    const listUntracked = (withTree: boolean) => listUntrackedReviewPaths(cwd, pathArgs, withTree);
     // An isolated index skips prepareReviewIndex's staged-deletion read, so --with-tree drops them
     // here. It fails only without a HEAD, where nothing can be a staged deletion.
     const untracked = yield* (
@@ -5204,7 +5226,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               () => listUntracked(false),
             ),
           )
-        : listUntracked(false)
+        : listed !== undefined
+          ? Effect.succeed(listed)
+          : listUntracked(false)
     ).pipe(
       Effect.catchTags({
         GitCommandError: (error) =>
@@ -5305,6 +5329,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       readonly untrackedRoots: ReadonlyArray<string>;
       readonly headOid: string | null;
       readonly indexPath?: string;
+      /** Porcelain v2 status output and its changed paths, relative to `cwd`. */
+      readonly changes?: { readonly status: string; readonly paths: Iterable<string> };
     },
   ) {
     const resolved = yield* resolveReviewMergeBase(cwd, branch);
@@ -5350,6 +5376,30 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       });
     }
     // Status always lists untracked files, so no roots means there are none to scan.
+    const listed =
+      roots.length === 0
+        ? undefined
+        : yield* listUntrackedReviewPaths(cwd, pathspecs, false).pipe(
+            Effect.orElseSucceed(() => undefined),
+          );
+    // Totals are reused while nothing they read has changed.
+    const fingerprint = yield* Effect.gen(function* () {
+      const changes = options?.changes;
+      if (changes === undefined || options?.indexPath === undefined) return null;
+      if (roots.length > 0 && (listed === undefined || listed.stdoutTruncated)) return null;
+      const untrackedFiles = listed === undefined ? [] : splitNullSeparatedGitStdoutPaths(listed);
+      if (untrackedFiles.length > REVIEW_UNTRACKED_MAX_FILES) return null;
+      return yield* fingerprintBranchTotals({
+        cwd,
+        key: `${options.headOid}\0${baseRef}\0${mergeBase}`,
+        indexPath: options.indexPath,
+        status: changes.status,
+        changedPaths: changes.paths,
+        untrackedFiles,
+      });
+    });
+    const cached = branchTotalsCache.get(cwd, fingerprint);
+    if (cached !== undefined) return cached;
     const untracked =
       roots.length === 0
         ? { env: undefined, omitted: false }
@@ -5359,6 +5409,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             undefined,
             false,
             options?.indexPath,
+            listed,
           );
     if ("unavailable" in untracked) {
       const count = remembered?.roots === rootsKey ? remembered.count + 1 : 1;
@@ -5438,7 +5489,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       insertions += file.additions;
       deletions += file.deletions;
     }
-    return { baseRef, insertions, deletions };
+    const totals = { baseRef, insertions, deletions };
+    branchTotalsCache.set(cwd, fingerprint, totals);
+    return totals;
   }, Effect.scoped);
 
   const reviewCommitError = (cwd: string, detail: string) =>

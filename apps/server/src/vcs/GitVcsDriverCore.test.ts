@@ -4689,7 +4689,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           const delegate = yield* ChildProcessSpawner.ChildProcessSpawner;
           const spawner = ChildProcessSpawner.make((command) => {
             const tempIndex =
-              ChildProcess.isStandardCommand(command) && command.args.includes("--no-split-index")
+              ChildProcess.isStandardCommand(command) && command.args.includes("--intent-to-add")
                 ? command.options.env?.GIT_INDEX_FILE
                 : undefined;
             if (tempIndex !== undefined) {
@@ -12709,6 +12709,114 @@ it.layer(layerTest)("branch change totals after a failed read", (it) => {
         deletions: 0,
       });
     }),
+  );
+});
+
+it.layer(layerTest)("branch change totals reuse", (it) => {
+  // Files a test writes are moments old, and totals that read a file that new are not reused.
+  const laterThanEveryWrite = TestClock.setTime(4_102_444_800_000);
+
+  const spiedDriver = Effect.gen(function* () {
+    const counts = { totalsDiffs: 0, expandSplitIndex: 0 };
+    const delegate = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const spawner = ChildProcessSpawner.make((command) =>
+      Effect.suspend(() => {
+        if (ChildProcess.isStandardCommand(command)) {
+          // Status diffs the working tree against HEAD; the branch totals diff the merge base.
+          if (command.args.includes("diff-index") && !command.args.includes("HEAD")) {
+            counts.totalsDiffs++;
+          }
+          if (command.args.includes("--no-split-index")) counts.expandSplitIndex++;
+        }
+        return delegate.spawn(command);
+      }),
+    );
+    const driver = yield* makeGitVcsDriverCore().pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provide(layerServerConfig),
+    );
+    return { driver, counts };
+  });
+
+  const makeFeatureRepo = Effect.gen(function* () {
+    const cwd = yield* makeTmpDir("git-branch-totals-reuse-");
+    yield* initRepoWithCommit(cwd);
+    yield* git(cwd, ["branch", "-M", "main"]);
+    yield* git(cwd, ["checkout", "-b", "feature"]);
+    yield* writeTextFile(cwd, "feature.txt", "one\n");
+    yield* git(cwd, ["add", "feature.txt"]);
+    yield* git(cwd, ["commit", "-m", "feature"]);
+    return cwd;
+  });
+
+  it.effect("reuses totals until a file, HEAD or the index they read changes", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeFeatureRepo;
+      yield* writeTextFile(cwd, "feature.txt", "one\ntwo\n");
+      yield* writeTextFile(cwd, "notes/a.txt", "a\n");
+      yield* writeTextFile(cwd, "loose.txt", "x\n");
+      const { driver, counts } = yield* spiedDriver;
+      const fresh = yield* makeGitVcsDriverCore().pipe(Effect.provide(layerServerConfig));
+      const totals = (from: GitVcsDriver.GitVcsDriver["Service"]) =>
+        from
+          .statusDetailsLocal(cwd, { includeBranchChanges: true })
+          .pipe(Effect.map((status) => status.branchChanges));
+      yield* laterThanEveryWrite;
+
+      const first = yield* totals(driver);
+      assert.deepStrictEqual(first, { baseRef: "main", insertions: 4, deletions: 0 });
+      assert.strictEqual(counts.totalsDiffs, 1);
+      assert.deepStrictEqual(yield* totals(driver), first);
+      assert.strictEqual(counts.totalsDiffs, 1, "nothing they read changed");
+      assert.deepStrictEqual(yield* totals(fresh), first, "reused totals match a fresh count");
+
+      yield* writeTextFile(cwd, "feature.txt", "one\ntwo\nthree\n");
+      assert.deepStrictEqual(yield* totals(driver), { ...first, insertions: 5 });
+      assert.strictEqual(counts.totalsDiffs, 2, "a tracked edit counts again");
+
+      yield* writeTextFile(cwd, "notes/a.txt", "a\nb\n");
+      assert.deepStrictEqual(yield* totals(driver), { ...first, insertions: 6 });
+      assert.strictEqual(counts.totalsDiffs, 3, "an edit inside an untracked folder counts again");
+
+      yield* writeTextFile(cwd, "loose.txt", "y\n");
+      assert.deepStrictEqual(yield* totals(driver), { ...first, insertions: 6 });
+      assert.strictEqual(counts.totalsDiffs, 4, "a same-size untracked edit counts again");
+
+      yield* git(cwd, ["add", "loose.txt"]);
+      assert.deepStrictEqual(yield* totals(driver), { ...first, insertions: 6 });
+      assert.strictEqual(counts.totalsDiffs, 5, "a staged file counts again");
+
+      // Same tree, so only HEAD moves: the index and every file stay as they were.
+      const tree = yield* git(cwd, ["rev-parse", "HEAD^{tree}"]);
+      const moved = yield* git(cwd, ["commit-tree", tree, "-p", "HEAD", "-m", "same tree"]);
+      yield* git(cwd, ["update-ref", "refs/heads/feature", moved]);
+      const afterMove = yield* totals(driver);
+      assert.strictEqual(counts.totalsDiffs, 6, "a moved HEAD counts again");
+      assert.deepStrictEqual(yield* totals(fresh), afterMove);
+    }),
+  );
+
+  it.effect.each([false, true])(
+    "expands the temp index only from a split index (split: %s)",
+    (split) =>
+      Effect.gen(function* () {
+        const cwd = yield* makeFeatureRepo;
+        if (split) yield* git(cwd, ["update-index", "--split-index"]);
+        yield* writeTextFile(cwd, "untracked.txt", "new\n");
+        const indexPath = NodePath.join(cwd, ".git", "index");
+        const originalIndex = NodeFS.readFileSync(indexPath);
+        const { driver, counts } = yield* spiedDriver;
+
+        const status = yield* driver.statusDetailsLocal(cwd, { includeBranchChanges: true });
+
+        assert.deepStrictEqual(status.branchChanges, {
+          baseRef: "main",
+          insertions: 2,
+          deletions: 0,
+        });
+        assert.strictEqual(counts.expandSplitIndex, split ? 1 : 0);
+        assert.deepStrictEqual(NodeFS.readFileSync(indexPath), originalIndex);
+      }),
   );
 });
 
