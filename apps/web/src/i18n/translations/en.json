@@ -16787,6 +16787,27 @@
   "5c40f1cc9782862d": "Click to reveal account",
   "e8077c880effb48e": "Click to hide account",
   "6df4c22a9ae17336": "Manage usage",
+  "386db21ccdd57560": [
+    "Usage limits: ",
+    [
+      "label"
+    ],
+    " ",
+    [
+      "left"
+    ],
+    "% left"
+  ],
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "left"
+    ],
+    "% left"
+  ],
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -18551,16 +18572,6 @@
     ]
   ],
   "97e259062514b692": [
-    [
-      "left"
-    ],
-    "% left"
-  ],
-  "b2623d5adf5b4887": [
-    [
-      "label"
-    ],
-    ": ",
     [
       "left"
     ],

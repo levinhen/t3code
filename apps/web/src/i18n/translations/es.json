@@ -16810,6 +16810,27 @@
   "5c40f1cc9782862d": "Clic para mostrar la cuenta",
   "e8077c880effb48e": "Clic para ocultar la cuenta",
   "6df4c22a9ae17336": "Gestionar uso",
+  "386db21ccdd57560": [
+    "Usage limits: ",
+    [
+      "label"
+    ],
+    " ",
+    [
+      "left"
+    ],
+    "% left"
+  ],
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "left"
+    ],
+    " % restante"
+  ],
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -18571,16 +18592,6 @@
     ]
   ],
   "97e259062514b692": [
-    [
-      "left"
-    ],
-    " % restante"
-  ],
-  "b2623d5adf5b4887": [
-    [
-      "label"
-    ],
-    ": ",
     [
       "left"
     ],

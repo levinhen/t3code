@@ -16748,6 +16748,27 @@
   "5c40f1cc9782862d": "Klicken, um das Konto anzuzeigen",
   "e8077c880effb48e": "Klicken, um das Konto auszublenden",
   "6df4c22a9ae17336": "Nutzung verwalten",
+  "386db21ccdd57560": [
+    "Usage limits: ",
+    [
+      "label"
+    ],
+    " ",
+    [
+      "left"
+    ],
+    "% left"
+  ],
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "left"
+    ],
+    " % übrig"
+  ],
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -18542,16 +18563,6 @@
     ]
   ],
   "97e259062514b692": [
-    [
-      "left"
-    ],
-    " % übrig"
-  ],
-  "b2623d5adf5b4887": [
-    [
-      "label"
-    ],
-    ": ",
     [
       "left"
     ],

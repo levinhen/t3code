@@ -16650,6 +16650,27 @@
   "5c40f1cc9782862d": "Cliquez pour afficher le compte",
   "e8077c880effb48e": "Cliquez pour masquer le compte",
   "6df4c22a9ae17336": "Gérer l’utilisation",
+  "386db21ccdd57560": [
+    "Usage limits: ",
+    [
+      "label"
+    ],
+    " ",
+    [
+      "left"
+    ],
+    "% left"
+  ],
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    " : ",
+    [
+      "left"
+    ],
+    " % restant"
+  ],
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -18403,16 +18424,6 @@
     ]
   ],
   "97e259062514b692": [
-    [
-      "left"
-    ],
-    " % restant"
-  ],
-  "b2623d5adf5b4887": [
-    [
-      "label"
-    ],
-    " : ",
     [
       "left"
     ],

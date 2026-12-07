@@ -4137,6 +4137,11 @@ export default function ChatView(props: ChatViewProps) {
                                 resumeCompactionTokens={resumeCompactionTokens}
                                 contextUsedTokens={sendContext?.usedTokens ?? null}
                                 contextLimitTokens={sendContext?.limitTokens ?? null}
+                                usageProviderInstanceId={activeProviderInstanceId}
+                                usageModel={activeUsageModel}
+                                usageLimitSources={
+                                  serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES
+                                }
                                 keepFullHistory={keepFullHistory}
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}

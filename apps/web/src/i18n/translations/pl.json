@@ -21334,6 +21334,27 @@
   "5c40f1cc9782862d": "Kliknij, aby pokazać konto",
   "e8077c880effb48e": "Kliknij, aby ukryć konto",
   "6df4c22a9ae17336": "Zarządzaj użyciem",
+  "386db21ccdd57560": [
+    "Usage limits: ",
+    [
+      "label"
+    ],
+    " ",
+    [
+      "left"
+    ],
+    "% left"
+  ],
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    ": pozostało ",
+    [
+      "left"
+    ],
+    "%"
+  ],
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -23249,16 +23270,6 @@
   ],
   "97e259062514b692": [
     "pozostało ",
-    [
-      "left"
-    ],
-    "%"
-  ],
-  "b2623d5adf5b4887": [
-    [
-      "label"
-    ],
-    ": pozostało ",
     [
       "left"
     ],
