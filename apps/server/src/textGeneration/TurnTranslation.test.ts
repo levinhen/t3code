@@ -259,3 +259,21 @@ it.effect("tests one machine translator even while the model translates turns", 
     assert.deepInclude(google?.body as object, { target: "zh-TW" });
   }),
 );
+
+it.effect("keeps a finished translation, so translating the same text again sends nothing", () =>
+  Effect.gen(function* () {
+    const calls = yield* makeCalls;
+    const [first, again] = yield* withTranslation(
+      calls,
+      { translationEngine: "machine", machineTranslators: [GOOGLE] },
+      Effect.all([
+        translate({ texts: ["Done."], targetLocale: "zh" }),
+        translate({ texts: ["Done."], targetLocale: "zh" }),
+        // Checking a service in settings always reaches it.
+        translate({ texts: ["Done."], targetLocale: "zh", machineTranslatorId: "google" }),
+      ]),
+    );
+    assert.deepStrictEqual(again, first);
+    assert.lengthOf(yield* Ref.get(calls.http), 2);
+  }),
+);

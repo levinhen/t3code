@@ -1,14 +1,20 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  isWrittenIn,
+  turnTranslationFailureMessage,
+} from "@t3tools/client-runtime/state/turn-translation";
 import type { RunId, ScopedThreadRef } from "@t3tools/contracts";
-import { turnTranslationFailureMessage } from "@t3tools/client-runtime/state/turn-translation";
+import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { LanguagesIcon } from "lucide-react";
-import { use } from "react";
+import { use, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { environmentThreadDetails } from "../../state/threads";
-import { turnTranslation } from "../../state/turnTranslation";
+import { threadAutoTranslateAtom, turnTranslation } from "../../state/turnTranslation";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -35,7 +41,8 @@ function TurnTranslateButtonInner({
   const locale = useLocale();
   const permitted = useAtomValue(turnTranslation.translate.permissionAtom(threadRef.environmentId));
   const state = useAtomValue(turnTranslation.stateAtom(threadRef, runId));
-  if (!permitted) return null;
+  const automatic = useAtomValue(threadAutoTranslateAtom(scopedThreadKey(threadRef)));
+  if (!permitted || automatic) return null;
 
   const label =
     state.status === "translated"
@@ -96,22 +103,108 @@ function TurnTranslationBlockInner({
   readonly threadRef: ScopedThreadRef;
   readonly runId: RunId;
 }) {
-  const ctx = use(TimelineRowCtx);
   const state = useAtomValue(turnTranslation.stateAtom(threadRef, runId));
-  if (state.status !== "translated" || !state.shown) return null;
+  const automatic = useAtomValue(threadAutoTranslateAtom(scopedThreadKey(threadRef)));
+  if (state.status !== "translated" || !state.shown || automatic) return null;
+  return (
+    <TranslationCard
+      threadRef={threadRef}
+      heading={<TranslatedByHeading translator={state.translator} />}
+      text={state.text}
+    />
+  );
+}
+
+/** In a thread that translates as it goes, the translation of one finished agent message. */
+export function MessageTranslation({ text }: { readonly text: string }) {
+  const { threadRef } = use(TimelineRowCtx);
+  if (!threadRef || text.trim().length === 0) return null;
+  return <MessageTranslationGate threadRef={threadRef} text={text} />;
+}
+
+function MessageTranslationGate({
+  threadRef,
+  text,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly text: string;
+}) {
+  const locale = useLocale();
+  const automatic = useAtomValue(threadAutoTranslateAtom(scopedThreadKey(threadRef)));
+  const permitted = useAtomValue(turnTranslation.translate.permissionAtom(threadRef.environmentId));
+  if (!automatic || !permitted || isWrittenIn(text, locale)) return null;
+  return <MessageTranslationResult threadRef={threadRef} text={text} locale={locale} />;
+}
+
+function MessageTranslationResult({
+  threadRef,
+  text,
+  locale,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly text: string;
+  readonly locale: string;
+}) {
+  const messages = useMessages();
+  const atom = turnTranslation.messageAtom(threadRef.environmentId, locale, text);
+  const result = useAtomValue(atom);
+  const retry = useAtomRefresh(atom);
+  if (AsyncResult.isSuccess(result)) {
+    return (
+      <TranslationCard
+        threadRef={threadRef}
+        heading={<TranslatedByHeading translator={result.value.translator} />}
+        text={result.value.text}
+      />
+    );
+  }
+  if (AsyncResult.isFailure(result) && !result.waiting) {
+    return (
+      <div className="mt-2 flex items-center gap-2 text-muted-foreground text-xs">
+        <LanguagesIcon className="size-3 shrink-0" />
+        <span className="min-w-0">
+          <T>Could not translate this message:</T>{" "}
+          {turnTranslationFailureMessage(Cause.squash(result.cause), messages)}
+        </span>
+        <Button type="button" size="xs" variant="ghost" onClick={retry}>
+          <T>Retry</T>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <p className="mt-2 flex items-center gap-2 text-muted-foreground text-xs">
+      <LanguagesIcon className="size-3 shrink-0" />
+      <T>Translating…</T>
+    </p>
+  );
+}
+
+function TranslatedByHeading({ translator }: { readonly translator: string | undefined }) {
+  return translator ? (
+    <T>
+      Translated by <Var>{translator}</Var>
+    </T>
+  ) : (
+    <T>Translation</T>
+  );
+}
+
+function TranslationCard({
+  threadRef,
+  heading,
+  text,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly heading: ReactNode;
+  readonly text: string;
+}) {
+  const ctx = use(TimelineRowCtx);
   return (
     <div className="mt-2 rounded-lg border border-border/70 px-3 py-2">
-      <p className="mb-1 text-muted-foreground text-xs">
-        {state.translator ? (
-          <T>
-            Translated by <Var>{state.translator}</Var>
-          </T>
-        ) : (
-          <T>Translation</T>
-        )}
-      </p>
+      <p className="mb-1 text-muted-foreground text-xs">{heading}</p>
       <ChatMarkdown
-        text={state.text}
+        text={text}
         cwd={ctx.markdownCwd}
         threadRef={threadRef}
         skills={ctx.skills}

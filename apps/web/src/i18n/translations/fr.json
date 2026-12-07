@@ -14527,6 +14527,7 @@
     ]
   ],
   "be9c6f9e4e9bd781": "Transformer en projet",
+  "19a1e7e1e03c0689": "Translate agent messages automatically",
   "662e3aee2fab6995": "Comportement de la clôture automatique",
   "b342eb56e62beedd": "Suivre les paramètres",
   "8f769eaef1b7d7e8": "Jamais",
@@ -19163,6 +19164,8 @@
   "92e794a8d8608c23": "Translating…",
   "592916f387b1cd37": "Translate this turn",
   "f5aa9a2b4b8ddf13": "Could not translate this turn",
+  "da3269d0281100b9": "Could not translate this message:",
+  "badac898854b98bc": "Translating…",
   "09532d9946a8634c": [
     "Translated by ",
     {

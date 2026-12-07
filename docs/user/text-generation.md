@@ -20,6 +20,10 @@ A turn can also be translated by Google Translate or Azure Translator instead of
 
 T3 Code only spends free allowances. It counts the characters it sends with each key and skips a service once a turn would take it past 90% of that service's free monthly allowance (Google's monthly credit, Azure's Free (F0) tier); each service's row shows this month's count. It can't see what other apps send with the same account, and it can't tell a paid Azure resource from a free one, so use free-tier keys for translation only.
 
+## Translate a thread automatically
+
+To read an agent's notes while it works, turn on **Translate agent messages automatically** in the thread's menu (click the thread title, right-click the thread, or search the command palette). Each agent message is then translated once it finishes, below the message, and the turn's translate button steps aside. The switch belongs to the thread on this device, since the translation follows this device's app language. Messages already written in that language are skipped, and the server keeps finished translations for 30 days, so reopening the thread or reading it on another device doesn't spend characters again.
+
 ## Limitations
 
 - **Review guides** always require a coding agent (Codex or Claude), not a text generator—choose one under **Settings → Source control & issues → Review guide model**.

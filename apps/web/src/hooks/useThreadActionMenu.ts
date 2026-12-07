@@ -37,6 +37,10 @@ import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { openThreadWorkspaceDialog, readCanMoveThreadWorkspace } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
+import {
+  runThreadAutoTranslateMenuAction,
+  threadAutoTranslateMenuState,
+} from "../state/turnTranslation";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope } from "../state/session";
 import {
@@ -184,6 +188,7 @@ export function useThreadActionMenu(input: {
         threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
       canTurnIntoProject: canTurnThreadIntoProject(threadRef),
       ...(configLoaded ? taskGroupActions.menuState(thread) : {}),
+      ...threadAutoTranslateMenuState(threadRef),
     });
     const run = async (action: ThreadActionMenuId) => {
       const api = readLocalApi();
@@ -201,6 +206,7 @@ export function useThreadActionMenu(input: {
         return;
       }
       if (taskGroupActions.runMenuAction(action, thread, canPromote)) return;
+      if (runThreadAutoTranslateMenuAction(action, threadRef)) return;
       if (action.startsWith("snooze:")) {
         const preset =
           action === "snooze:custom"

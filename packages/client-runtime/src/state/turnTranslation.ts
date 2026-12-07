@@ -5,6 +5,7 @@ import {
   type RunId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -42,6 +43,28 @@ export function turnTranslationTexts(
   );
 }
 
+const SCRIPT_OF_LANGUAGE: Readonly<Record<string, RegExp>> = {
+  zh: /\p{Script=Han}/gu,
+  ja: /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu,
+  ko: /\p{Script=Hangul}/gu,
+};
+
+/**
+ * Whether prose already reads in the language, judged by its script, so translating messages as
+ * they land skips them. Only languages with a script of their own can be told apart this way.
+ */
+export function isWrittenIn(text: string, locale: string): boolean {
+  const script = SCRIPT_OF_LANGUAGE[locale.split("-")[0] ?? ""];
+  if (script === undefined) return false;
+  const prose = text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`[^`\n]*`/g, " ")
+    .replace(/\S+:\/\/\S+/g, " ");
+  const native = prose.match(script)?.length ?? 0;
+  // One CJK character carries about as much as one Latin word.
+  return native > 0 && native >= (prose.match(/\p{Script=Latin}+/gu)?.length ?? 0);
+}
+
 /**
  * Translations of whole turns, asked for one turn at a time and kept in memory only, so a reload
  * asks again.
@@ -76,6 +99,21 @@ export function createTurnTranslationAtoms<R, E>(
     const reads = usageReadsFamily(environmentId);
     registry.set(reads, registry.get(reads) + 1);
   };
+
+  const messageFamily = Atom.family((key: string) => {
+    const [environmentId, targetLocale, text] = JSON.parse(key) as [EnvironmentId, string, string];
+    return Atom.make((get) =>
+      translate
+        .run(get.registry, { environmentId, input: { texts: [text], targetLocale } })
+        .pipe(Effect.ensuring(Effect.sync(() => rereadUsage(get.registry, environmentId)))),
+    ).pipe(Atom.setIdleTTL(10 * 60_000));
+  });
+  /**
+   * One agent message, translated once something shows it, for threads that translate as they go.
+   * A row that scrolls back in reads it again; the server keeps it for reloads and other devices.
+   */
+  const messageAtom = (environmentId: EnvironmentId, targetLocale: string, text: string) =>
+    messageFamily(JSON.stringify([environmentId, targetLocale, text]));
 
   /** Hides or shows a finished translation; otherwise asks for one. Resolves to a failure to show. */
   const toggle = async (
@@ -137,7 +175,7 @@ export function createTurnTranslationAtoms<R, E>(
     return isAtomCommandInterrupted(result) ? null : { failure: squashAtomCommandFailure(result) };
   };
 
-  return { stateAtom, translate, toggle, check, usageAtom };
+  return { stateAtom, messageAtom, translate, toggle, check, usageAtom };
 }
 
 /** A failed translation for the UI: the server's reason when it gave one. */

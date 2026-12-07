@@ -16,6 +16,7 @@ export type ThreadActionMenuId =
   | "unpin"
   | "settle"
   | "unsettle"
+  | "auto-translate"
   | "auto-settle"
   | "auto-settle:enabled"
   | "auto-settle:disabled"
@@ -119,6 +120,8 @@ export interface ThreadActionMenuState {
   readonly isPinned: boolean;
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
+  /** Whether this device translates the thread's agent messages as they land; absent hides it. */
+  readonly autoTranslate?: boolean;
   readonly isSnoozed: boolean;
   readonly canSnoozeNow: boolean;
   readonly isRegeneratingTitle: boolean;
@@ -346,6 +349,16 @@ export function buildThreadActionMenuItems(
             label: resolve(msg("Turn into project")),
             icon: "folder-plus",
             disabled: state.isRunning,
+          },
+        ]
+      : []),
+    ...(state.autoTranslate !== undefined
+      ? [
+          {
+            id: "auto-translate" as const,
+            label: resolve(msg("Translate agent messages automatically")),
+            icon: "languages",
+            checked: state.autoTranslate,
           },
         ]
       : []),

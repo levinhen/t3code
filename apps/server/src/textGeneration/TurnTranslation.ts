@@ -12,8 +12,10 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
+import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
@@ -28,6 +30,7 @@ import {
   MachineTranslatorRequestError,
 } from "./machineTranslators.ts";
 import * as TextGeneration from "./TextGeneration.ts";
+import { makeTranslationCache } from "./translationCache.ts";
 
 export class TurnTranslation extends Context.Service<
   TurnTranslation,
@@ -76,6 +79,9 @@ Return only a JSON object with a single "transcription" string containing the tr
 
 const MESSAGE_SEPARATOR = "\n\n---\n\n";
 const USAGE_FILE = "machine-translation-usage.json";
+const CACHE_DIRECTORY = "translation-cache";
+// Threads that translate each message as it lands send many at once; a model engine runs a CLI each.
+const CONCURRENT_TRANSLATIONS = 2;
 
 const characterCount = (texts: ReadonlyArray<string>) =>
   texts.reduce((total, text) => total + text.length, 0);
@@ -161,9 +167,11 @@ export const make = Effect.gen(function* () {
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const ledger = yield* makeUsageLedger(
-    path.join((yield* ServerConfig.ServerConfig).stateDir, USAGE_FILE),
-  );
+  const { stateDir } = yield* ServerConfig.ServerConfig;
+  const ledger = yield* makeUsageLedger(path.join(stateDir, USAGE_FILE));
+  const cache = yield* makeTranslationCache(path.join(stateDir, CACHE_DIRECTORY));
+  yield* Effect.forkScoped(cache.prune);
+  const slots = yield* Semaphore.make(CONCURRENT_TRANSLATIONS);
   const textGeneration = yield* TextGeneration.TextGeneration;
   const secrets = yield* SecretResolver.SecretResolver;
   const http = yield* HttpClient.HttpClient;
@@ -196,6 +204,36 @@ export const make = Effect.gen(function* () {
   const readSettings = settingsService.getSettings.pipe(
     Effect.mapError((cause) => fail("Could not read the translation settings.", cause)),
   );
+  const translateWithEngine = Effect.fn("TurnTranslation.translateWithEngine")(function* (
+    settings: Effect.Success<typeof readSettings>,
+    texts: ReadonlyArray<string>,
+    targetLocale: string,
+  ) {
+    if (settings.translationEngine === "machine") {
+      const pool = settings.machineTranslators.filter((translator) => translator.enabled);
+      if (pool.length === 0) {
+        return yield* fail(
+          "No machine translation service is on. Add one in Settings → Providers, or translate with the text generation model.",
+        );
+      }
+      return yield* translateWithMachines(pool, texts, targetLocale);
+    }
+    // Providers run in a working directory; translating must not read a checkout.
+    const cwd = yield* fileSystem
+      .makeTempDirectoryScoped({ prefix: "t3-translate-" })
+      .pipe(Effect.mapError((cause) => fail("Could not create a working directory.", cause)));
+    const generated = yield* textGeneration.generateTranscriptionPostProcessing({
+      cwd,
+      prompt: buildTurnTranslationPrompt(texts, targetLanguageName(targetLocale)),
+      modelSelection: settings.textGenerationModelSelection,
+    });
+    return {
+      text: joinMessages(generated.transcription.trim()),
+      translator: formatModelSlugName(
+        (generated.modelSelection ?? settings.textGenerationModelSelection).model,
+      ),
+    };
+  }, Effect.scoped);
   return TurnTranslation.of({
     usage: Effect.gen(function* () {
       const settings = yield* readSettings;
@@ -223,31 +261,20 @@ export const make = Effect.gen(function* () {
         if (chosen.length === 0) return yield* fail("This translation service was removed.");
         return yield* translateWithMachines(chosen, texts, input.targetLocale);
       }
-      if (settings.translationEngine === "machine") {
-        const pool = settings.machineTranslators.filter((translator) => translator.enabled);
-        if (pool.length === 0) {
-          return yield* fail(
-            "No machine translation service is on. Add one in Settings → Providers, or translate with the text generation model.",
-          );
-        }
-        return yield* translateWithMachines(pool, texts, input.targetLocale);
-      }
-      // Providers run in a working directory; translating must not read a checkout.
-      const cwd = yield* fileSystem
-        .makeTempDirectoryScoped({ prefix: "t3-translate-" })
-        .pipe(Effect.mapError((cause) => fail("Could not create a working directory.", cause)));
-      const generated = yield* textGeneration.generateTranscriptionPostProcessing({
-        cwd,
-        prompt: buildTurnTranslationPrompt(texts, targetLanguageName(input.targetLocale)),
-        modelSelection: settings.textGenerationModelSelection,
-      });
-      return {
-        text: joinMessages(generated.transcription.trim()),
-        translator: formatModelSlugName(
-          (generated.modelSelection ?? settings.textGenerationModelSelection).model,
-        ),
-      };
-    }, Effect.scoped),
+      const key = [settings.translationEngine, input.targetLocale, texts];
+      const cached = yield* cache.read(key);
+      if (Option.isSome(cached)) return cached.value;
+      return yield* slots.withPermits(1)(
+        Effect.gen(function* () {
+          // The same text may have finished translating while this request waited.
+          const settled = yield* cache.read(key);
+          if (Option.isSome(settled)) return settled.value;
+          const result = yield* translateWithEngine(settings, texts, input.targetLocale);
+          yield* cache.write(key, result);
+          return result;
+        }),
+      );
+    }),
   });
 });
 

@@ -163,6 +163,10 @@ import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
+import {
+  runThreadAutoTranslateMenuAction,
+  threadAutoTranslateMenuState,
+} from "../state/turnTranslation";
 import type { EnvironmentTaskGroupShell } from "../state/taskGroups";
 import {
   taskGroupExpansionKey,
@@ -3326,6 +3330,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               },
               snoozePresets,
               ...(configLoaded ? taskGroupMenuState(thread) : {}),
+              ...threadAutoTranslateMenuState(threadRef),
             }),
             position,
             source,
@@ -3338,6 +3343,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
           return;
         if (runTaskGroupMenuAction(clicked.value, thread, canPromote)) return;
+        if (runThreadAutoTranslateMenuAction(clicked.value, threadRef)) return;
         if (clicked.value?.startsWith("snooze:")) {
           const preset =
             clicked.value === "snooze:custom"
