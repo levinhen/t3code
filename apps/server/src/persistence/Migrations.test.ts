@@ -156,7 +156,6 @@ describe("runMigrations", () => {
       assert.notInclude(indexNames, "idx_orch_events_correlation_id");
       for (const kept of [
         "idx_orch_events_stream_version",
-        "idx_orch_events_stream_sequence",
         "idx_orch_events_command_id",
         "idx_orchestration_events_agent_stream_sequence",
       ]) {

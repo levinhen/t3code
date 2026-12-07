@@ -10008,7 +10008,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readForThreadIds(selectShellRunCounts, [...targetThreadIds]),
         sql<{ readonly snapshot_sequence: number | null }>`
         SELECT MAX(sequence) AS snapshot_sequence
-        FROM orchestration_events
+        FROM orchestration_events NOT INDEXED
         WHERE application_event_version = 2
           AND aggregate_kind = 'thread'
       `,
@@ -10115,7 +10115,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ORDER BY t.updated_at ASC, t.thread_id ASC
         `;
           const sequenceRows = yield* sql<{ readonly snapshot_sequence: number | null }>`
-          SELECT MAX(sequence) AS snapshot_sequence FROM orchestration_events
+          SELECT MAX(sequence) AS snapshot_sequence FROM orchestration_events NOT INDEXED
           WHERE application_event_version = 2 AND aggregate_kind = 'thread'
         `;
           return { rows, sequenceRows };
@@ -10154,7 +10154,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       ),
                     );
               const sequenceRows = yield* sql<{ readonly snapshot_sequence: number | null }>`
-              SELECT MAX(sequence) AS snapshot_sequence FROM orchestration_events
+              SELECT MAX(sequence) AS snapshot_sequence FROM orchestration_events NOT INDEXED
               WHERE application_event_version = 2 AND aggregate_kind = 'thread'
             `;
               return { threadRows, providerThreadRows, pendingTurnItemRows, sequenceRows };

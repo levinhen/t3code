@@ -454,14 +454,13 @@ const makeEventStore = Effect.gen(function* () {
       ),
     );
 
-  const selectApplicationRows = (input: {
+  const readApplicationRows = (input: {
     readonly afterSequence: number;
     readonly throughSequence?: number;
     readonly threadId?: ThreadId;
     readonly commandId?: CommandId;
     readonly eventType?: OrchestrationV2DomainEvent["type"];
     readonly onlyAgentEvents?: boolean;
-    readonly onlyTaskGroupEvents?: boolean;
     readonly limit: number;
   }) =>
     sql<ApplicationEventRow>`
@@ -483,11 +482,9 @@ const makeEventStore = Effect.gen(function* () {
         // Otherwise the sequence index wins and command lookups scan every V2 event.
         input.commandId !== undefined
           ? sql`INDEXED BY idx_orch_events_command_id`
-          : input.onlyAgentEvents === true
+          : input.threadId !== undefined
             ? sql``
-            : input.onlyTaskGroupEvents === true
-              ? sql`INDEXED BY fork_orchestration_events_task_group_sequence`
-              : sql`INDEXED BY idx_orchestration_events_application_high_water`
+            : sql`NOT INDEXED`
       }
       WHERE sequence > ${input.afterSequence}
         AND sequence <= ${input.throughSequence ?? Number.MAX_SAFE_INTEGER}
@@ -495,9 +492,7 @@ const makeEventStore = Effect.gen(function* () {
           ${
             input.onlyAgentEvents === true
               ? sql`application_event_version = 2 AND aggregate_kind = 'thread'`
-              : input.onlyTaskGroupEvents === true
-                ? sql`aggregate_kind = 'task_group'`
-                : sql`aggregate_kind = 'project'
+              : sql`aggregate_kind IN ('project', 'task_group')
                     OR (application_event_version = 2 AND aggregate_kind = 'thread')`
           }
         )
@@ -508,23 +503,7 @@ const makeEventStore = Effect.gen(function* () {
         ])}
       ORDER BY sequence ASC
       LIMIT ${input.limit}
-    `;
-
-  // task_group events have their own index, so an application page is the first `limit` rows of two
-  // index-ordered reads. Ordering the union in SQL would sort both reads' payloads in a temp b-tree.
-  const readApplicationRows = (input: Parameters<typeof selectApplicationRows>[0]) =>
-    input.onlyAgentEvents === true
-      ? selectApplicationRows(input).pipe(NodeSqliteClient.readOnly)
-      : sql<ApplicationEventRow>`
-          SELECT * FROM (${selectApplicationRows(input)})
-          UNION ALL
-          SELECT * FROM (${selectApplicationRows({ ...input, onlyTaskGroupEvents: true })})
-        `.pipe(
-          NodeSqliteClient.readOnly,
-          Effect.map((rows) =>
-            rows.toSorted((left, right) => left.sequence - right.sequence).slice(0, input.limit),
-          ),
-        );
+    `.pipe(NodeSqliteClient.readOnly);
 
   const appendAgentEvents: OrchestrationEventStore["Service"]["appendAgentEvents"] = (input) =>
     Effect.forEach(
@@ -715,25 +694,19 @@ const makeEventStore = Effect.gen(function* () {
       SELECT
         COUNT(*) AS "eventCount",
         COALESCE(SUM(octet_length(${restoredPayloadJson})), 0) AS "rawPayloadBytes"
-      FROM orchestration_events INDEXED BY idx_orchestration_events_application_high_water
+      FROM orchestration_events NOT INDEXED
       WHERE sequence > ${input.afterSequence}
         AND sequence <= ${input.throughSequence}
         AND (
-          aggregate_kind = 'project'
+          aggregate_kind IN ('project', 'task_group')
           OR (application_event_version = 2 AND aggregate_kind = 'thread')
         )
-      UNION ALL
-      SELECT COUNT(*), COALESCE(SUM(octet_length(${restoredPayloadJson})), 0)
-      FROM orchestration_events INDEXED BY fork_orchestration_events_task_group_sequence
-      WHERE sequence > ${input.afterSequence}
-        AND sequence <= ${input.throughSequence}
-        AND aggregate_kind = 'task_group'
     `.pipe(
       NodeSqliteClient.readOnly,
       Effect.mapError(toPersistenceSqlError("OrchestrationEventStore.getReplayStats:query")),
       Effect.map((rows) => ({
-        eventCount: rows.reduce((total, row) => total + row.eventCount, 0),
-        rawPayloadBytes: rows.reduce((total, row) => total + row.rawPayloadBytes, 0),
+        eventCount: rows[0]?.eventCount ?? 0,
+        rawPayloadBytes: rows[0]?.rawPayloadBytes ?? 0,
       })),
     );
 
@@ -746,7 +719,7 @@ const makeEventStore = Effect.gen(function* () {
       ${
         threadId === undefined
           ? // The planner can otherwise pick the covering stream index and scan every agent event.
-            sql`INDEXED BY idx_orchestration_events_application_sequence`
+            sql`NOT INDEXED`
           : sql`INDEXED BY idx_orchestration_events_agent_stream_sequence`
       }
       WHERE application_event_version = 2
@@ -761,16 +734,12 @@ const makeEventStore = Effect.gen(function* () {
   // The OR planner otherwise scans every V2 event instead of seeking the final sequence.
   const latestApplicationSequence = sql<{ readonly sequence: number | null }>`
     SELECT MAX(sequence) AS sequence
-    FROM orchestration_events INDEXED BY idx_orchestration_events_application_high_water
-    WHERE aggregate_kind = 'project'
+    FROM orchestration_events NOT INDEXED
+    WHERE aggregate_kind IN ('project', 'task_group')
       OR (application_event_version = 2 AND aggregate_kind = 'thread')
-    UNION ALL
-    SELECT MAX(sequence)
-    FROM orchestration_events INDEXED BY fork_orchestration_events_task_group_sequence
-    WHERE aggregate_kind = 'task_group'
   `.pipe(
     NodeSqliteClient.readOnly,
-    Effect.map((rows) => Math.max(0, ...rows.map((row) => row.sequence ?? 0))),
+    Effect.map((rows) => rows[0]?.sequence ?? 0),
     Effect.mapError(
       toPersistenceSqlError("OrchestrationEventStore.latestApplicationSequence:query"),
     ),

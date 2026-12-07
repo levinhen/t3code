@@ -13,6 +13,15 @@ const FORK_HISTORY = [
   { migration_id: 5, name: "RoomNotice" },
   { migration_id: 6, name: "AgentFeedbackAnalysis" },
   { migration_id: 7, name: "TaskGroupEventIndex" },
+  { migration_id: 8, name: "LeanEventIndexes" },
+];
+
+// indexDefinitions also asks for the event indexes the fork drops, so one left behind fails this.
+const INDEX_NAMES = [
+  "fork_orchestration_events_legacy_sequence",
+  "fork_projection_threads_sidebar_idx",
+  "orchestration_v2_projection_threads_active_shell_idx",
+  "orchestration_v2_projection_threads_task_group_idx",
 ];
 
 const upstreamHistory = Effect.gen(function* () {
@@ -36,9 +45,12 @@ const indexDefinitions = Effect.gen(function* () {
     WHERE type = 'index' AND name IN (
       'orchestration_v2_projection_threads_active_shell_idx',
       'idx_orchestration_events_application_high_water',
+      'idx_orchestration_events_application_sequence',
+      'idx_orch_events_stream_sequence',
       'fork_projection_threads_sidebar_idx',
       'fork_orchestration_events_application_high_water',
       'fork_orchestration_events_task_group_sequence',
+      'fork_orchestration_events_legacy_sequence',
       'orchestration_v2_projection_threads_task_group_idx'
     )
     ORDER BY name
@@ -77,7 +89,7 @@ const restoreOldForkIndexes = Effect.gen(function* () {
       `, ${field("$.sidebarParent.kind")}, ${field("$.sidebarParent.threadId")}, ${field("$.taskGroupId")}) WHERE deleted_at`,
     ),
   );
-  yield* sql`DROP INDEX idx_orchestration_events_application_high_water`;
+  yield* sql`DROP INDEX IF EXISTS idx_orchestration_events_application_high_water`;
   yield* sql`
     CREATE INDEX idx_orchestration_events_application_high_water
     ON orchestration_events(sequence)
@@ -117,13 +129,7 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork migrations", (i
       const indexes = yield* indexDefinitions;
       assert.deepStrictEqual(
         indexes.map((index) => index.name),
-        [
-          "fork_orchestration_events_task_group_sequence",
-          "fork_projection_threads_sidebar_idx",
-          "idx_orchestration_events_application_high_water",
-          "orchestration_v2_projection_threads_active_shell_idx",
-          "orchestration_v2_projection_threads_task_group_idx",
-        ],
+        INDEX_NAMES,
       );
       for (const upstream of indexes.filter((index) => !index.name.startsWith("fork_"))) {
         if (upstream.name.endsWith("task_group_idx")) continue;
@@ -180,7 +186,10 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork ledger upgrade"
       assert.deepStrictEqual(yield* upstreamHistory, migrationManifest);
       assert.deepStrictEqual(yield* forkHistory, FORK_HISTORY);
       const indexes = yield* indexDefinitions;
-      assert.lengthOf(indexes, 5);
+      assert.deepStrictEqual(
+        indexes.map((index) => index.name),
+        INDEX_NAMES,
+      );
       for (const upstream of indexes.filter((index) => !index.name.startsWith("fork_"))) {
         if (upstream.name.endsWith("task_group_idx")) continue;
         assert.notMatch(upstream.sql, /sidebarParent|taskGroupId|task_group/u);
@@ -209,7 +218,10 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork ledger upgrade 
       assert.deepStrictEqual(yield* upstreamHistory, migrationManifest);
       assert.deepStrictEqual(yield* forkHistory, FORK_HISTORY);
       const indexes = yield* indexDefinitions;
-      assert.lengthOf(indexes, 5);
+      assert.deepStrictEqual(
+        indexes.map((index) => index.name),
+        INDEX_NAMES,
+      );
       for (const upstream of indexes.filter((index) => !index.name.startsWith("fork_"))) {
         if (upstream.name.endsWith("task_group_idx")) continue;
         assert.notMatch(upstream.sql, /sidebarParent|taskGroupId|task_group/u);
