@@ -78,6 +78,7 @@ declare namespace chrome {
     }): Promise<Tab>;
     function update(tabId: number, properties: { active?: boolean; url?: string }): Promise<Tab>;
     function remove(tabId: number): Promise<void>;
+    function query(info: { groupId?: number }): Promise<Tab[]>;
     function group(options: {
       tabIds: number | ReadonlyArray<number>;
       groupId?: number;
@@ -103,6 +104,7 @@ declare namespace chrome {
       | "purple"
       | "cyan"
       | "orange";
+    const TAB_GROUP_ID_NONE: -1;
     function update(
       groupId: number,
       properties: { title?: string; color?: Color; collapsed?: boolean },

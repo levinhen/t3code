@@ -157,9 +157,28 @@ function disconnect() {
 /** Without the server nothing drives these tabs, so the debugging bar goes away. */
 function releaseAll() {
   for (const [key, attachment] of attachments) {
-    attachments.delete(key);
+    dropAttachment(key);
     void chrome.debugger.detach({ tabId: attachment.tabId }).catch(() => {});
   }
+}
+
+function dropAttachment(key: string) {
+  attachments.delete(key);
+  const windowKey = state.tabs[key]?.windowKey;
+  if (windowKey !== undefined) queueChange(() => ungroupIfIdle(windowKey));
+}
+
+/**
+ * An agent window stays grouped only while an agent drives one of its tabs: Chrome deletes a
+ * group its last tab leaves, but keeps one that closes with its window on the bookmarks bar.
+ */
+async function ungroupIfIdle(windowKey: string) {
+  const window = state.windows[windowKey];
+  if (!window || window.groupId === chrome.tabGroups.TAB_GROUP_ID_NONE) return;
+  for (const key of attachments.keys()) if (state.tabs[key]?.windowKey === windowKey) return;
+  const grouped = await chrome.tabs.query({ groupId: window.groupId }).catch(() => []);
+  const tabIds = grouped.flatMap((tab) => (tab.id === undefined ? [] : [tab.id]));
+  if (tabIds.length > 0) await chrome.tabs.ungroup(tabIds).catch(() => {});
 }
 
 async function handle(command: ChromeHostCommand) {
@@ -186,7 +205,9 @@ async function handle(command: ChromeHostCommand) {
 async function open(key: string, target: ChromeHostWindow, url: string) {
   const preview = keyFrom(key);
   try {
-    await attach(key, await ensureTab(key, target, url));
+    const tabId = await ensureTab(key, target, url);
+    await attach(key, tabId);
+    await groupTab(target.key, tabId).catch(() => {});
     send({ type: "attached", ...preview });
   } catch (error) {
     send({ type: "openFailed", ...preview, message: messageOf(error) });
@@ -223,25 +244,37 @@ async function ensureTab(key: string, target: ChromeHostWindow, url: string): Pr
     if (created.id === undefined || createdTab === undefined)
       throw new Error("Chrome did not open the agent window.");
     tabId = createdTab;
-    const groupId = await labelTab(tabId, created.id, number, target.name);
-    state.windows[target.key] = { windowId: created.id, groupId, number, name: target.name };
+    state.windows[target.key] = {
+      windowId: created.id,
+      groupId: chrome.tabGroups.TAB_GROUP_ID_NONE,
+      number,
+      name: target.name,
+    };
   } else {
     // A tab created active raises its window; one shown after creation does not.
     const created = await chrome.tabs.create({ windowId: known.windowId, url, active: false });
     if (created.id === undefined) throw new Error("Chrome did not open the tab.");
     tabId = created.id;
     await chrome.tabs.update(tabId, { active: true });
-    try {
-      await chrome.tabs.group({ groupId: known.groupId, tabIds: tabId });
-    } catch {
-      // The user ungrouped the window's tabs, which removed the group.
-      const groupId = await labelTab(tabId, known.windowId, known.number, known.name);
-      state.windows[target.key] = { ...known, groupId };
-    }
   }
   state.tabs[key] = { tabId, windowKey: target.key };
   await save();
   return tabId;
+}
+
+async function groupTab(windowKey: string, tabId: number) {
+  const window = state.windows[windowKey];
+  if (!window) return;
+  const { groupId: current } = await chrome.tabs.get(tabId);
+  if (current !== chrome.tabGroups.TAB_GROUP_ID_NONE && current === window.groupId) return;
+  try {
+    await chrome.tabs.group({ groupId: window.groupId, tabIds: tabId });
+  } catch {
+    // No group yet, or it went away when its tabs were ungrouped.
+    const groupId = await labelTab(tabId, window.windowId, window.number, window.name);
+    state.windows[windowKey] = { ...window, groupId };
+    await save();
+  }
 }
 
 function relayTarget(tabId: number): CdpRelayTarget {
@@ -306,7 +339,7 @@ async function attach(key: string, tabId: number) {
       (message) => send({ type: "cdp", ...preview, message }),
       () => {
         if (attachments.get(key) !== attachment) return;
-        attachments.delete(key);
+        dropAttachment(key);
         void chrome.debugger.detach({ tabId }).catch(() => {});
         send({ type: "detached", ...preview, reason: "other" });
       },
@@ -318,7 +351,7 @@ async function attach(key: string, tabId: number) {
 async function release(key: string) {
   const attachment = attachments.get(key);
   if (!attachment) return;
-  attachments.delete(key);
+  dropAttachment(key);
   await chrome.debugger.detach({ tabId: attachment.tabId }).catch(() => {});
 }
 
@@ -328,8 +361,7 @@ async function close(key: string) {
   if (!entry) return;
   delete state.tabs[key];
   await save();
-  // A group that closes with its window stays saved on the bookmarks bar; one whose last tab
-  // leaves it is deleted.
+  // Out of the group first, so closing a window's last tab does not save its group.
   await chrome.tabs.ungroup(entry.tabId).catch(() => {});
   await chrome.tabs.remove(entry.tabId).catch(() => {});
 }
@@ -395,7 +427,7 @@ chrome.debugger.onDetach.addListener((source, reason) => {
   if (source.tabId === undefined) return;
   const found = attachmentForTab(source.tabId);
   if (!found) return;
-  attachments.delete(found[0]);
+  dropAttachment(found[0]);
   // A closed tab is reported by tabs.onRemoved.
   if (reason === "target_closed") return;
   send({
@@ -415,7 +447,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   void ready.then(async () => {
     const key = Object.entries(state.tabs).find(([, entry]) => entry.tabId === tabId)?.[0];
     if (!key) return;
-    attachments.delete(key);
+    dropAttachment(key);
     delete state.tabs[key];
     await save();
     send({ type: "closed", ...keyFrom(key) });
