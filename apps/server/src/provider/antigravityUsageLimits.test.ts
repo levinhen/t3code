@@ -58,11 +58,14 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
   readonly script: string;
   readonly version?: string | null;
   readonly signedIn?: boolean;
+  readonly platform?: NodeJS.Platform;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-usage-" });
   const profileDirectory = path.join(root, "profile");
+  const userHome = path.join(root, "home");
+  yield* fs.makeDirectory(userHome);
   if (input.signedIn !== false) {
     yield* fs.makeDirectory(path.join(profileDirectory, "antigravity-acp"), { recursive: true });
     yield* fs.writeFileString(
@@ -77,11 +80,12 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
     profileDirectory,
     authMethod: "oauth-personal",
     environment: { PATH: "/usr/bin:/bin" },
+    userHome,
     executable: Effect.succeed({
       executablePath,
       version: input.version === undefined ? "1.5.22" : input.version,
     }),
-  });
+  }).pipe(Effect.provideService(HostProcess.Platform, input.platform ?? "linux"));
   return yield* usage.probe;
 });
 
@@ -172,6 +176,27 @@ describe("Antigravity usage limits", () => {
           reason: "unsupported",
           message: "Sign in with Google to see Antigravity limits.",
         });
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("reads a macOS Keychain sign-in from the user's home", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const limits = yield* probeWith({
+          platform: "darwin",
+          signedIn: false,
+          script: [
+            `[ "$HOME" = "$(dirname "$0")/home" ] || exit 8`,
+            `[ ! -e "$PWD/.gemini/antigravity-cli/antigravity-oauth-token" ] || exit 7`,
+            `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+          ].join("\n"),
+        });
+        expect(limits.unavailable).toBeUndefined();
+        expect(limits.windows.map((window) => window.id)).toEqual([
+          "3p-5h",
+          "gemini-5h",
+          "gemini-weekly",
+        ]);
       }).pipe(Effect.scoped),
     );
   });
