@@ -22,19 +22,24 @@ const make = Effect.gen(function* () {
   // A tab's profile is fixed at open, so a tab found on Chrome stays there.
   const chromeTabs = new Set<string>();
   const onChrome = (key: DesktopBrowserChannel.DesktopTabKey) => chromeTabs.has(keyOf(key));
-  const checkChrome = (key: DesktopBrowserChannel.DesktopTabKey) =>
-    onChrome(key)
-      ? Effect.succeed(true)
-      : manager.list({ threadId: ThreadId.make(key.threadId) }).pipe(
-          Effect.map(({ sessions }) => {
-            const found = sessions.some(
-              (session) =>
-                session.tabId === key.tabId && isChromeBrowserProfileId(session.profileId),
-            );
-            if (found) chromeTabs.add(keyOf(key));
-            return found;
-          }),
-        );
+  const checkChrome = Effect.fn("ForkBrowserChannel.checkChrome")(function* (
+    key: DesktopBrowserChannel.DesktopTabKey,
+  ) {
+    if (onChrome(key)) return true;
+    // The browser's `opened` subscriber asks while `open` is still publishing, before the
+    // manager stores the tab, so give the opening fiber a chance to finish.
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const { sessions } = yield* manager.list({ threadId: ThreadId.make(key.threadId) });
+      const session = sessions.find((candidate) => candidate.tabId === key.tabId);
+      if (session) {
+        const found = isChromeBrowserProfileId(session.profileId);
+        if (found) chromeTabs.add(keyOf(key));
+        return found;
+      }
+      yield* Effect.yieldNow;
+    }
+    return false;
+  });
   yield* manager.registerBeforeClose((snapshots) =>
     Effect.sync(() => {
       for (const snapshot of snapshots) chromeTabs.delete(keyOf(snapshot));
@@ -76,6 +81,5 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(DesktopBrowserChannel.DesktopBrowserChannel, make).pipe(
-  Layer.provide(ChromeBrowserChannel.layerLive),
-);
+export const layer = Layer.effect(DesktopBrowserChannel.DesktopBrowserChannel, make);
+export const layerLive = layer.pipe(Layer.provide(ChromeBrowserChannel.layerLive));

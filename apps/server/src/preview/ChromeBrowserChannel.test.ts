@@ -20,6 +20,8 @@ import * as ServerConfig from "../config.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as TaskGroupStore from "../orchestration-v2/TaskGroupStore.ts";
 import * as ChromeBrowserChannel from "./ChromeBrowserChannel.ts";
+import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
+import * as ForkBrowserChannel from "./ForkBrowserChannel.ts";
 import * as PreviewManager from "./Manager.ts";
 
 const groupId = TaskGroupId.make("group-checkout");
@@ -37,21 +39,51 @@ const group: OrchestrationTaskGroupShell = {
 let nextThreadId = 0;
 const freshThreadId = () => ThreadId.make(`thread-chrome-${++nextThreadId}`);
 
+const testServices = Layer.mergeAll(
+  Layer.mock(ProjectionStore.ProjectionStoreV2)({
+    getThreadShell: () => Effect.succeed({ taskGroupId: groupId } as OrchestrationV2ThreadShell),
+  }),
+  Layer.mock(TaskGroupStore.TaskGroupStore)({
+    getShell: () => Effect.succeed(Option.some(group)),
+  }),
+  ServerConfig.layerTest(process.cwd(), { prefix: "t3-chrome-channel-" }),
+  NodeCrypto.layer,
+);
+
 const layer = ChromeBrowserChannel.layer.pipe(
   Layer.provideMerge(PreviewManager.layer),
-  Layer.provide(
-    Layer.mergeAll(
-      Layer.mock(ProjectionStore.ProjectionStoreV2)({
-        getThreadShell: () =>
-          Effect.succeed({ taskGroupId: groupId } as OrchestrationV2ThreadShell),
-      }),
-      Layer.mock(TaskGroupStore.TaskGroupStore)({
-        getShell: () => Effect.succeed(Option.some(group)),
-      }),
-      ServerConfig.layerTest(process.cwd(), { prefix: "t3-chrome-channel-" }),
-      NodeCrypto.layer,
-    ),
-  ),
+  Layer.provide(testServices),
+  Layer.provide(NodeServices.layer),
+);
+
+/** A manager whose first list after an open misses the tab, as while `open` is still publishing it. */
+const unsettledManager = Layer.effect(
+  PreviewManager.PreviewManager,
+  Effect.gen(function* () {
+    const manager = yield* PreviewManager.PreviewManager;
+    const unsettled = new Set<string>();
+    return PreviewManager.PreviewManager.of({
+      ...manager,
+      open: (input) =>
+        manager
+          .open(input)
+          .pipe(Effect.tap((snapshot) => Effect.sync(() => unsettled.add(snapshot.tabId)))),
+      list: (input) =>
+        manager.list(input).pipe(
+          Effect.map((result) => {
+            const sessions = result.sessions.filter((session) => !unsettled.has(session.tabId));
+            unsettled.clear();
+            return { ...result, sessions };
+          }),
+        ),
+    });
+  }),
+).pipe(Layer.provide(PreviewManager.layer));
+
+const forkLayer = ForkBrowserChannel.layer.pipe(
+  Layer.provideMerge(ChromeBrowserChannel.layer),
+  Layer.provideMerge(unsettledManager),
+  Layer.provide(testServices),
   Layer.provide(NodeServices.layer),
 );
 
@@ -153,5 +185,24 @@ it.layer(layer)("ChromeBrowserChannel", (it) => {
       expect(channel.connected()).toBe(false);
       expect(yield* channel.awaitAttached(key, "5 seconds")).toBe(false);
     }),
+  );
+});
+
+it.layer(forkLayer)("ForkBrowserChannel", (it) => {
+  it.effect("routes a Chrome tab the manager has not stored yet to Chrome", () =>
+    Effect.gen(function* () {
+      const { next, answer } = yield* connectExtension;
+      const fork = yield* DesktopBrowserChannel.DesktopBrowserChannel;
+      const key = yield* openChromeTab;
+
+      const attached = yield* fork.awaitAttached(key, "5 seconds").pipe(Effect.forkChild);
+      const first = yield* Effect.raceFirst(
+        Fiber.join(attached).pipe(Effect.map((result) => ({ settled: result }))),
+        next.pipe(Effect.map((command) => ({ command: command.type }))),
+      );
+      expect(first).toEqual({ command: "open" });
+      yield* answer({ type: "attached", ...key });
+      expect(yield* Fiber.join(attached)).toBe(true);
+    }).pipe(Effect.scoped),
   );
 });

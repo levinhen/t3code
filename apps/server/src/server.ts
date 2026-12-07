@@ -986,7 +986,7 @@ const layerMakeRoutes = Layer.mergeAll(
   // The same activity instance RunExecutionService reports to, by layer memoization.
   Layer.provide(
     ServerBrowser.layer.pipe(
-      Layer.provide(Layer.merge(ForkBrowserChannel.layer, PreviewAgentActivity.layer)),
+      Layer.provide(Layer.merge(ForkBrowserChannel.layerLive, PreviewAgentActivity.layer)),
     ),
   ),
   Layer.provide(PreviewBrowser.layer),
