@@ -26665,6 +26665,11 @@
       "v": "v"
     }
   ],
+  "34d115321f786be0": "Clipboard API is unavailable while copying the connection link.",
+  "b0d6084552b39bcd": "Failed to copy the connection link to the clipboard.",
+  "2d5974e07ceca643": "Could not create a connection link",
+  "6179bf9531d7eaa9": "Tabs on the Chrome profile open in your own Chrome, with your logins, in a window per task group. In Chrome, load the unpacked extension from ~/.t3/chrome-extension, then paste a connection link into its popup. Each link works once; revoke the extension under Sharing & access.",
+  "568561761c22fd12": "Copy connection link",
   "e2965944edd98775": "Impossible d’installer t3",
   "53d25c6a8148e181": "Impossible de supprimer t3",
   "c5e4d388ae5d901d": "Impossible d’ajouter t3 au PATH",
@@ -34402,6 +34407,8 @@
   "3b5beae9541e613b": "hub d’appareils simulateur émulateur ios android installer démarrer version",
   "1b2f5a8deec6762f": "prise en charge simulateur xcode android studio sdk avd runtime",
   "57f4ae0cbcf14d19": "Profils du navigateur",
+  "9a3cee943866cca5": "Chrome extension",
+  "8b25d7566f56e91b": "chrome extension logins agent window pair connect",
   "dde823a184dc8596": "Profil de navigateur par défaut",
   "a271d28a9b70a68d": "aperçu taille largeur hauteur appareil bureau mobile pivoter",
   "c46600b6a15c453d": "aperçu page échelle onglets pourcentage",

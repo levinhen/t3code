@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "T3 Code",
+  "version": "1.0.0",
+  "description": "Lets your T3 Code agents use this Chrome, in their own windows.",
+  "minimum_chrome_version": "125",
+  "permissions": ["debugger", "tabs", "tabGroups", "storage", "alarms"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "T3 Code" }
+}

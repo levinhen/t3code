@@ -217,6 +217,11 @@ plist="$staged/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :T3ForkShell string $shell" "$plist"
 brand "$staged"
 
+# Chrome loads the T3 extension unpacked from here and reloads it once it reconnects to this build.
+(cd "$repo/apps/chrome-extension" && vp build)
+mkdir -p "$HOME/.t3/chrome-extension"
+rsync -a --delete "$repo/apps/chrome-extension/dist/" "$HOME/.t3/chrome-extension/"
+
 id="$(date +%Y%m%d%H%M%S)-$$"
 mkdir -p -m 700 "$deploy_dir"
 if ! running; then

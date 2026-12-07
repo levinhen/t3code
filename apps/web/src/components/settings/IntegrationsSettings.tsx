@@ -31,6 +31,7 @@ import {
   PREVIEW_ZOOM_LEVELS,
   findBrowserProfile,
   isBuiltInBrowserProfileId,
+  isChromeBrowserProfileId,
   resolveBrowserProfiles,
   type BrowserImportSource,
   type PreviewAppearancePreference,
@@ -119,6 +120,7 @@ import { AdvancedSettings } from "./AdvancedSettings";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { BrowserImportWizard, type WizardTarget } from "./BrowserImportWizard";
+import { ChromeExtensionSetting } from "./ChromeExtensionSetting";
 import type { ImportOutcome } from "./browserImportWizard.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -1513,7 +1515,9 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
                     <T>Set as default</T>
                   </MenuItem>
                   <MenuItem
-                    disabled={!settingsHydrated || !removalAvailable}
+                    disabled={
+                      !settingsHydrated || !removalAvailable || isChromeBrowserProfileId(profile.id)
+                    }
                     onClick={() => {
                       if (serverProfileData.environmentIds.length > 0) {
                         setProfilePendingClear(profile);
@@ -1689,6 +1693,7 @@ export function BrowserSettingsPanel() {
           <BrowserLinkTargetSetting disabled={desktopOnly} />
           <BrowserAutoShowFloatingPreviewSetting disabled={desktopOnly} />
         </SettingsUnavailableGroup>
+        <ChromeExtensionSetting />
         {/* Not desktop-only: web clients search from server-run browser tabs too. */}
         <BrowserSearchEngineSetting />
         <AdvancedSettings

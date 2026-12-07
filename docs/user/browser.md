@@ -29,3 +29,16 @@ Agents can open tabs, navigate, click, type, inspect accessibility snapshots, an
 - Toggle **Settings → Browser → Agent browser access** (per environment or project override; takes effect when the next agent session starts).
 - **Floating preview**: By default, agent-opened tabs float over chat, and closing the right panel floats its browser tab (**Settings → Browser → Auto-show floating preview**). Turn this off to open agent tabs in the right panel instead and to close the panel without a float.
 - **Take control**: Click **Take control** before interacting with an agent's tab, and release control when you want the agent to resume.
+
+## Use your own Chrome
+
+Tabs on the **Chrome** browser profile open in your everyday Chrome, with its logins, instead of T3 Code's built-in browser. Every agent drives them with the same browser tools.
+
+1. In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose `~/.t3/chrome-extension`.
+2. In **Settings → Browser → Chrome extension**, click **Copy connection link**, then paste the link into the extension's popup. Chrome asks once to let the extension reach T3 Code.
+3. Pick the **Chrome** profile for a tab, or make it your **Default browser profile**.
+
+- Agent tabs open in their own Chrome windows: one per task group, or per project and model outside a group. Each window's tab group shows a short number and the group's name. The windows open in the background and never take focus; a purple cursor shows where the agent clicks.
+- While an agent works in a tab, Chrome shows a "started debugging this browser" bar. It goes away when the agent's turn ends or after two idle minutes. Clicking **Cancel** on the bar hands the tab back to you; the agent reaches Chrome again only by opening a new tab.
+- The tab also shows in T3 Code's browser panel, streamed from Chrome. Closing it in either place closes it in both.
+- To disconnect, use the extension's popup, or revoke **Chrome extension** in **Settings → Sharing & access**.

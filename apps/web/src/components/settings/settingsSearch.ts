@@ -1234,6 +1234,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "browser",
   },
   {
+    id: "browser-chrome",
+    title: msg("Chrome extension"),
+    to: "/settings/browser",
+    searchTerms: [msg("chrome extension logins agent window pair connect")],
+    primaryEnvironmentOnly: true,
+  },
+  {
     id: "browser-default-profile",
     title: msg("Default browser profile"),
     to: "/settings/browser",

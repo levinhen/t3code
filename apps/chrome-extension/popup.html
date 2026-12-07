@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>T3 Code</title>
+    <style>
+      body { margin: 0; width: 320px; font: 13px/1.45 system-ui, sans-serif; color: #18181b; }
+      main { padding: 14px 16px 16px; display: grid; gap: 10px; }
+      h1 { margin: 0; font-size: 14px; font-weight: 600; }
+      p { margin: 0; color: #52525b; }
+      .status { display: flex; align-items: center; gap: 6px; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #a1a1aa; flex: none; }
+      .dot[data-state="connected"] { background: #16a34a; }
+      .dot[data-state="connecting"] { background: #ca8a04; }
+      .dot[data-state="error"] { background: #dc2626; }
+      textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font: 12px ui-monospace, monospace; padding: 6px 8px; border: 1px solid #d4d4d8; border-radius: 6px; }
+      button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #d4d4d8; background: #fff; cursor: pointer; }
+      button.primary { background: #18181b; color: #fff; border-color: #18181b; }
+      button:disabled { opacity: .5; cursor: default; }
+      ul { margin: 0; padding-left: 18px; color: #3f3f46; }
+      [hidden] { display: none !important; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #18181b; color: #f4f4f5; }
+        p, ul { color: #a1a1aa; }
+        textarea, button { background: #27272a; color: #f4f4f5; border-color: #3f3f46; }
+        button.primary { background: #f4f4f5; color: #18181b; border-color: #f4f4f5; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>T3 Code</h1>
+      <div class="status"><span class="dot" id="dot"></span><span id="status"></span></div>
+      <p id="detail" hidden></p>
+      <section id="pairing" hidden>
+        <p id="pair-help"></p>
+        <textarea id="link" spellcheck="false"></textarea>
+        <div><button class="primary" id="connect"></button></div>
+      </section>
+      <section id="connected" hidden>
+        <p id="windows-label"></p>
+        <ul id="windows"></ul>
+        <div><button id="disconnect"></button></div>
+      </section>
+    </main>
+    <script type="module" src="/src/popup.ts"></script>
+  </body>
+</html>
