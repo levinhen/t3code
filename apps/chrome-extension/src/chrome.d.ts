@@ -83,6 +83,7 @@ declare namespace chrome {
       groupId?: number;
       createProperties?: { windowId?: number };
     }): Promise<number>;
+    function ungroup(tabIds: number | ReadonlyArray<number>): Promise<void>;
     const onRemoved: Event<
       (tabId: number, info: { windowId: number; isWindowClosing: boolean }) => void
     >;

@@ -328,6 +328,9 @@ async function close(key: string) {
   if (!entry) return;
   delete state.tabs[key];
   await save();
+  // A group that closes with its window stays saved on the bookmarks bar; one whose last tab
+  // leaves it is deleted.
+  await chrome.tabs.ungroup(entry.tabId).catch(() => {});
   await chrome.tabs.remove(entry.tabId).catch(() => {});
 }
 
