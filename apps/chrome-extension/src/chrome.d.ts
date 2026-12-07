@@ -35,10 +35,6 @@ declare namespace chrome {
     const onAlarm: Event<(alarm: { name: string }) => void>;
   }
 
-  export namespace permissions {
-    function request(permissions: { origins: ReadonlyArray<string> }): Promise<boolean>;
-  }
-
   export namespace windows {
     interface Window {
       id?: number;

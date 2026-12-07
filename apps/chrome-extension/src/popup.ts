@@ -13,7 +13,6 @@ const text = zh
       windows: "agent 窗口：",
       noWindows: "还没有 agent 窗口。",
       invalidLink: "这不是有效的 T3 连接链接。",
-      permission: "需要允许访问这个 T3 地址才能连接。",
     }
   : {
       unpaired: "Not connected",
@@ -26,7 +25,6 @@ const text = zh
       windows: "Agent windows:",
       noWindows: "No agent windows yet.",
       invalidLink: "That is not a T3 connection link.",
-      permission: "Connecting needs access to this T3 address.",
     };
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -63,17 +61,8 @@ const request = (message: ExtensionRequest) => chrome.runtime.sendMessage<Extens
 
 connectButton.addEventListener("click", async () => {
   const link = linkInput.value.trim();
-  let origin: string;
-  try {
-    const url = new URL(link);
-    origin = new URL(url.searchParams.get("host") ?? url.origin).origin;
-  } catch {
+  if (!URL.canParse(link)) {
     render({ state: "unpaired" }, text.invalidLink);
-    return;
-  }
-  // Asked here because only a click may prompt; the worker needs it to reach the server.
-  if (!(await chrome.permissions.request({ origins: [`${origin}/*`] }))) {
-    render({ state: "unpaired" }, text.permission);
     return;
   }
   connectButton.disabled = true;

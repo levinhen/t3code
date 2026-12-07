@@ -35,7 +35,7 @@ Agents can open tabs, navigate, click, type, inspect accessibility snapshots, an
 Tabs on the **Chrome** browser profile open in your everyday Chrome, with its logins, instead of T3 Code's built-in browser. Every agent drives them with the same browser tools.
 
 1. In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose `~/.t3/chrome-extension`.
-2. In **Settings → Browser → Chrome extension**, click **Copy connection link**, then paste the link into the extension's popup. Chrome asks once to let the extension reach T3 Code.
+2. In **Settings → Browser → Chrome extension**, click **Copy connection link**, then paste the link into the extension's popup.
 3. Pick the **Chrome** profile for a tab, or make it your **Default browser profile**.
 
 - Agent tabs open in their own Chrome windows: one per task group, or per project and model outside a group. Each window's tab group shows a short number and the group's name. The windows open in the background and never take focus; a purple cursor shows where the agent clicks.
