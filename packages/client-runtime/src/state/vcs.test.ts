@@ -266,6 +266,117 @@ describe("status subscriptions", () => {
       expect(yield* revisionAfter(remote(2, 2))).toBe(2);
     }),
   );
+
+  it.effect("rereads status over the open subscription when a reader refreshes it", () =>
+    Effect.gen(function* () {
+      let subscriptions = 0;
+      const calls = yield* Queue.unbounded<unknown>();
+      const client = {
+        [WS_METHODS.subscribeVcsStatus]: () => {
+          subscriptions += 1;
+          return Stream.concat(
+            Stream.make({ _tag: "snapshot", local: status(), remote: null }),
+            Stream.never,
+          ).pipe(Stream.ensuring(Queue.offer(calls, "closed")));
+        },
+        [WS_METHODS.vcsRefreshStatus]: (input: unknown) =>
+          Queue.offer(calls, input).pipe(Effect.as(status())),
+      } as unknown as WsRpcProtocolClient;
+      const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+        target: TARGET,
+        state: yield* SubscriptionRef.make(CONNECTED_CONNECTION_STATE),
+        session: yield* SubscriptionRef.make(Option.some(session(client))),
+        prepared: yield* SubscriptionRef.make(Option.none<PreparedConnection>()),
+        connect: Effect.void,
+        disconnect: Effect.void,
+        retryNow: Effect.void,
+      });
+      const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
+        run: (_environmentId, effect) =>
+          Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+        followStream: (_environmentId, stream) =>
+          Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+      } as EnvironmentRegistry.EnvironmentRegistry["Service"]);
+      const atoms = createVcsEnvironmentAtoms(
+        Atom.runtime(
+          Layer.merge(
+            Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
+            Layer.succeed(Persistence.EnvironmentCacheStore, cacheWithRefs(Option.none())),
+          ),
+        ),
+      );
+      const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (value) =>
+        Effect.sync(() => value.dispose()),
+      );
+      const target = { environmentId: TARGET.environmentId, input: { cwd: "/repo" } };
+      const statuses = yield* Stream.toPull(
+        AtomRegistry.toStreamResult(registry, atoms.status(target)),
+      );
+      yield* statuses;
+
+      // Chat reads status under each workspace revision, so it refreshes after every tool call.
+      registry.refresh(atoms.status(target));
+
+      expect(yield* Queue.take(calls)).toEqual({ cwd: "/repo", localOnly: true });
+      expect(subscriptions).toBe(1);
+    }),
+  );
+
+  it.effect("reopens a failed status subscription when a reader refreshes it", () =>
+    Effect.gen(function* () {
+      let subscriptions = 0;
+      const client = {
+        [WS_METHODS.subscribeVcsStatus]: () => {
+          subscriptions += 1;
+          return subscriptions === 1
+            ? Stream.fail(new Error("not a repository"))
+            : Stream.concat(
+                Stream.make({ _tag: "snapshot", local: status(), remote: null }),
+                Stream.never,
+              );
+        },
+        [WS_METHODS.vcsRefreshStatus]: () =>
+          Effect.die("a failed subscription has nothing to reread"),
+      } as unknown as WsRpcProtocolClient;
+      const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+        target: TARGET,
+        state: yield* SubscriptionRef.make(CONNECTED_CONNECTION_STATE),
+        session: yield* SubscriptionRef.make(Option.some(session(client))),
+        prepared: yield* SubscriptionRef.make(Option.none<PreparedConnection>()),
+        connect: Effect.void,
+        disconnect: Effect.void,
+        retryNow: Effect.void,
+      });
+      const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
+        run: (_environmentId, effect) =>
+          Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+        followStream: (_environmentId, stream) =>
+          Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+      } as EnvironmentRegistry.EnvironmentRegistry["Service"]);
+      const atoms = createVcsEnvironmentAtoms(
+        Atom.runtime(
+          Layer.merge(
+            Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
+            Layer.succeed(Persistence.EnvironmentCacheStore, cacheWithRefs(Option.none())),
+          ),
+        ),
+      );
+      const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (value) =>
+        Effect.sync(() => value.dispose()),
+      );
+      const statusAtom = atoms.status({
+        environmentId: TARGET.environmentId,
+        input: { cwd: "/repo" },
+      });
+      const results = yield* Stream.toPull(AtomRegistry.toStream(registry, statusAtom));
+      while (!(yield* results).some(AsyncResult.isFailure)) {}
+
+      registry.refresh(statusAtom);
+
+      while (!(yield* results).some(AsyncResult.isSuccess)) {}
+      expect(subscriptions).toBe(2);
+    }),
+  );
 });
 
 describe("cached VCS refs", () => {

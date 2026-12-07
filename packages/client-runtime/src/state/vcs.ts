@@ -15,12 +15,14 @@ import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import {
+  type AtomCommand,
   createEnvironmentRpcCommand,
   createEnvironmentRpcSubscriptionAtomFamily,
   createEnvironmentSubscriptionAtomFamily,
+  runAtomCommand,
 } from "./runtime.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -286,6 +288,53 @@ const reloadRefsWhenRevisionMoves =
       }),
     );
 
+/**
+ * A refresh reads status again over the open subscription. Reopening it would make the server
+ * drop its watchers and poller and reload from scratch, and chat refreshes status after every
+ * agent tool call.
+ */
+function rereadStatusOnRefresh<Input extends { readonly cwd: string }, A, E>(
+  status: (target: {
+    readonly environmentId: EnvironmentId;
+    readonly input: Input;
+  }) => Atom.Atom<AsyncResult.AsyncResult<A, E>>,
+  reread: AtomCommand<
+    { readonly environmentId: EnvironmentId; readonly input: { readonly cwd: string } },
+    unknown,
+    unknown
+  >,
+) {
+  const family = Atom.family((key: string) => {
+    const [environmentId, input] = JSON.parse(key) as [EnvironmentId, Input];
+    const refresh = Atom.make((get) => {
+      // The first build is the subscription opening, which the server already reads fresh.
+      if (Option.isNone(get.self())) return;
+      void runAtomCommand(
+        get.registry,
+        reread,
+        { environmentId, input: { cwd: input.cwd } },
+        { reportFailure: false },
+      );
+    });
+    let failed = false;
+    return Atom.readable(
+      (get) => {
+        get(refresh);
+        const result = get(status({ environmentId, input }));
+        failed = AsyncResult.isFailure(result);
+        return result;
+      },
+      // A failed subscription has nothing to reread; reopening it is its only way back.
+      (refreshAtom) => {
+        if (failed) refreshAtom(status({ environmentId, input }));
+        else refreshAtom(refresh);
+      },
+    ).pipe(Atom.setIdleTTL(VCS_STATUS_IDLE_TTL_MS));
+  });
+  return (target: { readonly environmentId: EnvironmentId; readonly input: Input }) =>
+    family(JSON.stringify([target.environmentId, target.input]));
+}
+
 export function createVcsEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | Persistence.EnvironmentCacheStore | R, E>,
 ) {
@@ -347,7 +396,7 @@ export function createVcsEnvironmentAtoms<R, E>(
     ) => (Exit.isSuccess(exit) ? Effect.void : invalidateRefs(target, registry)),
   };
 
-  return {
+  const atoms = {
     listRefs,
     // An uncached read for decisions that must match the repository now, not
     // the persisted list a picker renders from.
@@ -450,6 +499,10 @@ export function createVcsEnvironmentAtoms<R, E>(
       concurrency: vcsCommandConcurrency,
       onSettled: invalidateRefs,
     }),
+  };
+  return {
+    ...atoms,
+    status: rereadStatusOnRefresh(atoms.status, atoms.refreshLocalStatusForPicker),
   };
 }
 
