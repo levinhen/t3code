@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import * as RoomThreads from "./RoomThreads.ts";
+import { familyRootId } from "./threadFamilyRoom.ts";
 
 const AT = DateTime.makeUnsafe("2026-11-30T00:00:00.000Z");
 
@@ -307,12 +308,39 @@ export function makeFakeRoomThreads() {
         thread(input.threadId).guestShare = false;
       }),
     listGroupThreadIds: (taskGroupId) =>
-      Effect.sync(() =>
-        [...threads.values()]
-          .filter((entry) => entry.shell.taskGroupId === taskGroupId)
-          .map((entry) => entry.shell.id),
-      ),
-    getGroup: (taskGroupId) => Effect.sync(() => groups.get(taskGroupId) ?? null),
+      Effect.sync(() => {
+        const root = familyRootId(taskGroupId);
+        if (root === null)
+          return [...threads.values()]
+            .filter((entry) => entry.shell.taskGroupId === taskGroupId)
+            .map((entry) => entry.shell.id);
+        const ids = [root];
+        for (const parent of ids) {
+          for (const { shell } of threads.values()) {
+            if (
+              shell.lineage.relationshipToParent === "subagent" &&
+              shell.lineage.parentThreadId === parent &&
+              shell.archivedAt === null &&
+              shell.deletedAt === null &&
+              shell.creationSource !== "provider"
+            )
+              ids.push(shell.id);
+          }
+        }
+        return ids;
+      }),
+    getGroup: (taskGroupId) =>
+      Effect.sync(() => {
+        const root = familyRootId(taskGroupId);
+        if (root === null) return groups.get(taskGroupId) ?? null;
+        const shell = threads.get(root)?.shell;
+        return shell === undefined
+          ? null
+          : {
+              title: shell.title,
+              archivedAt: shell.archivedAt === null ? null : DateTime.formatIso(shell.archivedAt),
+            };
+      }),
     touchGroup: () => Effect.void,
     signals: Stream.empty,
   });

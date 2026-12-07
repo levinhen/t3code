@@ -17,6 +17,8 @@ import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { isProviderSignOutPrompt } from "./CommandPolicy.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
+import { userDirectedSubthreads } from "./UserDirectedSubthreads.ts";
+import { copyRoomAttachments } from "../room/RoomThreads.ts";
 
 // These failures precede commitCommand; generic dispatch errors can follow commits and remain ambiguous.
 function dispatchWasNotAccepted(
@@ -249,9 +251,43 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
     threadId: command.threadId,
     attachments: command.attachments ?? [],
   });
+  const copyPaths: string[] = [];
+  const directChildAttachments =
+    command.type === "message.dispatch" &&
+    claimed.attachments.length > 0 &&
+    !(yield* threads.hasReceipt(command.commandId))
+      ? yield* Effect.gen(function* () {
+          const { thread } = yield* threads.getThreadRecords(command.threadId, []);
+          const direct = userDirectedSubthreads(command, thread);
+          if (direct === null || direct.targets.length > 8) return undefined;
+          const copies = yield* Effect.forEach(direct.targets, (target) =>
+            copyRoomAttachments({
+              threadId: target.threadId,
+              messageId: target.messageId,
+              attachments: claimed.attachments,
+            }),
+          );
+          const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+          for (const attachment of copies.flat()) {
+            const path = resolveAttachmentPath({ attachmentsDir, attachment });
+            if (path !== null) copyPaths.push(path, `${path}.txt`);
+          }
+          if (copies.some((attachments) => attachments.length !== claimed.attachments.length)) {
+            return yield* new AttachmentClaims.AttachmentClaimError({
+              message: "Could not copy attachments to every subthread.",
+            });
+          }
+          return copies;
+        }).pipe(
+          Effect.onError(() =>
+            AttachmentClaims.releaseClaimedAttachments([...claimed.claimedPaths, ...copyPaths]),
+          ),
+        )
+      : undefined;
   return yield* threads
     .dispatch({
       ...command,
+      ...(directChildAttachments === undefined ? {} : { directChildAttachments }),
       attachments: claimed.attachments,
       ...(command.context
         ? {
@@ -274,7 +310,7 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
       ),
       Effect.tapError((error) =>
         dispatchWasNotAccepted(error)
-          ? AttachmentClaims.releaseClaimedAttachments(claimed.claimedPaths)
+          ? AttachmentClaims.releaseClaimedAttachments([...claimed.claimedPaths, ...copyPaths])
           : Effect.void,
       ),
     );

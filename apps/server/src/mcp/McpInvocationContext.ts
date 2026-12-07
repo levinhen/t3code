@@ -171,6 +171,7 @@ export interface McpInvocationScope {
   readonly forge?: boolean;
   /** True while the calling thread is a member of an open room; `/mcp` reads it per request. */
   readonly room?: boolean;
+  readonly familyChat?: boolean;
   /** True only for threads in a host-configured shared-tool project. */
   readonly sharedLocal?: boolean;
   /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
@@ -275,6 +276,12 @@ export const hiddenWithoutForge = (): boolean => {
 };
 
 /** `McpSchema.EnabledWhen` for room tools: only a member of an open room has a room to talk to. */
+export const hiddenUnlessConversationMember = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && (scope.room === true || scope.familyChat === true);
+};
+
 export const hiddenUnlessRoomMember = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);

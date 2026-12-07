@@ -9,7 +9,7 @@ export const ROOM_READ_TOOL_NAME = "room_read";
 export const ROOM_SET_NOTICE_TOOL_NAME = "room_set_notice";
 
 export const ROOM_POST_TOOL_DESCRIPTION =
-  "Reach the other members of your T3 Code room. " +
+  'Reach other threads in your T3 Code room or private thread family. For main/subthread conversations pass scope:"family"; @main names the main thread. ' +
   'Only @handles at the very start of the text wake members, as in "@codex @claude Please…"; ' +
   "@handles later in the text just refer to them. " +
   'kind:"request" wakes the members it starts with and expects a reply. ' +
@@ -19,7 +19,7 @@ export const ROOM_POST_TOOL_DESCRIPTION =
   "The user reads your final message, so don't post answers, progress or summaries for the user here.";
 
 export const ROOM_READ_TOOL_DESCRIPTION =
-  "Read your T3 Code room's notice and messages. Newest first; older: beforeSeq. Full text of one message: seq.";
+  'Read your T3 Code room or private thread family\'s members, notice and messages. Use scope:"family" for main/subthreads. Newest first; older: beforeSeq. Full text of one message: seq.';
 
 export const ROOM_SET_NOTICE_TOOL_DESCRIPTION =
   "Replace your T3 Code room's notice: the compact shared index every thread in the task group gets automatically: " +

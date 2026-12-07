@@ -3,6 +3,8 @@ import {
   ChatAttachmentId,
   CommandId,
   isCompactionCommandMessage,
+  isProviderNativeSubagentThread,
+  isListedThreadLineage,
   type MessageId,
   type ModelSelection,
   type OrchestrationV2Run,
@@ -14,6 +16,7 @@ import {
   type TaskGroupId,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -28,6 +31,7 @@ import * as AttachmentClaims from "../orchestration-v2/AttachmentClaims.ts";
 import * as TaskGroupService from "../orchestration-v2/TaskGroupService.ts";
 import * as TaskGroupStore from "../orchestration-v2/TaskGroupStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import { familyRootId } from "./threadFamilyRoom.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 
 export class RoomThreadsError extends Schema.TaggedError<RoomThreadsError>()("RoomThreadsError", {
@@ -46,7 +50,8 @@ export type RoomThreadSignal =
   /** The thread may have joined, left, or changed in a way its room membership depends on. */
   | { readonly type: "membership"; readonly threadId: ThreadId }
   /** A run, message or request changed; a member may have become idle or started a delivery. */
-  | { readonly type: "activity"; readonly threadId: ThreadId };
+  | { readonly type: "activity"; readonly threadId: ThreadId }
+  | { readonly type: "user-message"; readonly threadId: ThreadId; readonly messageId: MessageId };
 
 export interface RoomGroup {
   readonly title: string;
@@ -450,11 +455,61 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(failed("closeGuestShare", input.threadId)));
     }),
     listGroupThreadIds: Effect.fn("RoomThreads.listGroupThreadIds")(function* (taskGroupId) {
+      const rootId = familyRootId(taskGroupId);
+      if (rootId !== null) {
+        const root = yield* threads
+          .getThreadShell(rootId)
+          .pipe(Effect.mapError(failed("listFamilyThreads", rootId)));
+        if (
+          root === null ||
+          root.deletedAt !== null ||
+          root.archivedAt !== null ||
+          !isListedThreadLineage(root.lineage)
+        )
+          return [];
+        const result = [rootId];
+        const seen = new Set(result);
+        for (const parentId of result) {
+          const children = yield* threads
+            .listAppOwnedChildThreadIds(parentId)
+            .pipe(Effect.mapError(failed("listFamilyThreads", parentId)));
+          for (const childId of children) {
+            if (seen.has(childId)) continue;
+            seen.add(childId);
+            const child = yield* threads
+              .getThreadShell(childId)
+              .pipe(Effect.mapError(failed("listFamilyThreads", childId)));
+            if (
+              child !== null &&
+              child.deletedAt === null &&
+              child.archivedAt === null &&
+              child.projectId === root.projectId &&
+              child.lineage.relationshipToParent === "subagent" &&
+              child.lineage.parentThreadId === parentId &&
+              !isProviderNativeSubagentThread(child)
+            )
+              result.push(childId);
+          }
+        }
+        return result;
+      }
       return yield* taskGroups
         .listMemberIds(taskGroupId)
         .pipe(Effect.mapError(failed("listGroupThreadIds")));
     }),
     getGroup: Effect.fn("RoomThreads.getGroup")(function* (taskGroupId) {
+      const rootId = familyRootId(taskGroupId);
+      if (rootId !== null) {
+        const root = yield* threads
+          .getThreadShell(rootId)
+          .pipe(Effect.mapError(failed("getFamily", rootId)));
+        return root === null || root.deletedAt !== null
+          ? null
+          : {
+              title: root.title,
+              archivedAt: root.archivedAt === null ? null : DateTime.formatIso(root.archivedAt),
+            };
+      }
       const group = yield* taskGroups
         .getShell(taskGroupId)
         .pipe(Effect.mapError(failed("getGroup")));
@@ -463,16 +518,24 @@ const make = Effect.gen(function* () {
         : { title: group.value.title, archivedAt: group.value.archivedAt };
     }),
     touchGroup: Effect.fn("RoomThreads.touchGroup")(function* (taskGroupId) {
+      if (familyRootId(taskGroupId) !== null) return;
       yield* taskGroupService.republish({ taskGroupId }).pipe(Effect.ignore({ log: true }));
     }),
     signals: threads.streamDomainEvents.pipe(
       Stream.filter(
         (event) => MEMBERSHIP_EVENTS.has(event.type) || ACTIVITY_EVENTS.has(event.type),
       ),
-      Stream.map((event): RoomThreadSignal => ({
-        type: MEMBERSHIP_EVENTS.has(event.type) ? "membership" : "activity",
-        threadId: event.threadId,
-      })),
+      Stream.map((event): RoomThreadSignal =>
+        event.type === "message.updated" &&
+        event.payload.role === "user" &&
+        event.payload.createdBy === "user" &&
+        (event.payload.creationSource === "web" || event.payload.creationSource === "mobile")
+          ? { type: "user-message", threadId: event.threadId, messageId: event.payload.id }
+          : {
+              type: MEMBERSHIP_EVENTS.has(event.type) ? "membership" : "activity",
+              threadId: event.threadId,
+            },
+      ),
       Stream.catchCause(() => Stream.empty),
     ),
   });

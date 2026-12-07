@@ -31,6 +31,7 @@ export interface RosterEntry {
 
 export interface DigestInput {
   readonly roomTitle: string;
+  readonly family?: boolean;
   readonly you: { readonly threadId: ThreadId; readonly handle: string };
   readonly roster: ReadonlyArray<RosterEntry>;
   readonly notice: Pick<RoomNotice, "text" | "revision">;
@@ -189,7 +190,17 @@ export function buildRoomDigest(input: DigestInput): string {
     ? "Room messages since you joined:"
     : "Unread since your last turn:";
   const lines = new Map<number, string>();
-  const fixed = [header, input.reprime ? ROOM_RULES : "", notice ?? "", footer, heading];
+  const scopeRule =
+    input.family === true
+      ? 'This is a private thread family, not the task group room. Pass scope:"family" to room_post and room_read, including replies. @main is the main thread. The user sees final replies in each thread; do not notify other members unless they need to act.'
+      : "";
+  const rules =
+    input.family === true
+      ? ROOM_RULES.split("\n")
+          .filter((line) => !line.includes("room_set_notice"))
+          .join("\n")
+      : ROOM_RULES;
+  const fixed = [header, scopeRule, input.reprime ? rules : "", notice ?? "", footer, heading];
   let used = fixed.reduce((total, part) => total + part.length + 2, 0);
   const fits = (line: string) => used + line.length + 1 <= DIGEST_MAX_CHARS;
   const take = (seq: number, line: string) => {
@@ -249,7 +260,8 @@ export function buildRoomDigest(input: DigestInput): string {
 
   return [
     header,
-    ...(input.reprime ? [ROOM_RULES] : []),
+    ...(scopeRule === "" ? [] : [scopeRule]),
+    ...(input.reprime ? [rules] : []),
     ...(notice === null ? [] : [notice]),
     ...(body.length === 0 ? [] : [`${heading}\n${body.join("\n")}`]),
     footer,

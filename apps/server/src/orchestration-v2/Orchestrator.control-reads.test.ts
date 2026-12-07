@@ -1319,6 +1319,73 @@ it.effect("settles only the stopped run's background work, once", () =>
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect.each([false, true])(
+  "starts leading model mentions as runless user-directed subagent cards (existing turn: %s)",
+  (hasPriorTurn) =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const parentThreadId = ThreadId.make("thread:direct-parent");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-direct-parent"),
+        threadId: parentThreadId,
+        projectId: ProjectId.make("project:direct-parent"),
+        title: "Parent",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      if (hasPriorTurn)
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("prior-main-turn"),
+          threadId: parentThreadId,
+          messageId: MessageId.make("prior-main-message"),
+          text: "Main's own task",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+      const command = {
+        type: "message.dispatch",
+        commandId: CommandId.make("direct-models"),
+        threadId: parentThreadId,
+        messageId: MessageId.make("direct-models-message"),
+        text: "model:codex/gpt-5.1-codex model:codex/gpt-6 Review this model:codex/gpt-5 reference",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      } as const;
+      yield* orchestrator.dispatch(command);
+      yield* orchestrator.dispatch(command);
+      const parent = yield* projections.getThreadProjection(parentThreadId);
+      assert.lengthOf(parent.runs, hasPriorTurn ? 1 : 0);
+      assert.lengthOf(parent.subagents, 2);
+      assert.lengthOf(parent.messages, hasPriorTurn ? 2 : 1);
+      assert.deepEqual(
+        parent.turnItems.slice(-3).map((item) => item.type),
+        ["user_message", "subagent", "subagent"],
+      );
+      for (const task of parent.subagents) {
+        assert.isNull(task.runId);
+        assert.equal(task.createdBy, "user");
+        assert.equal(task.completionDelivery?.state, "disposed");
+        assert.isNotNull(task.childThreadId);
+        const child = yield* projections.getThreadProjection(task.childThreadId!);
+        assert.equal(child.thread.lineage.parentThreadId, parentThreadId);
+        assert.equal(child.runs[0]?.modelSelection.model, task.model);
+        assert.equal(child.messages[0]?.text, "Review this model:codex/gpt-5 reference");
+      }
+    }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("keeps delegated child pull-request links independent of the parent", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;

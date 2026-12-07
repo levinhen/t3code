@@ -470,6 +470,11 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       (rooms.value.checkMember !== undefined
         ? yield* rooms.value.checkMember(limited.thread.threadId)
         : rooms.value.isMember(limited.thread.threadId));
+    const familyChat =
+      limited.thread !== undefined &&
+      Option.isSome(rooms) &&
+      rooms.value.checkFamilyMember !== undefined &&
+      (yield* rooms.value.checkFamilyMember(limited.thread.threadId));
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
@@ -479,6 +484,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(room ? { room } : {}),
+      ...(familyChat ? { familyChat } : {}),
       ...(sharedLocal ? { sharedLocal } : {}),
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };

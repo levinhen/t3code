@@ -5174,6 +5174,13 @@ describe("live subagents after their parent turn settles", () => {
     },
   );
 
+  it("keeps a completed directly assigned runless subthread visible", () => {
+    const rows = rowsFor([
+      { ...child("direct", 3, "completed"), runId: null, providerTurnId: null },
+    ]);
+    expect(rows.some((row) => row.id === "direct")).toBe(true);
+  });
+
   it("keeps a launch batch visible while any member is still running", () => {
     const rows = rowsFor([child("done", 3, "completed"), child("live", 4, "running")]);
     expect(rows.map((row) => row.id)).toEqual(["user", `turn-fold:${runId}`, "done", "assistant"]);

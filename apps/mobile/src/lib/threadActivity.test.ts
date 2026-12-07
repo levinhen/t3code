@@ -1273,6 +1273,14 @@ describe("buildThreadFeed", () => {
 
     const finished = present([subagent("item-done", "2026-06-20T00:00:03.000Z", 2, "completed")]);
     expect(finished.map((entry) => entry.type)).toEqual(["message", "run-fold", "message"]);
+    const direct = present([
+      {
+        ...subagent("direct", "2026-06-20T00:00:03.000Z", 2, "completed"),
+        runId: null,
+        providerTurnId: null,
+      },
+    ]);
+    expect(visibleSubagentIds(direct)).toContain("direct");
   });
 
   it("folds each run of a provider-native subagent thread like a normal turn", () => {

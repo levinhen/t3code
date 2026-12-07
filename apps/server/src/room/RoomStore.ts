@@ -35,6 +35,7 @@ import {
   roomDeliveryMessageId,
   roomNoticeSeed,
 } from "@t3tools/contracts";
+import { familyRootId, type ConversationScope } from "./threadFamilyRoom.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -430,6 +431,11 @@ export class RoomStore extends Context.Service<
       readonly action: RoomControlAction;
       readonly now: string;
     }) => Effect.Effect<ControlOutcome | null, RoomStoreError>;
+    readonly replenishFamilyBudget: (input: {
+      readonly roomId: RoomId;
+      readonly messageId: string;
+      readonly now: string;
+    }) => Effect.Effect<void, RoomStoreError>;
     /** Writes the message, works out whom it wakes, and spends budget, in one transaction. */
     readonly post: (
       record: RoomPostRecord,
@@ -459,7 +465,10 @@ export class RoomStore extends Context.Service<
       roomId: RoomId,
     ) => Effect.Effect<ReadonlyArray<CurrentMember>, RoomStoreError>;
     /** The open room this thread is a member of now. */
-    readonly memberOf: (threadId: ThreadId) => Effect.Effect<CurrentMember | null, RoomStoreError>;
+    readonly memberOf: (
+      threadId: ThreadId,
+      scope?: ConversationScope,
+    ) => Effect.Effect<CurrentMember | null, RoomStoreError>;
     readonly join: (input: {
       readonly roomId: RoomId;
       readonly threadId: ThreadId;
@@ -773,6 +782,31 @@ const make = Effect.gen(function* () {
     return released;
   });
 
+  const replenishFamilyBudget = Effect.fn("RoomStore.replenishFamilyBudget")(function* (input: {
+    readonly roomId: RoomId;
+    readonly messageId: string;
+    readonly now: string;
+  }) {
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const { roomId, now } = input;
+        const state = yield* readStateRow(roomId);
+        const operationId = `family-user:${input.messageId}`;
+        if (
+          state === null ||
+          state.status !== "open" ||
+          state.last_operation_id === operationId ||
+          state.pause_reason === "user" ||
+          state.batch_seq === null
+        )
+          return;
+        yield* sql`UPDATE fork_room_batches SET granted = MAX(granted, used + ${state.budget_per_batch}) WHERE task_group_id = ${roomId} AND batch_seq = ${state.batch_seq}`;
+        yield* releaseHeld(roomId, state.batch_seq, now);
+        yield* sql`UPDATE fork_room_state SET paused_at = NULL, pause_reason = NULL, version = version + 1, last_operation_id = ${operationId}, updated_at = ${now} WHERE task_group_id = ${roomId}`;
+      }),
+    );
+  }, storeError("replenishFamilyBudget"));
+
   const control = Effect.fn("RoomStore.control")(function* (input: {
     readonly roomId: RoomId;
     readonly operationId: string;
@@ -1069,7 +1103,11 @@ const make = Effect.gen(function* () {
         const text = input.text.trim();
         // A retry of the edit that made this revision changes nothing more.
         if (text === state.notice) {
-          return { type: "applied", notice: toNotice(state), message: null } satisfies NoticeOutcome;
+          return {
+            type: "applied",
+            notice: toNotice(state),
+            message: null,
+          } satisfies NoticeOutcome;
         }
         if (state.notice_revision !== input.expectedRevision) {
           return { type: "stale", notice: toNotice(state) } satisfies NoticeOutcome;
@@ -1180,13 +1218,17 @@ const make = Effect.gen(function* () {
     return yield* currentMembers(roomId).pipe(NodeSqliteClient.readOnly);
   }, storeError("listMembers"));
 
-  const memberOf = Effect.fn("RoomStore.memberOf")(function* (threadId: ThreadId) {
+  const memberOf = Effect.fn("RoomStore.memberOf")(function* (
+    threadId: ThreadId,
+    scope: ConversationScope = "room",
+  ) {
     const rows = yield* sql<MemberRow>`
       SELECT m.task_group_id, m.thread_id, m.generation, m.handle, m.display_name, m.joined_seq,
         m.delivered_seq, m.muted_at, m.joined_at
       FROM fork_room_members m
       JOIN fork_room_state s ON s.task_group_id = m.task_group_id
       WHERE m.thread_id = ${threadId} AND m.left_at IS NULL AND s.status = 'open'
+        ${scope === "family" ? sql`AND substr(m.task_group_id, 1, 14) = 'thread-family:'` : sql`AND substr(m.task_group_id, 1, 14) <> 'thread-family:'`}
     `.pipe(NodeSqliteClient.readOnly);
     return rows[0] === undefined ? null : toMember(rows[0]);
   }, storeError("memberOf"));
@@ -1204,6 +1246,7 @@ const make = Effect.gen(function* () {
         const current = yield* sql<MemberRow>`
           SELECT * FROM fork_room_members
           WHERE thread_id = ${input.threadId} AND left_at IS NULL
+            ${familyRootId(input.roomId) !== null ? sql`AND substr(task_group_id, 1, 14) = 'thread-family:'` : sql`AND substr(task_group_id, 1, 14) <> 'thread-family:'`}
         `;
         if (current[0] !== undefined) return null;
         // Old messages name members by handle, so a thread keeps its handle across generations
@@ -1708,6 +1751,7 @@ const make = Effect.gen(function* () {
     open,
     close,
     control,
+    replenishFamilyBudget,
     post,
     appendSystem,
     listMessages,

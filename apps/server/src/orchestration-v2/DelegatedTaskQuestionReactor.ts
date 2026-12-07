@@ -198,6 +198,7 @@ const make = Effect.gen(function* () {
       );
       if (
         task === undefined ||
+        (task.createdBy === "user" && task.runId === null) ||
         parent.thread.archivedAt !== null ||
         parent.thread.deletedAt !== null
       ) {

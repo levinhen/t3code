@@ -46,6 +46,71 @@ const services = Effect.gen(function* () {
   };
 });
 
+it.effect(
+  "uses the same delivery queue for a private family without leaking to the task group",
+  () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Task group");
+    const main = fake.addThread("main", { taskGroupId: room });
+    const peer = fake.addThread("unrelated-peer", { taskGroupId: room, model: "claude-haiku" });
+    const child = fake.addThread("child", { model: "claude-opus" });
+    fake.setShell(child, {
+      lineage: { rootThreadId: main, relationshipToParent: "subagent", parentThreadId: main },
+    });
+    return Effect.gen(function* () {
+      const { rooms, worker } = yield* services;
+      yield* rooms.open({ roomId: room });
+      expect(yield* rooms.checkMember!(main)).toBe(true);
+      expect(yield* rooms.checkFamilyMember!(main)).toBe(true);
+      expect(yield* rooms.checkFamilyMember!(child)).toBe(true);
+      expect(yield* rooms.checkFamilyMember!(peer)).toBe(false);
+      const family = yield* rooms.readAsMember({ threadId: child, scope: "family" });
+      expect(family.members).toContain("@main");
+      expect(family.members).toHaveLength(2);
+      const request = yield* rooms.postAsMember({
+        threadId: child,
+        scope: "family",
+        messageId: nextId(),
+        text: "@main Please decide between the two implementations.",
+        kind: "request",
+        replyTo: null,
+        sourceRunId: null,
+        senderLimits: fullAccess,
+      });
+      expect(request.woken.map((wake) => wake.handle)).toEqual(["main"]);
+      yield* worker.sweep;
+      expect(fake.deliveries(main)).toHaveLength(1);
+      expect(fake.deliveries(main)[0]?.text).toContain('scope:"family"');
+      expect(fake.deliveries(peer)).toHaveLength(0);
+      const group = yield* rooms.readAsMember({ threadId: main, scope: "room" });
+      expect(group.messages.some((message) => message.text.includes("two implementations"))).toBe(
+        false,
+      );
+      const received = yield* rooms.readAsMember({
+        threadId: main,
+        scope: "family",
+        seq: request.message.seq,
+      });
+      expect(received.messages[0]?.text).toContain("two implementations");
+      expect(received.you).toBe("@main");
+      const reply = yield* rooms.postAsMember({
+        threadId: main,
+        scope: "family",
+        messageId: nextId(),
+        text: "Use the first implementation.",
+        kind: "notify",
+        replyTo: request.message.seq,
+        sourceRunId: null,
+        senderLimits: fullAccess,
+      });
+      expect(reply.woken.map((wake) => `@${wake.handle}`)).toEqual([family.you]);
+      yield* worker.sweep;
+      expect(fake.deliveries(child)).toHaveLength(1);
+      expect(fake.deliveries(child)[0]?.text).toContain("Use the first implementation.");
+    }).pipe(Effect.provide(layerFor(fake)));
+  },
+);
+
 /** A text that asks these members: their handles lead it. */
 const asking = (mentions: ReadonlyArray<string>, text: string) =>
   [...mentions.map((handle) => `@${handle}`), text].join(" ");

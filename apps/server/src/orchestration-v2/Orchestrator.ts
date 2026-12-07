@@ -94,6 +94,8 @@ import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { modelSwitchSince } from "./modelSwitch.ts";
+import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
+import { userDirectedSubthreads } from "./UserDirectedSubthreads.ts";
 import {
   contextBoundaryOrdinal,
   isScheduledFreshRun,
@@ -10700,6 +10702,246 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
 
+  const dispatchUserDirectedSubthreads = Effect.fn("Orchestrator.dispatchUserDirectedSubthreads")(
+    function* (
+      command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+      parent: OrchestrationV2AppThread,
+      direct: NonNullable<ReturnType<typeof userDirectedSubthreads>>,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+      effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+    ) {
+      yield* ensureWithinTurnInputLimit(command, command.text);
+      if (
+        parent.deletedAt !== null ||
+        parent.archivedAt !== null ||
+        direct.targets.length > 8 ||
+        (direct.body.length === 0 && command.attachments.length === 0)
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Direct subthreads need an open parent, a task, and at most eight models.",
+        });
+      }
+      if (
+        command.attachments.length > 0 &&
+        (command.directChildAttachments?.length !== direct.targets.length ||
+          command.directChildAttachments.some(
+            (attachments) => attachments.length !== command.attachments.length,
+          ))
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "The attachments could not be prepared for the direct subthreads.",
+        });
+      }
+      const now = yield* DateTime.now;
+      const emitEvent = emit(events, command);
+      if (parent.settledOverride !== null || parent.settledAt !== null) {
+        yield* emitEvent({
+          type: "thread.unsettled",
+          threadId: parent.id,
+          providerInstanceId: parent.providerInstanceId,
+          occurredAt: now,
+          payload: {
+            ...parent,
+            settledOverride: null,
+            settledAt: null,
+            unsettledAt: now,
+            updatedAt: now,
+          },
+        });
+      }
+      let ordinal = yield* nextTurnItemOrdinal({ thread: parent });
+      const message: OrchestrationV2ConversationMessage = {
+        createdBy: "user",
+        creationSource: command.creationSource,
+        id: command.messageId,
+        threadId: parent.id,
+        runId: null,
+        nodeId: null,
+        role: "user",
+        text: command.text,
+        attachments: command.attachments,
+        ...(command.context === undefined ? {} : { context: command.context }),
+        streaming: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      yield* emitEvent({
+        type: "message.updated",
+        threadId: parent.id,
+        occurredAt: now,
+        payload: message,
+      });
+      const baseItem = {
+        threadId: parent.id,
+        runId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        startedAt: now,
+        updatedAt: now,
+      };
+      yield* emitEvent({
+        type: "turn-item.updated",
+        threadId: parent.id,
+        occurredAt: now,
+        payload: {
+          ...baseItem,
+          id: idAllocator.derive.userTurnItem({ messageId: command.messageId }),
+          nodeId: null,
+          ordinal: ordinal++,
+          status: "completed",
+          title: null,
+          completedAt: now,
+          type: "user_message",
+          directSubthreads: true,
+          inputIntent: "turn_start",
+          messageId: message.id,
+          text: message.text,
+          attachments: message.attachments,
+          ...(message.context === undefined ? {} : { context: message.context }),
+          createdBy: "user",
+          creationSource: command.creationSource,
+        } satisfies OrchestrationV2TurnItem,
+      });
+      let count = yield* subagentCount(parent.id);
+      for (const [index, target] of direct.targets.entries()) {
+        const adapter = yield* providerAdapters.get(target.modelSelection.instanceId).pipe(
+          Effect.mapError(
+            (cause) =>
+              new OrchestratorProviderAdapterError({
+                commandId: command.commandId,
+                providerInstanceId: target.modelSelection.instanceId,
+                cause,
+              }),
+          ),
+        );
+        const title = subagentThreadTitle({
+          parentTitle: parent.title,
+          prompt: direct.body,
+          ordinal: ++count,
+        });
+        const child = makeSubagentChildThread({
+          parentThread: parent,
+          childThreadId: target.threadId,
+          parentNodeId: target.taskId,
+          activeProviderThreadId: null,
+          providerInstanceId: target.modelSelection.instanceId,
+          modelSelection: target.modelSelection,
+          title,
+          now,
+          createdBy: "user",
+          creationSource: command.creationSource,
+        });
+        const task: OrchestrationV2Subagent = {
+          id: target.taskId,
+          threadId: parent.id,
+          runId: null,
+          parentNodeId: target.taskId,
+          origin: "app_owned",
+          createdBy: "user",
+          driver: adapter.driver,
+          providerInstanceId: target.modelSelection.instanceId,
+          providerThreadId: null,
+          childThreadId: child.id,
+          nativeTaskRef: null,
+          prompt: direct.body,
+          title,
+          model: target.modelSelection.model,
+          modelSelection: target.modelSelection,
+          completionDelivery: { state: "disposed", observedByRunId: null },
+          status: "running",
+          result: null,
+          startedAt: now,
+          completedAt: null,
+          updatedAt: now,
+        };
+        const node: OrchestrationV2ExecutionNode = {
+          id: task.id,
+          threadId: parent.id,
+          runId: null,
+          parentNodeId: null,
+          rootNodeId: task.id,
+          kind: "subagent",
+          status: "running",
+          countsForRun: false,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          runtimeRequestId: null,
+          checkpointScopeId: null,
+          startedAt: now,
+          completedAt: null,
+        };
+        const scope = {
+          threadId: parent.id,
+          nodeId: task.id,
+          driver: adapter.driver,
+          providerInstanceId: task.providerInstanceId,
+          occurredAt: now,
+        };
+        yield* emitEvent({
+          type: "thread.created",
+          threadId: child.id,
+          driver: adapter.driver,
+          providerInstanceId: task.providerInstanceId,
+          occurredAt: now,
+          payload: child,
+        });
+        yield* emitEvent({ ...scope, type: "node.updated", payload: node });
+        yield* emitEvent({ ...scope, type: "subagent.updated", payload: task });
+        yield* emitEvent({
+          ...scope,
+          type: "turn-item.updated",
+          payload: {
+            ...baseItem,
+            id: target.turnItemId,
+            nodeId: task.id,
+            ordinal: ordinal++,
+            status: task.status,
+            title,
+            completedAt: null,
+            type: "subagent",
+            subagentId: task.id,
+            origin: task.origin,
+            driver: task.driver,
+            providerInstanceId: task.providerInstanceId,
+            childThreadId: child.id,
+            prompt: direct.body,
+            result: null,
+          } satisfies OrchestrationV2TurnItem,
+        });
+        const childAttachments = command.directChildAttachments?.[index] ?? [];
+        const childContext = remapComposerContextAttachments(
+          command.context,
+          command.attachments,
+          childAttachments,
+        );
+        yield* dispatchMessage(
+          {
+            type: "message.dispatch",
+            createdBy: "user",
+            creationSource: command.creationSource,
+            commandId: target.commandId,
+            threadId: child.id,
+            messageId: target.messageId,
+            text: direct.body,
+            attachments: childAttachments,
+            ...(childContext === undefined ? {} : { context: childContext }),
+            modelSelection: target.modelSelection,
+            dispatchMode: { type: "start_immediately" },
+          },
+          events,
+          effects,
+        );
+      }
+    },
+  );
+
   const dispatchDelegatedTaskRequest = Effect.fn("orchestrationV2.dispatch.delegatedTaskRequest")(
     function* (
       command: Extract<OrchestrationV2Command, { readonly type: "delegated_task.request" }>,
@@ -11055,7 +11297,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         task.childThreadId === child.id &&
         task.id === (child.forkedFrom?.type === "node" ? child.forkedFrom.nodeId : undefined),
     );
-    if (original === undefined || original.result === null) return;
+    if (
+      original === undefined ||
+      original.result === null ||
+      (original.createdBy === "user" && original.runId === null)
+    )
+      return;
     const openFollowup = parent.subagents.find(
       (task) =>
         task.id === latestFollowupId &&
@@ -17273,8 +17520,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 text: guestSend.text,
                 context: { version: 1 as const, records: [], guest: guestSend.guest },
               };
-        cancelUnsettledEffects = yield* dispatchMessage(dispatched, events, effects);
-        yield* recordSubagentFollowup(dispatched, events).pipe(mapDispatchError(command));
+        const direct = userDirectedSubthreads(dispatched, thread);
+        if (direct !== null) {
+          yield* dispatchUserDirectedSubthreads(dispatched, thread, direct, events, effects);
+        } else {
+          cancelUnsettledEffects = yield* dispatchMessage(dispatched, events, effects);
+          yield* recordSubagentFollowup(dispatched, events).pipe(mapDispatchError(command));
+        }
         break;
       }
       case "notification.delivery.accept":

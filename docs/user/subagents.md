@@ -9,7 +9,11 @@ T3 Code supports running parallel agents—either spawned natively by a provider
 | **T3-delegated subagent**    | Agent calls `delegate_task` (supports choosing another provider/model, an isolated git worktree, or a [linked machine](./remote-access.md#link-another-environment)) | Yes—has its own composer                    | In the child thread (and surfaced via parent)            |
 | **Provider-native subagent** | Spawned internally by Claude, Codex, Grok Build, Antigravity, fx, or Pi                                                                                              | Read-only—message the parent thread instead | Bubbles up to the parent thread with the subagent's name |
 
-> Tip: Type `@` and part of a model name (such as `@opus` or `@opus:opencode`) in your prompt to tell the agent which model to delegate to without changing the current thread's model.
+## Direct assignments
+
+In an existing main thread, start a message with one or more model chips (`@opus`, `@codex`, and so on) to create a separate subthread for each selected model. Each gets the same task and attachments, while the main thread shows its usual subagent cards. The selected models' final replies update the cards without waking the main agent. Mentions later in the message are only references.
+
+The main thread and its T3-owned children can send each other requests and notifications using `room_post` and read them with `room_read` (`scope: "family"`). `@main` names the main thread; `room_read` lists the other handles. This conversation is private to the thread family, separate from any task group's room. Agent-created `delegate_task` tasks retain their normal result delivery.
 
 ## Follow and manage subagents
 

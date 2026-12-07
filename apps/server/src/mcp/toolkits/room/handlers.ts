@@ -59,6 +59,7 @@ const handlers = {
       const posted = yield* rooms
         .postAsMember({
           threadId,
+          ...(input.scope === undefined ? {} : { scope: input.scope }),
           messageId: roomMessageIdForMcp(scope.requestNamespace, key),
           text: input.text,
           kind: input.kind,
@@ -79,10 +80,10 @@ const handlers = {
       const scope = yield* callerThread;
       const rooms = yield* RoomService.RoomService;
       const threadId = scope.thread.threadId;
-      const member = yield* rooms.memberOf(threadId);
       const read = yield* rooms
         .readAsMember({
           threadId,
+          ...(input.scope === undefined ? {} : { scope: input.scope }),
           ...(input.beforeSeq === undefined ? {} : { beforeSeq: input.beforeSeq }),
           ...(input.seq === undefined ? {} : { seq: input.seq }),
           ...(input.limit === undefined ? {} : { limit: input.limit }),
@@ -91,7 +92,8 @@ const handlers = {
       const maxChars = input.seq === undefined ? PAGE_LINE_MAX_CHARS : ROOM_MESSAGE_MAX_CHARS;
       return {
         room: read.roomTitle,
-        you: `@${member?.handle ?? "member"}`,
+        you: read.you,
+        members: read.members,
         notice: { text: read.notice.text, revision: read.notice.revision },
         messages: read.messages.map((message) => roomMessageLine(message, threadId, maxChars)),
         earlierBeforeSeq: read.earlierSeq,

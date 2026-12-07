@@ -24,6 +24,7 @@ import { checkoutKeyOf, continuesRun, isMemberIdle, isWriter, needsReprime } fro
 import * as RoomService from "./RoomService.ts";
 import * as RoomStore from "./RoomStore.ts";
 import * as RoomThreads from "./RoomThreads.ts";
+import { familyRootId } from "./threadFamilyRoom.ts";
 
 /** Unread messages a digest reads at most; older ones fold into a pointer. */
 const DIGEST_LOAD_LIMIT = 300;
@@ -450,6 +451,7 @@ const make = Effect.gen(function* () {
     });
     const body = buildRoomDigest({
       roomTitle: input.title,
+      family: familyRootId(member.roomId) !== null,
       you: { threadId: member.threadId, handle: member.handle },
       roster,
       notice,

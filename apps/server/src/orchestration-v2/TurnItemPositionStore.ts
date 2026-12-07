@@ -148,6 +148,12 @@ export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlCli
       allocate,
       // Per-event normalization shares the enclosing orchestration span.
       normalize: Effect.fnUntraced(function* (item, runOrdinal, moveToEnd = false) {
+        // Direct user assignments are runless but belong after existing turns, not in the pre-run history.
+        const direct =
+          item.runId === null &&
+          ((item.type === "user_message" && item.directSubthreads === true) ||
+            (item.type === "subagent" && item.origin === "app_owned"));
+        const positionRunOrdinal = direct ? Math.floor(item.ordinal / 1_000_000) : runOrdinal;
         return yield* allocate({
           threadId: item.threadId,
           turnItemId: item.id,
@@ -155,7 +161,7 @@ export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlCli
           // Queued steers keep their submission order until their run starts (see Orchestrator).
           keepExisting: item.status === "pending",
           moveToEnd,
-          ...(runOrdinal === undefined ? {} : { runOrdinal }),
+          ...(positionRunOrdinal === undefined ? {} : { runOrdinal: positionRunOrdinal }),
         }).pipe(Effect.map((ordinal) => (item.ordinal === ordinal ? item : { ...item, ordinal })));
       }),
     });

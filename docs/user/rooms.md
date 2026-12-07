@@ -75,6 +75,10 @@ header; members keep it current as they uncover reusable entry points, save shar
 settle decisions. Changing it wakes no one. Each change shows in the timeline with who made it;
 **Show** on that line brings up that version, and **Restore this version** puts it back.
 
+## Private thread families
+
+The same `room_post` and `room_read` tools work between a main thread and its T3-owned subthreads using `scope: "family"`. The tools default to a task group's room if the caller belongs to one, so specify the scope when talking to a main or child thread. Family members' final messages go to the user, not across the family. Explicit requests and notifications wake only their recipients, and a new user message replenishes the family's wake budget.
+
 ## Budget, pause and stop
 
 Members can wake each other at most a set number of times after each of your messages (8 by

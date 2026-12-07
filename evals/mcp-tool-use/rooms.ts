@@ -51,6 +51,7 @@ const noticeOf = (room: RoomCaseSetup): { readonly text: string; readonly revisi
 
 export const RoomCaseSetup = Schema.Struct({
   title: Schema.String,
+  family: Schema.optional(Schema.Boolean),
   /** This thread's handle. */
   you: Schema.String,
   members: Schema.Array(
@@ -117,6 +118,7 @@ export const roomDeliveryPrompt = (room: RoomCaseSetup): string | undefined => {
         );
   return buildRoomDigest({
     roomTitle: room.title,
+    ...(room.family === undefined ? {} : { family: room.family }),
     you: { threadId: threadOf(room.you), handle: room.you },
     roster: room.members.map((member) => ({
       threadId: threadOf(member.handle),
@@ -180,6 +182,7 @@ export const roomResult = (
     return {
       room: room.title,
       you: `@${room.you}`,
+      members: room.members.map((member) => `@${member.handle}`),
       notice: noticeOf(room),
       messages: page.map((message) =>
         roomMessageLine(message, you, seq === undefined ? 2_000 : ROOM_MESSAGE_MAX_CHARS),

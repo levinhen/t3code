@@ -28,16 +28,24 @@ const shared = {
   ],
 };
 
+const conversationScope = Schema.optionalKey(
+  Schema.Literals(["room", "family"]).annotate({
+    description:
+      "Use family for the main thread and its subthreads; room for the task group. Defaults to the task group room if present, otherwise the family.",
+  }),
+);
+
 const RoomPostTool = Tool.make(ROOM_POST_TOOL_NAME, {
   ...shared,
   description: ROOM_POST_TOOL_DESCRIPTION,
   parameters: Schema.Struct({
+    scope: conversationScope,
     text: Schema.String.check(
       Schema.isMinLength(1),
       Schema.isMaxLength(ROOM_MESSAGE_MAX_CHARS),
     ).annotate({
       description:
-        'Starts with the @handles to wake, or @all. Self-contained: what you need or did, with files, branch, commit.',
+        "Starts with the @handles to wake, or @all. Self-contained: what you need or did, with files, branch, commit.",
     }),
     kind: Schema.Literals(["notify", "request"]),
     replyTo: Schema.optionalKey(
@@ -60,12 +68,13 @@ const RoomPostTool = Tool.make(ROOM_POST_TOOL_NAME, {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessRoomMember);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessConversationMember);
 
 const RoomReadTool = Tool.make(ROOM_READ_TOOL_NAME, {
   ...shared,
   description: ROOM_READ_TOOL_DESCRIPTION,
   parameters: Schema.Struct({
+    scope: conversationScope,
     beforeSeq: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
     seq: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
     limit: Schema.optionalKey(
@@ -75,6 +84,7 @@ const RoomReadTool = Tool.make(ROOM_READ_TOOL_NAME, {
   success: Schema.Struct({
     room: Schema.String,
     you: Schema.String,
+    members: Schema.Array(Schema.String),
     notice: Schema.Struct({ text: Schema.String, revision: Schema.Number }),
     messages: Schema.Array(Schema.String),
     earlierBeforeSeq: Schema.NullOr(Schema.Number),
@@ -85,7 +95,7 @@ const RoomReadTool = Tool.make(ROOM_READ_TOOL_NAME, {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessRoomMember);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessConversationMember);
 
 const RoomSetNoticeTool = Tool.make(ROOM_SET_NOTICE_TOOL_NAME, {
   ...shared,

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import {
   collectComposerModelMentions,
   formatComposerModelMention,
+  leadingComposerModelMentions,
   rankComposerModelMentions,
 } from "./composerModelMentions.ts";
 
@@ -103,4 +104,16 @@ describe("collectComposerModelMentions", () => {
       expect(collectComposerModelMentions(text)).toEqual([]);
     },
   );
+});
+
+it("addresses only leading model chips, leaving body references and deduplicating targets", () => {
+  const lead = leadingComposerModelMentions(
+    "model:codex/gpt-6 model:codex/gpt-6 model:claude/opus Please compare model:codex/gpt-5",
+  );
+  expect(lead.targets.map((target) => target.source)).toEqual([
+    "model:codex/gpt-6",
+    "model:claude/opus",
+  ]);
+  expect(lead.body).toBe("Please compare model:codex/gpt-5");
+  expect(leadingComposerModelMentions("Ask model:codex/gpt-6").targets).toEqual([]);
 });

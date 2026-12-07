@@ -95,6 +95,10 @@ export function isActiveSubagentStatus(status: RuntimeSubagentStatus): boolean {
   return isOrchestrationV2WorkActive(status);
 }
 
+export function isDirectUserSubagentTurnItem(item: OrchestrationV2TurnItem): boolean {
+  return item.type === "subagent" && item.origin === "app_owned" && item.runId === null;
+}
+
 export function isLiveSubagentTurnItem(item: OrchestrationV2TurnItem): boolean {
   return item.type === "subagent" && isOrchestrationV2WorkActive(item.status);
 }

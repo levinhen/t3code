@@ -10,6 +10,7 @@ import {
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
   isLiveSubagentTurnItem,
+  isDirectUserSubagentTurnItem,
   waitingOnSubagentsLabel,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { extractToolActivityPresentation } from "@t3tools/client-runtime/work-log/tool-presentation";
@@ -1572,7 +1573,8 @@ function staysOutOfFold(entry: ThreadFeedEntry): boolean {
           activity.projectedItem.item.type === "handoff" ||
           // A child still working outlives its settled launching run;
           // its group stays visible while any member is live.
-          isLiveSubagentTurnItem(activity.projectedItem.item),
+          isLiveSubagentTurnItem(activity.projectedItem.item) ||
+          isDirectUserSubagentTurnItem(activity.projectedItem.item),
       ))
   );
 }
