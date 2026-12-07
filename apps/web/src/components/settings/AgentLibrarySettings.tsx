@@ -13,20 +13,16 @@ import {
   type AgentLibrarySkill,
   type AgentLibrarySkills,
   type EnvironmentId,
-  ProviderDriverKind,
 } from "@t3tools/contracts";
 import { isSkillDisabled } from "@t3tools/shared/agentTools";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { FolderInputIcon, LinkIcon, MoreHorizontalIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
-import { cn } from "~/lib/utils";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { agentLibraryEnvironment } from "../../state/agentLibrary";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { providerTextColor } from "../chat/ProviderInstanceIcon";
-import { AntigravityIcon, ClaudeAI, CursorIcon, type Icon, OpenAI } from "../Icons";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -43,43 +39,12 @@ import { Skeleton } from "../ui/skeleton";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
+import { DRIVER_NAMES, DriverLogo } from "./agentLibraryDrivers";
+import { McpServersSection } from "./AgentLibraryMcpSettings";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
-
-// Product names; never translated. Cursor is named for the folders it reads, not T3's provider.
-const DRIVER_NAMES: Readonly<Record<AgentLibraryDriver, string>> = {
-  claudeAgent: "Claude",
-  codex: "Codex",
-  cursor: "Cursor",
-  antigravity: "Antigravity",
-};
-
-const DRIVER_ICONS: Readonly<Record<AgentLibraryDriver, Icon>> = {
-  claudeAgent: ClaudeAI,
-  codex: OpenAI,
-  cursor: CursorIcon,
-  antigravity: AntigravityIcon,
-};
-
-function DriverLogo({
-  driver,
-  muted = false,
-}: {
-  readonly driver: AgentLibraryDriver;
-  readonly muted?: boolean;
-}) {
-  const Logo = DRIVER_ICONS[driver];
-  const color = providerTextColor(ProviderDriverKind.make(driver));
-  return (
-    <Logo
-      aria-hidden
-      style={color.style}
-      className={cn("size-3.5", color.className, muted && "opacity-25 grayscale")}
-    />
-  );
-}
 
 export function AgentLibrarySettingsPanel() {
   const setting = useSearchableSetting();
@@ -119,6 +84,11 @@ export function AgentLibrarySettingsPanel() {
       />
       <SharedInstructions
         key={`instructions:${environment.environmentId}`}
+        environmentId={environment.environmentId}
+        readOnly={projectScoped}
+      />
+      <McpServersSection
+        key={`mcp:${environment.environmentId}`}
         environmentId={environment.environmentId}
         readOnly={projectScoped}
       />

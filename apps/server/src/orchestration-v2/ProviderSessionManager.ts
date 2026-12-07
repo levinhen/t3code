@@ -89,6 +89,7 @@ import {
   endRunlessRootTurns,
 } from "@t3tools/provider-core/server/subagentProjection";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as McpProviderFilter from "../agentLibrary/providerMcpServers.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
@@ -712,8 +713,13 @@ export const layerWithOptions = (
                 const {
                   browser: browserToolsAvailable,
                   device: deviceToolsAvailable,
-                  tools,
+                  tools: allTools,
                 } = yield* agentAccessSettings(threadId);
+                const tools = yield* McpProviderFilter.toolsForProvider(allTools, {
+                  providerInstanceId,
+                  registry,
+                  serverSettings,
+                });
                 const capabilities = new Set<
                   import("../mcp/McpInvocationContext.ts").McpCapability
                 >(["orchestration", "worktree", "pull-requests", "issues"]);

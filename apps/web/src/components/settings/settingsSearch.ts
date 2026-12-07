@@ -1608,6 +1608,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     environmentOnly: true,
   },
   {
+    id: "agent-library-mcp",
+    title: msg("MCP servers"),
+    to: "/settings/agent-library",
+    searchTerms: [msg("mcp servers tools add server command url headers environment variables")],
+    environmentOnly: true,
+  },
+  {
     id: "saved-secrets",
     title: msg("Saved secrets"),
     to: "/settings/secrets",

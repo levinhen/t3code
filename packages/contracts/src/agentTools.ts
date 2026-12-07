@@ -7,7 +7,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 /**
  * MCP servers and skill switches that T3 applies to every provider session.
@@ -96,6 +96,8 @@ export type McpServerTransport = typeof McpServerTransport.Type;
 
 export const McpServerConfig = Schema.Struct({
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Providers whose sessions leave this server out; every other provider gets it. */
+  disabledProviders: Schema.optionalKey(Schema.Array(ProviderDriverKind)),
   transport: McpServerTransport,
 });
 export type McpServerConfig = typeof McpServerConfig.Type;

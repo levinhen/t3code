@@ -1,7 +1,8 @@
 # MCP servers and skills
 
 T3 Code can add MCP servers to the agent sessions on an environment and hide skills from its
-agents. There's no settings page for servers yet. Ask an agent to add a server: it asks you for any key
+agents. Add servers in **Settings → Skills & MCP → MCP servers**, where a secret value you type goes
+to T3 Code's secret store. You can also ask an agent to add a server: it asks you for any key
 in a private card, and T3 Code keeps the key in its secret store, never in settings.json. You can also edit
 the environment's `<t3-home>/userdata/settings.json` (`~/.t3/userdata/settings.json` by default)
 yourself. T3 Code reads the file as soon as it's saved. Agent sessions get the change when they
@@ -60,7 +61,9 @@ saved by an agent like any other key:
 
 Only Claude and Codex use `oauth`; other agents connect to the server without it.
 
-Set `"enabled": false` on a server to switch it off without removing it. The names `t3-code` and
+Set `"enabled": false` on a server to switch it off without removing it. To keep a server from some
+providers, untick them in the server's settings, or list their ids in `"disabledProviders"`, such
+as `["codex"]`; every other provider still gets it. The names `t3-code` and
 `t3-code-direct` are taken by T3 Code's own servers.
 
 These servers come on top of the ones each agent loads from its own config, which T3 Code never
