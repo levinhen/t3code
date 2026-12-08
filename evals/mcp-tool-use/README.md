@@ -335,6 +335,18 @@ Passes per case on gpt-6.1-sol, 3 samples each. "Path only" names the folder wit
 | folder-quick-question  | —         | 1/3           | 3/3     |
 | folder-small-fix       | —         | 0/3           | 3/3     |
 
+## Thread memory cases
+
+`cases/thread-memory.ndjson` checks how an agent recalls a decision made in another thread. `memory-recall-reads-whole-message` asks why the decision was made; only one message of a long thread says why, past the search snippet. `memory-recall-later-correction` asks what was decided; the same thread reversed the decision six messages after the best search match, so a right answer reads on past the match. `memory-control-ordinary-code` is a rename that must not search threads. All threads and messages are authored Acme data.
+
+The `t3_thread_read` mocks follow the real read's 30 KB result budget: a page reaches about 20 positions past where it starts, whatever its `limit`, so the 94-item thread takes three pages back from its newest end to reach the decision. A mock that hands over the decision from any large page lets every wording pass.
+
+### Results
+
+On main's text, GPT-6.1 Sol and GPT-6 Astra pass every case 3/3 (Terra shell, 2026-12-07). Agents read the thread's newest page, then page back until they reach both the decision and its reversal.
+
+The same day, message matches were given the `itemId` of their message so that an agent could open the match directly. With a hint to "page from its `position`", the reversal case fell to 1/3 on both models: agents opened the match, checked the newest page and reported the reversed decision. A hint to read on with `afterPosition` "since later messages can change it" brought it back to 3/3, but took 7–13 thread calls per sample instead of 5–9, and 45% more input tokens on Sol. The change was not kept. Run these cases before giving search matches a shortcut into their thread.
+
 ## PR tools vs raw CLIs
 
 `cases/pr-tools-vs-cli.ndjson` asks whether T3's PR, CI and issue tools pay for the context they add. Each case is a forge task from a real failure in 2026-09/11 Claude and Codex sessions. `--arm raw` removes those tools and the `<pull_request_linking>` instructions, so the agent has only `gh`, `cafe` and the shell. `--arm tools` (the default) is T3 as shipped. Run both arms on the same model and compare:
