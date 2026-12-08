@@ -602,6 +602,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.composerRichTextEnabled !== DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled
       ? [gt`Rich text composer`]
       : []),
+    ...(settings.composerEffectsEnabled !== DEFAULT_UNIFIED_SETTINGS.composerEffectsEnabled
+      ? [gt`Composer effects`]
+      : []),
     ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? [gt`Send shortcut`] : []),
     ...(settings.followUpBehavior !== DEFAULT_UNIFIED_SETTINGS.followUpBehavior
       ? [gt`Follow-up behavior`]
@@ -739,6 +742,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       proactivePanelsEnabled: DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled,
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
       composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
+      composerEffectsEnabled: DEFAULT_UNIFIED_SETTINGS.composerEffectsEnabled,
       sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
@@ -1334,6 +1338,31 @@ export function ChatSettingsPanel() {
                 updateSettings({ composerRichTextEnabled: Boolean(checked) })
               }
               aria-label={gt`Rich text composer`}
+            />
+          }
+        />
+        <SettingsRow
+          {...setting("composer-effects")}
+          description={gt`A brief glow when you start typing, send, or a turn finishes. Skipped when the system reduces motion.`}
+          resetAction={
+            settings.composerEffectsEnabled !== DEFAULT_UNIFIED_SETTINGS.composerEffectsEnabled ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset composer effects to default`}
+                onClick={() =>
+                  updateSettings({
+                    composerEffectsEnabled: DEFAULT_UNIFIED_SETTINGS.composerEffectsEnabled,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.composerEffectsEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ composerEffectsEnabled: Boolean(checked) })
+              }
+              aria-label={gt`Composer effects`}
             />
           }
         />

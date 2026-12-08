@@ -1,0 +1,335 @@
+export type ComposerFxKind = "input" | "send" | "complete";
+
+export interface ComposerFxPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** CSS px the canvas reaches past the card for the outer glow; matches its `-inset-[20px]` class. */
+const GLOW_ROOM = 20;
+const MAX_EFFECTS = 4;
+const DURATION_MS: Record<ComposerFxKind, number> = { input: 650, send: 900, complete: 1500 };
+const KIND_CODE: Record<ComposerFxKind, number> = { input: 0, send: 1, complete: 2 };
+const FALLBACK_ACCENT: Rgb = [0.35, 0.45, 0.95];
+const FALLBACK_SUCCESS: Rgb = [0.06, 0.72, 0.5];
+
+type Rgb = readonly [number, number, number];
+
+interface ActiveEffect {
+  readonly kind: ComposerFxKind;
+  readonly start: number;
+  /** From the host's left and bottom edges: the card is bottom-anchored and shrinks after a send. */
+  readonly fromLeft: number;
+  readonly fromBottom: number;
+}
+
+interface Engine {
+  readonly canvas: HTMLCanvasElement;
+  readonly gl: WebGLRenderingContext;
+  readonly uniforms: Record<
+    "size" | "card" | "radius" | "scale" | "accent" | "success" | "fx",
+    WebGLUniformLocation | null
+  >;
+  readonly fxData: Float32Array;
+  host: HTMLElement | null;
+  effects: ActiveEffect[];
+  frame: number | null;
+  accent: Rgb;
+  success: Rgb;
+  radius: number;
+}
+
+const VERTEX_SOURCE = `
+attribute vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+const FRAGMENT_SOURCE = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uSize;
+uniform vec4 uCard;
+uniform float uRadius;
+uniform float uScale;
+uniform vec3 uAccent;
+uniform vec3 uSuccess;
+uniform vec4 uFx[${MAX_EFFECTS}];
+
+float roundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float easeOut(float t) {
+  float u = 1.0 - t;
+  return 1.0 - u * u * u;
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+  vec2 halfSize = uCard.zw * 0.5;
+  vec2 center = uCard.xy + halfSize;
+  vec2 q = p - center;
+  float s = uScale;
+  float d = roundBox(q, halfSize, uRadius);
+  float rim = exp(-abs(d) / (1.2 * s));
+  float halo = exp(-max(d, 0.0) / (6.0 * s)) * smoothstep(-3.0 * s, s, d)
+    * (1.0 - smoothstep(0.45, 1.0, d / (${GLOW_ROOM}.0 * s)));
+  float inside = clamp(0.5 - d / s, 0.0, 1.0);
+  float innerEdge = d < 0.0 ? exp(d / (14.0 * s)) : 0.0;
+
+  vec3 color = vec3(0.0);
+  float alpha = 0.0;
+  for (int i = 0; i < ${MAX_EFFECTS}; i++) {
+    vec4 fx = uFx[i];
+    float t = fx.w;
+    if (t < 0.0) continue;
+    float u = 1.0 - t;
+    float dist = length(p - fx.xy);
+    float a;
+    vec3 c = uAccent;
+    if (fx.z < 0.5) {
+      // Typing starts: a ripple from the caret that wakes the nearby border.
+      float x = (dist - easeOut(t) * 110.0 * s) / (14.0 * s);
+      float ring = exp(-x * x);
+      float near = exp(-dist / (90.0 * s));
+      a = u * u * smoothstep(0.0, 0.08, t)
+          * (ring * (0.9 * rim + 0.5 * halo + 0.16 * inside) + near * (0.55 * rim + 0.3 * halo))
+        + u * u * u * exp(-dist / (9.0 * s)) * 0.45 * inside;
+    } else if (fx.z < 1.5) {
+      // Send: a wave from the send button that lights the border as it passes.
+      float reach = length(abs(fx.xy - center) + halfSize);
+      float r = easeOut(t) * reach * 1.04;
+      float x = (dist - r) / (mix(16.0, 44.0, t) * s);
+      float ring = exp(-x * x);
+      float trail = dist < r ? exp(-(r - dist) / (150.0 * s)) : 0.0;
+      a = pow(u, 1.4) * (rim * (ring + 0.5 * trail) + halo * (0.6 * ring + 0.25 * trail)
+          + ring * (0.22 * innerEdge + 0.06 * inside))
+        + pow(u, 4.0) * exp(-dist / (18.0 * s)) * 0.3;
+    } else {
+      // Turn finished: light climbs both sides from the bottom and meets at the top.
+      vec2 n = q / halfSize;
+      float angle = atan(n.y, abs(n.x) + 1e-4);
+      float run = clamp(t / 0.72, 0.0, 1.0);
+      float head = 1.5707963 - run * run * (3.0 - 2.0 * run) * 3.1415927;
+      float behind = angle - head;
+      float trail = behind >= 0.0 ? exp(-behind / 0.9) : exp(behind / 0.16);
+      float meet = smoothstep(0.55, 0.75, t) * (1.0 - smoothstep(0.75, 1.0, t));
+      a = 0.85 * ((1.0 - smoothstep(0.65, 1.0, t)) * trail + 0.3 * meet)
+        * (rim + 0.55 * halo + 0.18 * innerEdge);
+      c = uSuccess;
+    }
+    color += c * a;
+    alpha += a;
+  }
+  if (alpha <= 0.0) discard;
+  // Dither breaks up banding in the soft falloffs; scaling color with alpha keeps the hue.
+  float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  float dithered = clamp(alpha + dither / 255.0, 0.0, 1.0);
+  color *= dithered / alpha;
+  gl_FragColor = vec4(min(color, vec3(dithered)), dithered);
+}
+`;
+
+// undefined: not tried yet (or the context was lost); null: WebGL is unavailable here.
+let engine: Engine | null | undefined;
+
+function compile(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
+}
+
+function createEngine(): Engine | null {
+  const canvas = document.createElement("canvas");
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.className = "pointer-events-none absolute -inset-[20px] size-[calc(100%+40px)]";
+  canvas.hidden = true;
+  const gl = canvas.getContext("webgl", {
+    alpha: true,
+    premultipliedAlpha: true,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    powerPreference: "low-power",
+  });
+  if (!gl) return null;
+  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX_SOURCE);
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT_SOURCE);
+  const program = gl.createProgram();
+  if (!vertex || !fragment || !program) return null;
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const position = gl.getAttribLocation(program, "aPos");
+  gl.enableVertexAttribArray(position);
+  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+  gl.clearColor(0, 0, 0, 0);
+
+  const created: Engine = {
+    canvas,
+    gl,
+    uniforms: {
+      size: gl.getUniformLocation(program, "uSize"),
+      card: gl.getUniformLocation(program, "uCard"),
+      radius: gl.getUniformLocation(program, "uRadius"),
+      scale: gl.getUniformLocation(program, "uScale"),
+      accent: gl.getUniformLocation(program, "uAccent"),
+      success: gl.getUniformLocation(program, "uSuccess"),
+      fx: gl.getUniformLocation(program, "uFx"),
+    },
+    fxData: new Float32Array(MAX_EFFECTS * 4),
+    host: null,
+    effects: [],
+    frame: null,
+    accent: FALLBACK_ACCENT,
+    success: FALLBACK_SUCCESS,
+    radius: 16,
+  };
+  canvas.addEventListener("webglcontextlost", () => {
+    if (created.frame !== null) cancelAnimationFrame(created.frame);
+    canvas.remove();
+    if (engine === created) engine = undefined;
+  });
+  return created;
+}
+
+let colorProbe: CanvasRenderingContext2D | null | undefined;
+const colorCache = new Map<string, Rgb>();
+
+/** Theme colors may be oklch() or color-mix(); a 2D canvas resolves any CSS color to sRGB. */
+function resolveCssColor(value: string, fallback: Rgb): Rgb {
+  const key = value.trim();
+  if (key === "") return fallback;
+  const cached = colorCache.get(key);
+  if (cached) return cached;
+  colorProbe ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!colorProbe) return fallback;
+  const sentinel = "#010203";
+  colorProbe.fillStyle = sentinel;
+  colorProbe.fillStyle = key;
+  if (colorProbe.fillStyle === sentinel) return fallback;
+  colorProbe.clearRect(0, 0, 1, 1);
+  colorProbe.fillRect(0, 0, 1, 1);
+  const [r = 0, g = 0, b = 0] = colorProbe.getImageData(0, 0, 1, 1).data;
+  const rgb: Rgb = [r / 255, g / 255, b / 255];
+  colorCache.set(key, rgb);
+  return rgb;
+}
+
+function stop(current: Engine) {
+  if (current.frame !== null) cancelAnimationFrame(current.frame);
+  current.frame = null;
+  current.effects = [];
+  current.gl.clear(current.gl.COLOR_BUFFER_BIT);
+  current.canvas.hidden = true;
+}
+
+function render(now: number) {
+  const current = engine;
+  if (!current) return;
+  current.frame = null;
+  const host = current.host;
+  current.effects = current.effects.filter(
+    (effect) => now - effect.start < DURATION_MS[effect.kind],
+  );
+  if (!host?.isConnected || current.effects.length === 0) {
+    stop(current);
+    return;
+  }
+  const { canvas, gl, uniforms, fxData } = current;
+  const scale = Math.min(window.devicePixelRatio || 1, 2);
+  const width = host.clientWidth;
+  const height = host.clientHeight;
+  const pixelWidth = Math.round((width + GLOW_ROOM * 2) * scale);
+  const pixelHeight = Math.round((height + GLOW_ROOM * 2) * scale);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  gl.viewport(0, 0, pixelWidth, pixelHeight);
+  gl.uniform2f(uniforms.size, pixelWidth, pixelHeight);
+  gl.uniform4f(uniforms.card, GLOW_ROOM * scale, GLOW_ROOM * scale, width * scale, height * scale);
+  gl.uniform1f(uniforms.radius, current.radius * scale);
+  gl.uniform1f(uniforms.scale, scale);
+  gl.uniform3fv(uniforms.accent, current.accent);
+  gl.uniform3fv(uniforms.success, current.success);
+  fxData.fill(-1);
+  current.effects.forEach((effect, index) => {
+    fxData[index * 4] = (GLOW_ROOM + effect.fromLeft) * scale;
+    fxData[index * 4 + 1] = (GLOW_ROOM + height - effect.fromBottom) * scale;
+    fxData[index * 4 + 2] = KIND_CODE[effect.kind];
+    fxData[index * 4 + 3] = Math.min(
+      Math.max((now - effect.start) / DURATION_MS[effect.kind], 0),
+      1,
+    );
+  });
+  gl.uniform4fv(uniforms.fx, fxData);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  current.frame = requestAnimationFrame(render);
+}
+
+/**
+ * Plays a one-shot glow on the composer card around `host`. One WebGL canvas serves every
+ * composer and draws only while an effect runs, so an idle composer costs no frames.
+ */
+export function playComposerFx(
+  host: HTMLElement | null,
+  kind: ComposerFxKind,
+  origin?: ComposerFxPoint,
+): void {
+  if (!host?.isConnected || document.hidden) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (engine === undefined) engine = createEngine();
+  const current = engine;
+  if (!current) return;
+  if (current.host !== host) {
+    current.effects = [];
+    host.append(current.canvas);
+    current.host = host;
+  }
+  const rect = host.getBoundingClientRect();
+  const point =
+    origin ??
+    (kind === "input"
+      ? { x: rect.left + 20, y: rect.top + 24 }
+      : { x: rect.right - 24, y: rect.bottom - 20 });
+  const style = getComputedStyle(host);
+  current.accent = resolveCssColor(style.getPropertyValue("--message-action"), FALLBACK_ACCENT);
+  current.success = resolveCssColor(style.getPropertyValue("--success"), FALLBACK_SUCCESS);
+  current.radius = Number.parseFloat(style.borderTopLeftRadius) || 16;
+  current.effects = [
+    ...current.effects,
+    {
+      kind,
+      start: performance.now(),
+      fromLeft: point.x - rect.left,
+      fromBottom: rect.bottom - point.y,
+    },
+  ].slice(-MAX_EFFECTS);
+  current.canvas.hidden = false;
+  current.frame ??= requestAnimationFrame(render);
+}
+
+export function readCenterPoint(element: Element | undefined): ComposerFxPoint | undefined {
+  if (!element) return undefined;
+  const rect = element.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+/** The caret's position, for an effect that starts where the user is typing. */
+export function readCaretPoint(): ComposerFxPoint | undefined {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return undefined;
+  const rect = selection.getRangeAt(0).getBoundingClientRect();
+  if (rect.height === 0) return undefined;
+  return { x: rect.left, y: rect.top + rect.height / 2 };
+}
