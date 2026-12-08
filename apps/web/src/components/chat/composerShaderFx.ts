@@ -10,7 +10,7 @@ const GLOW_ROOM = 20;
 const MAX_EFFECTS = 8;
 const DURATION_MS: Record<ComposerFxKind, number> = {
   input: 650,
-  type: 360,
+  type: 520,
   erase: 420,
   press: 600,
   send: 900,
@@ -25,9 +25,16 @@ const KIND_CODE: Record<ComposerFxKind, number> = {
   press: 5,
 };
 /** CSS px a keystroke effect reaches along the top edge; frames with only those draw that box. */
-const KEYSTROKE_REACH = 36;
-/** CSS px below the top edge a keystroke effect's inner glow reaches. */
-const KEYSTROKE_DEPTH = 28;
+const KEYSTROKE_REACH = 48;
+/** CSS px below the top edge a keystroke effect reaches. */
+const KEYSTROKE_DEPTH = 16;
+/**
+ * Within a burst of typing, a keystroke plays only once the caret is this many CSS px from the last
+ * one that did: pinyin and other IME input move the caret a few px per key.
+ */
+const KEYSTROKE_SPACING = 56;
+/** A pause this long ends a burst, so the next keystroke plays wherever the caret is. */
+const KEYSTROKE_BURST_GAP_MS = 600;
 const FALLBACK_ACCENT: Rgb = [0.35, 0.45, 0.95];
 const FALLBACK_SUCCESS: Rgb = [0.06, 0.72, 0.5];
 const FALLBACK_MUTED: Rgb = [0.55, 0.55, 0.58];
@@ -63,6 +70,7 @@ interface Engine {
   success: Rgb;
   muted: Rgb;
   radius: number;
+  lastKeystroke: KeystrokeMark | null;
 }
 
 const VERTEX_SOURCE = `
@@ -132,10 +140,13 @@ void main() {
           * (ring * (0.9 * rim + 0.5 * halo + 0.16 * inside) + near * (0.55 * rim + 0.3 * halo))
         + u * u * u * exp(-dist / (9.0 * s)) * 0.45 * inside;
     } else if (kind == 3) {
-      // A keystroke: a glint on the top edge above the caret splits into two sparks.
-      float x = (dist - easeOut(t) * 22.0 * s) / (5.0 * s);
-      a = u * u * (0.75 * exp(-x * x) + 0.6 * u * exp(-dist / (6.0 * s)))
-        * (rim + 0.5 * halo + 0.12 * innerEdge);
+      // A keystroke: the top edge above the caret swells out into a bell curve and settles back.
+      // Below the edge the bell falls off fast, so near a corner it fades instead of running down the side.
+      vec2 off = vec2(p.x - fx.x, 3.0 * max(p.y - fx.y, 0.0)) / (mix(11.0, 14.0, t) * s);
+      float bell = exp(-0.5 * dot(off, off));
+      float swell = smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.3, 1.0, t));
+      float e = (d - 8.0 * s * swell * bell) / s;
+      a = swell * bell * (0.8 * exp(-e * e / 1.4) + 0.25 * exp(-abs(e) / 4.0));
     } else if (kind == 4) {
       // A deletion: two sparks close in on the top edge and a few specks drift up off it.
       float x = (dist - (1.0 - easeOut(t)) * 22.0 * s) / (4.0 * s);
@@ -259,6 +270,7 @@ function createEngine(): Engine | null {
     success: FALLBACK_SUCCESS,
     muted: FALLBACK_MUTED,
     radius: 16,
+    lastKeystroke: null,
   };
   canvas.addEventListener("webglcontextlost", () => {
     if (created.frame !== null) cancelAnimationFrame(created.frame);
@@ -306,6 +318,45 @@ function defaultOrigin(kind: ComposerFxKind, rect: DOMRect): ComposerFxPoint {
   return { x: rect.left + 20, y: rect.top + 24 };
 }
 
+/** Sets a new effect's origin. False drops a keystroke that would crowd the last one played. */
+function resolveOrigin(current: Engine, effect: ActiveEffect, rect: DOMRect): boolean {
+  if (effect.offset) return true;
+  const point =
+    (typeof effect.origin === "function" ? effect.origin() : effect.origin) ??
+    defaultOrigin(effect.kind, rect);
+  const fromLeft = point.x - rect.left;
+  effect.offset = { fromLeft, fromBottom: rect.bottom - point.y };
+  if (effect.kind !== "input" && effect.kind !== "type" && effect.kind !== "erase") return true;
+  const { play, mark } = gateKeystroke(current.lastKeystroke, effect.kind, fromLeft, effect.start);
+  current.lastKeystroke = mark;
+  return play;
+}
+
+export interface KeystrokeMark {
+  readonly kind: "type" | "erase";
+  readonly fromLeft: number;
+  readonly seenAt: number;
+}
+
+/** Whether a keystroke at `fromLeft` plays, and the mark the next keystroke is checked against. */
+export function gateKeystroke(
+  last: KeystrokeMark | null,
+  kind: "input" | "type" | "erase",
+  fromLeft: number,
+  at: number,
+): { play: boolean; mark: KeystrokeMark } {
+  const markKind = kind === "erase" ? "erase" : "type";
+  if (
+    kind !== "input" &&
+    last?.kind === markKind &&
+    at - last.seenAt < KEYSTROKE_BURST_GAP_MS &&
+    Math.abs(fromLeft - last.fromLeft) < KEYSTROKE_SPACING
+  ) {
+    return { play: false, mark: { ...last, seenAt: at } };
+  }
+  return { play: true, mark: { kind: markKind, fromLeft, seenAt: at } };
+}
+
 function readTheme(current: Engine, host: HTMLElement) {
   const style = getComputedStyle(host);
   current.accent = resolveCssColor(style.getPropertyValue("--message-action"), FALLBACK_ACCENT);
@@ -327,10 +378,15 @@ function render(now: number) {
     stop(current);
     return;
   }
+  const rect = host.getBoundingClientRect();
+  current.effects = current.effects.filter((effect) => resolveOrigin(current, effect, rect));
+  if (current.effects.length === 0) {
+    stop(current);
+    return;
+  }
   if (current.themeStale) readTheme(current, host);
   const { canvas, gl, uniforms, fxData } = current;
   const scale = Math.min(window.devicePixelRatio || 1, 2);
-  const rect = host.getBoundingClientRect();
   const width = host.clientWidth;
   const height = host.clientHeight;
   const pixelWidth = Math.round((width + GLOW_ROOM * 2) * scale);
@@ -349,20 +405,18 @@ function render(now: number) {
   // Keystroke effects stay on the top edge above the caret, so a frame with only those shades just
   // that strip; playing them there keeps the text being typed clear.
   let box: { left: number; right: number } | null = { left: Infinity, right: -Infinity };
+  // Keeps most of the bell on the straight part of the edge, clear of the rounded corners.
+  const edgeInset = current.radius + 20;
   for (const [index, effect] of current.effects.entries()) {
-    if (!effect.offset) {
-      const point =
-        (typeof effect.origin === "function" ? effect.origin() : effect.origin) ??
-        defaultOrigin(effect.kind, rect);
-      effect.offset = { fromLeft: point.x - rect.left, fromBottom: rect.bottom - point.y };
-    }
+    const { offset } = effect;
+    if (!offset) continue;
     const keystroke = effect.kind === "type" || effect.kind === "erase";
     const x =
       GLOW_ROOM +
       (keystroke
-        ? Math.max(Math.min(effect.offset.fromLeft, width - current.radius), current.radius)
-        : effect.offset.fromLeft);
-    const y = keystroke ? GLOW_ROOM : GLOW_ROOM + height - effect.offset.fromBottom;
+        ? Math.max(Math.min(offset.fromLeft, width - edgeInset), edgeInset)
+        : offset.fromLeft);
+    const y = keystroke ? GLOW_ROOM : GLOW_ROOM + height - offset.fromBottom;
     fxData[index * 4] = x * scale;
     fxData[index * 4 + 1] = y * scale;
     fxData[index * 4 + 2] = KIND_CODE[effect.kind];
@@ -412,6 +466,7 @@ export function playComposerFx(
   if (!current) return;
   if (current.host !== host) {
     current.effects = [];
+    current.lastKeystroke = null;
     host.append(current.canvas);
     current.host = host;
   }
