@@ -5,7 +5,10 @@ import {
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import {
+  resolveProjectSettings,
+  resolveSavedDefaultModelOptions,
+} from "@t3tools/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 
@@ -24,6 +27,7 @@ import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { PULL_REQUEST_MERGE_METHOD_LABELS } from "../pullRequest/pullRequestDetail.logic";
 import { TraitsPicker } from "../chat/TraitsPicker";
+import { usePersistModelDefaultOptions } from "../chat/usePersistDraftDefaultModel";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { toastManager } from "../ui/toast";
 import { Switch } from "../ui/switch";
@@ -124,7 +128,11 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     ? modelDisabledReason(selection.instanceId, selection.model)
     : null;
 
-  const setModel = (value: ModelSelection | null) => {
+  const persistModelDefaultOptions = usePersistModelDefaultOptions();
+  const setModel = (
+    value: ModelSelection | null,
+    options?: { readonly rememberModelOptions?: boolean },
+  ) => {
     const reason = value ? modelDisabledReason(value.instanceId, value.model) : null;
     if (reason) {
       toastManager.add({
@@ -134,7 +142,25 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       });
       return;
     }
-    updateSettings({ defaultModelSelection: value });
+    if (value !== null && options?.rememberModelOptions && !isProjectScope) {
+      updateSettings({
+        defaultModelSelection: value,
+        modelDefaultOptions: {
+          [value.instanceId]: {
+            [value.model]: value.options ?? [],
+          },
+        },
+      });
+    } else {
+      updateSettings({ defaultModelSelection: value });
+      if (value !== null && options?.rememberModelOptions && target) {
+        persistModelDefaultOptions({
+          environmentId: target.environmentId,
+          projectId: target.projectId,
+          selection: value,
+        });
+      }
+    }
     if (value === null && !isProjectScope) {
       useComposerDraftStore.getState().clearStickyModelSelection();
     }
@@ -195,9 +221,22 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                     search: { environmentId: representative.environmentId, instanceId },
                   });
               }}
-              onInstanceModelChange={(instanceId, model) =>
-                setModel(pickModelSelection(mixedModel ? null : selection, instanceId, model))
-              }
+              onInstanceModelChange={(instanceId, model) => {
+                if (
+                  !mixedModel &&
+                  selection?.instanceId === instanceId &&
+                  selection.model === model
+                ) {
+                  setModel(pickModelSelection(selection, instanceId, model));
+                  return;
+                }
+                const savedOptions = resolveSavedDefaultModelOptions(
+                  settings,
+                  { projectId: target?.projectId ?? null },
+                  { instanceId, model },
+                );
+                setModel(createModelSelection(instanceId, model, savedOptions));
+              }}
             />
             {!mixedModel && !presentation.providerNote && !effortDisabledReason && activeEntry ? (
               <TraitsPicker
@@ -208,7 +247,9 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                 allowPromptInjectedEffort={false}
                 triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                 onModelOptionsChange={(options) =>
-                  setModel(createModelSelection(selection.instanceId, selection.model, options))
+                  setModel(createModelSelection(selection.instanceId, selection.model, options), {
+                    rememberModelOptions: true,
+                  })
                 }
               />
             ) : null}

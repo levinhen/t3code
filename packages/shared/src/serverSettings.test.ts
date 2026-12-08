@@ -709,6 +709,42 @@ describe("serverSettings helpers", () => {
     expect(removed.taskGroupDefaultModels).toEqual({ [groupB]: groupBModel });
   });
 
+  it("upserts, removes, and prunes modelDefaultOptions per provider and model", () => {
+    const codex = ProviderInstanceId.make("codex");
+    const claude = ProviderInstanceId.make("claudeAgent");
+    const initial = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      modelDefaultOptions: {
+        [codex]: { "gpt-5.4": [{ id: "reasoningEffort", value: "high" }] },
+      },
+    });
+
+    const added = applyServerSettingsPatch(initial, {
+      modelDefaultOptions: {
+        [codex]: { "gpt-5.5": [{ id: "reasoningEffort", value: "xhigh" }] },
+        [claude]: { "claude-sonnet-4-6": [{ id: "effort", value: "medium" }] },
+      },
+    });
+    expect(added.modelDefaultOptions).toEqual({
+      [codex]: {
+        "gpt-5.4": [{ id: "reasoningEffort", value: "high" }],
+        "gpt-5.5": [{ id: "reasoningEffort", value: "xhigh" }],
+      },
+      [claude]: {
+        "claude-sonnet-4-6": [{ id: "effort", value: "medium" }],
+      },
+    });
+
+    const clearedOne = applyServerSettingsPatch(added, {
+      modelDefaultOptions: {
+        [codex]: { "gpt-5.4": null },
+        [claude]: { "claude-sonnet-4-6": null },
+      },
+    });
+    expect(clearedOne.modelDefaultOptions).toEqual({
+      [codex]: { "gpt-5.5": [{ id: "reasoningEffort", value: "xhigh" }] },
+    });
+  });
+
   it("upserts and removes secretProviders per entry so concurrent edits cannot clobber", () => {
     const personal = SecretProviderId.make("personal");
     const work = SecretProviderId.make("work");

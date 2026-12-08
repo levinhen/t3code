@@ -251,6 +251,22 @@ function mergeSettingsEntries<Value>(
   return Object.fromEntries(next);
 }
 
+function mergeModelDefaultOptions(
+  current: ServerSettings["modelDefaultOptions"],
+  patch: NonNullable<ServerSettingsPatch["modelDefaultOptions"]>,
+): ServerSettings["modelDefaultOptions"] {
+  const next = new Map(Object.entries(current));
+  for (const [instanceId, modelsPatch] of Object.entries(patch)) {
+    const mergedModels = mergeSettingsEntries(next.get(instanceId) ?? {}, modelsPatch);
+    if (Object.keys(mergedModels).length === 0) {
+      next.delete(instanceId);
+    } else {
+      next.set(instanceId, mergedModels);
+    }
+  }
+  return Object.fromEntries(next);
+}
+
 // Secret persistence keys tokens by trimmed, lowercased host, so merge on the same key.
 const byHost = (tokens: unknown) =>
   Object.fromEntries(
@@ -412,6 +428,7 @@ export function applyServerSettingsPatch(
     // Entry replacement: deepMerge would keep keys the client meant to clear.
     projectSettingsOverrides: projectSettingsOverridesPatch,
     taskGroupDefaultModels: taskGroupDefaultModelsPatch,
+    modelDefaultOptions: modelDefaultOptionsPatch,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
@@ -608,6 +625,14 @@ export function applyServerSettingsPatch(
           taskGroupDefaultModels: mergeSettingsEntries(
             current.taskGroupDefaultModels,
             taskGroupDefaultModelsPatch,
+          ),
+        }
+      : {}),
+    ...(modelDefaultOptionsPatch !== undefined
+      ? {
+          modelDefaultOptions: mergeModelDefaultOptions(
+            current.modelDefaultOptions,
+            modelDefaultOptionsPatch,
           ),
         }
       : {}),

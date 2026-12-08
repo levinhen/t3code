@@ -2,6 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { ProjectId, ProviderInstanceId, TaskGroupId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { createModelCapabilities } from "@t3tools/shared/model";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -14,6 +15,7 @@ import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
+  CODEX_PROVIDER,
   ENVIRONMENT_ID,
   PROJECT_ID,
   dispatchedCommands,
@@ -53,9 +55,34 @@ it("a model picked for an existing thread reaches the server before any message 
   };
   const otherProjectId = ProjectId.make("project-other");
   const taskGroupId = TaskGroupId.make("group-model-pick");
+  const effortCapabilities = createModelCapabilities({
+    optionDescriptors: [
+      {
+        id: "reasoningEffort",
+        label: "Reasoning effort",
+        type: "select",
+        role: "reasoning",
+        currentValue: "medium",
+        options: [
+          { id: "low", label: "Low" },
+          { id: "medium", label: "Medium" },
+          { id: "high", label: "High" },
+          { id: "xhigh", label: "Extra High" },
+        ],
+      },
+    ],
+  });
+  const codexProvider = {
+    ...CODEX_PROVIDER,
+    models: CODEX_PROVIDER.models.map((model) => ({
+      ...model,
+      capabilities: effortCapabilities,
+    })),
+  };
   using _environment = installFakeEnvironment([thread, aliasThread], {
     acceptCommands: true,
     extraProjects: [{ id: otherProjectId, title: "other" }],
+    providers: [codexProvider],
   });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -74,7 +101,7 @@ it("a model picked for an existing thread reaches the server before any message 
   const modelSets = () =>
     dispatchedCommands().filter((command) => command.type === "thread.model-selection.set");
 
-  await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
+  await page.getByRole("button", { name: /^GPT-5\.4\b/ }).click();
   await page.getByRole("option", { name: /GPT-5\.5/ }).click();
   await vi.waitFor(() =>
     expect(modelSets()).toEqual([
@@ -89,7 +116,7 @@ it("a model picked for an existing thread reaches the server before any message 
   await userEvent.keyboard("{Escape}");
   await router.navigate({ href: `/${ENVIRONMENT_ID}/${aliasThread.id}` });
   await expect.element(page.getByText("Answer 0 for thread-model-alias.")).toBeVisible();
-  await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
+  await page.getByRole("button", { name: /^GPT-5\.4\b/ }).click();
   await page.getByRole("option", { name: /GPT-5\.4/ }).click();
   await vi.waitFor(() =>
     expect(modelSets().at(-1)).toEqual(
@@ -105,10 +132,10 @@ it("a model picked for an existing thread reaches the server before any message 
     .getByRole("button", { name: /New thread/i })
     .first()
     .click();
-  await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^GPT-5\.4\b/ })).toBeVisible();
 
   // Switching the model in a project's new thread saves only that project's default, not global.
-  await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
+  await page.getByRole("button", { name: /^GPT-5\.4\b/ }).click();
   await page.getByRole("option", { name: /GPT-5\.5/ }).click();
   await vi.waitFor(() =>
     expect(dispatchedSettingsPatches()).toEqual([
@@ -131,11 +158,11 @@ it("a model picked for an existing thread reaches the server before any message 
     await page.getByRole("option", { name: title }).click();
   };
   await switchDraftProject("other");
-  await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^GPT-5\.4\b/ })).toBeVisible();
 
   // Returning to the original project still starts on its saved project default (GPT-5.5).
   await switchDraftProject("render");
-  await expect.element(page.getByRole("button", { name: "GPT-5.5", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^GPT-5\.5\b/ })).toBeVisible();
 
   // A new draft in a task group inherits the project's default, and switching updates only the task group.
   const groupDraftId = DraftId.make("draft-task-group");
@@ -145,8 +172,8 @@ it("a model picked for an existing thread reaches the server before any message 
       taskGroupId,
     });
   await router.navigate({ to: "/draft/$draftId", params: { draftId: groupDraftId } });
-  await expect.element(page.getByRole("button", { name: "GPT-5.5", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "GPT-5.5", exact: true }).click();
+  await expect.element(page.getByRole("button", { name: /^GPT-5\.5\b/ })).toBeVisible();
+  await page.getByRole("button", { name: /^GPT-5\.5\b/ }).click();
   await page.getByRole("option", { name: /GPT-5\.4/ }).click();
   await vi.waitFor(() =>
     expect(dispatchedSettingsPatches().at(-1)).toEqual({
@@ -164,5 +191,87 @@ it("a model picked for an existing thread reaches the server before any message 
     .getByRole("button", { name: /New thread/i })
     .first()
     .click();
-  await expect.element(page.getByRole("button", { name: "GPT-5.5", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^GPT-5\.5\b/ })).toBeVisible();
+
+  // Changing reasoning effort remembers it per model across switches in the same project.
+  await page.getByRole("button", { name: /^GPT-5\.5\b/ }).click();
+  await page.getByRole("radio", { name: "Extra High" }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedSettingsPatches().at(-1)).toEqual({
+      projectSettingsOverrides: {
+        [PROJECT_ID]: {
+          defaultModelSelection: {
+            instanceId: "codex",
+            model: "gpt-5.5",
+            options: [{ id: "reasoningEffort", value: "xhigh" }],
+          },
+        },
+      },
+      modelDefaultOptions: {
+        codex: {
+          "gpt-5.5": [{ id: "reasoningEffort", value: "xhigh" }],
+        },
+      },
+    }),
+  );
+
+  await page.getByRole("option", { name: /GPT-5\.4/ }).click();
+  await page.getByRole("radio", { name: "Low" }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedSettingsPatches().at(-1)).toEqual({
+      projectSettingsOverrides: {
+        [PROJECT_ID]: {
+          defaultModelSelection: {
+            instanceId: "codex",
+            model: "gpt-5.4",
+            options: [{ id: "reasoningEffort", value: "low" }],
+          },
+        },
+      },
+      modelDefaultOptions: {
+        codex: {
+          "gpt-5.4": [{ id: "reasoningEffort", value: "low" }],
+        },
+      },
+    }),
+  );
+
+  await page.getByRole("option", { name: /GPT-5\.5/ }).click();
+  await expect
+    .element(page.getByRole("radio", { name: "Extra High" }))
+    .toHaveAttribute("aria-checked", "true");
+  await vi.waitFor(() =>
+    expect(dispatchedSettingsPatches().at(-1)).toEqual({
+      projectSettingsOverrides: {
+        [PROJECT_ID]: {
+          defaultModelSelection: {
+            instanceId: "codex",
+            model: "gpt-5.5",
+            options: [{ id: "reasoningEffort", value: "xhigh" }],
+          },
+        },
+      },
+    }),
+  );
+
+  await page.getByRole("option", { name: /GPT-5\.4/ }).click();
+  await expect
+    .element(page.getByRole("radio", { name: "Low" }))
+    .toHaveAttribute("aria-checked", "true");
+
+  // Changing reasoning effort on a started thread remembers it per model without changing the project default.
+  await userEvent.keyboard("{Escape}");
+  await router.navigate({ href: `/${ENVIRONMENT_ID}/${aliasThread.id}` });
+  await expect.element(page.getByText("Answer 0 for thread-model-alias.")).toBeVisible();
+  await page.getByRole("button", { name: /GPT-5\.4/ }).click();
+  await page.getByRole("radio", { name: "High" }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedSettingsPatches().at(-1)).toEqual({
+      modelDefaultOptions: {
+        codex: {
+          "gpt-5.4": [{ id: "reasoningEffort", value: "high" }],
+        },
+      },
+    }),
+  );
 });

@@ -164,28 +164,43 @@ export function resolveNewThreadDefaultModelSelection(
 }
 
 /**
- * Options the nearest default naming this model saved (task group, project, then environment),
- * so a model pick starts at the effort set for it in Settings. Undefined when none names it.
+ * Options saved for this model by its task group or project default, its remembered
+ * per-model default, or the environment default. Undefined when none names it.
  */
 export function resolveSavedDefaultModelOptions(
   settings: Pick<
     ServerSettings,
-    "taskGroupDefaultModels" | "projectSettingsOverrides" | "defaultModelSelection"
+    | "taskGroupDefaultModels"
+    | "projectSettingsOverrides"
+    | "defaultModelSelection"
+    | "modelDefaultOptions"
   >,
   scope: { readonly projectId: ProjectId | null; readonly taskGroupId?: TaskGroupId | null },
   selection: Pick<ModelSelection, "instanceId" | "model">,
 ): ReadonlyArray<ProviderOptionSelection> | undefined {
-  const saved = [
+  const scoped = [
     scope.taskGroupId == null ? undefined : settings.taskGroupDefaultModels[scope.taskGroupId],
     scope.projectId === null
       ? undefined
       : settings.projectSettingsOverrides[scope.projectId]?.defaultModelSelection,
-    settings.defaultModelSelection,
   ].find(
     (candidate) =>
       candidate?.instanceId === selection.instanceId && candidate.model === selection.model,
   );
-  return saved ? (saved.options ?? []) : undefined;
+  if (scoped) return scoped.options ?? [];
+  const byModel = Object.hasOwn(settings.modelDefaultOptions, selection.instanceId)
+    ? settings.modelDefaultOptions[selection.instanceId]
+    : undefined;
+  const remembered =
+    byModel !== undefined && Object.hasOwn(byModel, selection.model)
+      ? byModel[selection.model]
+      : undefined;
+  if (remembered !== undefined) return remembered;
+  const environment = settings.defaultModelSelection;
+  if (environment?.instanceId === selection.instanceId && environment.model === selection.model) {
+    return environment.options ?? [];
+  }
+  return undefined;
 }
 
 function resolveProjectOverrides(
@@ -356,23 +371,15 @@ export function clearProjectSettingsOverrides(
   return Object.keys(next).length === 0 ? null : next;
 }
 
-/**
- * Plans the settings patch that saves a new-thread model pick as the default for its task group
- * or project. Never modifies the global environment-wide `defaultModelSelection`.
- */
-export function planDefaultModelSelectionPatch(input: {
+function resolveWritableModelSelection(input: {
   readonly settings: ServerSettings;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly projectId: ProjectId | null;
-  readonly project?: LegacyProjectSettingsFields | null;
-  readonly taskGroupId?: TaskGroupId | null;
   readonly selection: ModelSelection;
   readonly managedPolicy?: ManagedPolicySummary | null;
   readonly canWriteSettings: boolean;
-  readonly pendingSelection?: ModelSelection | null;
-}): ServerSettingsPatch | null {
+}): ModelSelection | null {
   if (!input.canWriteSettings) return null;
-  if (input.taskGroupId == null && input.projectId === null) return null;
   if (isManagedSettingPath(input.managedPolicy ?? undefined, "defaultModelSelection")) return null;
   const provider = input.providers.find(
     (candidate) => candidate.instanceId === input.selection.instanceId,
@@ -403,34 +410,116 @@ export function planDefaultModelSelectionPatch(input: {
   ) {
     return null;
   }
-  const nextSelection = createModelSelection(
-    provider.instanceId,
-    resolvedModel,
-    input.selection.options,
-  );
-  const current =
-    input.pendingSelection ??
-    resolveNewThreadDefaultModelSelection(
-      input.settings,
-      input.projectId,
-      input.project,
-      input.taskGroupId,
-    );
-  if (Equal.equals(current, nextSelection)) return null;
-  if (input.taskGroupId != null) {
-    return {
-      taskGroupDefaultModels: {
-        [input.taskGroupId]: nextSelection,
-      },
-    };
+  return createModelSelection(provider.instanceId, resolvedModel, input.selection.options);
+}
+
+function planModelOptionsEntry(input: {
+  readonly settings: ServerSettings;
+  readonly selection: ModelSelection;
+  readonly pendingOptions?: ReadonlyArray<ProviderOptionSelection> | null | undefined;
+}): NonNullable<ServerSettingsPatch["modelDefaultOptions"]> | null {
+  const { instanceId, model } = input.selection;
+  const nextOptions = input.selection.options ?? [];
+  const byModel = Object.hasOwn(input.settings.modelDefaultOptions, instanceId)
+    ? input.settings.modelDefaultOptions[instanceId]
+    : undefined;
+  const stored =
+    byModel !== undefined && Object.hasOwn(byModel, model) ? byModel[model] : undefined;
+  const environmentOptions =
+    input.settings.defaultModelSelection?.instanceId === instanceId &&
+    input.settings.defaultModelSelection.model === model
+      ? (input.settings.defaultModelSelection.options ?? [])
+      : [];
+  const current = input.pendingOptions ?? stored ?? environmentOptions;
+  if (Equal.equals(current, nextOptions)) return null;
+  // Clear the entry when reverting to empty unless the environment default gives this model options.
+  const patchValue =
+    nextOptions.length === 0 && environmentOptions.length === 0 ? null : nextOptions;
+  return { [instanceId]: { [model]: patchValue } };
+}
+
+/**
+ * Plans the settings patch that remembers a model's preferred options (such as reasoning effort)
+ * across scopes without changing any project, task group, or environment default model.
+ */
+export function planModelDefaultOptionsPatch(input: {
+  readonly settings: ServerSettings;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly projectId: ProjectId | null;
+  readonly selection: ModelSelection;
+  readonly managedPolicy?: ManagedPolicySummary | null;
+  readonly canWriteSettings: boolean;
+  readonly pendingOptions?: ReadonlyArray<ProviderOptionSelection> | null;
+}): ServerSettingsPatch | null {
+  const nextSelection = resolveWritableModelSelection(input);
+  if (nextSelection === null) return null;
+  const modelDefaultOptions = planModelOptionsEntry({
+    settings: input.settings,
+    selection: nextSelection,
+    pendingOptions: input.pendingOptions,
+  });
+  return modelDefaultOptions === null ? null : { modelDefaultOptions };
+}
+
+/**
+ * Plans the settings patch that saves a new-thread model pick as the default for its task group
+ * or project. Never modifies the global environment-wide `defaultModelSelection`.
+ */
+export function planDefaultModelSelectionPatch(input: {
+  readonly settings: ServerSettings;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly projectId: ProjectId | null;
+  readonly project?: LegacyProjectSettingsFields | null;
+  readonly taskGroupId?: TaskGroupId | null;
+  readonly selection: ModelSelection;
+  readonly managedPolicy?: ManagedPolicySummary | null;
+  readonly canWriteSettings: boolean;
+  readonly pendingSelection?: ModelSelection | null;
+  readonly rememberModelOptions?: boolean;
+  readonly pendingModelOptions?: ReadonlyArray<ProviderOptionSelection> | null;
+}): ServerSettingsPatch | null {
+  const nextSelection = resolveWritableModelSelection(input);
+  if (nextSelection === null) return null;
+  const modelDefaultOptions =
+    input.rememberModelOptions === true
+      ? planModelOptionsEntry({
+          settings: input.settings,
+          selection: nextSelection,
+          pendingOptions: input.pendingModelOptions,
+        })
+      : null;
+  let scopePatch: ServerSettingsPatch | null = null;
+  if (input.taskGroupId != null || input.projectId !== null) {
+    const current =
+      input.pendingSelection ??
+      resolveNewThreadDefaultModelSelection(
+        input.settings,
+        input.projectId,
+        input.project,
+        input.taskGroupId,
+      );
+    if (!Equal.equals(current, nextSelection)) {
+      scopePatch =
+        input.taskGroupId != null
+          ? {
+              taskGroupDefaultModels: {
+                [input.taskGroupId]: nextSelection,
+              },
+            }
+          : {
+              projectSettingsOverrides: {
+                [input.projectId!]: {
+                  ...input.settings.projectSettingsOverrides[input.projectId!],
+                  defaultModelSelection: nextSelection,
+                },
+              },
+            };
+    }
   }
+  if (scopePatch === null && modelDefaultOptions === null) return null;
   return {
-    projectSettingsOverrides: {
-      [input.projectId!]: {
-        ...input.settings.projectSettingsOverrides[input.projectId!],
-        defaultModelSelection: nextSelection,
-      },
-    },
+    ...scopePatch,
+    ...(modelDefaultOptions !== null ? { modelDefaultOptions } : {}),
   };
 }
 

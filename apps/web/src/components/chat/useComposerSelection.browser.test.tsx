@@ -409,6 +409,41 @@ it("starts a picked model at the effort a saved default gives it, not an older r
   useComposerDraftStore.setState({ stickyOptionsByModelByProvider: {} });
 });
 
+it("restores per-model remembered effort from modelDefaultOptions when picking a model", async () => {
+  const { updateSettings } = setup();
+  const projectId = ProjectId.make("project-1");
+  const rememberedOptions = [{ id: "effort", value: "high" }];
+  const expected = createModelSelection(cursor, "auto-smart", rememberedOptions);
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <Picker
+        thread={cursorThread("thread-model-default-options")}
+        runtime={null}
+        model="auto-smart"
+        draftTarget={DraftId.make("draft-model-default-options")}
+        activeProjectId={projectId}
+        isLocalDraftThread
+        settings={{
+          ...DEFAULT_UNIFIED_SETTINGS,
+          modelDefaultOptions: { [cursor]: { "auto-smart": rememberedOptions } },
+        }}
+      />
+    </AppAtomRegistryProvider>,
+  );
+  await page.getByRole("button", { name: "Pick the model" }).click();
+
+  await vi.waitFor(() =>
+    expect(updateSettings).toHaveBeenCalledWith({
+      environmentId,
+      input: {
+        patch: {
+          projectSettingsOverrides: { [projectId]: { defaultModelSelection: expected } },
+        },
+      },
+    }),
+  );
+});
+
 it("keeps model switches inside a started thread local to that thread", async () => {
   const { setModelSelection, updateSettings } = setup();
   setModelSelection.mockResolvedValue(AsyncResult.success(undefined));

@@ -12,9 +12,11 @@ import {
   clearProjectSettingsOverrides,
   hasProjectSettingsOverrides,
   planDefaultModelSelectionPatch,
+  planModelDefaultOptionsPatch,
   resolveNewThreadDefaultModelSelection,
   resolveNewThreadEnvMode,
   resolveProjectSettings,
+  resolveSavedDefaultModelOptions,
   resolveSendEnvMode,
   resolveWorktreeCleanup,
 } from "./projectSettings.ts";
@@ -780,5 +782,158 @@ describe("planDefaultModelSelectionPatch", () => {
         [projectId]: { defaultModelSelection: pick },
       },
     });
+  });
+
+  it("remembers per-model options alongside scope defaults when requested", () => {
+    const pick = createModelSelection(claude, "claude-sonnet-4-6", [
+      { id: "effort", value: "high" },
+    ]);
+    expect(
+      planDefaultModelSelectionPatch({
+        settings: DEFAULT_SERVER_SETTINGS,
+        providers,
+        projectId,
+        selection: pick,
+        canWriteSettings: true,
+        rememberModelOptions: true,
+      }),
+    ).toEqual({
+      projectSettingsOverrides: {
+        [projectId]: { defaultModelSelection: pick },
+      },
+      modelDefaultOptions: {
+        [claude]: { "claude-sonnet-4-6": [{ id: "effort", value: "high" }] },
+      },
+    });
+
+    const standalone = planModelDefaultOptionsPatch({
+      settings: DEFAULT_SERVER_SETTINGS,
+      providers,
+      projectId,
+      selection: pick,
+      canWriteSettings: true,
+    });
+    expect(standalone).toEqual({
+      modelDefaultOptions: {
+        [claude]: { "claude-sonnet-4-6": [{ id: "effort", value: "high" }] },
+      },
+    });
+  });
+
+  it("clears modelDefaultOptions when resetting to empty, or keeps [] to override an environment default", () => {
+    const withRemembered = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      modelDefaultOptions: {
+        [codex]: { "gpt-5.4": [{ id: "reasoningEffort", value: "high" }] },
+      },
+    });
+    expect(
+      planModelDefaultOptionsPatch({
+        settings: withRemembered,
+        providers,
+        projectId,
+        selection: createModelSelection(codex, "gpt-5.4"),
+        canWriteSettings: true,
+      }),
+    ).toEqual({
+      modelDefaultOptions: { [codex]: { "gpt-5.4": null } },
+    });
+
+    const withEnvDefault = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultModelSelection: createModelSelection(codex, "gpt-5.4", [
+        { id: "reasoningEffort", value: "high" },
+      ]),
+    });
+    expect(
+      planModelDefaultOptionsPatch({
+        settings: withEnvDefault,
+        providers,
+        projectId,
+        selection: createModelSelection(codex, "gpt-5.4"),
+        canWriteSettings: true,
+      }),
+    ).toEqual({
+      modelDefaultOptions: { [codex]: { "gpt-5.4": [] } },
+    });
+  });
+});
+
+describe("resolveSavedDefaultModelOptions", () => {
+  const projectId = ProjectId.make("project-1");
+  const groupId = TaskGroupId.make("group-1");
+  const codex = ProviderInstanceId.make("codex");
+  const claude = ProviderInstanceId.make("claudeAgent");
+
+  it("prefers task group, then project, then remembered per-model options, then environment default", () => {
+    const base = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultModelSelection: createModelSelection(codex, "gpt-5.4", [
+        { id: "reasoningEffort", value: "low" },
+      ]),
+    });
+    expect(
+      resolveSavedDefaultModelOptions(base, { projectId }, { instanceId: codex, model: "gpt-5.4" }),
+    ).toEqual([{ id: "reasoningEffort", value: "low" }]);
+
+    const withPerModel = applyServerSettingsPatch(base, {
+      modelDefaultOptions: {
+        [codex]: { "gpt-5.4": [{ id: "reasoningEffort", value: "high" }] },
+        [claude]: { "claude-sonnet-4-6": [{ id: "effort", value: "medium" }] },
+      },
+    });
+    expect(
+      resolveSavedDefaultModelOptions(
+        withPerModel,
+        { projectId },
+        { instanceId: codex, model: "gpt-5.4" },
+      ),
+    ).toEqual([{ id: "reasoningEffort", value: "high" }]);
+    expect(
+      resolveSavedDefaultModelOptions(
+        withPerModel,
+        { projectId },
+        { instanceId: claude, model: "claude-sonnet-4-6" },
+      ),
+    ).toEqual([{ id: "effort", value: "medium" }]);
+
+    const withProject = applyServerSettingsPatch(withPerModel, {
+      projectSettingsOverrides: {
+        [projectId]: {
+          defaultModelSelection: createModelSelection(codex, "gpt-5.4", [
+            { id: "reasoningEffort", value: "medium" },
+          ]),
+        },
+      },
+    });
+    expect(
+      resolveSavedDefaultModelOptions(
+        withProject,
+        { projectId },
+        { instanceId: codex, model: "gpt-5.4" },
+      ),
+    ).toEqual([{ id: "reasoningEffort", value: "medium" }]);
+
+    const withGroup = applyServerSettingsPatch(withProject, {
+      taskGroupDefaultModels: {
+        [groupId]: createModelSelection(codex, "gpt-5.4", [
+          { id: "reasoningEffort", value: "xhigh" },
+        ]),
+      },
+    });
+    expect(
+      resolveSavedDefaultModelOptions(
+        withGroup,
+        { projectId, taskGroupId: groupId },
+        { instanceId: codex, model: "gpt-5.4" },
+      ),
+    ).toEqual([{ id: "reasoningEffort", value: "xhigh" }]);
+  });
+
+  it("ignores prototype keys when looking up per-model options", () => {
+    expect(
+      resolveSavedDefaultModelOptions(
+        DEFAULT_SERVER_SETTINGS,
+        { projectId },
+        { instanceId: ProviderInstanceId.make("constructor"), model: "toString" },
+      ),
+    ).toBeUndefined();
   });
 });

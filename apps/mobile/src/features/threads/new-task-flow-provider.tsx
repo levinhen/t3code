@@ -531,7 +531,10 @@ export function NewTaskFlowProvider(
     selectedEnvironmentServerConfig?.providers.find(
       (provider) => provider.instanceId === selectedModel?.instanceId,
     ) ?? null;
-  const persistDefaultModelSelection = (selection: ModelSelection) => {
+  const persistDefaultModelSelection = (
+    selection: ModelSelection,
+    options?: { readonly rememberModelOptions?: boolean },
+  ) => {
     const serverConfig = projectDefaults.serverConfig;
     if (!selectedProject || !serverConfig) return;
     const key = scopedProjectKey(selectedProject.environmentId, selectedProject.id);
@@ -545,18 +548,22 @@ export function NewTaskFlowProvider(
       managedPolicy: serverConfig.managedPolicy ?? null,
       canWriteSettings: readEnvironmentScope(selectedProject.environmentId, AuthSettingsWriteScope),
       pendingSelection: pending?.selection ?? null,
+      ...(options?.rememberModelOptions === true ? { rememberModelOptions: true } : {}),
     });
     if (patch === null) return;
     const nextSelection =
-      patch.projectSettingsOverrides?.[selectedProject.id]?.defaultModelSelection ?? selection;
-    pendingDefaultModelByScope.set(key, {
-      count: (pending?.count ?? 0) + 1,
-      selection: nextSelection,
-    });
+      patch.projectSettingsOverrides?.[selectedProject.id]?.defaultModelSelection ?? null;
+    if (nextSelection !== null) {
+      pendingDefaultModelByScope.set(key, {
+        count: (pending?.count ?? 0) + 1,
+        selection: nextSelection,
+      });
+    }
     void updateServerSettings({
       environmentId: selectedProject.environmentId,
       input: { patch },
     }).finally(() => {
+      if (nextSelection === null) return;
       const current = pendingDefaultModelByScope.get(key);
       if (!current) return;
       if (current.count <= 1) pendingDefaultModelByScope.delete(key);
@@ -607,7 +614,7 @@ export function NewTaskFlowProvider(
     updateComposerDraftSettings(selectedProjectDraftKey, {
       modelSelection: nextSelection,
     });
-    persistDefaultModelSelection(nextSelection);
+    persistDefaultModelSelection(nextSelection, { rememberModelOptions: true });
   };
 
   const providerGroups = groupByProvider(modelOptions);

@@ -246,7 +246,10 @@ import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDeta
 import { getComposerPromptInjectionState, getComposerReasoningStep } from "./composerProviderState";
 import { readPromptUltrathink } from "./TraitsPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
-import { usePersistDraftDefaultModel } from "./usePersistDraftDefaultModel";
+import {
+  usePersistDraftDefaultModel,
+  usePersistModelDefaultOptions,
+} from "./usePersistDraftDefaultModel";
 import {
   buildAttachmentVideoPreview,
   buildExpandedImagePreview,
@@ -714,6 +717,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isEditingQueuedMessage = editingQueuedAttachments !== null;
   const applyThreadModelPick = useApplyThreadModelPick();
   const persistDraftDefaultModel = usePersistDraftDefaultModel();
+  const persistModelDefaultOptions = usePersistModelDefaultOptions();
   const composerDraft = useComposerThreadDraft(composerDraftTarget);
   const composerDraftTargetKeyRef = useRef("");
   const committedComposerDraftTargetRef = useRef(composerDraftTarget);
@@ -3639,15 +3643,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             model: selectedModel,
             persistSticky: false,
           });
+        const nextSelection = createModelSelection(
+          selectedInstanceId,
+          selectedModel,
+          change.modelOptions,
+        );
         if (isNewThreadDraft) {
           persistDraftDefaultModel({
             environmentId,
             projectId: activeProjectId,
             taskGroupId: activeTaskGroupId,
-            selection: createModelSelection(selectedInstanceId, selectedModel, change.modelOptions),
+            selection: nextSelection,
+            rememberModelOptions: true,
           });
         } else {
           applyThreadModelPick(composerDraftTarget);
+          persistModelDefaultOptions({
+            environmentId,
+            projectId: activeProjectId,
+            selection: nextSelection,
+          });
         }
         if (change.prompt !== promptRef.current) {
           applyPromptReplacementStable(0, promptRef.current.length, change.prompt, {

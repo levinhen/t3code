@@ -28,6 +28,7 @@ const UNMANAGEABLE_KEYS: ReadonlySet<string> = new Set([
   "projectAutoPullOverrides",
   "projectScriptOverrides",
   "taskGroupDefaultModels",
+  "modelDefaultOptions",
 ]);
 
 /**
@@ -443,8 +444,9 @@ export function makeManagedSettings(
           );
     const withTaskGroupLock =
       defaultModelSelectionLock !== undefined &&
-      Object.keys(locked.taskGroupDefaultModels).length > 0
-        ? { ...locked, taskGroupDefaultModels: {} }
+      (Object.keys(locked.taskGroupDefaultModels).length > 0 ||
+        Object.keys(locked.modelDefaultOptions).length > 0)
+        ? { ...locked, taskGroupDefaultModels: {}, modelDefaultOptions: {} }
         : locked;
     const derived = idleCompactionLocked
       ? syncIdleCompaction(withTaskGroupLock)
@@ -463,6 +465,15 @@ export function makeManagedSettings(
         isRecord(taskGroupPatch) &&
         Object.values(taskGroupPatch).some(
           (value) => value !== null && !matchesLock(value, defaultModelSelectionLock.decodedValue),
+        )
+      ) {
+        return { _tag: "Locked", path: defaultModelSelectionLock.path };
+      }
+      const modelOptionsPatch = getPath(patch, ["modelDefaultOptions"]);
+      if (
+        isRecord(modelOptionsPatch) &&
+        Object.values(modelOptionsPatch).some(
+          (models) => isRecord(models) && Object.values(models).some((value) => value !== null),
         )
       ) {
         return { _tag: "Locked", path: defaultModelSelectionLock.path };

@@ -1550,6 +1550,10 @@ export const ServerSettings = Schema.Struct({
   taskGroupDefaultModels: Schema.Record(TaskGroupId, ModelSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  modelDefaultOptions: Schema.Record(
+    ProviderInstanceId,
+    Schema.Record(TrimmedNonEmptyString, ProviderOptionSelections),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Fold once so restarts cannot undo later UI resets. */
   projectSettingsFolded: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
 
@@ -2037,6 +2041,12 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
   taskGroupDefaultModels: Schema.optionalKey(
     Schema.Record(TaskGroupId, Schema.NullOr(ModelSelection)),
+  ),
+  modelDefaultOptions: Schema.optionalKey(
+    Schema.Record(
+      ProviderInstanceId,
+      Schema.Record(TrimmedNonEmptyString, Schema.NullOr(ProviderOptionSelections)),
+    ),
   ),
   enableAgentDeviceAccess: Schema.optionalKey(Schema.Boolean),
   enableDeviceSupport: Schema.optionalKey(Schema.Boolean),

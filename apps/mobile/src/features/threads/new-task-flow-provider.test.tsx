@@ -632,6 +632,11 @@ it("syncs the project default model (not global) when switching models or option
             },
           },
         },
+        modelDefaultOptions: {
+          [claude]: {
+            "claude-sonnet-4-6": [{ id: "effort", value: "high" }],
+          },
+        },
       },
     },
   });

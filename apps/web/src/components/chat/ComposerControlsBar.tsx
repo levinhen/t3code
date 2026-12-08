@@ -27,7 +27,10 @@ import { createModelSelection } from "@t3tools/shared/model";
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
-import { usePersistDraftDefaultModel } from "./usePersistDraftDefaultModel";
+import {
+  usePersistDraftDefaultModel,
+  usePersistModelDefaultOptions,
+} from "./usePersistDraftDefaultModel";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   ComposerEffortColumn,
@@ -160,8 +163,18 @@ export function ComposerControlsBar(props: {
   const gt = useGT();
   const m = useMessages();
   const applyThreadModelPick = useApplyThreadModelPick();
-  const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
   const persistDraftDefaultModel = usePersistDraftDefaultModel();
+  const persistModelDefaultOptions = usePersistModelDefaultOptions();
+  const applyRouteThreadModelOptions = useStableCallback(
+    (nextOptions: ReadonlyArray<ProviderOptionSelection> | undefined) => {
+      applyThreadModelPick(routeThreadRef);
+      persistModelDefaultOptions({
+        environmentId,
+        projectId: activeProjectId,
+        selection: createModelSelection(selectedInstanceId, selectedModel, nextOptions),
+      });
+    },
+  );
   const persistNewDraftModelOptions = useStableCallback(
     (nextOptions: ReadonlyArray<ProviderOptionSelection> | undefined) => {
       persistDraftDefaultModel({
@@ -169,6 +182,7 @@ export function ComposerControlsBar(props: {
         projectId: activeProjectId,
         taskGroupId: activeTaskGroupId,
         selection: createModelSelection(selectedInstanceId, selectedModel, nextOptions),
+        rememberModelOptions: true,
       });
     },
   );
@@ -177,7 +191,7 @@ export function ComposerControlsBar(props: {
     instanceId: selectedInstanceId,
     persistSticky: false,
     ...(routeKind === "server"
-      ? { threadRef: routeThreadRef, onDraftModelOptionsChange: applyRouteThreadModelPick }
+      ? { threadRef: routeThreadRef, onDraftModelOptionsChange: applyRouteThreadModelOptions }
       : {}),
     ...(routeKind === "draft" && draftId
       ? {
