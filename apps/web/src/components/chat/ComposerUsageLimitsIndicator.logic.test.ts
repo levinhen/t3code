@@ -56,6 +56,41 @@ describe("tightestThreadLimit", () => {
     });
   });
 
+  it("reads only the Antigravity pool that meters the selected model", () => {
+    const agyId = ProviderInstanceId.make("antigravity");
+    const agy: ServerProvider = {
+      ...codexWith({
+        checkedAt,
+        windows: [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Gemini Models · 5-hour",
+            usedPercent: 100,
+            resetsAt: "2026-12-07T14:00:00.000Z",
+          },
+          {
+            id: "3p-weekly",
+            kind: "weekly",
+            label: "Claude and GPT models · Weekly",
+            usedPercent: 40,
+            resetsAt: "2026-12-10T00:00:00.000Z",
+          },
+        ],
+      }),
+      instanceId: agyId,
+      driver: ProviderDriverKind.make("antigravity"),
+    };
+    expect(tightestThreadLimit(agyId, "claude-opus-5-5", [agy], [], now)).toEqual({
+      label: "Claude and GPT models · Weekly",
+      left: 60,
+    });
+    expect(tightestThreadLimit(agyId, "gemini-4-neon", [agy], [], now)).toEqual({
+      label: "Gemini Models · 5-hour",
+      left: 0,
+    });
+  });
+
   it("shows nothing when the provider reports no readable limits", () => {
     const provider = codexWith({
       checkedAt,
