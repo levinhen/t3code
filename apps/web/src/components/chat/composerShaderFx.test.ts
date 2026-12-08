@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { gateKeystroke, type KeystrokeMark } from "./composerShaderFx";
 
-const played: KeystrokeMark = { kind: "type", fromLeft: 100, seenAt: 1000 };
+const played: KeystrokeMark = { kind: "type", playedAt: 1000 };
 
 describe("gateKeystroke", () => {
   it.each([
@@ -10,51 +10,38 @@ describe("gateKeystroke", () => {
       name: "plays the first keystroke",
       last: null,
       kind: "type" as const,
-      fromLeft: 100,
       at: 1000,
       expected: { play: true, mark: played },
     },
     {
-      name: "skips a keystroke a few px on within a burst, keeping the played position",
+      name: "skips a keystroke within 0.3 s of the last one played",
       last: played,
       kind: "type" as const,
-      fromLeft: 108,
-      at: 1080,
-      expected: { play: false, mark: { kind: "type", fromLeft: 100, seenAt: 1080 } },
+      at: 1250,
+      expected: { play: false, mark: played },
     },
     {
-      name: "plays once the caret has moved far enough from the last played keystroke",
-      last: { kind: "type", fromLeft: 100, seenAt: 1400 } as const,
-      kind: "type" as const,
-      fromLeft: 160,
-      at: 1480,
-      expected: { play: true, mark: { kind: "type", fromLeft: 160, seenAt: 1480 } },
-    },
-    {
-      name: "plays in place after a pause",
+      name: "plays 0.3 s after the last one played, so steady typing still shows",
       last: played,
       kind: "type" as const,
-      fromLeft: 104,
-      at: 1700,
-      expected: { play: true, mark: { kind: "type", fromLeft: 104, seenAt: 1700 } },
+      at: 1300,
+      expected: { play: true, mark: { kind: "type", playedAt: 1300 } },
     },
     {
-      name: "plays a delete right after typing in the same spot",
+      name: "plays a delete right after typing",
       last: played,
       kind: "erase" as const,
-      fromLeft: 96,
-      at: 1100,
-      expected: { play: true, mark: { kind: "erase", fromLeft: 96, seenAt: 1100 } },
+      at: 1050,
+      expected: { play: true, mark: { kind: "erase", playedAt: 1050 } },
     },
     {
       name: "always plays the first input and counts it as typing",
       last: played,
       kind: "input" as const,
-      fromLeft: 102,
       at: 1050,
-      expected: { play: true, mark: { kind: "type", fromLeft: 102, seenAt: 1050 } },
+      expected: { play: true, mark: { kind: "type", playedAt: 1050 } },
     },
-  ])("$name", ({ last, kind, fromLeft, at, expected }) => {
-    expect(gateKeystroke(last, kind, fromLeft, at)).toEqual(expected);
+  ])("$name", ({ last, kind, at, expected }) => {
+    expect(gateKeystroke(last, kind, at)).toEqual(expected);
   });
 });
