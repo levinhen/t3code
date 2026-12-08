@@ -24,8 +24,10 @@ const KIND_CODE: Record<ComposerFxKind, number> = {
   erase: 4,
   press: 5,
 };
-/** CSS px a keystroke effect can reach from the caret; frames with only those draw that box. */
+/** CSS px a keystroke effect reaches along the top edge; frames with only those draw that box. */
 const KEYSTROKE_REACH = 36;
+/** CSS px below the top edge a keystroke effect's inner glow reaches. */
+const KEYSTROKE_DEPTH = 28;
 const FALLBACK_ACCENT: Rgb = [0.35, 0.45, 0.95];
 const FALLBACK_SUCCESS: Rgb = [0.06, 0.72, 0.5];
 const FALLBACK_MUTED: Rgb = [0.55, 0.55, 0.58];
@@ -130,23 +132,24 @@ void main() {
           * (ring * (0.9 * rim + 0.5 * halo + 0.16 * inside) + near * (0.55 * rim + 0.3 * halo))
         + u * u * u * exp(-dist / (9.0 * s)) * 0.45 * inside;
     } else if (kind == 3) {
-      // A keystroke: a small glint under the new character.
-      float x = (dist - easeOut(t) * 18.0 * s) / (3.0 * s);
-      a = u * u * (0.38 * exp(-x * x) + 0.65 * u * exp(-dist / (5.0 * s))) * inside;
+      // A keystroke: a glint on the top edge above the caret splits into two sparks.
+      float x = (dist - easeOut(t) * 22.0 * s) / (5.0 * s);
+      a = u * u * (0.75 * exp(-x * x) + 0.6 * u * exp(-dist / (6.0 * s)))
+        * (rim + 0.5 * halo + 0.12 * innerEdge);
     } else if (kind == 4) {
-      // A deletion: a ring folds into the caret and a few specks drift off.
-      float x = (dist - ((1.0 - easeOut(t)) * 14.0 + 2.0) * s) / (2.5 * s);
+      // A deletion: two sparks close in on the top edge and a few specks drift up off it.
+      float x = (dist - (1.0 - easeOut(t)) * 22.0 * s) / (4.0 * s);
       float seed = hash(fx.xy);
       float dust = 0.0;
-      for (int k = 0; k < 5; k++) {
+      for (int k = 0; k < 4; k++) {
         float fk = float(k);
-        float turn = 6.2831853 * fract(seed + fk * 0.618034);
-        float reach = (10.0 + 14.0 * fract(seed * 7.0 + fk * 0.37)) * s * easeOut(t);
-        vec2 speck = fx.xy + vec2(cos(turn), sin(turn) - 0.5 * t) * reach;
+        float side = fract(seed + fk * 0.618034) - 0.5;
+        float rise = 5.0 + 9.0 * fract(seed * 7.0 + fk * 0.37);
+        vec2 speck = fx.xy + vec2(side * 24.0, -rise) * s * easeOut(t);
         float e = length(p - speck) / s;
-        dust += exp(-e * e / 2.6);
+        dust += exp(-e * e / 2.2);
       }
-      a = (0.38 * u * exp(-x * x) + 0.85 * u * dust) * inside;
+      a = 0.45 * u * exp(-x * x) * (rim + 0.5 * halo) + 0.7 * u * dust;
       c = uMuted;
     } else if (kind == 5) {
       // A click on the card: a ripple from the pointer that catches the border.
@@ -343,13 +346,9 @@ function render(now: number) {
   gl.uniform3fv(uniforms.success, current.success);
   gl.uniform3fv(uniforms.muted, current.muted);
   fxData.fill(-1);
-  // Keystroke effects stay near the caret, so a frame with only those shades just that box.
-  let box: { left: number; top: number; right: number; bottom: number } | null = {
-    left: Infinity,
-    top: Infinity,
-    right: -Infinity,
-    bottom: -Infinity,
-  };
+  // Keystroke effects stay on the top edge above the caret, so a frame with only those shades just
+  // that strip; playing them there keeps the text being typed clear.
+  let box: { left: number; right: number } | null = { left: Infinity, right: -Infinity };
   for (const [index, effect] of current.effects.entries()) {
     if (!effect.offset) {
       const point =
@@ -357,8 +356,13 @@ function render(now: number) {
         defaultOrigin(effect.kind, rect);
       effect.offset = { fromLeft: point.x - rect.left, fromBottom: rect.bottom - point.y };
     }
-    const x = GLOW_ROOM + effect.offset.fromLeft;
-    const y = GLOW_ROOM + height - effect.offset.fromBottom;
+    const keystroke = effect.kind === "type" || effect.kind === "erase";
+    const x =
+      GLOW_ROOM +
+      (keystroke
+        ? Math.max(Math.min(effect.offset.fromLeft, width - current.radius), current.radius)
+        : effect.offset.fromLeft);
+    const y = keystroke ? GLOW_ROOM : GLOW_ROOM + height - effect.offset.fromBottom;
     fxData[index * 4] = x * scale;
     fxData[index * 4 + 1] = y * scale;
     fxData[index * 4 + 2] = KIND_CODE[effect.kind];
@@ -366,11 +370,9 @@ function render(now: number) {
       Math.max((now - effect.start) / DURATION_MS[effect.kind], 0),
       1,
     );
-    if (box && (effect.kind === "type" || effect.kind === "erase")) {
+    if (box && keystroke) {
       box.left = Math.min(box.left, x - KEYSTROKE_REACH);
       box.right = Math.max(box.right, x + KEYSTROKE_REACH);
-      box.top = Math.min(box.top, y - KEYSTROKE_REACH);
-      box.bottom = Math.max(box.bottom, y + KEYSTROKE_REACH);
     } else {
       box = null;
     }
@@ -379,14 +381,9 @@ function render(now: number) {
   // The drawing buffer is cleared after each presented frame, so pixels outside the box stay clear.
   if (box) {
     const left = Math.max(Math.floor(box.left * scale), 0);
-    const bottom = Math.max(Math.floor(pixelHeight - box.bottom * scale), 0);
+    const bottom = Math.max(Math.floor(pixelHeight - (GLOW_ROOM + KEYSTROKE_DEPTH) * scale), 0);
     gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(
-      left,
-      bottom,
-      Math.max(Math.ceil(box.right * scale) - left, 0),
-      Math.max(Math.ceil(pixelHeight - box.top * scale) - bottom, 0),
-    );
+    gl.scissor(left, bottom, Math.max(Math.ceil(box.right * scale) - left, 0), pixelHeight - bottom);
   } else {
     gl.disable(gl.SCISSOR_TEST);
   }
