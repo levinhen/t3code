@@ -62,6 +62,7 @@ import {
   getOrphanedWorktreePathForThread,
 } from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
+import { clearSidebarRowExit, markSidebarRowExit } from "../components/sidebar/forkSidebarRowExit";
 import { useClientSettings } from "./useSettings";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
@@ -656,11 +657,13 @@ export function useThreadActions() {
     const stopWatchingHistory = router.history.subscribe(({ action }) => {
       if (action.type !== "REPLACE") navigatedDuringDelete = true;
     });
+    markSidebarRowExit(scopedThreadKey(threadRef), "delete");
     const deleteResult = await deleteThreadMutation({
       environmentId: threadRef.environmentId,
       input: { threadId: threadRef.threadId },
     }).finally(stopWatchingHistory);
     if (deleteResult._tag === "Failure") {
+      clearSidebarRowExit(scopedThreadKey(threadRef));
       return deleteResult;
     }
     expireThreadUndos(threadRef, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
@@ -884,11 +887,13 @@ export function useThreadActions() {
     ThreadUndo.invalidate("pin", scopedThreadKey(target));
     ThreadUndo.invalidate("snooze", scopedThreadKey(target));
     const action = ThreadUndo.begin("settle", scopedThreadKey(target));
+    markSidebarRowExit(scopedThreadKey(target), "settle");
     const result = await settleThreadMutation({
       environmentId: target.environmentId,
       input: { threadId: target.threadId },
     });
     if (result._tag !== "Success") {
+      clearSidebarRowExit(scopedThreadKey(target));
       action.finish();
       return result;
     }

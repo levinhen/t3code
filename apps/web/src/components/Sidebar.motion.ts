@@ -1,3 +1,5 @@
+import { playSidebarRowExit } from "./sidebar/forkSidebarRowExit";
+
 const motionTiming = { duration: 150, easing: "ease-out" };
 const rowTravel = (height: number) => Math.min(height, 40);
 // Fades clone removed rows and animate clones and entries; intervening layout reads force reflows.
@@ -89,13 +91,15 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     parent.append(clone);
     const entry = entering.get(node);
     const entryProgress = entry ? progress(entry.animation) : 1;
-    const animation = clone.animate(
-      [
-        { opacity: entryProgress, transform: "translateY(0px)" },
-        { opacity: 0, transform: `translateY(${travel}px)` },
-      ],
-      motionTiming,
-    );
+    const animation =
+      playSidebarRowExit(node, clone, { opacity: entryProgress, travel }) ??
+      clone.animate(
+        [
+          { opacity: entryProgress, transform: "translateY(0px)" },
+          { opacity: 0, transform: `translateY(${travel}px)` },
+        ],
+        motionTiming,
+      );
     exiting.set(clone, animation);
     animation.addEventListener(
       "finish",
