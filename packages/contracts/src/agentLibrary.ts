@@ -4,10 +4,10 @@ import { McpServerName } from "./agentTools.ts";
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /**
- * The agent library: skills, shared instructions and MCP servers kept once and handed to each
- * provider in the form it reads natively. Skills live in `~/.agents/skills`, which Codex and
- * Cursor read themselves; Claude and Antigravity get a link in their own skills folder. Shared
- * instructions live in `~/.agents/AGENTS.md`, copied into each turned-on provider's own file.
+ * Skills, shared instructions and MCP servers kept once and handed to each provider as it reads
+ * them. Skills live in `~/.agents/skills` (Codex and Cursor read it; Claude and Antigravity get
+ * links), switched-off ones in `~/.agents/skills-disabled`, which no provider reads. Shared
+ * instructions in `~/.agents/AGENTS.md` are copied into each turned-on provider's own file.
  */
 
 export const AGENT_LIBRARY_DRIVERS = ["claudeAgent", "codex", "cursor", "antigravity"] as const;
@@ -44,6 +44,8 @@ export const AgentLibrarySkill = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** Its folder in the shared library. */
   libraryPath: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Its folder among the switched-off skills, which no provider reads. */
+  disabledPath: Schema.optionalKey(TrimmedNonEmptyString),
   /** Copies in providers' own skills folders, which can move into the library. */
   folders: Schema.Array(Schema.Struct({ driver: AgentLibraryDriver, path: TrimmedNonEmptyString })),
   reach: Schema.Array(AgentLibrarySkillReach),
@@ -61,6 +63,7 @@ export type AgentLibraryExtraSkill = typeof AgentLibraryExtraSkill.Type;
 
 export const AgentLibrarySkills = Schema.Struct({
   libraryPath: TrimmedNonEmptyString,
+  disabledPath: TrimmedNonEmptyString,
   /** Providers whose folders exist on this machine; the rest are left alone. */
   installed: Schema.Array(AgentLibraryDriver),
   skills: Schema.Array(AgentLibrarySkill),
@@ -76,6 +79,29 @@ export const AgentLibraryCollectSkillInput = Schema.Struct({
   directory: AgentLibrarySkillDirectory,
 });
 export type AgentLibraryCollectSkillInput = typeof AgentLibraryCollectSkillInput.Type;
+
+/** Other copies of the skill, moved to T3 Code's trash so one copy is left. */
+export const AgentLibraryGatherSkillResult = Schema.Struct({
+  trashed: Schema.Array(TrimmedNonEmptyString),
+});
+export type AgentLibraryGatherSkillResult = typeof AgentLibraryGatherSkillResult.Type;
+
+/** On moves the skill into the library, off out to the switched-off folder; both for every provider. */
+export const AgentLibrarySetSkillEnabledInput = Schema.Struct({
+  directory: AgentLibrarySkillDirectory,
+  enabled: Schema.Boolean,
+});
+export type AgentLibrarySetSkillEnabledInput = typeof AgentLibrarySetSkillEnabledInput.Type;
+
+export const AgentLibraryCollectAllSkillsInput = Schema.Struct({});
+export type AgentLibraryCollectAllSkillsInput = typeof AgentLibraryCollectAllSkillsInput.Type;
+
+export const AgentLibraryCollectAllSkillsResult = Schema.Struct({
+  /** Skills that moved out of a provider's own folder. */
+  moved: Schema.Number,
+  trashed: Schema.Array(TrimmedNonEmptyString),
+});
+export type AgentLibraryCollectAllSkillsResult = typeof AgentLibraryCollectAllSkillsResult.Type;
 
 export const AgentLibraryRemoveSkillInput = Schema.Struct({
   directory: AgentLibrarySkillDirectory,
@@ -193,6 +219,11 @@ export const AgentLibraryImportMcpServerResult = Schema.Struct({
   name: McpServerName,
   /** Providers that keep their own copy, so T3 doesn't add it to their sessions. */
   disabledProviders: Schema.Array(AgentLibraryDriver),
+  /**
+   * The server left the provider's config, which now holds T3 Code's copy instead. False when the
+   * provider's entry has settings T3 Code can't carry or write back, so the provider keeps it.
+   */
+  moved: Schema.Boolean,
 });
 export type AgentLibraryImportMcpServerResult = typeof AgentLibraryImportMcpServerResult.Type;
 

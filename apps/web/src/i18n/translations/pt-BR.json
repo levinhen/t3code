@@ -26321,6 +26321,17 @@
       "name"
     ]
   ],
+  "4d26eb2c9ad64469": [
+    "It left ",
+    [
+      "provider"
+    ],
+    "'s config, which now gets T3 Code's copy, so its switch here decides for ",
+    [
+      "provider"
+    ],
+    " too."
+  ],
   "3790884e502099bd": [
     [
       "provider"
@@ -26457,7 +26468,27 @@
   "ee72dfca195182f4": "The library is empty.",
   "6a847fccab93b1bd": "Move a skill in from a provider below, or put a skill folder in the library yourself.",
   "555e7ca8f62bf501": "These live in a provider's own skills folder.",
-  "d451346156952c5b": "Move one into the library to give it to every provider.",
+  "b84dd1ca61598c50": "Move them into the library to switch each one on or off for every provider. Flipping a switch here moves that skill in.",
+  "988859a098514c7a": "Could not move the skills",
+  "6c3da1f46f0b093a": [
+    "Moved ",
+    [
+      "count"
+    ],
+    " skills into the library"
+  ],
+  "21deb0b2316c78a3": [
+    "Could not switch on ",
+    [
+      "skill"
+    ]
+  ],
+  "cadeda799141d4ca": [
+    "Could not switch off ",
+    [
+      "skill"
+    ]
+  ],
   "9c4720419b522ce4": [
     "Could not move ",
     [
@@ -26571,6 +26602,21 @@
     ],
     " the shared instructions"
   ],
+  "20e5de74ecf6a8bd": "Moved the other copy to T3 Code's trash",
+  "4ad0bd78ffc5019a": [
+    "Moved ",
+    [
+      "count"
+    ],
+    " other copies to T3 Code's trash"
+  ],
+  "c3f7a6e28ebcb768": [
+    "They're in ",
+    [
+      "path"
+    ],
+    ". Move one back to restore it."
+  ],
   "dea28303aabf9903": "Connect an environment to manage the skills its agents use.",
   "145c6e2972c8b09f": [
     "Update T3 Code on ",
@@ -26580,7 +26626,22 @@
     },
     " to manage its skills here."
   ],
-  "6b14ee9a3154eafb": "Codex and Cursor read this folder; Claude and Antigravity get a link to each skill. The switch hides a skill from agents in T3 Code (Claude and Codex only).",
+  "b8172ed2a9ba2190": [
+    "Codex and Cursor read this folder; Claude and Antigravity get a link to each skill. Switching one off moves it to ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", where no agent sees it, in T3 Code or outside it."
+  ],
+  "3f6affffb4263136": [
+    "Move ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " into this folder"
+  ],
   "d9bb2cc6de82adba": [
     "Link ",
     {
@@ -26588,6 +26649,31 @@
       "v": "v"
     },
     " to Claude and Antigravity"
+  ],
+  "c7a50180455a2858": [
+    "Move ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " skills into the library?"
+  ],
+  "78a5df8135204ff2": [
+    "Each skill leaves the provider's own folder, so every provider gets the same copy. Where there are several copies, the library's is kept first, then Claude's, Codex's, Cursor's and Antigravity's; the others go to T3 Code's trash. Skills switched off stay off, in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "d5594f1b8d631763": "Move skills",
+  "362156c9c331f364": [
+    "Keep ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "'s copy, trash the others"
   ],
   "30307e9e24beda39": [
     "Move into the library from ",

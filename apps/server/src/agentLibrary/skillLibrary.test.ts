@@ -18,6 +18,7 @@ const makeHome = Effect.gen(function* () {
   const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agent-library-" });
   const layout: SkillLibrary.SkillLibraryLayout = {
     library: path.join(home, ".agents", "skills"),
+    disabled: path.join(home, ".agents", "skills-disabled"),
     trash: path.join(home, "state", "trash"),
     folders: {
       claudeAgent: [path.join(home, ".claude", "skills")],
@@ -40,6 +41,8 @@ const makeHome = Effect.gen(function* () {
     });
   return { fs, path, layout, writeSkill };
 });
+
+const NOW = DateTime.makeUnsafe("2026-12-07T10:00:00Z");
 
 const reachOf = (row: AgentLibrarySkill) =>
   Object.fromEntries(row.reach.map((reach) => [reach.driver, reach])) as Record<
@@ -93,8 +96,22 @@ it.layer(NodeServices.layer)("skillLibrary", (it) => {
         ["claudeAgent"],
       );
 
-      const error = yield* Effect.flip(SkillLibrary.collectSkill(layout, "claudeAgent", "dup"));
-      assert.equal(error._tag, "AgentLibraryError");
+      // Choosing Claude's copy keeps it in the library and trashes the library's.
+      const { trashed } = yield* SkillLibrary.gatherSkill(layout, "dup", {
+        hidden: [],
+        now: NOW,
+        prefer: "claudeAgent",
+      });
+      assert.include(
+        yield* fs.readFileString(path.join(layout.library, "dup", "SKILL.md")),
+        "claude copy",
+      );
+      assert.equal(trashed.length, 1);
+      assert.include(yield* fs.readFileString(path.join(trashed[0]!, "SKILL.md")), "library copy");
+      assert.equal(
+        yield* fs.readLink(path.join(layout.folders.claudeAgent[0]!, "dup")),
+        path.join(layout.library, "dup"),
+      );
     }).pipe(Effect.scoped),
   );
 
@@ -103,7 +120,7 @@ it.layer(NodeServices.layer)("skillLibrary", (it) => {
       const { fs, path, layout, writeSkill } = yield* makeHome;
       yield* writeSkill(layout.folders.codex[0]!, "review");
 
-      yield* SkillLibrary.collectSkill(layout, "codex", "review");
+      yield* SkillLibrary.gatherSkill(layout, "review", { hidden: [], now: NOW, prefer: "codex" });
       assert.isFalse(yield* fs.exists(path.join(layout.folders.codex[0]!, "review")));
       assert.isTrue(yield* fs.exists(path.join(layout.library, "review", "SKILL.md")));
       const row = (yield* SkillLibrary.listSkills(layout, [])).skills[0]!;
@@ -118,11 +135,7 @@ it.layer(NodeServices.layer)("skillLibrary", (it) => {
         ],
       );
 
-      const trashPath = yield* SkillLibrary.removeSkill(
-        layout,
-        "review",
-        DateTime.makeUnsafe("2026-12-07T10:00:00Z"),
-      );
+      const trashPath = yield* SkillLibrary.removeSkill(layout, "review", NOW);
       assert.isTrue(yield* fs.exists(path.join(trashPath, "SKILL.md")));
       assert.isFalse(yield* fs.exists(path.join(layout.library, "review")));
       const claudeLink = path.join(layout.folders.claudeAgent[0]!, "review");
@@ -133,6 +146,71 @@ it.layer(NodeServices.layer)("skillLibrary", (it) => {
         ),
       );
       assert.deepEqual((yield* SkillLibrary.listSkills(layout, [])).skills, []);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("switching a skill off takes it from every provider until it's switched back on", () =>
+    Effect.gen(function* () {
+      const { fs, path, layout, writeSkill } = yield* makeHome;
+      yield* writeSkill(layout.library, "grill");
+      yield* SkillLibrary.linkSkills(layout);
+      const claudeLink = path.join(layout.folders.claudeAgent[0]!, "grill");
+      const linked = fs.readLink(claudeLink).pipe(
+        Effect.as(true),
+        Effect.orElseSucceed(() => false),
+      );
+
+      yield* SkillLibrary.gatherSkill(layout, "grill", { hidden: [], now: NOW, enabled: false });
+      assert.isFalse(yield* fs.exists(path.join(layout.library, "grill")));
+      assert.isFalse(yield* linked);
+      const off = (yield* SkillLibrary.listSkills(layout, [])).skills[0]!;
+      assert.equal(off.disabledPath, path.join(layout.disabled, "grill"));
+      assert.equal(off.libraryPath, undefined);
+      assert.deepEqual(off.reach, []);
+
+      yield* SkillLibrary.gatherSkill(layout, "grill", { hidden: [], now: NOW, enabled: true });
+      assert.isFalse(yield* fs.exists(path.join(layout.disabled, "grill")));
+      assert.isTrue(yield* linked);
+      assert.equal((yield* SkillLibrary.listSkills(layout, [])).skills[0]!.reach.length, 4);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("collects every provider's skills, keeping Claude's copy and what's switched off", () =>
+    Effect.gen(function* () {
+      const { fs, path, layout, writeSkill } = yield* makeHome;
+      yield* writeSkill(layout.folders.claudeAgent[0]!, "wecom", "claude copy");
+      yield* writeSkill(layout.folders.codex[0]!, "wecom", "codex copy");
+      yield* writeSkill(layout.folders.codex[0]!, "docx");
+      yield* writeSkill(layout.library, "kept");
+
+      const result = yield* SkillLibrary.collectAllSkills(layout, ["WeCom"], NOW);
+      assert.equal(result.moved, 2);
+      assert.deepEqual(result.names.toSorted(), ["docx", "wecom"]);
+      assert.equal(result.trashed.length, 1);
+      assert.include(
+        yield* fs.readFileString(path.join(result.trashed[0]!, "SKILL.md")),
+        "codex copy",
+      );
+      // Hidden by name before, so it waits switched off.
+      assert.include(
+        yield* fs.readFileString(path.join(layout.disabled, "wecom", "SKILL.md")),
+        "claude copy",
+      );
+      assert.isFalse(yield* fs.exists(path.join(layout.folders.claudeAgent[0]!, "wecom")));
+      assert.isTrue(yield* fs.exists(path.join(layout.library, "docx", "SKILL.md")));
+      assert.equal(
+        yield* fs.readLink(path.join(layout.folders.claudeAgent[0]!, "docx")),
+        path.join(layout.library, "docx"),
+      );
+      const rows = (yield* SkillLibrary.listSkills(layout, [])).skills;
+      assert.deepEqual(
+        rows.map((row) => [row.directory, row.folders.length]),
+        [
+          ["docx", 0],
+          ["kept", 0],
+          ["wecom", 0],
+        ],
+      );
     }).pipe(Effect.scoped),
   );
 

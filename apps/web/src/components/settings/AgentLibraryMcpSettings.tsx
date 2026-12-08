@@ -164,13 +164,22 @@ function NativeMcpServers({
     }
     const holders = result.value.disabledProviders;
     const keep = holders.map((driver) => DRIVER_NAMES[driver]).join(", ");
+    const source = DRIVER_NAMES[config.driver];
     toastManager.add({
       type: "success",
       title: gt`Imported as ${{ name: result.value.name }}`,
-      description:
-        holders.length === 1
-          ? gt`${{ provider: keep }} keeps its own copy, so T3 Code doesn't add it to its sessions.`
-          : gt`${{ providers: keep }} keep their own copy, so T3 Code doesn't add it to their sessions.`,
+      description: [
+        result.value.moved
+          ? gt`It left ${{ provider: source }}'s config, which now gets T3 Code's copy, so its switch here decides for ${{ provider: source }} too.`
+          : null,
+        holders.length === 0
+          ? null
+          : holders.length === 1
+            ? gt`${{ provider: keep }} keeps its own copy, so T3 Code doesn't add it to its sessions.`
+            : gt`${{ providers: keep }} keep their own copy, so T3 Code doesn't add it to their sessions.`,
+      ]
+        .filter((line) => line !== null)
+        .join(" "),
     });
   };
 

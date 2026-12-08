@@ -9,6 +9,7 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { isSkillDisabled } from "@t3tools/shared/agentTools";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -17,6 +18,8 @@ import { parse as parseYaml } from "yaml";
 /** Where each provider keeps its own skills, and where the shared library is. */
 export interface SkillLibraryLayout {
   readonly library: string;
+  /** Switched-off skills, beside the library where no provider looks. */
+  readonly disabled: string;
   /** Removed library skills, moved here so they can be restored by hand. */
   readonly trash: string;
   /** Each provider's own skills folders; links go in the first. */
@@ -145,10 +148,15 @@ export const listSkills = Effect.fn("AgentLibrary.listSkills")(function* (
   const libraryEntries = (yield* readFolder(layout.library, layout.library)).filter(
     (entry) => entry.meta !== undefined,
   );
+  const disabledEntries = (yield* readFolder(layout.disabled, layout.library)).filter(
+    (entry) => entry.meta !== undefined,
+  );
   const folders = yield* readFolders(layout);
   const installed = new Set(layout.installed);
 
-  const directories = new Set<string>(libraryEntries.map((entry) => entry.name));
+  const directories = new Set<string>(
+    [...libraryEntries, ...disabledEntries].map((entry) => entry.name),
+  );
   for (const driverFolders of folders.values()) {
     for (const entries of driverFolders) {
       for (const entry of entries) if (entry.meta !== undefined) directories.add(entry.name);
@@ -167,13 +175,14 @@ export const listSkills = Effect.fn("AgentLibrary.listSkills")(function* (
     .toSorted((left, right) => left.localeCompare(right))
     .map((directory): AgentLibrarySkill => {
       const library = libraryEntries.find((entry) => entry.name === directory);
+      const disabled = disabledEntries.find((entry) => entry.name === directory);
       const copies = AGENT_LIBRARY_DRIVERS.flatMap((driver) =>
         (folders.get(driver) ?? [])
           .flat()
           .filter((entry) => entry.name === directory && entry.meta !== undefined)
           .map((entry) => ({ driver, path: entry.path, meta: entry.meta! })),
       );
-      const meta = library?.meta ?? copies[0]?.meta ?? {};
+      const meta = library?.meta ?? disabled?.meta ?? copies[0]?.meta ?? {};
       const fromLibrary = (driver: AgentLibraryDriver): AgentLibrarySkillReach | undefined => {
         if (library === undefined) return undefined;
         if (!LINKED_DRIVERS.includes(driver)) {
@@ -211,12 +220,17 @@ export const listSkills = Effect.fn("AgentLibrary.listSkills")(function* (
         name: meta.name ?? directory,
         ...(meta.description === undefined ? {} : { description: meta.description }),
         ...(library === undefined ? {} : { libraryPath: library.path }),
+        ...(disabled === undefined ? {} : { disabledPath: disabled.path }),
         folders: copies.map(({ driver, path: copyPath }) => ({ driver, path: copyPath })),
         reach,
       };
     });
 
-  const managedRoots = [layout.library, ...AGENT_LIBRARY_DRIVERS.flatMap((d) => layout.folders[d])];
+  const managedRoots = [
+    layout.library,
+    layout.disabled,
+    ...AGENT_LIBRARY_DRIVERS.flatMap((d) => layout.folders[d]),
+  ];
   const seen = new Set<string>();
   const extras: AgentLibraryExtraSkill[] = [];
   for (const provider of providers) {
@@ -243,6 +257,7 @@ export const listSkills = Effect.fn("AgentLibrary.listSkills")(function* (
 
   return {
     libraryPath: layout.library,
+    disabledPath: layout.disabled,
     installed: layout.installed,
     skills,
     extras: extras.toSorted(
@@ -285,42 +300,154 @@ export const linkSkills = Effect.fn("AgentLibrary.linkSkills")(function* (
   }
 });
 
-/** Moves a provider's own skill into the library, then links it to the providers that need a link. */
-export const collectSkill = Effect.fn("AgentLibrary.collectSkill")(function* (
+type CopySource = "library" | "disabled" | AgentLibraryDriver;
+
+interface SkillCopy {
+  readonly source: CopySource;
+  readonly path: string;
+  readonly name: string;
+}
+
+/**
+ * Every real copy of each skill folder, the one to keep first: the library, the switched-off
+ * folder, then each provider's folders in driver order (Claude first).
+ */
+const readCopies = Effect.fn("AgentLibrary.readSkillCopies")(function* (
   layout: SkillLibraryLayout,
-  driver: AgentLibraryDriver,
+) {
+  const sources: ReadonlyArray<readonly [CopySource, string]> = [
+    ["library", layout.library],
+    ["disabled", layout.disabled],
+    ...AGENT_LIBRARY_DRIVERS.flatMap((driver) =>
+      layout.folders[driver].map((folder) => [driver, folder] as const),
+    ),
+  ];
+  const copies = new Map<string, SkillCopy[]>();
+  for (const [source, folder] of sources) {
+    for (const entry of yield* readFolder(folder, layout.library)) {
+      if (entry.meta === undefined) continue;
+      const list = copies.get(entry.name) ?? [];
+      list.push({ source, path: entry.path, name: entry.meta.name ?? entry.name });
+      copies.set(entry.name, list);
+    }
+  }
+  return copies;
+});
+
+const isProviderCopy = (copy: SkillCopy) => copy.source !== "library" && copy.source !== "disabled";
+
+/**
+ * Leaves one copy of the skill, in the library when `enabled` and in the switched-off folder
+ * otherwise; every other copy goes to the trash. Links are left for the caller to update.
+ */
+const settleSkill = Effect.fn("AgentLibrary.settleSkill")(function* (
+  layout: SkillLibraryLayout,
   directory: string,
+  copies: ReadonlyArray<SkillCopy>,
+  keep: SkillCopy,
+  enabled: boolean,
+  stamp: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  let source: string | undefined;
-  for (const folder of layout.folders[driver]) {
-    const entry = (yield* readFolder(folder, layout.library)).find(
-      (candidate) => candidate.name === directory,
-    );
-    if (entry?.meta !== undefined) {
-      source = entry.path;
-      break;
+  const trashed: string[] = [];
+  for (const copy of copies) {
+    if (copy === keep) continue;
+    yield* fs
+      .makeDirectory(layout.trash, { recursive: true })
+      .pipe(Effect.mapError(fail(layout.trash)));
+    const base = path.join(layout.trash, `${directory}-${copy.source}-${stamp}`);
+    let trashPath = base;
+    let suffix = 2;
+    while (yield* fs.exists(trashPath).pipe(Effect.orElseSucceed(() => false))) {
+      trashPath = `${base}-${suffix++}`;
     }
+    yield* fs.rename(copy.path, trashPath).pipe(Effect.mapError(fail(copy.path)));
+    trashed.push(trashPath);
   }
-  if (source === undefined) {
-    return yield* new AgentLibraryError({ reason: "missing", subject: directory });
+  const folder = enabled ? layout.library : layout.disabled;
+  const target = path.join(folder, directory);
+  if (keep.path !== target) {
+    yield* fs.makeDirectory(folder, { recursive: true }).pipe(Effect.mapError(fail(folder)));
+    yield* fs.rename(keep.path, target).pipe(Effect.mapError(fail(keep.path)));
   }
-  const target = path.join(layout.library, directory);
-  const occupied = (yield* fs
-    .readDirectoryEntries(layout.library)
-    .pipe(Effect.orElseSucceed(() => []))).some((entry) => entry.name === directory);
-  if (occupied) {
-    return yield* new AgentLibraryError({ reason: "taken", subject: directory });
-  }
-  yield* fs
-    .makeDirectory(layout.library, { recursive: true })
-    .pipe(Effect.mapError(fail(layout.library)));
-  yield* fs.rename(source, target).pipe(Effect.mapError(fail(source)));
-  yield* linkSkills(layout);
+  return trashed;
 });
 
-/** Moves a library skill to the trash and drops its links. */
+const trashStamp = (now: DateTime.Utc) => DateTime.formatIso(now).replaceAll(/[:.]/g, "-");
+
+/** Off when it waits in the switched-off folder or T3 Code hides it by name. */
+const isOff = (copies: ReadonlyArray<SkillCopy>, hidden: ReadonlyArray<string>) =>
+  copies[0]!.source === "disabled" || isSkillDisabled(hidden, copies[0]!.name);
+
+/**
+ * Gathers a skill into one folder: the library when on, the switched-off folder when off. Keeps
+ * `prefer`'s copy, or else the first copy, and trashes the rest. `enabled` defaults to how its
+ * switch shows now; `hidden` is T3 Code's `disabledSkills`, which the folder replaces.
+ */
+export interface GatherOptions {
+  readonly hidden: ReadonlyArray<string>;
+  readonly now: DateTime.Utc;
+  readonly enabled?: boolean | undefined;
+  readonly prefer?: AgentLibraryDriver | undefined;
+}
+
+export const gatherSkill = Effect.fn("AgentLibrary.gatherSkill")(function* (
+  layout: SkillLibraryLayout,
+  directory: string,
+  options: GatherOptions,
+) {
+  const copies = (yield* readCopies(layout)).get(directory) ?? [];
+  const keep =
+    options.prefer === undefined
+      ? copies[0]
+      : copies.find((copy) => copy.source === options.prefer);
+  if (keep === undefined) {
+    return yield* new AgentLibraryError({ reason: "missing", subject: directory });
+  }
+  const enabled = options.enabled ?? !isOff(copies, options.hidden);
+  const trashed = yield* settleSkill(
+    layout,
+    directory,
+    copies,
+    keep,
+    enabled,
+    trashStamp(options.now),
+  );
+  yield* linkSkills(layout);
+  return { name: keep.name, trashed };
+});
+
+/**
+ * Gathers every skill in a provider's own folder, and every one T3 Code hides by name, into the
+ * library or the switched-off folder, keeping how its switch shows. Returns the names that no
+ * longer need `disabledSkills`.
+ */
+export const collectAllSkills = Effect.fn("AgentLibrary.collectAllSkills")(function* (
+  layout: SkillLibraryLayout,
+  hidden: ReadonlyArray<string>,
+  now: DateTime.Utc,
+) {
+  const stamp = trashStamp(now);
+  let moved = 0;
+  const trashed: string[] = [];
+  const names: string[] = [];
+  for (const [directory, copies] of yield* readCopies(layout)) {
+    const off = isOff(copies, hidden);
+    const inFolder = copies[0]!.source === (off ? "disabled" : "library");
+    if (copies.length === 1 && inFolder) {
+      if (isSkillDisabled(hidden, copies[0]!.name)) names.push(copies[0]!.name);
+      continue;
+    }
+    if (copies.some(isProviderCopy)) moved++;
+    trashed.push(...(yield* settleSkill(layout, directory, copies, copies[0]!, !off, stamp)));
+    names.push(copies[0]!.name);
+  }
+  yield* linkSkills(layout);
+  return { moved, trashed, names };
+});
+
+/** Moves a library or switched-off skill to the trash and drops its links. */
 export const removeSkill = Effect.fn("AgentLibrary.removeSkill")(function* (
   layout: SkillLibraryLayout,
   directory: string,
@@ -329,10 +456,17 @@ export const removeSkill = Effect.fn("AgentLibrary.removeSkill")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const libraryPath = path.join(layout.library, directory);
-  const present = (yield* fs
-    .readDirectoryEntries(layout.library)
-    .pipe(Effect.orElseSucceed(() => []))).some((entry) => entry.name === directory);
-  if (!present) {
+  let sourcePath: string | undefined;
+  for (const folder of [layout.library, layout.disabled]) {
+    const present = (yield* fs
+      .readDirectoryEntries(folder)
+      .pipe(Effect.orElseSucceed(() => []))).some((entry) => entry.name === directory);
+    if (present) {
+      sourcePath = path.join(folder, directory);
+      break;
+    }
+  }
+  if (sourcePath === undefined) {
     return yield* new AgentLibraryError({ reason: "missing", subject: directory });
   }
   for (const driver of LINKED_DRIVERS) {
@@ -347,8 +481,7 @@ export const removeSkill = Effect.fn("AgentLibrary.removeSkill")(function* (
   yield* fs
     .makeDirectory(layout.trash, { recursive: true })
     .pipe(Effect.mapError(fail(layout.trash)));
-  const stamp = DateTime.formatIso(now).replaceAll(/[:.]/g, "-");
-  const trashPath = path.join(layout.trash, `${directory}-${stamp}`);
-  yield* fs.rename(libraryPath, trashPath).pipe(Effect.mapError(fail(libraryPath)));
+  const trashPath = path.join(layout.trash, `${directory}-${trashStamp(now)}`);
+  yield* fs.rename(sourcePath, trashPath).pipe(Effect.mapError(fail(sourcePath)));
   return trashPath;
 });

@@ -85,6 +85,62 @@ describe("MCP server copies", () => {
     assert.equal(NativeMcpCopies.nativeCopyOf("claudeAgent", oauth), "oauth");
   });
 
+  it("cuts a provider's own server out of its config and nothing else", () => {
+    const codex = [
+      'model = "gpt"',
+      "",
+      "[mcp_servers.repl]",
+      'command = "repl"',
+      "",
+      "[mcp_servers.repl.env]",
+      'HOME_DIR = "/x"',
+      "",
+      '[mcp_servers."other"]',
+      'command = "other"',
+      "",
+      "[plugins.x]",
+      "enabled = true",
+      "",
+    ].join("\n");
+    assert.equal(
+      NativeMcpCopies.withoutNativeServer("codex", codex, "repl"),
+      [
+        'model = "gpt"',
+        "",
+        '[mcp_servers."other"]',
+        'command = "other"',
+        "",
+        "[plugins.x]",
+        "enabled = true",
+        "",
+      ].join("\n"),
+    );
+    // Written inline under [mcp_servers], the server has no header to cut at.
+    const inline = '[mcp_servers]\nrepl = { command = "repl" }\n';
+    assert.equal(NativeMcpCopies.withoutNativeServer("codex", inline, "repl"), undefined);
+
+    const claude =
+      '{\n  "numStartups": 3,\n  "mcpServers": {\n    "repl": { "command": "repl" }\n  }\n}\n';
+    const cut = NativeMcpCopies.withoutNativeServer("claudeAgent", claude, "repl")!;
+    assert.deepEqual(JSON.parse(cut), { numStartups: 3, mcpServers: {} });
+  });
+
+  it("takes over only a server whose every setting it carries back", () => {
+    const repl = playwright([]);
+    const plain =
+      '[mcp_servers.repl]\ncommand = "npx"\n\n[mcp_servers.repl.env]\nAPI_KEY = "secret-value"\n';
+    assert.isTrue(NativeMcpCopies.canTakeOver("codex", plain, "repl", repl));
+    const timed = plain.replace('command = "npx"', 'command = "npx"\nstartup_timeout_sec = 120');
+    assert.isFalse(NativeMcpCopies.canTakeOver("codex", timed, "repl", repl));
+    // Antigravity can't name `${GITHUB_TOKEN}`, so it would lose the server.
+    const agy = JSON.stringify({
+      mcpServers: {
+        github: { serverUrl: github.transport.type === "http" ? github.transport.url : "" },
+      },
+    });
+    assert.isFalse(NativeMcpCopies.canTakeOver("antigravity", agy, "github", github));
+  });
+
   it("reads back a Codex copy as the server it came from", () => {
     const copy = NativeMcpCopies.nativeCopyOf("codex", github);
     assert.notEqual(typeof copy, "string");

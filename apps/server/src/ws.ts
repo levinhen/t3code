@@ -2953,8 +2953,9 @@ export const layerWsRpc = (
             Effect.andThen(peerLinkRequests.answer(input)),
           ),
         [WS_METHODS.agentLibrarySkillsList]: () => agentLibrary.listSkills,
-        [WS_METHODS.agentLibrarySkillsCollect]: (input) =>
-          agentLibrary.collectSkill(input).pipe(Effect.as({})),
+        [WS_METHODS.agentLibrarySkillsCollect]: (input) => agentLibrary.collectSkill(input),
+        [WS_METHODS.agentLibrarySkillsCollectAll]: () => agentLibrary.collectAllSkills,
+        [WS_METHODS.agentLibrarySkillsSetEnabled]: (input) => agentLibrary.setSkillEnabled(input),
         [WS_METHODS.agentLibrarySkillsRemove]: (input) => agentLibrary.removeSkill(input),
         [WS_METHODS.agentLibrarySkillsLink]: () => agentLibrary.linkSkills.pipe(Effect.as({})),
         [WS_METHODS.agentLibraryInstructionsGet]: () => agentLibrary.readInstructions,

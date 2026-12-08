@@ -14,6 +14,7 @@ import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { applyEdits, modify, parse as parseJsonc } from "jsonc-parser";
+import { parse as parseToml } from "smol-toml";
 
 import * as ManagedBlock from "./managedBlock.ts";
 import {
@@ -277,6 +278,115 @@ export function withCopies(
     : next;
 }
 
+/** What T3 Code carries from a provider's server entry; anything else stays with the provider. */
+const CARRIED_KEYS = new Set([
+  "type",
+  "command",
+  "args",
+  "env",
+  "env_vars",
+  "url",
+  "serverUrl",
+  "httpUrl",
+  "headers",
+  "http_headers",
+  "env_http_headers",
+  "bearer_token_env_var",
+  "enabled",
+  "disabled",
+]);
+
+/** One `[a."b".c]` header's keys, or undefined for a header this reader doesn't follow. */
+function tomlHeaderKeys(header: string): string[] | undefined {
+  const keys: string[] = [];
+  const segment = /\s*(?:([A-Za-z0-9_-]+)|"((?:[^"\\]|\\.)*)"|'([^']*)')\s*(\.|$)/y;
+  let index = 0;
+  while (index < header.length) {
+    segment.lastIndex = index;
+    const match = segment.exec(header);
+    if (match === null) return undefined;
+    keys.push(match[1] ?? match[3] ?? (JSON.parse(`"${match[2]}"`) as string));
+    index = segment.lastIndex;
+    if (match[4] === "") break;
+  }
+  return keys;
+}
+
+/** `[mcp_servers.<name>]` and its sub-tables cut out; the rest of the file stays as written. */
+function withoutCodexServer(text: string, name: string): string {
+  const kept: string[] = [];
+  let skipping = false;
+  for (const line of text.split("\n")) {
+    const header = /^\s*\[\[?([^\]]*)\]\]?\s*(?:#.*)?$/.exec(line);
+    if (header !== null) {
+      const keys = tomlHeaderKeys(header[1]!);
+      const wasSkipping = skipping;
+      skipping = keys !== undefined && keys[0] === "mcp_servers" && keys[1] === name;
+      if (skipping && !wasSkipping) {
+        while (kept.length > 0 && kept.at(-1)!.trim() === "") kept.pop();
+      } else if (!skipping && wasSkipping && kept.length > 0) kept.push("");
+    }
+    if (!skipping) kept.push(line);
+  }
+  const next = kept.join("\n");
+  return text.endsWith("\n") && !next.endsWith("\n") ? `${next}\n` : next;
+}
+
+function parsedConfig(driver: AgentLibraryDriver, text: string): unknown {
+  if (driver === "codex") return parseToml(text);
+  return parseJsonc(text, [], { allowTrailingComma: true });
+}
+
+/** The parsed config without one server, with an emptied servers table left out. */
+function withoutParsedServer(driver: AgentLibraryDriver, parsed: unknown, name: string) {
+  const key = driver === "codex" ? "mcp_servers" : "mcpServers";
+  if (!Predicate.isObject(parsed)) return parsed;
+  const { [key]: servers, ...rest } = parsed as Record<string, unknown>;
+  if (!Predicate.isObject(servers)) return rest;
+  const { [name]: _removed, ...others } = servers as Record<string, unknown>;
+  return Object.keys(others).length === 0 ? rest : { ...rest, [key]: others };
+}
+
+/**
+ * The config's text without the provider's own server `name`, or undefined when the cut can't be
+ * shown to change nothing else (a server written inline, say).
+ */
+export function withoutNativeServer(
+  driver: AgentLibraryDriver,
+  text: string,
+  name: string,
+): string | undefined {
+  const next =
+    driver === "codex"
+      ? withoutCodexServer(text, name)
+      : applyEdits(text, modify(text, ["mcpServers", name], undefined, JSON_FORMAT));
+  try {
+    const expected = withoutParsedServer(driver, parsedConfig(driver, text), name);
+    const actual = withoutParsedServer(driver, parsedConfig(driver, next), name);
+    const gone = !nativeEntries(driver, next).some((entry) => entry.name === name);
+    return gone && sameServers(expected, actual) ? next : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether T3 Code can take a provider's server over: it carries every setting the entry has,
+ * can write the server back as its copy, and can cut it out of the file cleanly.
+ */
+export function canTakeOver(
+  driver: AgentLibraryDriver,
+  text: string,
+  name: string,
+  config: McpServerConfig,
+): boolean {
+  const raw = nativeEntries(driver, text).find((entry) => entry.name === name)?.raw;
+  if (!Predicate.isObject(raw)) return false;
+  if (Object.keys(raw).some((key) => !CARRIED_KEYS.has(key))) return false;
+  if (typeof nativeCopyOf(driver, config) === "string") return false;
+  return withoutNativeServer(driver, text, name) !== undefined;
+}
+
 const fail = (subject: string) => (cause: unknown) =>
   new AgentLibraryError({ reason: "filesystem", subject, cause });
 
@@ -323,6 +433,21 @@ const writeConfig = Effect.fn("AgentLibrary.writeNativeMcpConfig")(function* (
   const temporary = `${target}.t3code-tmp`;
   yield* fs.writeFileString(temporary, text, { mode }).pipe(Effect.mapError(fail(target)));
   yield* fs.rename(temporary, target).pipe(Effect.mapError(fail(target)));
+});
+
+/** Cuts the provider's own server `name` out of its config, which T3 Code now holds instead. */
+export const removeNativeServer = Effect.fn("AgentLibrary.removeNativeMcpServer")(function* (
+  layout: NativeMcpLayout,
+  driver: AgentLibraryDriver,
+  name: string,
+) {
+  const file = layout.configs[driver];
+  const config = yield* readConfig(driver, file);
+  const next = config.state === "ok" ? withoutNativeServer(driver, config.text, name) : undefined;
+  if (next === undefined) {
+    return yield* new AgentLibraryError({ reason: "filesystem", subject: file });
+  }
+  if (next !== config.text) yield* writeConfig(file, next);
 });
 
 /**

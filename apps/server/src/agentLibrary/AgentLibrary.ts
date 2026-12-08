@@ -1,7 +1,9 @@
 import {
   AGENT_LIBRARY_DRIVERS,
   AgentLibraryError,
+  type AgentLibraryCollectAllSkillsResult,
   type AgentLibraryCollectSkillInput,
+  type AgentLibraryGatherSkillResult,
   type AgentLibraryDriver,
   type AgentLibraryImportMcpServerInput,
   type AgentLibraryImportMcpServerResult,
@@ -12,12 +14,14 @@ import {
   type AgentLibrarySaveInstructionsInput,
   type AgentLibrarySetInstructionsTargetInput,
   type AgentLibrarySetNativeMcpCopiesInput,
+  type AgentLibrarySetSkillEnabledInput,
   type AgentLibrarySkills,
   ProviderDriverKind,
   type ServerSettings,
   defaultInstanceIdForDriver,
 } from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { isSkillDisabled } from "@t3tools/shared/agentTools";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -42,7 +46,11 @@ export class AgentLibrary extends Context.Service<
     readonly listSkills: Effect.Effect<AgentLibrarySkills, AgentLibraryError>;
     readonly collectSkill: (
       input: AgentLibraryCollectSkillInput,
-    ) => Effect.Effect<void, AgentLibraryError>;
+    ) => Effect.Effect<AgentLibraryGatherSkillResult, AgentLibraryError>;
+    readonly collectAllSkills: Effect.Effect<AgentLibraryCollectAllSkillsResult, AgentLibraryError>;
+    readonly setSkillEnabled: (
+      input: AgentLibrarySetSkillEnabledInput,
+    ) => Effect.Effect<AgentLibraryGatherSkillResult, AgentLibraryError>;
     readonly removeSkill: (
       input: AgentLibraryRemoveSkillInput,
     ) => Effect.Effect<AgentLibraryRemoveSkillResult, AgentLibraryError>;
@@ -106,6 +114,7 @@ export const resolveLayout = Effect.fn("AgentLibrary.resolveLayout")(function* (
   );
   const skills: SkillLibrary.SkillLibraryLayout = {
     library: path.join(home, ".agents", "skills"),
+    disabled: path.join(home, ".agents", "skills-disabled"),
     trash: path.join(stateDir, "agent-library", "trash"),
     folders: {
       claudeAgent: [path.join(claudeHome, "skills")],
@@ -220,17 +229,53 @@ export const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
+  const hiddenSkills = settingsService.getSettings.pipe(
+    Effect.map((settings) => settings.disabledSkills),
+    Effect.mapError(settingsFailure),
+  );
+  // A skill in the library or the switched-off folder is on or off by where it is.
+  const unhide = Effect.fn("AgentLibrary.unhideSkills")(function* (names: ReadonlyArray<string>) {
+    const hidden = yield* hiddenSkills;
+    const kept = hidden.filter((entry) => !isSkillDisabled(names, entry));
+    if (kept.length === hidden.length) return;
+    yield* settingsService
+      .updateSettings({ disabledSkills: kept })
+      .pipe(Effect.mapError(settingsFailure));
+  });
+  const gather = Effect.fn("AgentLibrary.gather")(function* (
+    directory: string,
+    options: Pick<SkillLibrary.GatherOptions, "enabled" | "prefer">,
+  ) {
+    const now = yield* DateTime.now;
+    const hidden = yield* hiddenSkills;
+    const result = yield* mutate(
+      Effect.flatMap(layout, (current) =>
+        SkillLibrary.gatherSkill(current, directory, { ...options, hidden, now }),
+      ),
+    );
+    yield* unhide([result.name]);
+    return { trashed: result.trashed };
+  });
+
   return AgentLibrary.of({
     listSkills: Effect.gen(function* () {
       const current = yield* layout;
       return yield* SkillLibrary.listSkills(current, yield* providerRegistry.getProviders);
     }).pipe(Effect.provide(services), Effect.withSpan("AgentLibrary.listSkills")),
     collectSkill: Effect.fn("AgentLibrary.collectSkill")(function* (input) {
-      yield* mutate(
-        Effect.flatMap(layout, (current) =>
-          SkillLibrary.collectSkill(current, input.driver, input.directory),
-        ),
+      return yield* gather(input.directory, { prefer: input.driver });
+    }),
+    collectAllSkills: Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const hidden = yield* hiddenSkills;
+      const result = yield* mutate(
+        Effect.flatMap(layout, (current) => SkillLibrary.collectAllSkills(current, hidden, now)),
       );
+      yield* unhide(result.names);
+      return { moved: result.moved, trashed: result.trashed };
+    }).pipe(Effect.withSpan("AgentLibrary.collectAllSkills")),
+    setSkillEnabled: Effect.fn("AgentLibrary.setSkillEnabled")(function* (input) {
+      return yield* gather(input.directory, { enabled: input.enabled });
     }),
     removeSkill: Effect.fn("AgentLibrary.removeSkill")(function* (input) {
       const now = yield* DateTime.now;
@@ -274,22 +319,47 @@ export const make = Effect.gen(function* () {
       );
       return { configs };
     }).pipe(Effect.provide(services), Effect.withSpan("AgentLibrary.listNativeMcpServers")),
+    // Import moves the server into T3 Code, so its switch decides for every provider; the
+    // provider gets it back as T3 Code's copy. One T3 Code can't carry stays the provider's.
     importNativeMcpServer: Effect.fn("AgentLibrary.importNativeMcpServer")(function* (input) {
-      const imported = yield* write(
+      return yield* write(
         Effect.gen(function* () {
+          const current = yield* nativeMcpLayout;
           const result = yield* NativeMcpServers.importConfig(
-            yield* nativeMcpLayout,
+            current,
             input.driver,
             input.name,
             yield* t3Servers,
           );
+          const source = yield* NativeMcpServers.readConfig(
+            input.driver,
+            current.configs[input.driver],
+          );
+          const moved =
+            source.state === "ok" &&
+            NativeMcpCopies.canTakeOver(input.driver, source.text, input.name, result.config);
+          const disabledProviders = moved
+            ? result.disabledProviders.filter((driver) => driver !== input.driver)
+            : result.disabledProviders;
           yield* settingsService
-            .updateSettings({ mcpServers: { [result.name]: result.config } })
+            .updateSettings({
+              mcpServers: {
+                [result.name]: {
+                  ...result.config,
+                  disabledProviders: disabledProviders.map((driver) =>
+                    ProviderDriverKind.make(driver),
+                  ),
+                },
+              },
+            })
             .pipe(Effect.mapError(settingsFailure));
-          return result;
+          if (moved) {
+            yield* NativeMcpCopies.removeNativeServer(current, input.driver, input.name);
+            yield* NativeMcpCopies.syncCopies(current, yield* t3Servers, input.driver, "on");
+          }
+          return { name: result.name, disabledProviders, moved };
         }),
       );
-      return { name: imported.name, disabledProviders: imported.disabledProviders };
     }),
     syncInstructions: write(
       Effect.flatMap(instructionsLayout, SharedInstructions.syncTargets),

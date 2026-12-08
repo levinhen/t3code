@@ -29,6 +29,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
   [WS_METHODS.serverRunStorageCleanup]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibrarySkillsCollect]: AuthSettingsWriteScope,
+  [WS_METHODS.agentLibrarySkillsCollectAll]: AuthSettingsWriteScope,
+  [WS_METHODS.agentLibrarySkillsSetEnabled]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibrarySkillsRemove]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibrarySkillsLink]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibraryInstructionsSave]: AuthSettingsWriteScope,

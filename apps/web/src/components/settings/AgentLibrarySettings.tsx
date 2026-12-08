@@ -19,7 +19,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { FolderInputIcon, LinkIcon, MoreHorizontalIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
-import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { agentLibraryEnvironment } from "../../state/agentLibrary";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -109,6 +109,7 @@ function SkillLibrary({
   const canManage = useAtomValue(agentLibraryEnvironment.linkSkills.permissionAtom(environmentId));
   const query = useEnvironmentQuery(agentLibraryEnvironment.skills({ environmentId, input: {} }));
   const link = useAtomCommand(agentLibraryEnvironment.linkSkills, { reportFailure: false });
+  const [collectingAll, setCollectingAll] = useState(false);
   const editable = canManage && !readOnly;
   const data = query.data;
 
@@ -135,8 +136,11 @@ function SkillLibrary({
     );
   }
 
-  const library = data.skills.filter((skill) => skill.libraryPath !== undefined);
-  const providerOnly = data.skills.filter((skill) => skill.libraryPath === undefined);
+  const inFolder = (skill: AgentLibrarySkill) =>
+    skill.libraryPath !== undefined || skill.disabledPath !== undefined;
+  const library = data.skills.filter(inFolder);
+  const providerOnly = data.skills.filter((skill) => !inFolder(skill));
+  const scattered = data.skills.filter((skill) => skill.folders.length > 0).length;
   const unlinked = agentLibraryUnlinkedCount(library);
   const linkAll = async () => {
     const result = await link({ environmentId, input: {} });
@@ -160,11 +164,19 @@ function SkillLibrary({
           description={
             <T>
               Codex and Cursor read this folder; Claude and Antigravity get a link to each skill.
-              The switch hides a skill from agents in T3 Code (Claude and Codex only).
+              Switching one off moves it to <Var>{data.disabledPath}</Var>, where no agent sees it,
+              in T3 Code or outside it.
             </T>
           }
           control={
-            editable && unlinked > 0 ? (
+            !editable ? null : scattered > 0 ? (
+              <Button size="xs" variant="outline" onClick={() => setCollectingAll(true)}>
+                <FolderInputIcon />
+                <T>
+                  Move <Var>{scattered}</Var> into this folder
+                </T>
+              </Button>
+            ) : unlinked > 0 ? (
               <Button size="xs" variant="outline" onClick={() => void linkAll()}>
                 <LinkIcon />
                 <T>
@@ -174,6 +186,14 @@ function SkillLibrary({
             ) : null
           }
         />
+        {collectingAll ? (
+          <CollectAllDialog
+            environmentId={environmentId}
+            skills={data}
+            count={scattered}
+            onClose={() => setCollectingAll(false)}
+          />
+        ) : null}
         {library.length === 0 ? (
           <SettingsRow
             title={gt`The library is empty.`}
@@ -195,7 +215,7 @@ function SkillLibrary({
         <SettingsSection {...setting("agent-library-provider-skills")}>
           <SettingsRow
             title={gt`These live in a provider's own skills folder.`}
-            description={gt`Move one into the library to give it to every provider.`}
+            description={gt`Move them into the library to switch each one on or off for every provider. Flipping a switch here moves that skill in.`}
           />
           {providerOnly.map((skill) => (
             <SkillRow
@@ -210,6 +230,81 @@ function SkillLibrary({
       ) : null}
       {data.extras.length > 0 ? <ExtraSkills extras={data.extras} /> : null}
     </>
+  );
+}
+
+/** The folder holding a trashed copy, for telling the user where to restore from. */
+const parentFolder = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
+
+function reportTrashed(trashed: ReadonlyArray<string>, gt: ReturnType<typeof useGT>) {
+  if (trashed.length === 0) return;
+  toastManager.add({
+    type: "success",
+    title:
+      trashed.length === 1
+        ? gt`Moved the other copy to T3 Code's trash`
+        : gt`Moved ${{ count: trashed.length }} other copies to T3 Code's trash`,
+    description: gt`They're in ${{ path: parentFolder(trashed[0]!) }}. Move one back to restore it.`,
+  });
+}
+
+function CollectAllDialog({
+  environmentId,
+  skills,
+  count,
+  onClose,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly skills: AgentLibrarySkills;
+  readonly count: number;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const collectAll = useAtomCommand(agentLibraryEnvironment.collectAllSkills, {
+    reportFailure: false,
+  });
+  const confirm = async () => {
+    onClose();
+    const result = await collectAll({ environmentId, input: {} });
+    if (result._tag === "Failure") {
+      reportFailure(gt`Could not move the skills`, squashAtomCommandFailure(result), messages);
+      return;
+    }
+    toastManager.add({
+      type: "success",
+      title: gt`Moved ${{ count: result.value.moved }} skills into the library`,
+    });
+    reportTrashed(result.value.trashed, gt);
+  };
+  return (
+    <AlertDialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <AlertDialogPopup>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            <T>
+              Move <Var>{count}</Var> skills into the library?
+            </T>
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            <T>
+              Each skill leaves the provider's own folder, so every provider gets the same copy.
+              Where there are several copies, the library's is kept first, then Claude's, Codex's,
+              Cursor's and Antigravity's; the others go to T3 Code's trash. Skills switched off stay
+              off, in <Var>{skills.disabledPath}</Var>.
+            </T>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogClose render={<Button variant="outline" />}>
+            <T>Cancel</T>
+          </AlertDialogClose>
+          <Button onClick={() => void confirm()}>
+            <T>Move skills</T>
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
   );
 }
 
@@ -238,17 +333,31 @@ function SkillRow({
     environmentId,
     (settings) => settings.disabledSkills,
   );
-  const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const collect = useAtomCommand(agentLibraryEnvironment.collectSkill, { reportFailure: false });
+  const setSkillEnabled = useAtomCommand(agentLibraryEnvironment.setSkillEnabled, {
+    reportFailure: false,
+  });
   const [removing, setRemoving] = useState(false);
-  const enabled = !isSkillDisabled(disabledSkills, skill.name);
-  const setEnabled = (next: boolean) => {
-    const lowered = skill.name.toLowerCase();
-    updateSettings({
-      disabledSkills: next
-        ? disabledSkills.filter((name) => name.toLowerCase() !== lowered)
-        : [...disabledSkills, skill.name],
+  const inLibrary = skill.libraryPath !== undefined;
+  const inFolder = inLibrary || skill.disabledPath !== undefined;
+  const enabled =
+    (inLibrary || skill.disabledPath === undefined) && !isSkillDisabled(disabledSkills, skill.name);
+  const setEnabled = async (next: boolean) => {
+    const result = await setSkillEnabled({
+      environmentId,
+      input: { directory: skill.directory, enabled: next },
     });
+    if (result._tag === "Failure") {
+      reportFailure(
+        next
+          ? gt`Could not switch on ${{ skill: skill.name }}`
+          : gt`Could not switch off ${{ skill: skill.name }}`,
+        squashAtomCommandFailure(result),
+        messages,
+      );
+      return;
+    }
+    reportTrashed(result.value.trashed, gt);
   };
   const collectFrom = async (driver: AgentLibraryDriver) => {
     const result = await collect({
@@ -261,10 +370,12 @@ function SkillRow({
         squashAtomCommandFailure(result),
         messages,
       );
+      return;
     }
+    reportTrashed(result.value.trashed, gt);
   };
-  const inLibrary = skill.libraryPath !== undefined;
-  const hasActions = editable && (inLibrary || skill.folders.length > 0);
+  const copies = skill.folders.length + (inFolder ? 1 : 0);
+  const hasActions = editable && (inFolder || skill.folders.length > 0);
 
   return (
     <SettingsRow
@@ -281,7 +392,7 @@ function SkillRow({
             checked={enabled}
             disabled={!editable}
             aria-label={gt`Let agents use ${{ skill: skill.name }}`}
-            onCheckedChange={setEnabled}
+            onCheckedChange={(next) => void setEnabled(next)}
           />
           {hasActions ? (
             <Menu>
@@ -297,17 +408,21 @@ function SkillRow({
                 <MoreHorizontalIcon className="size-4" />
               </MenuTrigger>
               <MenuPopup align="end">
-                {inLibrary
-                  ? null
-                  : skill.folders.map((folder) => (
-                      <MenuItem key={folder.path} onClick={() => void collectFrom(folder.driver)}>
-                        <FolderInputIcon />
-                        <T>
-                          Move into the library from <Var>{DRIVER_NAMES[folder.driver]}</Var>
-                        </T>
-                      </MenuItem>
-                    ))}
-                {inLibrary ? (
+                {skill.folders.map((folder) => (
+                  <MenuItem key={folder.path} onClick={() => void collectFrom(folder.driver)}>
+                    <FolderInputIcon />
+                    {copies > 1 ? (
+                      <T>
+                        Keep <Var>{DRIVER_NAMES[folder.driver]}</Var>'s copy, trash the others
+                      </T>
+                    ) : (
+                      <T>
+                        Move into the library from <Var>{DRIVER_NAMES[folder.driver]}</Var>
+                      </T>
+                    )}
+                  </MenuItem>
+                ))}
+                {inFolder ? (
                   <>
                     {skill.folders.length > 0 ? <MenuSeparator /> : null}
                     <MenuItem onClick={() => setRemoving(true)}>

@@ -8,7 +8,10 @@ import {
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import { AgentToolsList, AgentToolsListError, AgentToolsListInput } from "./agentTools.ts";
 import {
+  AgentLibraryCollectAllSkillsInput,
+  AgentLibraryCollectAllSkillsResult,
   AgentLibraryCollectSkillInput,
+  AgentLibraryGatherSkillResult,
   AgentLibraryError,
   AgentLibraryImportMcpServerInput,
   AgentLibraryImportMcpServerResult,
@@ -23,6 +26,7 @@ import {
   AgentLibraryRemoveSkillResult,
   AgentLibrarySaveInstructionsInput,
   AgentLibrarySetInstructionsTargetInput,
+  AgentLibrarySetSkillEnabledInput,
   AgentLibrarySkills,
   AgentLibrarySkillsListInput,
   AgentLibrarySyncInstructionsInput,
@@ -690,6 +694,8 @@ export const WS_METHODS = {
   toolsList: "tools.list",
   agentLibrarySkillsList: "agentLibrary.skills.list",
   agentLibrarySkillsCollect: "agentLibrary.skills.collect",
+  agentLibrarySkillsCollectAll: "agentLibrary.skills.collectAll",
+  agentLibrarySkillsSetEnabled: "agentLibrary.skills.setEnabled",
   agentLibrarySkillsRemove: "agentLibrary.skills.remove",
   agentLibrarySkillsLink: "agentLibrary.skills.link",
   agentLibraryInstructionsGet: "agentLibrary.instructions.get",
@@ -1083,7 +1089,19 @@ const WsAgentLibrarySkillsListRpc = Rpc.make(WS_METHODS.agentLibrarySkillsList, 
 
 const WsAgentLibrarySkillsCollectRpc = Rpc.make(WS_METHODS.agentLibrarySkillsCollect, {
   payload: AgentLibraryCollectSkillInput,
-  success: Schema.Struct({}),
+  success: AgentLibraryGatherSkillResult,
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibrarySkillsCollectAllRpc = Rpc.make(WS_METHODS.agentLibrarySkillsCollectAll, {
+  payload: AgentLibraryCollectAllSkillsInput,
+  success: AgentLibraryCollectAllSkillsResult,
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibrarySkillsSetEnabledRpc = Rpc.make(WS_METHODS.agentLibrarySkillsSetEnabled, {
+  payload: AgentLibrarySetSkillEnabledInput,
+  success: AgentLibraryGatherSkillResult,
   error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
 });
 
@@ -2918,6 +2936,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsToolsListRpc,
   WsAgentLibrarySkillsListRpc,
   WsAgentLibrarySkillsCollectRpc,
+  WsAgentLibrarySkillsCollectAllRpc,
+  WsAgentLibrarySkillsSetEnabledRpc,
   WsAgentLibrarySkillsRemoveRpc,
   WsAgentLibrarySkillsLinkRpc,
   WsAgentLibraryInstructionsGetRpc,

@@ -80,6 +80,8 @@ export function createAgentLibraryEnvironmentAtoms<R, E>(
     skills,
     refreshSkills,
     collectSkill: skillCommand("collect-skill", WS_METHODS.agentLibrarySkillsCollect),
+    collectAllSkills: skillCommand("collect-all-skills", WS_METHODS.agentLibrarySkillsCollectAll),
+    setSkillEnabled: skillCommand("set-skill-enabled", WS_METHODS.agentLibrarySkillsSetEnabled),
     removeSkill: skillCommand("remove-skill", WS_METHODS.agentLibrarySkillsRemove),
     linkSkills: skillCommand("link-skills", WS_METHODS.agentLibrarySkillsLink),
     instructions,
@@ -116,6 +118,8 @@ type NativeMcpCommandTag =
 
 type SkillCommandTag =
   | typeof WS_METHODS.agentLibrarySkillsCollect
+  | typeof WS_METHODS.agentLibrarySkillsCollectAll
+  | typeof WS_METHODS.agentLibrarySkillsSetEnabled
   | typeof WS_METHODS.agentLibrarySkillsRemove
   | typeof WS_METHODS.agentLibrarySkillsLink;
 

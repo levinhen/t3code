@@ -57,6 +57,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.toolsList]: "server",
   [WS_METHODS.agentLibrarySkillsList]: "server",
   [WS_METHODS.agentLibrarySkillsCollect]: "server",
+  [WS_METHODS.agentLibrarySkillsCollectAll]: "server",
+  [WS_METHODS.agentLibrarySkillsSetEnabled]: "server",
   [WS_METHODS.agentLibrarySkillsRemove]: "server",
   [WS_METHODS.agentLibrarySkillsLink]: "server",
   [WS_METHODS.agentLibraryInstructionsGet]: "server",

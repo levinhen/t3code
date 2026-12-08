@@ -73,9 +73,13 @@ them only when T3 Code starts the OpenCode server, not on one set by URL. Muse C
 supported yet.
 
 The servers in Claude's, Codex's, Cursor's and Antigravity's own configs are listed under **In the
-providers' own configs**. **Import** copies one into T3 Code, so every provider gets it. Providers
-that already have a server by that name keep their own copy and don't get T3 Code's. T3 Code can't
-run SSE servers, so those can't be imported.
+providers' own configs**. **Import** moves one into T3 Code, so every provider gets it and its
+switch in T3 Code decides for all of them: T3 Code takes the server out of the provider's config and
+turns on copies (below) for that provider, which writes it back as T3 Code's copy. A server with
+settings T3 Code doesn't carry (such as Codex's `startup_timeout_sec`), or one the provider's config
+couldn't take back, is copied instead and stays in the provider's config too. Other providers that
+already have a server by that name keep their own copy and don't get T3 Code's. T3 Code can't run
+SSE servers, so those can't be imported.
 
 To use T3 Code's servers outside T3 Code too, turn a provider on in that list. T3 Code copies its
 servers into the provider's config, updates the copies when you change a server, and removes them
@@ -89,18 +93,27 @@ next time its servers change or it starts.
 ## Skills
 
 **Settings → Skills & MCP** shows which skills Claude, Codex, Cursor and Antigravity each have, and
-keeps one shared library in `~/.agents/skills`. Codex and Cursor (including Grok Build, which reads
-Cursor's folders) load that folder themselves; T3 Code links each library skill into Claude's and
+keeps them in one folder, `~/.agents/skills`. Codex and Cursor (including Grok Build, which reads
+Cursor's folders) load that folder themselves; T3 Code links each skill there into Claude's and
 Antigravity's skills folders, and never replaces a skill already there under the same name.
 
-- **Move into the library** takes a skill out of one provider's folder so every provider gets it.
-- **Remove from the library** moves the skill folder to `<t3-home>/userdata/agent-library/trash` and
-  removes its links. Move the folder back into the library to restore it.
+The switch beside a skill moves its folder: off moves it to `~/.agents/skills-disabled`, which no
+agent reads, so it's gone for every provider, in T3 Code and outside it; on moves it back. You can
+also move folders between the two yourself.
+
+- **Move into this folder** gathers every skill from the providers' own folders. Where several
+  providers have a skill by the same name, one copy is kept (the library's, then Claude's, Codex's,
+  Cursor's, Antigravity's) and the others move to `<t3-home>/userdata/agent-library/trash`. Flipping
+  the switch of a skill still in a provider's folder moves that one skill in. To keep a particular
+  provider's copy instead, choose it from the skill's menu.
+- **Remove from the library** moves the skill folder to the same trash and removes its links. Move
+  the folder back into the library to restore it.
 - Skills from plugins or built into a provider are listed on their own and stay where they are.
 
-The switch beside each skill sets `"disabledSkills"`, which hides skills from agents on the
-environment: `"disabledSkills": ["grill-me"]`. Use each skill's exact name. Only Claude, Codex and
-OpenCode apply it; other agents have no way to hide one skill, so they can still use it.
+`"disabledSkills"` in the settings file still hides skills from agents in T3 Code by name, such as
+`"disabledSkills": ["grill-me"]`, for skills outside the library. Only Claude, Codex and OpenCode
+apply it. Moving a skill into the library or switching it on or off there takes its name out of
+the list, since the folder decides from then on.
 
 ## Shared instructions
 
@@ -136,4 +149,5 @@ Ask an agent to add a server for one project only, or to switch one off there. I
 A server with a command or URL is added to the project, replacing an environment server of the same
 name. One with only `"enabled"` switches an environment server off or on for the project. Under
 `disabledSkills`, `true` hides a skill in the project and `false` brings back one the environment
-hides.
+hides by name; a skill switched off in `~/.agents/skills-disabled` can't be brought back per
+project.
