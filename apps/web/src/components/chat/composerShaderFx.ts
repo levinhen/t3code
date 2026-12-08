@@ -1,4 +1,4 @@
-export type ComposerFxKind = "input" | "send" | "complete";
+export type ComposerFxKind = "input" | "type" | "erase" | "press" | "send" | "complete";
 
 export interface ComposerFxPoint {
   readonly x: number;
@@ -7,35 +7,59 @@ export interface ComposerFxPoint {
 
 /** CSS px the canvas reaches past the card for the outer glow; matches its `-inset-[20px]` class. */
 const GLOW_ROOM = 20;
-const MAX_EFFECTS = 4;
-const DURATION_MS: Record<ComposerFxKind, number> = { input: 650, send: 900, complete: 1500 };
-const KIND_CODE: Record<ComposerFxKind, number> = { input: 0, send: 1, complete: 2 };
+const MAX_EFFECTS = 8;
+const DURATION_MS: Record<ComposerFxKind, number> = {
+  input: 650,
+  type: 360,
+  erase: 420,
+  press: 600,
+  send: 900,
+  complete: 1500,
+};
+const KIND_CODE: Record<ComposerFxKind, number> = {
+  input: 0,
+  send: 1,
+  complete: 2,
+  type: 3,
+  erase: 4,
+  press: 5,
+};
+/** CSS px a keystroke effect can reach from the caret; frames with only those draw that box. */
+const KEYSTROKE_REACH = 36;
 const FALLBACK_ACCENT: Rgb = [0.35, 0.45, 0.95];
 const FALLBACK_SUCCESS: Rgb = [0.06, 0.72, 0.5];
+const FALLBACK_MUTED: Rgb = [0.55, 0.55, 0.58];
 
 type Rgb = readonly [number, number, number];
+
+type OriginSource = ComposerFxPoint | (() => ComposerFxPoint | undefined) | undefined;
 
 interface ActiveEffect {
   readonly kind: ComposerFxKind;
   readonly start: number;
-  /** From the host's left and bottom edges: the card is bottom-anchored and shrinks after a send. */
-  readonly fromLeft: number;
-  readonly fromBottom: number;
+  readonly origin: OriginSource;
+  /**
+   * Set on the first frame, so keystrokes never force a layout read. Measured from the host's left
+   * and bottom edges: the card is bottom-anchored and shrinks after a send.
+   */
+  offset: { readonly fromLeft: number; readonly fromBottom: number } | null;
 }
 
 interface Engine {
   readonly canvas: HTMLCanvasElement;
   readonly gl: WebGLRenderingContext;
   readonly uniforms: Record<
-    "size" | "card" | "radius" | "scale" | "accent" | "success" | "fx",
+    "size" | "card" | "radius" | "scale" | "accent" | "success" | "muted" | "fx",
     WebGLUniformLocation | null
   >;
   readonly fxData: Float32Array;
   host: HTMLElement | null;
   effects: ActiveEffect[];
   frame: number | null;
+  themeStale: boolean;
   accent: Rgb;
   success: Rgb;
+  muted: Rgb;
   radius: number;
 }
 
@@ -56,6 +80,7 @@ uniform float uRadius;
 uniform float uScale;
 uniform vec3 uAccent;
 uniform vec3 uSuccess;
+uniform vec3 uMuted;
 uniform vec4 uFx[${MAX_EFFECTS}];
 
 float roundBox(vec2 p, vec2 b, float r) {
@@ -66,6 +91,10 @@ float roundBox(vec2 p, vec2 b, float r) {
 float easeOut(float t) {
   float u = 1.0 - t;
   return 1.0 - u * u * u;
+}
+
+float hash(vec2 v) {
+  return fract(sin(dot(v, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
 void main() {
@@ -91,7 +120,8 @@ void main() {
     float dist = length(p - fx.xy);
     float a;
     vec3 c = uAccent;
-    if (fx.z < 0.5) {
+    int kind = int(fx.z + 0.5);
+    if (kind == 0) {
       // Typing starts: a ripple from the caret that wakes the nearby border.
       float x = (dist - easeOut(t) * 110.0 * s) / (14.0 * s);
       float ring = exp(-x * x);
@@ -99,7 +129,34 @@ void main() {
       a = u * u * smoothstep(0.0, 0.08, t)
           * (ring * (0.9 * rim + 0.5 * halo + 0.16 * inside) + near * (0.55 * rim + 0.3 * halo))
         + u * u * u * exp(-dist / (9.0 * s)) * 0.45 * inside;
-    } else if (fx.z < 1.5) {
+    } else if (kind == 3) {
+      // A keystroke: a small glint under the new character.
+      float x = (dist - easeOut(t) * 18.0 * s) / (3.0 * s);
+      a = u * u * (0.38 * exp(-x * x) + 0.65 * u * exp(-dist / (5.0 * s))) * inside;
+    } else if (kind == 4) {
+      // A deletion: a ring folds into the caret and a few specks drift off.
+      float x = (dist - ((1.0 - easeOut(t)) * 14.0 + 2.0) * s) / (2.5 * s);
+      float seed = hash(fx.xy);
+      float dust = 0.0;
+      for (int k = 0; k < 5; k++) {
+        float fk = float(k);
+        float turn = 6.2831853 * fract(seed + fk * 0.618034);
+        float reach = (10.0 + 14.0 * fract(seed * 7.0 + fk * 0.37)) * s * easeOut(t);
+        vec2 speck = fx.xy + vec2(cos(turn), sin(turn) - 0.5 * t) * reach;
+        float e = length(p - speck) / s;
+        dust += exp(-e * e / 2.6);
+      }
+      a = (0.38 * u * exp(-x * x) + 0.85 * u * dust) * inside;
+      c = uMuted;
+    } else if (kind == 5) {
+      // A click on the card: a ripple from the pointer that catches the border.
+      float r = easeOut(t) * 160.0 * s;
+      float x = (dist - r) / (mix(8.0, 26.0, t) * s);
+      float ring = exp(-x * x);
+      float fill = (1.0 - smoothstep(r - 30.0 * s, r + 4.0 * s, dist)) * exp(-dist / (90.0 * s));
+      a = pow(u, 1.5) * (ring * (0.6 * rim + 0.35 * halo + 0.1 * inside) + 0.06 * fill * inside)
+        + pow(u, 4.0) * exp(-dist / (8.0 * s)) * 0.3 * inside;
+    } else if (kind == 1) {
       // Send: a wave from the send button that lights the border as it passes.
       float reach = length(abs(fx.xy - center) + halfSize);
       float r = easeOut(t) * reach * 1.04;
@@ -109,7 +166,7 @@ void main() {
       a = pow(u, 1.4) * (rim * (ring + 0.5 * trail) + halo * (0.6 * ring + 0.25 * trail)
           + ring * (0.22 * innerEdge + 0.06 * inside))
         + pow(u, 4.0) * exp(-dist / (18.0 * s)) * 0.3;
-    } else {
+    } else if (kind == 2) {
       // Turn finished: light climbs both sides from the bottom and meets at the top.
       vec2 n = q / halfSize;
       float angle = atan(n.y, abs(n.x) + 1e-4);
@@ -121,13 +178,15 @@ void main() {
       a = 0.85 * ((1.0 - smoothstep(0.65, 1.0, t)) * trail + 0.3 * meet)
         * (rim + 0.55 * halo + 0.18 * innerEdge);
       c = uSuccess;
+    } else {
+      a = 0.0;
     }
     color += c * a;
     alpha += a;
   }
   if (alpha <= 0.0) discard;
   // Dither breaks up banding in the soft falloffs; scaling color with alpha keeps the hue.
-  float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  float dither = hash(gl_FragCoord.xy) - 0.5;
   float dithered = clamp(alpha + dither / 255.0, 0.0, 1.0);
   color *= dithered / alpha;
   gl_FragColor = vec4(min(color, vec3(dithered)), dithered);
@@ -185,14 +244,17 @@ function createEngine(): Engine | null {
       scale: gl.getUniformLocation(program, "uScale"),
       accent: gl.getUniformLocation(program, "uAccent"),
       success: gl.getUniformLocation(program, "uSuccess"),
+      muted: gl.getUniformLocation(program, "uMuted"),
       fx: gl.getUniformLocation(program, "uFx"),
     },
     fxData: new Float32Array(MAX_EFFECTS * 4),
     host: null,
     effects: [],
     frame: null,
+    themeStale: true,
     accent: FALLBACK_ACCENT,
     success: FALLBACK_SUCCESS,
+    muted: FALLBACK_MUTED,
     radius: 16,
   };
   canvas.addEventListener("webglcontextlost", () => {
@@ -230,8 +292,24 @@ function stop(current: Engine) {
   if (current.frame !== null) cancelAnimationFrame(current.frame);
   current.frame = null;
   current.effects = [];
+  current.gl.disable(current.gl.SCISSOR_TEST);
   current.gl.clear(current.gl.COLOR_BUFFER_BIT);
   current.canvas.hidden = true;
+}
+
+function defaultOrigin(kind: ComposerFxKind, rect: DOMRect): ComposerFxPoint {
+  if (kind === "send" || kind === "complete") return { x: rect.right - 24, y: rect.bottom - 20 };
+  if (kind === "press") return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  return { x: rect.left + 20, y: rect.top + 24 };
+}
+
+function readTheme(current: Engine, host: HTMLElement) {
+  const style = getComputedStyle(host);
+  current.accent = resolveCssColor(style.getPropertyValue("--message-action"), FALLBACK_ACCENT);
+  current.success = resolveCssColor(style.getPropertyValue("--success"), FALLBACK_SUCCESS);
+  current.muted = resolveCssColor(style.getPropertyValue("--muted-foreground"), FALLBACK_MUTED);
+  current.radius = Number.parseFloat(style.borderTopLeftRadius) || 16;
+  current.themeStale = false;
 }
 
 function render(now: number) {
@@ -246,8 +324,10 @@ function render(now: number) {
     stop(current);
     return;
   }
+  if (current.themeStale) readTheme(current, host);
   const { canvas, gl, uniforms, fxData } = current;
   const scale = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = host.getBoundingClientRect();
   const width = host.clientWidth;
   const height = host.clientHeight;
   const pixelWidth = Math.round((width + GLOW_ROOM * 2) * scale);
@@ -261,33 +341,75 @@ function render(now: number) {
   gl.uniform1f(uniforms.scale, scale);
   gl.uniform3fv(uniforms.accent, current.accent);
   gl.uniform3fv(uniforms.success, current.success);
+  gl.uniform3fv(uniforms.muted, current.muted);
   fxData.fill(-1);
-  current.effects.forEach((effect, index) => {
-    fxData[index * 4] = (GLOW_ROOM + effect.fromLeft) * scale;
-    fxData[index * 4 + 1] = (GLOW_ROOM + height - effect.fromBottom) * scale;
+  // Keystroke effects stay near the caret, so a frame with only those shades just that box.
+  let box: { left: number; top: number; right: number; bottom: number } | null = {
+    left: Infinity,
+    top: Infinity,
+    right: -Infinity,
+    bottom: -Infinity,
+  };
+  for (const [index, effect] of current.effects.entries()) {
+    if (!effect.offset) {
+      const point =
+        (typeof effect.origin === "function" ? effect.origin() : effect.origin) ??
+        defaultOrigin(effect.kind, rect);
+      effect.offset = { fromLeft: point.x - rect.left, fromBottom: rect.bottom - point.y };
+    }
+    const x = GLOW_ROOM + effect.offset.fromLeft;
+    const y = GLOW_ROOM + height - effect.offset.fromBottom;
+    fxData[index * 4] = x * scale;
+    fxData[index * 4 + 1] = y * scale;
     fxData[index * 4 + 2] = KIND_CODE[effect.kind];
     fxData[index * 4 + 3] = Math.min(
       Math.max((now - effect.start) / DURATION_MS[effect.kind], 0),
       1,
     );
-  });
+    if (box && (effect.kind === "type" || effect.kind === "erase")) {
+      box.left = Math.min(box.left, x - KEYSTROKE_REACH);
+      box.right = Math.max(box.right, x + KEYSTROKE_REACH);
+      box.top = Math.min(box.top, y - KEYSTROKE_REACH);
+      box.bottom = Math.max(box.bottom, y + KEYSTROKE_REACH);
+    } else {
+      box = null;
+    }
+  }
   gl.uniform4fv(uniforms.fx, fxData);
+  // The drawing buffer is cleared after each presented frame, so pixels outside the box stay clear.
+  if (box) {
+    const left = Math.max(Math.floor(box.left * scale), 0);
+    const bottom = Math.max(Math.floor(pixelHeight - box.bottom * scale), 0);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(
+      left,
+      bottom,
+      Math.max(Math.ceil(box.right * scale) - left, 0),
+      Math.max(Math.ceil(pixelHeight - box.top * scale) - bottom, 0),
+    );
+  } else {
+    gl.disable(gl.SCISSOR_TEST);
+  }
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   current.frame = requestAnimationFrame(render);
 }
 
+let reducedMotion: MediaQueryList | undefined;
+
 /**
  * Plays a one-shot glow on the composer card around `host`. One WebGL canvas serves every
- * composer and draws only while an effect runs, so an idle composer costs no frames.
+ * composer and draws only while an effect runs, so an idle composer costs no frames. A function
+ * `origin` is read on the effect's first frame instead of now.
  */
 export function playComposerFx(
   host: HTMLElement | null,
   kind: ComposerFxKind,
-  origin?: ComposerFxPoint,
+  origin?: OriginSource,
 ): void {
   if (!host?.isConnected || document.hidden) return;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  reducedMotion ??= window.matchMedia("(prefers-reduced-motion: reduce)");
+  if (reducedMotion.matches) return;
   if (engine === undefined) engine = createEngine();
   const current = engine;
   if (!current) return;
@@ -296,25 +418,15 @@ export function playComposerFx(
     host.append(current.canvas);
     current.host = host;
   }
-  const rect = host.getBoundingClientRect();
-  const point =
-    origin ??
-    (kind === "input"
-      ? { x: rect.left + 20, y: rect.top + 24 }
-      : { x: rect.right - 24, y: rect.bottom - 20 });
-  const style = getComputedStyle(host);
-  current.accent = resolveCssColor(style.getPropertyValue("--message-action"), FALLBACK_ACCENT);
-  current.success = resolveCssColor(style.getPropertyValue("--success"), FALLBACK_SUCCESS);
-  current.radius = Number.parseFloat(style.borderTopLeftRadius) || 16;
-  current.effects = [
-    ...current.effects,
-    {
-      kind,
-      start: performance.now(),
-      fromLeft: point.x - rect.left,
-      fromBottom: rect.bottom - point.y,
-    },
-  ].slice(-MAX_EFFECTS);
+  if (current.frame === null) current.themeStale = true;
+  current.effects.push({ kind, start: performance.now(), origin, offset: null });
+  if (current.effects.length > MAX_EFFECTS) {
+    // Drop the oldest keystroke first so a burst of typing never cuts a send or finish short.
+    const keystroke = current.effects.findIndex(
+      (effect) => effect.kind === "type" || effect.kind === "erase",
+    );
+    current.effects.splice(Math.max(keystroke, 0), 1);
+  }
   current.canvas.hidden = false;
   current.frame ??= requestAnimationFrame(render);
 }

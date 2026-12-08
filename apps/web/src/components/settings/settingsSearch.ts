@@ -866,7 +866,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "composer-effects",
     title: msg("Composer effects"),
     to: "/settings/chat",
-    searchTerms: [msg("animation glow shader motion typing send finished turn visual feedback")],
+    searchTerms: [
+      msg(
+        "animation glow shader ripple click motion typing delete send finished turn visual feedback",
+      ),
+    ],
   },
   {
     id: "send-shortcut",

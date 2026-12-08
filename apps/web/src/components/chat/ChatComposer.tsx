@@ -238,12 +238,8 @@ import {
   ComposerRestingImagePreviews,
 } from "./ComposerAttachmentStrip";
 import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
-import {
-  type ComposerFxKind,
-  playComposerFx,
-  readCaretPoint,
-  readCenterPoint,
-} from "./composerShaderFx";
+import type { ComposerFxKind } from "./composerShaderFx";
+import { useComposerFx } from "./useComposerFx";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { ComposerUsageLimitsIndicator } from "./ComposerUsageLimitsIndicator";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -1218,6 +1214,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerAttachInputRef = useRef<HTMLInputElement>(null);
   const composerSurfaceRef = useRef<HTMLDivElement>(null);
   const composerFxHostRef = useRef<HTMLDivElement>(null);
+  const composerFx = useComposerFx(composerFxHostRef);
   const providerInputRejectedRef = useRef(false);
   const composerSelectLockRef = useRef(false);
   const composerMenuItemsRef = useRef<ComposerCommandItem[]>([]);
@@ -1837,15 +1834,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     onTypingGuardDraftChange();
     if (textChanged) pendingPromptHistoryRef.current = null;
-    if (
-      textChanged &&
-      !fromHistory &&
-      promptRef.current.trim() === "" &&
-      nextPrompt.trim() !== "" &&
-      composerFormRef.current?.contains(document.activeElement)
-    ) {
-      playComposerFx(composerFxHostRef.current, "input", readCaretPoint());
-    }
+    if (textChanged && !fromHistory) composerFx.onTextChange(promptRef.current, nextPrompt);
     promptRef.current = nextPrompt;
     setPrompt(nextPrompt);
     if (promptHistoryPositionRef.current?.position.recalled !== nextPrompt) {
@@ -2562,13 +2551,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
     setComposerSubmissionError(submission.validationMessage);
     if (!submission.didDispatch) return false;
-    playComposerFx(
-      composerFxHostRef.current,
-      "send",
-      readCenterPoint(
-        [...(composerFormRef.current?.querySelectorAll('button[type="submit"]') ?? [])].at(-1),
-      ),
-    );
+    composerFx.playSend();
     onTypingGuardSend();
     if (shouldBlurMobileComposerOnSubmit()) {
       blurMobileComposerAfterSend();
@@ -3575,7 +3558,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       focusAtEnd: () => {
         composerEditorRef.current?.focusAtEnd();
       },
-      playInteractionEffect: (kind) => playComposerFx(composerFxHostRef.current, kind),
+      playInteractionEffect: composerFx.play,
       focusAt: (cursor: number) => {
         composerEditorRef.current?.focusAt(cursor);
       },
@@ -3956,6 +3939,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     <form
       ref={composerFormRef}
       onSubmit={submitComposerStable}
+      onKeyDownCapture={composerFx.onKeyDownCapture}
       onKeyDown={(event) => {
         if (
           event.key === "Escape" &&
@@ -4058,7 +4042,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           onPickFiles={addComposerAttachmentsAndFocus}
         />
       ) : null}
-      <div className="relative">
+      <div className="relative" onPointerDown={composerFx.onPointerDown}>
         <ComposerSurface.Main
           ref={composerMainSurfaceRef}
           data-inline-resting-controls="true"

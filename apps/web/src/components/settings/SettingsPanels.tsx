@@ -1343,7 +1343,7 @@ export function ChatSettingsPanel() {
         />
         <SettingsRow
           {...setting("composer-effects")}
-          description={gt`A brief glow when you start typing, send, or a turn finishes. Skipped when the system reduces motion.`}
+          description={gt`Brief light effects when you click, type, delete, or send, and when a turn finishes. Skipped when the system reduces motion.`}
           resetAction={
             settings.composerEffectsEnabled !== DEFAULT_UNIFIED_SETTINGS.composerEffectsEnabled ? (
               <SettingResetButton
