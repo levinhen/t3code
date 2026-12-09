@@ -17,6 +17,7 @@ import {
   type AgentLibrarySetNativeMcpCopiesInput,
   type AgentLibrarySetPluginEnabledInput,
   type AgentLibrarySetSkillEnabledInput,
+  type AgentLibrarySetSkillGroupEnabledInput,
   type AgentLibrarySkills,
   ProviderDriverKind,
   type ServerSettings,
@@ -54,6 +55,9 @@ export class AgentLibrary extends Context.Service<
     readonly collectAllSkills: Effect.Effect<AgentLibraryCollectAllSkillsResult, AgentLibraryError>;
     readonly setSkillEnabled: (
       input: AgentLibrarySetSkillEnabledInput,
+    ) => Effect.Effect<AgentLibraryGatherSkillResult, AgentLibraryError>;
+    readonly setSkillGroupEnabled: (
+      input: AgentLibrarySetSkillGroupEnabledInput,
     ) => Effect.Effect<AgentLibraryGatherSkillResult, AgentLibraryError>;
     readonly removeSkill: (
       input: AgentLibraryRemoveSkillInput,
@@ -124,6 +128,7 @@ export const resolveLayout = Effect.fn("AgentLibrary.resolveLayout")(function* (
     library: path.join(home, ".agents", "skills"),
     disabled: path.join(home, ".agents", "skills-disabled"),
     trash: path.join(stateDir, "agent-library", "trash"),
+    groups: path.join(home, ".agents", "skill-groups.json"),
     folders: {
       claudeAgent: [path.join(claudeHome, "skills")],
       codex: [path.join(codexHome, "skills")],
@@ -308,6 +313,16 @@ export const make = Effect.gen(function* () {
     }).pipe(Effect.withSpan("AgentLibrary.collectAllSkills")),
     setSkillEnabled: Effect.fn("AgentLibrary.setSkillEnabled")(function* (input) {
       return yield* gather(input.directory, { enabled: input.enabled });
+    }),
+    setSkillGroupEnabled: Effect.fn("AgentLibrary.setSkillGroupEnabled")(function* (input) {
+      const now = yield* DateTime.now;
+      const result = yield* mutate(
+        Effect.flatMap(layout, (current) =>
+          SkillLibrary.setGroupEnabled(current, input.group, input.enabled, now),
+        ),
+      );
+      yield* unhide(result.names);
+      return { trashed: result.trashed };
     }),
     removeSkill: Effect.fn("AgentLibrary.removeSkill")(function* (input) {
       const now = yield* DateTime.now;

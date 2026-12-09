@@ -61,6 +61,23 @@ export const AgentLibraryExtraSkill = Schema.Struct({
 });
 export type AgentLibraryExtraSkill = typeof AgentLibraryExtraSkill.Type;
 
+/**
+ * Skills shown and switched together, as `~/.agents/skill-groups.json` lists them. Each skill keeps
+ * its own folder and switch; the file only names the members, so anyone can add to it by hand.
+ */
+export const AgentLibrarySkillGroup = Schema.Struct({
+  name: TrimmedNonEmptyString,
+  description: Schema.optionalKey(Schema.String),
+  /** Folder names; ones with no skill behind them are left out. */
+  skills: Schema.Array(AgentLibrarySkillDirectory),
+});
+export type AgentLibrarySkillGroup = typeof AgentLibrarySkillGroup.Type;
+
+/** What `~/.agents/skill-groups.json` holds. */
+export const AgentLibrarySkillGroupsFile = Schema.Struct({
+  groups: Schema.Array(AgentLibrarySkillGroup),
+});
+
 export const AgentLibrarySkills = Schema.Struct({
   libraryPath: TrimmedNonEmptyString,
   disabledPath: TrimmedNonEmptyString,
@@ -68,6 +85,8 @@ export const AgentLibrarySkills = Schema.Struct({
   installed: Schema.Array(AgentLibraryDriver),
   skills: Schema.Array(AgentLibrarySkill),
   extras: Schema.Array(AgentLibraryExtraSkill),
+  /** A skill sits in at most one group. Absent from servers that predate groups. */
+  groups: Schema.optionalKey(Schema.Array(AgentLibrarySkillGroup)),
 });
 export type AgentLibrarySkills = typeof AgentLibrarySkills.Type;
 
@@ -92,6 +111,14 @@ export const AgentLibrarySetSkillEnabledInput = Schema.Struct({
   enabled: Schema.Boolean,
 });
 export type AgentLibrarySetSkillEnabledInput = typeof AgentLibrarySetSkillEnabledInput.Type;
+
+/** Switches every skill in the group, as its own switch would. */
+export const AgentLibrarySetSkillGroupEnabledInput = Schema.Struct({
+  group: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
+  enabled: Schema.Boolean,
+});
+export type AgentLibrarySetSkillGroupEnabledInput =
+  typeof AgentLibrarySetSkillGroupEnabledInput.Type;
 
 export const AgentLibraryCollectAllSkillsInput = Schema.Struct({});
 export type AgentLibraryCollectAllSkillsInput = typeof AgentLibraryCollectAllSkillsInput.Type;

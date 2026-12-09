@@ -30,6 +30,7 @@ import {
   AgentLibrarySaveInstructionsInput,
   AgentLibrarySetInstructionsTargetInput,
   AgentLibrarySetSkillEnabledInput,
+  AgentLibrarySetSkillGroupEnabledInput,
   AgentLibrarySkills,
   AgentLibrarySkillsListInput,
   AgentLibrarySyncInstructionsInput,
@@ -699,6 +700,7 @@ export const WS_METHODS = {
   agentLibrarySkillsCollect: "agentLibrary.skills.collect",
   agentLibrarySkillsCollectAll: "agentLibrary.skills.collectAll",
   agentLibrarySkillsSetEnabled: "agentLibrary.skills.setEnabled",
+  agentLibrarySkillsSetGroupEnabled: "agentLibrary.skills.setGroupEnabled",
   agentLibrarySkillsRemove: "agentLibrary.skills.remove",
   agentLibrarySkillsLink: "agentLibrary.skills.link",
   agentLibraryInstructionsGet: "agentLibrary.instructions.get",
@@ -1109,6 +1111,15 @@ const WsAgentLibrarySkillsSetEnabledRpc = Rpc.make(WS_METHODS.agentLibrarySkills
   success: AgentLibraryGatherSkillResult,
   error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
 });
+
+const WsAgentLibrarySkillsSetGroupEnabledRpc = Rpc.make(
+  WS_METHODS.agentLibrarySkillsSetGroupEnabled,
+  {
+    payload: AgentLibrarySetSkillGroupEnabledInput,
+    success: AgentLibraryGatherSkillResult,
+    error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+  },
+);
 
 const WsAgentLibrarySkillsRemoveRpc = Rpc.make(WS_METHODS.agentLibrarySkillsRemove, {
   payload: AgentLibraryRemoveSkillInput,
@@ -2955,6 +2966,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentLibrarySkillsCollectRpc,
   WsAgentLibrarySkillsCollectAllRpc,
   WsAgentLibrarySkillsSetEnabledRpc,
+  WsAgentLibrarySkillsSetGroupEnabledRpc,
   WsAgentLibrarySkillsRemoveRpc,
   WsAgentLibrarySkillsLinkRpc,
   WsAgentLibraryInstructionsGetRpc,

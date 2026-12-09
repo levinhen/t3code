@@ -111,6 +111,24 @@ also move folders between the two yourself.
 - Skills built into a provider are listed on their own and stay where they are. Skills from a
   plugin are listed under that plugin.
 
+Skills that belong together, such as a set installed from one repository, can share a row: its
+switch turns all of them on or off, and the arrow beside the name unfolds them to switch each one.
+Groups are listed in `~/.agents/skill-groups.json` by folder name, and you or an agent can add to it:
+
+```json
+{
+  "groups": [
+    {
+      "name": "wecomcli",
+      "description": "WeCom CLI",
+      "skills": ["wecomcli-calendar", "wecomcli-doc"]
+    }
+  ]
+}
+```
+
+A skill belongs to the first group that lists it. Refresh the page after editing the file.
+
 `"disabledSkills"` in the settings file still hides skills from agents in T3 Code by name, such as
 `"disabledSkills": ["grill-me"]`, for skills outside the library. Only Claude, Codex and OpenCode
 apply it. Moving a skill into the library or switching it on or off there takes its name out of

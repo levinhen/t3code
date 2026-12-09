@@ -4,6 +4,8 @@ import {
   type AgentLibraryDriver,
   type AgentLibraryExtraSkill,
   type AgentLibrarySkill,
+  type AgentLibrarySkillGroup,
+  AgentLibrarySkillGroupsFile,
   type AgentLibrarySkillReach,
   type AgentLibrarySkills,
   type ServerProvider,
@@ -12,7 +14,9 @@ import * as DateTime from "effect/DateTime";
 import { isSkillDisabled } from "@t3tools/shared/agentTools";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import { parse as parseYaml } from "yaml";
 
 /** Where each provider keeps its own skills, and where the shared library is. */
@@ -22,6 +26,8 @@ export interface SkillLibraryLayout {
   readonly disabled: string;
   /** Removed library skills, moved here so they can be restored by hand. */
   readonly trash: string;
+  /** The JSON file naming which skills are shown and switched together. */
+  readonly groups: string;
   /** Each provider's own skills folders; links go in the first. */
   readonly folders: Readonly<Record<AgentLibraryDriver, ReadonlyArray<string>>>;
   /** Providers whose config folder exists on this machine. */
@@ -127,6 +133,41 @@ const readFolder = Effect.fn("AgentLibrary.readFolder")(function* (
       }),
     { concurrency: 8 },
   );
+});
+
+const decodeGroups = Schema.decodeUnknownOption(Schema.fromJsonString(AgentLibrarySkillGroupsFile));
+
+/**
+ * The groups file, read leniently: a later group with an earlier one's name adds to it, and a skill
+ * stays in the first group that names it. A missing or broken file means no groups.
+ */
+export const readSkillGroups = Effect.fn("AgentLibrary.readSkillGroups")(function* (file: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const text = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => undefined));
+  if (text === undefined) return [];
+  const decoded = decodeGroups(text);
+  if (Option.isNone(decoded)) {
+    yield* Effect.logWarning("Ignoring a skill groups file that isn't valid", { file });
+    return [];
+  }
+  const groups = new Map<string, AgentLibrarySkillGroup>();
+  const taken = new Set<string>();
+  for (const group of decoded.value.groups) {
+    const added: Array<AgentLibrarySkillGroup["skills"][number]> = [];
+    for (const skill of group.skills) {
+      if (taken.has(skill)) continue;
+      taken.add(skill);
+      added.push(skill);
+    }
+    const earlier = groups.get(group.name);
+    groups.set(
+      group.name,
+      earlier === undefined
+        ? { ...group, skills: added }
+        : { ...earlier, skills: [...earlier.skills, ...added] },
+    );
+  }
+  return [...groups.values()];
 });
 
 const readFolders = (layout: SkillLibraryLayout) =>
@@ -255,6 +296,12 @@ export const listSkills = Effect.fn("AgentLibrary.listSkills")(function* (
     }
   }
 
+  const directoriesWithSkills = new Set(skills.map((skill) => skill.directory));
+  const groups = (yield* readSkillGroups(layout.groups)).flatMap((group) => {
+    const members = group.skills.filter((skill) => directoriesWithSkills.has(skill));
+    return members.length === 0 ? [] : [{ ...group, skills: members }];
+  });
+
   return {
     libraryPath: layout.library,
     disabledPath: layout.disabled,
@@ -264,6 +311,7 @@ export const listSkills = Effect.fn("AgentLibrary.listSkills")(function* (
       (left, right) =>
         left.name.localeCompare(right.name) || left.driver.localeCompare(right.driver),
     ),
+    groups,
   } satisfies AgentLibrarySkills;
 });
 
@@ -445,6 +493,36 @@ export const collectAllSkills = Effect.fn("AgentLibrary.collectAllSkills")(funct
   }
   yield* linkSkills(layout);
   return { moved, trashed, names };
+});
+
+/**
+ * Switches every skill the group names, as each one's own switch would: gathered into the library
+ * or the switched-off folder, other copies trashed. Returns the names `disabledSkills` can drop.
+ */
+export const setGroupEnabled = Effect.fn("AgentLibrary.setSkillGroupEnabled")(function* (
+  layout: SkillLibraryLayout,
+  group: string,
+  enabled: boolean,
+  now: DateTime.Utc,
+) {
+  const members = (yield* readSkillGroups(layout.groups)).find(
+    (candidate) => candidate.name === group,
+  )?.skills;
+  if (members === undefined) {
+    return yield* new AgentLibraryError({ reason: "missing", subject: group });
+  }
+  const copies = yield* readCopies(layout);
+  const stamp = trashStamp(now);
+  const trashed: string[] = [];
+  const names: string[] = [];
+  for (const directory of members) {
+    const found = copies.get(directory);
+    if (found === undefined) continue;
+    trashed.push(...(yield* settleSkill(layout, directory, found, found[0]!, enabled, stamp)));
+    names.push(found[0]!.name);
+  }
+  yield* linkSkills(layout);
+  return { trashed, names };
 });
 
 /** Moves a library or switched-off skill to the trash and drops its links. */

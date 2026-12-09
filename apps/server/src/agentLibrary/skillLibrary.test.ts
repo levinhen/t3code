@@ -20,6 +20,7 @@ const makeHome = Effect.gen(function* () {
     library: path.join(home, ".agents", "skills"),
     disabled: path.join(home, ".agents", "skills-disabled"),
     trash: path.join(home, "state", "trash"),
+    groups: path.join(home, ".agents", "skill-groups.json"),
     folders: {
       claudeAgent: [path.join(home, ".claude", "skills")],
       codex: [path.join(home, ".codex", "skills")],
@@ -211,6 +212,67 @@ it.layer(NodeServices.layer)("skillLibrary", (it) => {
           ["wecom", 0],
         ],
       );
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("lists groups from the file and switches every member together", () =>
+    Effect.gen(function* () {
+      const { fs, path, layout, writeSkill } = yield* makeHome;
+      yield* writeSkill(layout.library, "wecom-mail");
+      yield* writeSkill(layout.folders.claudeAgent[0]!, "wecom-doc", "claude copy");
+      yield* writeSkill(layout.folders.codex[0]!, "wecom-doc", "codex copy");
+      yield* writeSkill(layout.library, "grill");
+      yield* fs.writeFileString(
+        layout.groups,
+        JSON.stringify({
+          groups: [
+            { name: "wecom", description: "WeCom", skills: ["wecom-mail", "gone"] },
+            { name: "other", skills: ["wecom-mail"] },
+            { name: "wecom", skills: ["wecom-doc", "wecom-doc"], later: true },
+          ],
+        }),
+      );
+
+      // Missing skills, a skill already in a group and a group left empty drop out.
+      assert.deepEqual((yield* SkillLibrary.listSkills(layout, [])).groups, [
+        { name: "wecom", description: "WeCom", skills: ["wecom-mail", "wecom-doc"] },
+      ]);
+
+      const off = yield* SkillLibrary.setGroupEnabled(layout, "wecom", false, NOW);
+      assert.deepEqual(off.names, ["wecom-mail", "wecom-doc"]);
+      assert.equal(off.trashed.length, 1);
+      assert.include(
+        yield* fs.readFileString(path.join(off.trashed[0]!, "SKILL.md")),
+        "codex copy",
+      );
+      assert.deepEqual(
+        (yield* SkillLibrary.listSkills(layout, [])).skills.map((row) => [
+          row.directory,
+          row.libraryPath !== undefined,
+          row.disabledPath !== undefined,
+        ]),
+        [
+          ["grill", true, false],
+          ["wecom-doc", false, true],
+          ["wecom-mail", false, true],
+        ],
+      );
+
+      yield* SkillLibrary.setGroupEnabled(layout, "wecom", true, NOW);
+      assert.include(
+        yield* fs.readFileString(path.join(layout.library, "wecom-doc", "SKILL.md")),
+        "claude copy",
+      );
+      assert.isTrue(yield* fs.exists(path.join(layout.library, "wecom-mail")));
+      assert.equal(
+        yield* fs.readLink(path.join(layout.folders.claudeAgent[0]!, "wecom-mail")),
+        path.join(layout.library, "wecom-mail"),
+      );
+
+      const missing = yield* Effect.flip(SkillLibrary.setGroupEnabled(layout, "nope", false, NOW));
+      assert.equal(missing.reason, "missing");
+      yield* fs.writeFileString(layout.groups, "{ not json");
+      assert.deepEqual((yield* SkillLibrary.listSkills(layout, [])).groups, []);
     }).pipe(Effect.scoped),
   );
 

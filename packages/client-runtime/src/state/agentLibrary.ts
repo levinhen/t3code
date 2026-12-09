@@ -2,7 +2,9 @@ import {
   WS_METHODS,
   type AgentLibraryDriver,
   type AgentLibrarySkill,
+  type AgentLibrarySkillGroup,
   type AgentLibrarySkillReach,
+  type AgentLibrarySkills,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
@@ -87,6 +89,10 @@ export function createAgentLibraryEnvironmentAtoms<R, E>(
     collectSkill: skillCommand("collect-skill", WS_METHODS.agentLibrarySkillsCollect),
     collectAllSkills: skillCommand("collect-all-skills", WS_METHODS.agentLibrarySkillsCollectAll),
     setSkillEnabled: skillCommand("set-skill-enabled", WS_METHODS.agentLibrarySkillsSetEnabled),
+    setSkillGroupEnabled: skillCommand(
+      "set-skill-group-enabled",
+      WS_METHODS.agentLibrarySkillsSetGroupEnabled,
+    ),
     removeSkill: skillCommand("remove-skill", WS_METHODS.agentLibrarySkillsRemove),
     linkSkills: skillCommand("link-skills", WS_METHODS.agentLibrarySkillsLink),
     instructions,
@@ -138,6 +144,7 @@ type SkillCommandTag =
   | typeof WS_METHODS.agentLibrarySkillsCollect
   | typeof WS_METHODS.agentLibrarySkillsCollectAll
   | typeof WS_METHODS.agentLibrarySkillsSetEnabled
+  | typeof WS_METHODS.agentLibrarySkillsSetGroupEnabled
   | typeof WS_METHODS.agentLibrarySkillsRemove
   | typeof WS_METHODS.agentLibrarySkillsLink;
 
@@ -152,6 +159,44 @@ export function agentLibrarySkillReach(
   driver: AgentLibraryDriver,
 ): AgentLibrarySkillReach | undefined {
   return skill.reach.find((reach) => reach.driver === driver);
+}
+
+/** A row of the skills list: one skill, or a group of them with its members. */
+export type AgentLibrarySkillEntry =
+  | { readonly kind: "skill"; readonly skill: AgentLibrarySkill }
+  | {
+      readonly kind: "group";
+      readonly group: AgentLibrarySkillGroup;
+      readonly skills: ReadonlyArray<AgentLibrarySkill>;
+    };
+
+const inSkillFolder = (skill: AgentLibrarySkill) =>
+  skill.libraryPath !== undefined || skill.disabledPath !== undefined;
+
+/**
+ * The library's rows and the rows still in a provider's own folder, in name order. A group takes
+ * the place of its first member and stays whole, in the library once any member is there.
+ */
+export function agentLibrarySkillSections(data: Pick<AgentLibrarySkills, "skills" | "groups">) {
+  const groupOf = new Map<string, AgentLibrarySkillGroup>();
+  for (const group of data.groups ?? []) {
+    for (const directory of group.skills) groupOf.set(directory, group);
+  }
+  const library: AgentLibrarySkillEntry[] = [];
+  const providerOnly: AgentLibrarySkillEntry[] = [];
+  const placed = new Set<AgentLibrarySkillGroup>();
+  for (const skill of data.skills) {
+    const group = groupOf.get(skill.directory);
+    if (group === undefined) {
+      (inSkillFolder(skill) ? library : providerOnly).push({ kind: "skill", skill });
+      continue;
+    }
+    if (placed.has(group)) continue;
+    placed.add(group);
+    const skills = data.skills.filter((member) => groupOf.get(member.directory) === group);
+    (skills.some(inSkillFolder) ? library : providerOnly).push({ kind: "group", group, skills });
+  }
+  return { library, providerOnly };
 }
 
 /** Library skills some provider can't see until the links are made. */

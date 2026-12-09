@@ -110,6 +110,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.agentLibrarySkillsCollect]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibrarySkillsCollectAll]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibrarySkillsSetEnabled]: AuthSettingsWriteScope,
+  [WS_METHODS.agentLibrarySkillsSetGroupEnabled]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibrarySkillsRemove]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibrarySkillsLink]: AuthSettingsWriteScope,
   [WS_METHODS.agentLibraryInstructionsSave]: AuthSettingsWriteScope,

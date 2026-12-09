@@ -2,7 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   agentLibraryFailureMessage,
   agentLibrarySkillReach,
+  agentLibrarySkillSections,
   agentLibraryUnlinkedCount,
+  type AgentLibrarySkillEntry,
 } from "@t3tools/client-runtime/state/agent-library";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -11,15 +13,23 @@ import {
   type AgentLibraryExtraSkill,
   type AgentLibraryInstructionsTarget,
   type AgentLibrarySkill,
+  type AgentLibrarySkillGroup,
   type AgentLibrarySkills,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { isSkillDisabled } from "@t3tools/shared/agentTools";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { FolderInputIcon, LinkIcon, MoreHorizontalIcon, Trash2Icon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  FolderInputIcon,
+  LinkIcon,
+  MoreHorizontalIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useState } from "react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import { agentLibraryEnvironment } from "../../state/agentLibrary";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -117,6 +127,8 @@ function SkillLibrary({
   const link = useAtomCommand(agentLibraryEnvironment.linkSkills, { reportFailure: false });
   const pluginSkills = usePluginSkillKeys(environmentId);
   const [collectingAll, setCollectingAll] = useState(false);
+  // Kept here, since a group moves between the two sections when a member moves into the library.
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const editable = canManage && !readOnly;
   const data = query.data;
 
@@ -143,13 +155,16 @@ function SkillLibrary({
     );
   }
 
-  const inFolder = (skill: AgentLibrarySkill) =>
-    skill.libraryPath !== undefined || skill.disabledPath !== undefined;
-  const library = data.skills.filter(inFolder);
-  const providerOnly = data.skills.filter((skill) => !inFolder(skill));
+  const { library, providerOnly } = agentLibrarySkillSections(data);
   const scattered = data.skills.filter((skill) => skill.folders.length > 0).length;
-  const unlinked = agentLibraryUnlinkedCount(library);
+  const unlinked = agentLibraryUnlinkedCount(data.skills);
   const extras = data.extras.filter((extra) => !pluginSkills.has(`${extra.driver}:${extra.name}`));
+  const toggleGroup = (name: string) =>
+    setOpenGroups((current) => {
+      const next = new Set(current);
+      if (!next.delete(name)) next.add(name);
+      return next;
+    });
   const linkAll = async () => {
     const result = await link({ environmentId, input: {} });
     if (result._tag === "Failure") {
@@ -208,15 +223,14 @@ function SkillLibrary({
             description={gt`Move a skill in from a provider below, or put a skill folder in the library yourself.`}
           />
         ) : (
-          library.map((skill) => (
-            <SkillRow
-              key={skill.directory}
-              environmentId={environmentId}
-              skill={skill}
-              installed={data.installed}
-              editable={editable}
-            />
-          ))
+          <SkillEntries
+            environmentId={environmentId}
+            entries={library}
+            installed={data.installed}
+            editable={editable}
+            openGroups={openGroups}
+            onToggleGroup={toggleGroup}
+          />
         )}
       </SettingsSection>
       {providerOnly.length > 0 ? (
@@ -225,15 +239,14 @@ function SkillLibrary({
             title={gt`These live in a provider's own skills folder.`}
             description={gt`Move them into the library to switch each one on or off for every provider. Flipping a switch here moves that skill in.`}
           />
-          {providerOnly.map((skill) => (
-            <SkillRow
-              key={skill.directory}
-              environmentId={environmentId}
-              skill={skill}
-              installed={data.installed}
-              editable={editable}
-            />
-          ))}
+          <SkillEntries
+            environmentId={environmentId}
+            entries={providerOnly}
+            installed={data.installed}
+            editable={editable}
+            openGroups={openGroups}
+            onToggleGroup={toggleGroup}
+          />
         </SettingsSection>
       ) : null}
       {extras.length > 0 ? <ExtraSkills extras={extras} /> : null}
@@ -324,16 +337,170 @@ function reportFailure(title: string, failure: unknown, messages: ReturnType<typ
   });
 }
 
+/** Off in the switched-off folder, or hidden by name while it's outside the library. */
+const isSkillOn = (skill: AgentLibrarySkill, disabledSkills: ReadonlyArray<string>) =>
+  (skill.libraryPath !== undefined || skill.disabledPath === undefined) &&
+  !isSkillDisabled(disabledSkills, skill.name);
+
+function SkillEntries({
+  environmentId,
+  entries,
+  installed,
+  editable,
+  openGroups,
+  onToggleGroup,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly entries: ReadonlyArray<AgentLibrarySkillEntry>;
+  readonly installed: AgentLibrarySkills["installed"];
+  readonly editable: boolean;
+  readonly openGroups: ReadonlySet<string>;
+  readonly onToggleGroup: (name: string) => void;
+}) {
+  return entries.map((entry) =>
+    entry.kind === "skill" ? (
+      <SkillRow
+        key={entry.skill.directory}
+        environmentId={environmentId}
+        skill={entry.skill}
+        installed={installed}
+        editable={editable}
+      />
+    ) : (
+      <SkillGroup
+        key={`group:${entry.group.name}`}
+        environmentId={environmentId}
+        group={entry.group}
+        skills={entry.skills}
+        installed={installed}
+        editable={editable}
+        open={openGroups.has(entry.group.name)}
+        onToggle={() => onToggleGroup(entry.group.name)}
+      />
+    ),
+  );
+}
+
+/** One switch for every skill in the group; unfold it to switch each one. */
+function SkillGroup({
+  environmentId,
+  group,
+  skills,
+  installed,
+  editable,
+  open,
+  onToggle,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly group: AgentLibrarySkillGroup;
+  readonly skills: ReadonlyArray<AgentLibrarySkill>;
+  readonly installed: AgentLibrarySkills["installed"];
+  readonly editable: boolean;
+  readonly open: boolean;
+  readonly onToggle: () => void;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const disabledSkills = useEnvironmentSettings(
+    environmentId,
+    (settings) => settings.disabledSkills,
+  );
+  const setGroupEnabled = useAtomCommand(agentLibraryEnvironment.setSkillGroupEnabled, {
+    reportFailure: false,
+  });
+  const on = skills.filter((skill) => isSkillOn(skill, disabledSkills)).length;
+  const count = skills.length;
+  const setEnabled = async (next: boolean) => {
+    const result = await setGroupEnabled({
+      environmentId,
+      input: { group: group.name, enabled: next },
+    });
+    if (result._tag === "Failure") {
+      reportFailure(
+        next
+          ? gt`Could not switch on ${{ skill: group.name }}`
+          : gt`Could not switch off ${{ skill: group.name }}`,
+        squashAtomCommandFailure(result),
+        messages,
+      );
+      return;
+    }
+    reportTrashed(result.value.trashed, gt);
+  };
+
+  return (
+    <>
+      <SettingsRow
+        title={
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={onToggle}
+            className="-ms-1 flex items-center gap-1.5 rounded-md ps-1 pe-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <ChevronRightIcon
+              aria-hidden
+              className={cn(
+                "size-4 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none",
+                open && "rotate-90",
+              )}
+            />
+            <span className="font-mono text-sm wrap-anywhere">{group.name}</span>
+          </button>
+        }
+        description={
+          <>
+            {group.description === undefined ? null : (
+              <span className="line-clamp-2">{group.description}</span>
+            )}
+            <span className="block">
+              {on === 0 || on === count
+                ? gt`${{ count }} skills`
+                : gt`${{ on }} of ${{ count }} skills on`}
+            </span>
+          </>
+        }
+        control={
+          <div className="flex items-center gap-3">
+            <Switch
+              checked={on > 0}
+              disabled={!editable}
+              aria-label={gt`Let agents use every skill in ${{ group: group.name }}`}
+              onCheckedChange={(next) => void setEnabled(next)}
+            />
+            {/* Keeps the switch in line with the member rows' switches, which have a menu. */}
+            {editable ? <span aria-hidden className="size-8 sm:size-7" /> : null}
+          </div>
+        }
+      />
+      {open
+        ? skills.map((skill) => (
+            <SkillRow
+              key={skill.directory}
+              className="ps-9 sm:ps-10"
+              environmentId={environmentId}
+              skill={skill}
+              installed={installed}
+              editable={editable}
+            />
+          ))
+        : null}
+    </>
+  );
+}
+
 function SkillRow({
   environmentId,
   skill,
   installed,
   editable,
+  className,
 }: {
   readonly environmentId: EnvironmentId;
   readonly skill: AgentLibrarySkill;
   readonly installed: AgentLibrarySkills["installed"];
   readonly editable: boolean;
+  readonly className?: string;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -346,10 +513,8 @@ function SkillRow({
     reportFailure: false,
   });
   const [removing, setRemoving] = useState(false);
-  const inLibrary = skill.libraryPath !== undefined;
-  const inFolder = inLibrary || skill.disabledPath !== undefined;
-  const enabled =
-    (inLibrary || skill.disabledPath === undefined) && !isSkillDisabled(disabledSkills, skill.name);
+  const inFolder = skill.libraryPath !== undefined || skill.disabledPath !== undefined;
+  const enabled = isSkillOn(skill, disabledSkills);
   const setEnabled = async (next: boolean) => {
     const result = await setSkillEnabled({
       environmentId,
@@ -387,6 +552,7 @@ function SkillRow({
 
   return (
     <SettingsRow
+      {...(className === undefined ? {} : { className })}
       title={<span className="font-mono text-sm wrap-anywhere">{skill.name}</span>}
       description={
         skill.description === undefined ? undefined : (
