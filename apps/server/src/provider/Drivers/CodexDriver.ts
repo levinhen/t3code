@@ -35,6 +35,7 @@ import {
   withCodexAppServerClient,
 } from "../CodexProvider.ts";
 import { resolveCodexLaunchArgs } from "../codexLaunchArgs.ts";
+import { makeCodexPlugins } from "../codexPlugins.ts";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import { applyCodexModelCatalog } from "../codexModelCatalog.ts";
@@ -443,6 +444,20 @@ export const CodexDriver: ProviderDriver<
       snapshot,
       snapshotForCwd,
       consumeResetCredit,
+      ...(effectiveConfig.enabled
+        ? {
+            plugins: makeCodexPlugins({
+              instanceId,
+              helper: codexHelper,
+              launch: {
+                binaryPath: effectiveConfig.binaryPath,
+                homePath: effectiveConfig.homePath,
+                launchArgs: resolveCodexLaunchArgs(effectiveConfig.launchArgs, processEnv),
+                environment: processEnv,
+              },
+            }),
+          }
+        : {}),
       orchestrationAdapter,
       textGeneration,
     } satisfies ProviderInstance;

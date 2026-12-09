@@ -2,6 +2,7 @@
 import type {
   ProviderConsumeResetCreditOutcome,
   AcpRegistryListSessionsResult,
+  AgentLibraryPlugin,
   AcpRegistryListProvidersResult,
   AcpRegistryOperationError,
   AcpRegistrySetProviderInput,
@@ -71,6 +72,8 @@ export interface ProviderInstance {
   readonly consumeResetCredit?: (
     creditId: string | undefined,
   ) => Effect.Effect<ProviderConsumeResetCreditOutcome, ProviderDriverError>;
+  /** Plugins only the provider itself can list, switched in its own config. */
+  readonly plugins?: ProviderPlugins;
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly textGeneration: ProviderTextGeneration;
   readonly auth?: ProviderAuthController;
@@ -97,6 +100,14 @@ export interface ProviderInstance {
       readonly providerId: string;
     }) => Effect.Effect<void, AcpRegistryOperationError>;
   };
+}
+
+export interface ProviderPlugins {
+  readonly list: Effect.Effect<
+    ReadonlyArray<Omit<AgentLibraryPlugin, "skills">>,
+    ProviderDriverError
+  >;
+  readonly setEnabled: (id: string, enabled: boolean) => Effect.Effect<void, ProviderDriverError>;
 }
 
 export interface ProviderContinuationIdentity {

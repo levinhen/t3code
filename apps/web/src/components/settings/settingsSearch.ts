@@ -1609,6 +1609,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     environmentOnly: true,
   },
   {
+    id: "agent-library-plugins",
+    title: msg("Plugins"),
+    to: "/settings/agent-library",
+    searchTerms: [msg("plugins extensions marketplace switch on off claude codex antigravity")],
+    environmentOnly: true,
+  },
+  {
     id: "agent-library-instructions",
     title: msg("Shared instructions"),
     to: "/settings/agent-library",

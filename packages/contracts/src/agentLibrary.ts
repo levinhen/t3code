@@ -236,14 +236,52 @@ export type AgentLibrarySetNativeMcpCopiesInput = typeof AgentLibrarySetNativeMc
 export const AgentLibrarySyncNativeMcpCopiesInput = Schema.Struct({});
 export type AgentLibrarySyncNativeMcpCopiesInput = typeof AgentLibrarySyncNativeMcpCopiesInput.Type;
 
+/** A plugin a provider installed itself; its switch is the provider's own setting. */
+export const AgentLibraryPlugin = Schema.Struct({
+  /** As the provider's settings name it, such as `name@marketplace`. */
+  id: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+  description: Schema.optionalKey(Schema.String),
+  version: Schema.optionalKey(Schema.String),
+  enabled: Schema.Boolean,
+  /** Skills the provider loads from it now; none while it's off. */
+  skills: Schema.Array(TrimmedNonEmptyString),
+});
+export type AgentLibraryPlugin = typeof AgentLibraryPlugin.Type;
+
+export const AgentLibraryPluginProvider = Schema.Struct({
+  driver: AgentLibraryDriver,
+  /** The file holding the switches. */
+  path: TrimmedNonEmptyString,
+  /** `unreadable`: the file isn't valid, or the provider didn't answer. */
+  state: Schema.Literals(["ok", "unreadable"]),
+  plugins: Schema.Array(AgentLibraryPlugin),
+});
+export type AgentLibraryPluginProvider = typeof AgentLibraryPluginProvider.Type;
+
+export const AgentLibraryPlugins = Schema.Struct({
+  providers: Schema.Array(AgentLibraryPluginProvider),
+});
+export type AgentLibraryPlugins = typeof AgentLibraryPlugins.Type;
+
+export const AgentLibraryPluginsListInput = Schema.Struct({});
+export type AgentLibraryPluginsListInput = typeof AgentLibraryPluginsListInput.Type;
+
+export const AgentLibrarySetPluginEnabledInput = Schema.Struct({
+  driver: AgentLibraryDriver,
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
+  enabled: Schema.Boolean,
+});
+export type AgentLibrarySetPluginEnabledInput = typeof AgentLibrarySetPluginEnabledInput.Type;
+
 export class AgentLibraryError extends Schema.TaggedError<AgentLibraryError>()(
   "AgentLibraryError",
   {
     /**
      * `missing`: no such skill or provider there. `taken`: the library already has the name.
-     * `tooLarge`: an instructions file past what T3 Code edits.
+     * `tooLarge`: an instructions file past what T3 Code edits. `provider`: the provider didn't answer.
      */
-    reason: Schema.Literals(["missing", "taken", "tooLarge", "filesystem", "settings"]),
+    reason: Schema.Literals(["missing", "taken", "tooLarge", "filesystem", "settings", "provider"]),
     /** The skill folder or file the failure is about, for the client's message. */
     subject: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),

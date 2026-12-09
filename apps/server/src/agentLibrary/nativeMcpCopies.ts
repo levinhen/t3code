@@ -415,7 +415,7 @@ const writeLedger = Effect.fn("AgentLibrary.writeMcpCopyLedger")(function* (
  * Providers rewrite these files while they run, so a reader must never see half of one: write
  * beside the real file (a dotfiles symlink stays a symlink), then rename over it.
  */
-const writeConfig = Effect.fn("AgentLibrary.writeNativeMcpConfig")(function* (
+export const writeConfig = Effect.fn("AgentLibrary.writeNativeMcpConfig")(function* (
   file: string,
   text: string,
 ) {

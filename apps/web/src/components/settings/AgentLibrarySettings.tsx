@@ -41,6 +41,7 @@ import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
 import { DRIVER_NAMES, DriverLogo } from "./agentLibraryDrivers";
 import { McpServersSection } from "./AgentLibraryMcpSettings";
+import { PluginsSection, usePluginSkillKeys } from "./AgentLibraryPluginSettings";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
@@ -82,6 +83,11 @@ export function AgentLibrarySettingsPanel() {
         environmentId={environment.environmentId}
         readOnly={projectScoped}
       />
+      <PluginsSection
+        key={`plugins:${environment.environmentId}`}
+        environmentId={environment.environmentId}
+        readOnly={projectScoped}
+      />
       <SharedInstructions
         key={`instructions:${environment.environmentId}`}
         environmentId={environment.environmentId}
@@ -109,6 +115,7 @@ function SkillLibrary({
   const canManage = useAtomValue(agentLibraryEnvironment.linkSkills.permissionAtom(environmentId));
   const query = useEnvironmentQuery(agentLibraryEnvironment.skills({ environmentId, input: {} }));
   const link = useAtomCommand(agentLibraryEnvironment.linkSkills, { reportFailure: false });
+  const pluginSkills = usePluginSkillKeys(environmentId);
   const [collectingAll, setCollectingAll] = useState(false);
   const editable = canManage && !readOnly;
   const data = query.data;
@@ -142,6 +149,7 @@ function SkillLibrary({
   const providerOnly = data.skills.filter((skill) => !inFolder(skill));
   const scattered = data.skills.filter((skill) => skill.folders.length > 0).length;
   const unlinked = agentLibraryUnlinkedCount(library);
+  const extras = data.extras.filter((extra) => !pluginSkills.has(`${extra.driver}:${extra.name}`));
   const linkAll = async () => {
     const result = await link({ environmentId, input: {} });
     if (result._tag === "Failure") {
@@ -228,7 +236,7 @@ function SkillLibrary({
           ))}
         </SettingsSection>
       ) : null}
-      {data.extras.length > 0 ? <ExtraSkills extras={data.extras} /> : null}
+      {extras.length > 0 ? <ExtraSkills extras={extras} /> : null}
     </>
   );
 }

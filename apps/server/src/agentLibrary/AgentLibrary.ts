@@ -9,11 +9,13 @@ import {
   type AgentLibraryImportMcpServerResult,
   type AgentLibraryInstructions,
   type AgentLibraryNativeMcpServers,
+  type AgentLibraryPlugins,
   type AgentLibraryRemoveSkillInput,
   type AgentLibraryRemoveSkillResult,
   type AgentLibrarySaveInstructionsInput,
   type AgentLibrarySetInstructionsTargetInput,
   type AgentLibrarySetNativeMcpCopiesInput,
+  type AgentLibrarySetPluginEnabledInput,
   type AgentLibrarySetSkillEnabledInput,
   type AgentLibrarySkills,
   ProviderDriverKind,
@@ -33,10 +35,12 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettingsModule from "../serverSettings.ts";
 import * as NativeMcpCopies from "./nativeMcpCopies.ts";
 import * as NativeMcpServers from "./nativeMcpServers.ts";
+import * as PluginLibrary from "./pluginLibrary.ts";
 import * as SharedInstructions from "./sharedInstructions.ts";
 import * as SkillLibrary from "./skillLibrary.ts";
 
@@ -71,6 +75,10 @@ export class AgentLibrary extends Context.Service<
       input: AgentLibrarySetNativeMcpCopiesInput,
     ) => Effect.Effect<void, AgentLibraryError>;
     readonly syncNativeMcpCopies: Effect.Effect<void, AgentLibraryError>;
+    readonly listPlugins: Effect.Effect<AgentLibraryPlugins, AgentLibraryError>;
+    readonly setPluginEnabled: (
+      input: AgentLibrarySetPluginEnabledInput,
+    ) => Effect.Effect<void, AgentLibraryError>;
   }
 >()("t3/agentLibrary/AgentLibrary") {}
 
@@ -152,13 +160,33 @@ export const resolveLayout = Effect.fn("AgentLibrary.resolveLayout")(function* (
     },
     copies: path.join(stateDir, "agent-library", "mcp-copies.json"),
   };
-  return { skills, instructions, nativeMcp };
+  const plugins: PluginLibrary.PluginLibraryLayout = {
+    claudeAgent: {
+      registry: path.join(claudeHome, "plugins", "installed_plugins.json"),
+      settings: path.join(claudeHome, "settings.json"),
+    },
+    antigravity: {
+      config: path.join(geminiHome, "config", "config.json"),
+      folders: [
+        path.join(geminiHome, "config", "plugins"),
+        path.join(geminiHome, "antigravity", "builtin", "plugins"),
+        path.join(geminiHome, "antigravity-cli", "builtin", "plugins"),
+      ],
+    },
+    codex: {
+      config: path.join(codexHome, "config.toml"),
+      cache: path.join(codexHome, "plugins", "cache"),
+    },
+    installed,
+  };
+  return { skills, instructions, nativeMcp, plugins };
 });
 
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const settingsService = yield* ServerSettingsModule.ServerSettingsService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const instanceRegistry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   // Moves and links read a folder, then change it; one at a time keeps that read current.
   const lock = yield* Semaphore.make(1);
@@ -170,6 +198,10 @@ export const make = Effect.gen(function* () {
   const layout = Effect.map(layouts, (current) => current.skills);
   const instructionsLayout = Effect.map(layouts, (current) => current.instructions);
   const nativeMcpLayout = Effect.map(layouts, (current) => current.nativeMcp);
+  const pluginLayout = Effect.map(layouts, (current) => current.plugins);
+  const codexPlugins = instanceRegistry
+    .getInstance(defaultInstanceIdForDriver(ProviderDriverKind.make("codex")))
+    .pipe(Effect.map((instance) => instance?.plugins));
   const settingsFailure = (cause: unknown) => new AgentLibraryError({ reason: "settings", cause });
   const t3Servers = settingsService.getSettings.pipe(
     Effect.map((settings) => settings.mcpServers),
@@ -379,6 +411,60 @@ export const make = Effect.gen(function* () {
     syncNativeMcpCopies: write(syncAllCopies).pipe(
       Effect.withSpan("AgentLibrary.syncNativeMcpCopies"),
     ),
+    listPlugins: Effect.gen(function* () {
+      const current = yield* pluginLayout;
+      const path = yield* Path.Path;
+      const source = yield* codexPlugins;
+      const codex =
+        source === undefined
+          ? undefined
+          : yield* source.list.pipe(
+              Effect.map((plugins): PluginLibrary.PluginListing => ({
+                state: "ok",
+                plugins: plugins.map((plugin) => {
+                  const root = PluginLibrary.codexPluginRoot(path, current.codex.cache, plugin.id);
+                  return root === undefined ? { plugin } : { plugin, root };
+                }),
+              })),
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Could not list Codex plugins", { cause }).pipe(
+                  Effect.as<PluginLibrary.PluginListing>({ state: "unreadable", plugins: [] }),
+                ),
+              ),
+            );
+      const loaded = (yield* providerRegistry.getProviders)
+        .filter((provider) => provider.enabled)
+        .flatMap((provider) =>
+          provider.skills.map((skill) => ({ driver: provider.driver, ...skill })),
+        );
+      return { providers: yield* PluginLibrary.listPlugins(current, loaded, codex) };
+    }).pipe(Effect.provide(services), Effect.withSpan("AgentLibrary.listPlugins")),
+    setPluginEnabled: Effect.fn("AgentLibrary.setPluginEnabled")(function* (input) {
+      const { driver, id, enabled } = input;
+      if (driver === "cursor") {
+        return yield* new AgentLibraryError({ reason: "missing", subject: id });
+      }
+      if (driver === "codex") {
+        const source = yield* codexPlugins;
+        if (source === undefined) {
+          return yield* new AgentLibraryError({ reason: "provider", subject: "Codex" });
+        }
+        return yield* mutate(
+          source
+            .setEnabled(id, enabled)
+            .pipe(
+              Effect.mapError(
+                (cause) => new AgentLibraryError({ reason: "provider", subject: "Codex", cause }),
+              ),
+            ),
+        );
+      }
+      yield* mutate(
+        Effect.flatMap(pluginLayout, (current) =>
+          PluginLibrary.setPluginEnabled(current, driver, id, enabled),
+        ),
+      );
+    }),
   });
 });
 

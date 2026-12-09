@@ -19,7 +19,8 @@ import * as Persistence from "../platform/persistence.ts";
 
 /**
  * The environment's agent library: shared skills (what each provider reaches, and the moves and
- * links that change it), shared instructions, and the MCP servers in each provider's own config.
+ * links that change it), shared instructions, the MCP servers in each provider's own config, and
+ * the plugins each provider installed.
  * Every change refreshes what it touched.
  */
 export function createAgentLibraryEnvironmentAtoms<R, E>(
@@ -76,6 +77,10 @@ export function createAgentLibraryEnvironmentAtoms<R, E>(
           registry.refresh(nativeMcpServers({ environmentId: target.environmentId, input: {} })),
         ),
     });
+  const plugins = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:agent-library:plugins",
+    tag: WS_METHODS.agentLibraryPluginsList,
+  });
   return {
     skills,
     refreshSkills,
@@ -108,6 +113,19 @@ export function createAgentLibraryEnvironmentAtoms<R, E>(
       "sync-native-mcp-copies",
       WS_METHODS.agentLibraryNativeMcpSyncCopies,
     ),
+    plugins,
+    // A plugin's skills come and go with its switch.
+    setPluginEnabled: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:agent-library:set-plugin-enabled",
+      tag: WS_METHODS.agentLibraryPluginsSetEnabled,
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+      onSettled: (target, registry) =>
+        Effect.sync(() => {
+          registry.refresh(plugins({ environmentId: target.environmentId, input: {} }));
+          registry.refresh(refreshSkills(target.environmentId));
+        }),
+    }),
   };
 }
 
@@ -160,6 +178,10 @@ export function agentLibraryFailureMessage(failure: unknown, resolve: M = mFallb
           return resolve(msg`Could not change ${{ subject }}. Check its permissions.`);
         case "settings":
           return resolve(msg("Could not read this environment's settings."));
+        case "provider":
+          return resolve(
+            msg`${{ subject }} didn't respond. Check that it's set up, then try again.`,
+          );
       }
     }
     if (

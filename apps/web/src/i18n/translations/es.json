@@ -6369,6 +6369,12 @@
     ". Check its permissions."
   ],
   "11f4cff18f461372": "Could not read this environment's settings.",
+  "a24b682964299178": [
+    [
+      "subject"
+    ],
+    " didn't respond. Check that it's set up, then try again."
+  ],
   "0f6d03b1323bca27": "Algo salió mal. Vuelve a intentarlo.",
   "2682ac8c9cb59733": "Error al subir. Toca para reintentar.",
   "e8e07f50232cd188": "0 bytes",
@@ -26513,6 +26519,49 @@
   "1054bc81b8b5bbef": "A server already has this name.",
   "4d775407b08d1cf8": "Starts with https:// or http://.",
   "2775cc6042dd1bfb": "Each needs a name, and no two can share one.",
+  "60b330d6c0b5f65c": "Plugins",
+  "e63825c3acbebc6d": [
+    "Plugins (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "2af578de184e5280": "Could not load plugins",
+  "3cb57d1a946c5697": "Loading plugins…",
+  "071bb8d50fe12743": [
+    "Could not switch on ",
+    [
+      "plugin"
+    ]
+  ],
+  "31dac897b72beabf": [
+    "Could not switch off ",
+    [
+      "plugin"
+    ]
+  ],
+  "1c98d6c81f1f99cd": [
+    "Skills: ",
+    [
+      "skills"
+    ]
+  ],
+  "0e4aa54b7fa6dd16": [
+    "Let ",
+    [
+      "provider"
+    ],
+    " load ",
+    [
+      "plugin"
+    ]
+  ],
+  "2055b6f3f972612a": "Each provider installs and updates its own plugins",
+  "c9254d8a56414761": "A switch here changes that provider's own setting, so it also holds outside T3 Code. New sessions pick it up.",
+  "309e22c84a2d38b9": "No provider has plugins installed.",
+  "52344f4bdeceb4d4": "Codex didn't list its plugins. Check that it's signed in, then refresh.",
+  "b282915a928edc52": "These reach the Antigravity app and agy. Antigravity sessions T3 Code starts use their own profile, which doesn't load them.",
   "8e448534ea8837d0": "Could not load skills",
   "eae3f5cc48262502": "Could not link the library",
   "ee72dfca195182f4": "The library is empty.",
@@ -35096,6 +35145,7 @@
   "ab47918285df4c19": "skills shared library agents folder link move claude codex cursor antigravity",
   "e154b62dcf8d27bc": "Provider skills",
   "5ccd4d55c58d9ea7": "skills only one provider move into library",
+  "fed95affcae2a7c2": "plugins extensions marketplace switch on off claude codex antigravity",
   "7e8a454bd9d071ad": "global instructions agents.md claude.md gemini.md rules memory all providers",
   "66029954dc3532cb": "MCP servers",
   "eee23d49d5767af5": "mcp servers tools add server command url headers environment variables",

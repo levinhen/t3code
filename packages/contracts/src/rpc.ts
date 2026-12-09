@@ -20,7 +20,10 @@ import {
   AgentLibraryLinkSkillsInput,
   AgentLibraryNativeMcpListInput,
   AgentLibraryNativeMcpServers,
+  AgentLibraryPlugins,
+  AgentLibraryPluginsListInput,
   AgentLibrarySetNativeMcpCopiesInput,
+  AgentLibrarySetPluginEnabledInput,
   AgentLibrarySyncNativeMcpCopiesInput,
   AgentLibraryRemoveSkillInput,
   AgentLibraryRemoveSkillResult,
@@ -706,6 +709,8 @@ export const WS_METHODS = {
   agentLibraryNativeMcpImport: "agentLibrary.nativeMcp.import",
   agentLibraryNativeMcpSetCopies: "agentLibrary.nativeMcp.setCopies",
   agentLibraryNativeMcpSyncCopies: "agentLibrary.nativeMcp.syncCopies",
+  agentLibraryPluginsList: "agentLibrary.plugins.list",
+  agentLibraryPluginsSetEnabled: "agentLibrary.plugins.setEnabled",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1164,6 +1169,18 @@ const WsAgentLibraryNativeMcpSetCopiesRpc = Rpc.make(WS_METHODS.agentLibraryNati
 
 const WsAgentLibraryNativeMcpSyncCopiesRpc = Rpc.make(WS_METHODS.agentLibraryNativeMcpSyncCopies, {
   payload: AgentLibrarySyncNativeMcpCopiesInput,
+  success: Schema.Struct({}),
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibraryPluginsListRpc = Rpc.make(WS_METHODS.agentLibraryPluginsList, {
+  payload: AgentLibraryPluginsListInput,
+  success: AgentLibraryPlugins,
+  error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentLibraryPluginsSetEnabledRpc = Rpc.make(WS_METHODS.agentLibraryPluginsSetEnabled, {
+  payload: AgentLibrarySetPluginEnabledInput,
   success: Schema.Struct({}),
   error: Schema.Union([AgentLibraryError, EnvironmentAuthorizationError]),
 });
@@ -2948,6 +2965,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentLibraryNativeMcpImportRpc,
   WsAgentLibraryNativeMcpSetCopiesRpc,
   WsAgentLibraryNativeMcpSyncCopiesRpc,
+  WsAgentLibraryPluginsListRpc,
+  WsAgentLibraryPluginsSetEnabledRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

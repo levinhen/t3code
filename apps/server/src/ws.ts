@@ -2972,6 +2972,9 @@ export const layerWsRpc = (
           agentLibrary.setNativeMcpCopies(input).pipe(Effect.as({})),
         [WS_METHODS.agentLibraryNativeMcpSyncCopies]: () =>
           agentLibrary.syncNativeMcpCopies.pipe(Effect.as({})),
+        [WS_METHODS.agentLibraryPluginsList]: () => agentLibrary.listPlugins,
+        [WS_METHODS.agentLibraryPluginsSetEnabled]: (input) =>
+          agentLibrary.setPluginEnabled(input).pipe(Effect.as({})),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
           const thread =
             input.threadId === undefined

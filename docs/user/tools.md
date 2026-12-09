@@ -108,12 +108,30 @@ also move folders between the two yourself.
   provider's copy instead, choose it from the skill's menu.
 - **Remove from the library** moves the skill folder to the same trash and removes its links. Move
   the folder back into the library to restore it.
-- Skills from plugins or built into a provider are listed on their own and stay where they are.
+- Skills built into a provider are listed on their own and stay where they are. Skills from a
+  plugin are listed under that plugin.
 
 `"disabledSkills"` in the settings file still hides skills from agents in T3 Code by name, such as
 `"disabledSkills": ["grill-me"]`, for skills outside the library. Only Claude, Codex and OpenCode
 apply it. Moving a skill into the library or switching it on or off there takes its name out of
 the list, since the folder decides from then on.
+
+## Plugins
+
+**Settings → Skills & MCP → Plugins** lists the plugins Claude, Codex and Antigravity installed.
+Each provider installs and updates its own plugins, so they stay in that provider's folders. The
+switch beside a plugin changes that provider's own setting, the same one its plugin commands
+change, so it holds outside T3 Code too. New agent sessions pick it up.
+
+- Claude: `enabledPlugins` in `~/.claude/settings.json`, for plugins installed for your user. Plugins
+  installed for one project aren't listed.
+- Codex: `[plugins."<name>@<marketplace>"]` in `~/.codex/config.toml`, written by Codex itself. The
+  list comes from Codex, so it includes plugins your account installed remotely.
+- Antigravity: `plugins.<name>.enabled` in `~/.gemini/config/config.json`. This reaches the
+  Antigravity app and `agy`. Antigravity sessions that T3 Code starts use their own profile and don't
+  load these plugins.
+
+Cursor's plugins aren't listed. To install or remove a plugin, use the provider's own commands.
 
 ## Shared instructions
 
