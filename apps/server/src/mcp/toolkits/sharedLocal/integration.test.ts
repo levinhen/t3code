@@ -3,12 +3,29 @@ import { NodeHttpServer } from "@effect/platform-node";
 import { HttpBody, HttpClient, HttpRouter } from "effect/http";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  EventId,
+  MessageId,
+  NodeId,
+  ProjectId,
+  ProviderInstanceId,
+  ProviderSessionId,
+  ProviderThreadId,
+  RunAttemptId,
+  RunId,
+  ThreadId,
+  type OrchestrationV2ServerCommand,
+  type OrchestrationV2StoredEvent,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
+import * as Stream from "effect/Stream";
 import { McpSchema, McpServer } from "effect/ai";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -50,12 +67,100 @@ it.effect(
       const threadId = ThreadId.make("thread:shared-test");
       for (const provider of ["codex", "claudeAgent", "antigravity"]) {
         const providerInstanceId = ProviderInstanceId.make(provider);
+        const runId = RunId.make(`run:${provider}`);
+        const rootNodeId = NodeId.make(`node:root:${provider}`);
+        const now = DateTime.makeUnsafe("2026-12-09T06:00:00.000Z");
+        let decision: "accept" | "decline" | undefined = "accept";
+        let hasActiveRun = true;
+        const recordedPrompts: Array<string> = [];
+        const storedEvents: Array<OrchestrationV2StoredEvent> = [];
+        const events = yield* PubSub.unbounded<OrchestrationV2StoredEvent>();
+        let sequence = 0;
+
         const harness = McpHttpServer.toolkitRegistration(SharedLocalToolkit, layer).pipe(
           Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
           Layer.provide(
             Layer.mock(ThreadManagement.ThreadManagementService)({
               getThreadShell: (id) =>
                 Effect.succeed({ ...liveThreadShell(id), providerInstanceId }),
+              getThreadRecords: () =>
+                Effect.succeed({
+                  runs: hasActiveRun
+                    ? [
+                        {
+                          id: runId,
+                          threadId,
+                          ordinal: 1,
+                          providerInstanceId,
+                          modelSelection: { instanceId: providerInstanceId, model: "test" },
+                          providerThreadId: ProviderThreadId.make(`pt:${provider}`),
+                          userMessageId: MessageId.make(`msg:${provider}`),
+                          rootNodeId,
+                          activeAttemptId: RunAttemptId.make(`attempt:${provider}`),
+                          status: "running" as const,
+                          requestedAt: now,
+                          startedAt: now,
+                          completedAt: null,
+                          checkpointId: null,
+                          contextHandoffId: null,
+                        },
+                      ]
+                    : [],
+                } as never),
+              dispatch: (command: OrchestrationV2ServerCommand) =>
+                Effect.gen(function* () {
+                  sequence += 1;
+                  if (
+                    command.type === "approval_request.record" &&
+                    command.approvalStatus === "pending"
+                  ) {
+                    const pendingSequence = sequence;
+                    recordedPrompts.push(command.prompt);
+                    const reply = decision;
+                    if (reply !== undefined) {
+                      const nextSeq = sequence + 1;
+                      sequence = nextSeq;
+                      const stored: OrchestrationV2StoredEvent = {
+                        sequence: nextSeq,
+                        commandId: null,
+                        event: {
+                          id: EventId.make(`evt:${nextSeq}`),
+                          type: "runtime-request.updated",
+                          threadId,
+                          runId,
+                          nodeId: command.nodeId,
+                          occurredAt: now,
+                          payload: {
+                            id: command.requestId,
+                            nodeId: command.nodeId,
+                            providerTurnId: null,
+                            nativeRequestRef: null,
+                            kind: command.requestKind,
+                            status: "resolved",
+                            responseCapability: {
+                              type: "live",
+                              providerSessionId: ProviderSessionId.make(`provider:${provider}`),
+                            },
+                            createdAt: now,
+                            resolvedAt: now,
+                            decision: reply,
+                          },
+                        },
+                      };
+                      storedEvents.push(stored);
+                      yield* PubSub.publish(events, stored);
+                    }
+                    return { sequence: pendingSequence, storedEvents: [] };
+                  }
+                  return { sequence, storedEvents: [] };
+                }),
+              streamStoredEventsFrom: (input) =>
+                Stream.concat(
+                  Stream.fromIterable(
+                    storedEvents.filter((entry) => entry.sequence > (input?.afterSequence ?? 0)),
+                  ),
+                  Stream.fromPubSub(events),
+                ),
             }),
           ),
           Layer.provide(
@@ -84,17 +189,18 @@ it.effect(
           const invocation = {
             environmentId: EnvironmentId.make("env:shared-test"),
             requestNamespace: "shared-test",
-            thread: { threadId, providerInstanceId, providerSessionId: "provider:shared-test" },
+            thread: { threadId, providerInstanceId, providerSessionId: `provider:${provider}` },
             client: undefined,
             capabilities: new Set(["orchestration"] as const),
             issuedAt: 1,
             sharedLocal: true,
           };
-          const call = (name: string, args: Record<string, unknown>, mcpClient = client) =>
+          // Stateless HTTP MCP clients (like Antigravity) advertise no elicitation capability.
+          const call = (name: string, args: Record<string, unknown>) =>
             mcp
               .callTool({ name, arguments: args })
               .pipe(
-                Effect.provideService(McpSchema.McpServerClient, mcpClient),
+                Effect.provideService(McpSchema.McpServerClient, client),
                 Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
                 Effect.provideService(HostProcess.HomeDirectory, home),
               );
@@ -117,26 +223,24 @@ it.effect(
           expect(JSON.stringify(disabled)).not.toContain("catalog:/project/test");
 
           const action = { operation: "remote.action", arguments: {}, reason: "synthetic test" };
-          const unavailable = yield* call("t3_shared_action", action);
-          expect(JSON.stringify(unavailable)).toContain("cannot request approval");
-          const approvingClient = McpSchema.McpServerClient.of({
-            ...client,
-            clientCapabilities: { elicitation: {} },
-            getClient: Effect.succeed({
-              listRoots: () => Effect.die("unused"),
-              createMessage: () => Effect.die("unused"),
-              elicit: (request) => {
-                expect(request.message).toBe("preview:/project/test");
-                return Effect.succeed({ action: "accept" as const, content: { approve: true } });
-              },
-            }),
-          });
-          const approved = yield* call("t3_shared_action", action, approvingClient);
+          decision = "accept";
+          const approved = yield* call("t3_shared_action", action);
+          expect(recordedPrompts).toContain("preview:/project/test");
           expect(approved.structuredContent).toEqual({
             output: "action:/project/test",
             exitCode: 0,
             truncated: false,
           });
+
+          decision = "decline";
+          const declined = yield* call("t3_shared_action", action);
+          expect(JSON.stringify(declined)).toContain("not approved");
+          expect(JSON.stringify(declined)).not.toContain("action:/project/test");
+
+          hasActiveRun = false;
+          const inactive = yield* call("t3_shared_action", action);
+          expect(JSON.stringify(inactive)).toContain("requires an active run");
+          expect(JSON.stringify(inactive)).not.toContain("action:/project/test");
         }).pipe(Effect.provide(harness));
       }
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),

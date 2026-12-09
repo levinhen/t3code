@@ -172,6 +172,10 @@ import {
   isBufferedProviderNotification,
   isUndeliveredMailboxSteer,
 } from "./NotificationMailbox.ts";
+import {
+  dispatchServerApprovalRequestRecord,
+  isServerApprovalRequestId,
+} from "./ServerApprovalRequest.ts";
 import { EventSinkV2 } from "./EventSink.ts";
 import {
   decideGuestMessageSend,
@@ -764,6 +768,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.created.record":
       return command.parentThreadId;
     case "secret_request.record":
+    case "approval_request.record":
     case "link_request.record":
     case "feedback_request.record":
     case "handoff_request.record":
@@ -12810,7 +12815,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
       }
       const providerSession = context.session;
-      if (providerSessionId !== null && providerSession === undefined) {
+      if (
+        providerSessionId !== null &&
+        providerSession === undefined &&
+        !isServerApprovalRequestId(runtimeRequest.id)
+      ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -13121,6 +13130,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
         }
       }
+      if (isServerApprovalRequestId(runtimeRequest.id)) return;
       yield* Ref.update(effects, (existing) => [
         ...existing,
         {
@@ -17787,6 +17797,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "secret_request.record":
         yield* dispatchSecretRequestRecord(command, events);
+        break;
+      case "approval_request.record":
+        yield* dispatchServerApprovalRequestRecord(command, {
+          projectionStore,
+          providerTurnForRun,
+          nextTurnItemOrdinal,
+          emitEvent: emit(events, command),
+          fail: (cause) =>
+            new OrchestratorDispatchError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause,
+            }),
+          projectionError: (cause) =>
+            new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+        });
         break;
       case "feedback_request.record":
         yield* dispatchFeedbackRequestRecord(command, events);

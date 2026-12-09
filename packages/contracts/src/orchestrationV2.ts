@@ -4355,6 +4355,24 @@ const OrchestrationV2InternalCommand = Schema.Union([
     vault: Schema.optional(OrchestrationV2SecretRequestVault),
     secretStatus: OrchestrationV2SecretRequestStatus,
   }),
+  /** Internal so only server-owned MCP tools can open or cancel a thread approval card. */
+  Schema.Struct({
+    type: Schema.Literal("approval_request.record"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    parentNodeId: NodeId,
+    nodeId: NodeId,
+    requestId: RuntimeRequestId,
+    providerSessionId: ProviderSessionId,
+    requestKind: ProviderRequestKind,
+    prompt: Schema.String,
+    reason: Schema.optional(Schema.String),
+    appName: Schema.optional(Schema.String),
+    options: Schema.optional(Schema.Array(ProviderApprovalOption)),
+    approvalStatus: Schema.Literals(["pending", "cancelled"]),
+    cancelReason: Schema.optional(Schema.String),
+  }),
   /** Internal so no client can mark a report sent without it being stored and sent. */
   Schema.Struct({
     type: Schema.Literal("feedback_request.record"),

@@ -1,4 +1,5 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -12,6 +13,7 @@ const common = {
     McpInvocationContext.McpInvocationContext,
     ThreadManagement.ThreadManagementService,
     Project.ProjectService,
+    SecureRandom.SecureRandom,
   ],
   success: Schema.Struct({
     output: Schema.String,

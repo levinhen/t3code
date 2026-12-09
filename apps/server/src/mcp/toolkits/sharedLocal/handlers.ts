@@ -1,13 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off -- invokes the host-owned Python bridge script via node:child_process.
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure, ProviderSessionId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
-import * as Context from "effect/Context";
-import * as Schema from "effect/Schema";
-import { McpSchema, McpServer } from "effect/ai";
 import * as Option from "effect/Option";
-import { execFile } from "node:child_process";
-import { join } from "node:path";
+import * as NodeChildProcess from "node:child_process";
+import * as NodePath from "node:path";
+import { requestThreadApproval } from "../../../orchestration-v2/ServerApprovalRequest.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { assertFullAccess, assertLiveCaller, loadCaller, unavailable } from "../../threadAccess.ts";
@@ -29,8 +27,8 @@ export function invokeBridge(
   signal: AbortSignal,
 ) {
   return new Promise<BridgeResult>((resolve, reject) => {
-    const bridge = join(home, ".t3", "shared", "mcp", "bridge.py");
-    const child = execFile(
+    const bridge = NodePath.join(home, ".t3", "shared", "mcp", "bridge.py");
+    const child = NodeChildProcess.execFile(
       "/usr/bin/python3",
       ["-I", bridge],
       { cwd: home, signal, timeout: 240_000, maxBuffer: 2 * 1024 * 1024 },
@@ -106,29 +104,37 @@ const run = Effect.fn("SharedLocalTools.run")(function* (
         }),
     });
   if (mode === "action" && input.operation === "remote.action") {
-    // Remote write permissions previously required a human approval. Fail closed if the
-    // current MCP transport cannot display an elicitation; do not silently downgrade it.
     const preview = yield* call("preview");
     if (preview.exitCode !== 0) return preview;
-    const client = Context.getOrUndefined(
-      yield* Effect.context<never>(),
-      McpSchema.McpServerClient,
-    );
-    if (client === undefined || client.clientCapabilities.elicitation === undefined) {
+    const threadScope = caller.scope.thread;
+    if (threadScope === undefined) {
       return yield* denied(
-        "This MCP client cannot request approval for the remote write. No request was sent.",
+        "Remote write approval requires an active local project thread. No request was sent.",
       );
     }
-    const approval = yield* McpServer.elicit({
-      message: preview.output,
-      schema: Schema.Struct({
-        approve: Schema.Boolean.annotate({ description: "Approve this exact operation?" }),
-      }),
-    }).pipe(
-      Effect.provideService(McpSchema.McpServerClient, client),
-      Effect.mapError(() => denied("The remote write was not approved. No request was sent.")),
-    );
-    if (!approval.approve) return yield* denied("The remote write was not approved.");
+    const reason =
+      typeof input.reason === "string" && input.reason.trim().length > 0
+        ? input.reason.trim()
+        : undefined;
+    const approval = yield* requestThreadApproval({
+      threads: caller.threads,
+      threadId: threadScope.threadId,
+      providerInstanceId: threadScope.providerInstanceId,
+      providerSessionId: ProviderSessionId.make(threadScope.providerSessionId),
+      requestKind: "mcp-elicitation",
+      prompt: preview.output,
+      appName: "remote.action",
+      reason,
+    });
+    if (approval.status !== "approved") {
+      return yield* denied(
+        approval.status === "unavailable"
+          ? `${approval.reason} No request was sent.`
+          : approval.status === "timed_out"
+            ? "The remote write approval timed out. No request was sent."
+            : "The remote write was not approved. No request was sent.",
+      );
+    }
     const fresh = yield* loadCaller();
     yield* assertLiveCaller(fresh);
     yield* assertFullAccess(fresh, "Shared actions require a full-access/default thread.");
