@@ -68,7 +68,12 @@ const readJson = Effect.fn("AgentLibrary.readPluginJson")(function* (
     : { state: "unreadable", text: "", value: {} };
 });
 
-const describe = (id: string, manifest: JsonObject, enabled: boolean) => {
+const describe = (
+  id: string,
+  manifest: JsonObject,
+  enabled: boolean,
+  origin: ProviderPlugin["origin"],
+) => {
   const description = text(manifest.description);
   const version = text(manifest.version);
   return {
@@ -76,6 +81,7 @@ const describe = (id: string, manifest: JsonObject, enabled: boolean) => {
     name: text(manifest.displayName) ?? text(manifest.name) ?? id,
     ...(description === undefined ? {} : { description }),
     ...(version === undefined ? {} : { version }),
+    ...(origin === undefined ? {} : { origin }),
     enabled,
   } satisfies ProviderPlugin;
 };
@@ -101,7 +107,16 @@ export const listClaudePlugins = Effect.fn("AgentLibrary.listClaudePlugins")(fun
         if (install === undefined) return [];
         const root = path.resolve(text(install.installPath)!);
         const manifest = yield* readJson(path.join(root, ".claude-plugin", "plugin.json"));
-        const plugin = describe(id, manifest.value, switches[id] === true);
+        // Anthropic's marketplace also lists other companies' plugins.
+        const official =
+          id.endsWith("@claude-plugins-official") &&
+          text(table(manifest.value.author).name) === "Anthropic";
+        const plugin = describe(
+          id,
+          manifest.value,
+          switches[id] === true,
+          official ? "official" : undefined,
+        );
         const version = text(install.version);
         return [{ plugin: version === undefined ? plugin : { ...plugin, version }, root }];
       }),
@@ -123,7 +138,7 @@ export const listAntigravityPlugins = Effect.fn("AgentLibrary.listAntigravityPlu
   const switches = table(config.value.plugins);
   const seen = new Set<string>();
   const plugins: Array<PluginListing["plugins"][number]> = [];
-  for (const folder of layout.antigravity.folders) {
+  for (const [index, folder] of layout.antigravity.folders.entries()) {
     const names = yield* fs.readDirectory(folder).pipe(Effect.orElseSucceed(() => []));
     for (const id of names.toSorted()) {
       if (id.startsWith(".") || seen.has(id)) continue;
@@ -131,10 +146,14 @@ export const listAntigravityPlugins = Effect.fn("AgentLibrary.listAntigravityPlu
       const manifest = yield* readJson(path.join(root, "plugin.json"));
       if (manifest.state !== "ok") continue;
       seen.add(id);
-      plugins.push({
-        plugin: describe(id, manifest.value, table(switches[id]).enabled !== false),
-        root,
-      });
+      const entry = table(switches[id]);
+      const origin =
+        index > 0
+          ? "builtIn"
+          : table(entry.installedFrom).marketplace === "antigravity-plugins-official"
+            ? "official"
+            : undefined;
+      plugins.push({ plugin: describe(id, manifest.value, entry.enabled !== false, origin), root });
     }
   }
   return {

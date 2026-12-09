@@ -13,6 +13,8 @@ type CodexLaunch = Parameters<CodexHelper["withClient"]>[0];
 const DRIVER = ProviderDriverKind.make("codex");
 // The installed list asks OpenAI for the account's remote plugins.
 const PLUGINS_TIMEOUT = "20 seconds";
+// Marketplaces Codex itself ships, as opposed to ones it fetches.
+const BUNDLED_MARKETPLACES = new Set(["openai-bundled", "openai-primary-runtime"]);
 
 export function codexInstalledPlugins(
   response: CodexSchema.V2PluginInstalledResponse,
@@ -22,12 +24,20 @@ export function codexInstalledPlugins(
       if (!plugin.installed) return [];
       const description = plugin.interface?.shortDescription?.trim();
       const version = plugin.localVersion ?? plugin.version;
+      const origin =
+        BUNDLED_MARKETPLACES.has(marketplace.name) ||
+        plugin.installPolicy === "INSTALLED_BY_DEFAULT"
+          ? "builtIn"
+          : plugin.interface?.developerName?.trim() === "OpenAI"
+            ? "official"
+            : undefined;
       return [
         {
           id: plugin.id,
           name: plugin.interface?.displayName?.trim() || plugin.name,
           ...(description ? { description } : {}),
           ...(version ? { version } : {}),
+          ...(origin ? { origin } : {}),
           enabled: plugin.enabled,
         },
       ];

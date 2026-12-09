@@ -243,6 +243,8 @@ export const AgentLibraryPlugin = Schema.Struct({
   name: TrimmedNonEmptyString,
   description: Schema.optionalKey(Schema.String),
   version: Schema.optionalKey(Schema.String),
+  /** `builtIn`: ships with the provider. `official`: made by the provider's vendor. */
+  origin: Schema.optionalKey(Schema.Literals(["builtIn", "official"])),
   enabled: Schema.Boolean,
   /** Skills the provider loads from it now; none while it's off. */
   skills: Schema.Array(TrimmedNonEmptyString),

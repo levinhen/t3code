@@ -12,6 +12,7 @@ import { Fragment } from "react";
 import { agentLibraryEnvironment } from "../../state/agentLibrary";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
@@ -170,7 +171,20 @@ function PluginRow({
   return (
     <SettingsRow
       className="ps-9 sm:ps-10"
-      title={plugin.name}
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 truncate">{plugin.name}</span>
+          {plugin.origin === "builtIn" ? (
+            <Badge size="sm" variant="secondary">
+              <T context="a plugin that ships with the agent">Built-in</T>
+            </Badge>
+          ) : plugin.origin === "official" ? (
+            <Badge size="sm" variant="info">
+              <T context="a plugin made by the agent's own vendor">Official</T>
+            </Badge>
+          ) : null}
+        </span>
+      }
       description={
         <>
           {plugin.description === undefined ? null : (

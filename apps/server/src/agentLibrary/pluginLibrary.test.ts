@@ -43,7 +43,17 @@ const setup = Effect.gen(function* () {
       "archive@local": [{ scope: "user", installPath: archive, version: "0.1.0" }],
       "team@corp": [{ scope: "project", projectPath: "/work", installPath: "/elsewhere" }],
       "review@market": [{ scope: "user", installPath: path.join(claude, "plugins", "review") }],
+      "lint@claude-plugins-official": [{ scope: "user", installPath: path.join(claude, "lint") }],
+      "slack@claude-plugins-official": [{ scope: "user", installPath: path.join(claude, "slack") }],
     },
+  });
+  yield* write(path.join(claude, "lint", ".claude-plugin", "plugin.json"), {
+    name: "lint",
+    author: { name: "Anthropic" },
+  });
+  yield* write(path.join(claude, "slack", ".claude-plugin", "plugin.json"), {
+    name: "slack",
+    author: { name: "Slack" },
   });
   yield* write(path.join(archive, ".claude-plugin", "plugin.json"), {
     name: "archive",
@@ -67,8 +77,15 @@ const setup = Effect.gen(function* () {
     });
   }
   yield* write(layout.antigravity.config, {
-    plugins: { swarm: { enabled: false }, "usage-monitor": { enabled: true } },
+    plugins: {
+      swarm: { enabled: false },
+      "usage-monitor": { enabled: true },
+      devtools: { installedFrom: { marketplace: "antigravity-plugins-official" } },
+    },
     userSettings: { theme: "dark" },
+  });
+  yield* write(path.join(gemini, "config", "plugins", "devtools", "plugin.json"), {
+    name: "devtools",
   });
   return { fs, path, layout, archive };
 });
@@ -120,7 +137,15 @@ describe("provider plugins", () => {
                 enabled: true,
                 skills: ["archive:summarize"],
               },
+              {
+                id: "lint@claude-plugins-official",
+                name: "lint",
+                origin: "official",
+                enabled: false,
+                skills: [],
+              },
               { id: "review@market", name: "review@market", enabled: false, skills: [] },
+              { id: "slack@claude-plugins-official", name: "slack", enabled: false, skills: [] },
             ],
           ],
           [
@@ -132,6 +157,7 @@ describe("provider plugins", () => {
             "antigravity",
             "ok",
             [
+              { id: "devtools", name: "devtools", origin: "official", enabled: true, skills: [] },
               {
                 id: "usage-monitor",
                 name: "Usage Monitor",
@@ -139,7 +165,7 @@ describe("provider plugins", () => {
                 enabled: true,
                 skills: [],
               },
-              { id: "swarm", name: "Swarm", enabled: false, skills: [] },
+              { id: "swarm", name: "Swarm", origin: "builtIn", enabled: false, skills: [] },
             ],
           ],
         ],
@@ -161,7 +187,11 @@ describe("provider plugins", () => {
       });
       const gemini = JSON.parse(yield* fs.readFileString(layout.antigravity.config));
       assert.deepEqual(gemini, {
-        plugins: { swarm: { enabled: true }, "usage-monitor": { enabled: false } },
+        plugins: {
+          swarm: { enabled: true },
+          "usage-monitor": { enabled: false },
+          devtools: { installedFrom: { marketplace: "antigravity-plugins-official" } },
+        },
         userSettings: { theme: "dark" },
       });
 
