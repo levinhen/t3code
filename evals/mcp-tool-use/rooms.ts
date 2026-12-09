@@ -18,7 +18,11 @@ import {
 } from "@t3tools/provider-core/server/roomDelivery";
 import * as Schema from "effect/Schema";
 
-import { buildRoomDigest, roomMessageLine } from "../../apps/server/src/room/roomDigest.ts";
+import {
+  buildRoomDigest,
+  roomMessageLine,
+  rosterLine,
+} from "../../apps/server/src/room/roomDigest.ts";
 
 const messageFields = {
   seq: Schema.Number,
@@ -58,6 +62,8 @@ export const RoomCaseSetup = Schema.Struct({
     Schema.Struct({
       handle: Schema.String,
       model: Schema.String,
+      /** The member's thread title. */
+      task: Schema.optional(Schema.String),
       workspace: Schema.String,
       writer: Schema.Boolean,
     }),
@@ -105,6 +111,16 @@ const toMessage = (message: RoomCaseMessage): RoomMessage => ({
   createdAt: "2026-11-30T00:00:00.000Z",
 });
 
+const rosterEntry = (member: RoomCaseSetup["members"][number]) => ({
+  threadId: threadOf(member.handle),
+  handle: member.handle,
+  displayName: null,
+  model: member.model,
+  ...(member.task === undefined ? {} : { task: member.task }),
+  workspace: member.workspace,
+  writer: member.writer,
+});
+
 /** The message T3 sends the member for this turn, or undefined for a private turn. */
 export const roomDeliveryPrompt = (room: RoomCaseSetup): string | undefined => {
   if (room.triggers === undefined) return undefined;
@@ -120,14 +136,7 @@ export const roomDeliveryPrompt = (room: RoomCaseSetup): string | undefined => {
     roomTitle: room.title,
     ...(room.family === undefined ? {} : { family: room.family }),
     you: { threadId: threadOf(room.you), handle: room.you },
-    roster: room.members.map((member) => ({
-      threadId: threadOf(member.handle),
-      handle: member.handle,
-      displayName: null,
-      model: member.model,
-      workspace: member.workspace,
-      writer: member.writer,
-    })),
+    roster: room.members.map(rosterEntry),
     notice: noticeOf(room),
     triggers: messages.filter((message) => room.triggers?.includes(message.seq)),
     visible,
@@ -181,7 +190,7 @@ export const roomResult = (
     return {
       room: room.title,
       you: `@${room.you}`,
-      members: room.members.map((member) => `@${member.handle}`),
+      members: room.members.map((member) => rosterLine(rosterEntry(member))),
       notice: noticeOf(room),
       messages: page.map((message) =>
         roomMessageLine(message, you, seq === undefined ? 2_000 : ROOM_MESSAGE_MAX_CHARS),

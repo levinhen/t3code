@@ -220,3 +220,16 @@ const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(TaskGroupStore, make);
+
+/** The caller's task group while it is open: a thread an agent starts there joins it. */
+export const openTaskGroupOf = Effect.fn("TaskGroupStore.openTaskGroupOf")(function* (
+  caller: { readonly taskGroupId?: TaskGroupId | null | undefined } | undefined,
+) {
+  const taskGroupId = caller?.taskGroupId;
+  const store = yield* Effect.serviceOption(TaskGroupStore);
+  if (taskGroupId == null || Option.isNone(store)) return undefined;
+  const group = yield* store.value
+    .getShell(taskGroupId)
+    .pipe(Effect.orElseSucceed(() => Option.none<OrchestrationTaskGroupShell>()));
+  return Option.isSome(group) && group.value.archivedAt === null ? taskGroupId : undefined;
+});

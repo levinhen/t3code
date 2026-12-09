@@ -15,7 +15,10 @@ Every top-level thread in the task group is a member with a handle such as `@cla
 A member keeps its handle as long as the room exists, and no other member ever gets it, so earlier
 messages always point at the right member. The room shows members by name; **Rename** in the
 member list gives one a name of your own without changing its handle. Add a member by moving a
-thread into the group, or with **Add a thread** in the room. Moving a thread out of the group
+thread into the group, or with **Add a thread** in the room. A new thread that an agent in the
+group starts joins the group, and so the room, too. Members know each other by handle, model and
+thread title, so a title that says what a thread works on helps them ask the right one; for work
+no member is on, they start a new thread instead. Moving a thread out of the group
 removes it; if it comes back, it keeps its handle but starts fresh and does not get what it missed.
 
 Settling a member's thread keeps it in the room but quiets it: it folds under **Settled** in the

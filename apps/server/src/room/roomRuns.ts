@@ -1,4 +1,11 @@
-import type { OrchestrationV2Run, OrchestrationV2ThreadShell, RunId } from "@t3tools/contracts";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2ThreadShell,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
+
+import type { RosterEntry } from "./roomDigest.ts";
 
 const LIVE_STATUSES: ReadonlySet<OrchestrationV2ThreadShell["status"]> = new Set([
   "queued",
@@ -25,6 +32,28 @@ export const checkoutKeyOf = (
 
 export const isWriter = (shell: Pick<OrchestrationV2ThreadShell, "interactionMode">) =>
   shell.interactionMode !== "plan";
+
+const workspaceOf = (shell: OrchestrationV2ThreadShell) =>
+  shell.worktreePath === null
+    ? "project checkout"
+    : `worktree ${shell.branch ?? shell.worktreePath.split("/").at(-1) ?? shell.worktreePath}`;
+
+/** A member as the reader `you` sees it in a roster. */
+export const rosterEntryOf = (
+  member: { readonly threadId: ThreadId; readonly handle: string; readonly displayName: string | null },
+  shell: OrchestrationV2ThreadShell,
+  you: { readonly threadId: ThreadId; readonly checkout: string | null },
+): RosterEntry => ({
+  threadId: member.threadId,
+  handle: member.handle,
+  displayName: member.displayName,
+  model: shell.modelSelection.model,
+  task: shell.title,
+  workspace: workspaceOf(shell),
+  sharesYourCheckout:
+    you.checkout !== null && member.threadId !== you.threadId && checkoutKeyOf(shell) === you.checkout,
+  writer: isWriter(shell),
+});
 
 type ContextRun = Pick<
   OrchestrationV2Run,

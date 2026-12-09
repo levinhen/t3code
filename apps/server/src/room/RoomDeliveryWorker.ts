@@ -20,7 +20,13 @@ import { assertTargetWithinLimits } from "../mcp/threadAccess.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { forkParked } from "../serverActivation.ts";
 import { buildRoomDigest, type RosterEntry } from "./roomDigest.ts";
-import { checkoutKeyOf, continuesRun, isMemberIdle, isWriter, needsReprime } from "./roomRuns.ts";
+import {
+  checkoutKeyOf,
+  continuesRun,
+  isMemberIdle,
+  needsReprime,
+  rosterEntryOf,
+} from "./roomRuns.ts";
 import * as RoomService from "./RoomService.ts";
 import * as RoomStore from "./RoomStore.ts";
 import * as RoomThreads from "./RoomThreads.ts";
@@ -45,11 +51,6 @@ export class RoomDeliveryWorker extends Context.Service<
     readonly sweep: Effect.Effect<void>;
   }
 >()("t3/room/RoomDeliveryWorker") {}
-
-const workspaceOf = (shell: OrchestrationV2ThreadShell) =>
-  shell.worktreePath === null
-    ? "project checkout"
-    : `worktree ${shell.branch ?? shell.worktreePath.split("/").at(-1) ?? shell.worktreePath}`;
 
 const make = Effect.gen(function* () {
   const rooms = yield* RoomService.RoomService;
@@ -443,18 +444,10 @@ const make = Effect.gen(function* () {
         return [];
       }
       return [
-        {
-          threadId: candidate.threadId,
-          handle: candidate.handle,
-          displayName: candidate.displayName,
-          model: candidateShell.modelSelection.model,
-          workspace: workspaceOf(candidateShell),
-          sharesYourCheckout:
-            memberCheckout !== null &&
-            candidate.threadId !== member.threadId &&
-            checkoutKeyOf(candidateShell) === memberCheckout,
-          writer: isWriter(candidateShell),
-        },
+        rosterEntryOf(candidate, candidateShell, {
+          threadId: member.threadId,
+          checkout: memberCheckout,
+        }),
       ];
     });
     const body = buildRoomDigest({

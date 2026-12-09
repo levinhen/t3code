@@ -54,7 +54,8 @@ import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as RoomStore from "./RoomStore.ts";
 import * as RoomThreads from "./RoomThreads.ts";
-import { isMemberIdle } from "./roomRuns.ts";
+import { rosterLine } from "./roomDigest.ts";
+import { checkoutKeyOf, isMemberIdle, rosterEntryOf } from "./roomRuns.ts";
 import { familyRoomId, familyRootId, type ConversationScope } from "./threadFamilyRoom.ts";
 
 export interface MemberPostInput {
@@ -763,21 +764,27 @@ const make = Effect.gen(function* () {
     const roomTitle = group?.title ?? "Room";
     const you = `@${member.handle}`;
     const roster = yield* store.listMembers(roomId).pipe(Effect.mapError(unavailable(roomId)));
+    const shellOf = (threadId: ThreadId) =>
+      threads.getShell(threadId).pipe(Effect.orElseSucceed(() => null));
+    const yourShell = yield* shellOf(input.threadId);
+    const reader = {
+      threadId: input.threadId,
+      checkout: yourShell === null ? null : checkoutKeyOf(yourShell),
+    };
     const members: Array<string> = [];
     for (const entry of roster) {
-      if (entry.threadId !== input.threadId) {
-        const entryShell = yield* threads
-          .getShell(entry.threadId)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (
-          entryShell !== null &&
-          entryShell.settledOverride === "settled" &&
-          isMemberIdle(entryShell)
-        ) {
-          continue;
-        }
+      const entryShell = entry.threadId === input.threadId ? yourShell : yield* shellOf(entry.threadId);
+      if (
+        entry.threadId !== input.threadId &&
+        entryShell !== null &&
+        entryShell.settledOverride === "settled" &&
+        isMemberIdle(entryShell)
+      ) {
+        continue;
       }
-      members.push(`@${entry.handle}`);
+      members.push(
+        entryShell === null ? `@${entry.handle}` : rosterLine(rosterEntryOf(entry, entryShell, reader)),
+      );
     }
     const notice = yield* requireNotice(roomId);
     if (input.seq !== undefined) {

@@ -65,7 +65,7 @@ it.effect(
       expect(yield* rooms.checkFamilyMember!(child)).toBe(true);
       expect(yield* rooms.checkFamilyMember!(peer)).toBe(false);
       const family = yield* rooms.readAsMember({ threadId: child, scope: "family" });
-      expect(family.members).toContain("@main");
+      expect(family.members).toContain('@main (task "main", gpt-6.2, shares your checkout, writer)');
       expect(family.members).toHaveLength(2);
       const request = yield* rooms.postAsMember({
         threadId: child,
@@ -611,16 +611,16 @@ describe("room deliveries", () => {
       expect(fake.deliveries(claude)).toHaveLength(1);
       expect(fake.deliveries(codex)).toHaveLength(1);
       expect(fake.deliveries(codex)[0]!.text).toContain(
-        "@claude (claude-opus-5-5, shares your checkout, writer)",
+        '@claude (task "thread-claude", claude-opus-5-5, shares your checkout, writer)',
       );
       expect(fake.deliveries(codex)[0]!.text).toContain(
-        "@gemini (gemini-4, shares your checkout, writer)",
+        '@gemini (task "thread-gemini", gemini-4, shares your checkout, writer)',
       );
     }).pipe(Effect.provide(layerFor(fake)));
   });
 
   it.effect(
-    "omits idle settled members from the digest roster and room_read, keeping active or triggering ones",
+    "omits idle settled members from the digest roster and room_read, and names what the rest work on",
     () => {
       const fake = makeFakeRoomThreads();
       fake.addGroup(room, "Room");
@@ -631,7 +631,7 @@ describe("room deliveries", () => {
         taskGroupId: room,
         model: "gemini-4",
       });
-      fake.addThread("thread-claude", {
+      const claude = fake.addThread("thread-claude", {
         taskGroupId: room,
         model: "claude-opus-5-5",
       });
@@ -640,20 +640,29 @@ describe("room deliveries", () => {
         const { rooms } = yield* services;
         yield* rooms.open({ roomId: room });
         for (const id of settledThreads) fake.setShell(id, { settledOverride: "settled" });
-        fake.setShell(settledBusy, { settledOverride: "settled" });
+        fake.setShell(settledBusy, { settledOverride: "settled", title: "Push MR-1" });
+        fake.setShell(claude, { title: "Review the auth middleware" });
         fake.userTurn(settledBusy, "finishing up");
 
         yield* userAsks(["codex"], "Check the branch.");
         yield* settle;
         const delivery = fake.deliveries(codex)[0]!.text;
-        expect(delivery).toContain("@claude (claude-opus-5-5, shares your checkout, writer)");
-        expect(delivery).toContain("@gemini-9 (gemini-4, shares your checkout, writer)");
+        expect(delivery).toContain(
+          '@claude (task "Review the auth middleware", claude-opus-5-5, shares your checkout, writer)',
+        );
+        expect(delivery).toContain(
+          '@gemini-9 (task "Push MR-1", gemini-4, shares your checkout, writer)',
+        );
         expect(delivery).not.toContain("@gemini (");
         expect(delivery).not.toContain("@gemini-8");
         expect(delivery).not.toContain(" …]");
 
         const read = yield* rooms.readAsMember({ threadId: codex });
-        expect(read.members).toEqual(["@claude", "@codex", "@gemini-9"]);
+        expect(read.members).toEqual([
+          '@claude (task "Review the auth middleware", claude-opus-5-5, shares your checkout, writer)',
+          '@codex (task "thread-codex", gpt-6.2, project checkout, writer)',
+          '@gemini-9 (task "Push MR-1", gemini-4, shares your checkout, writer)',
+        ]);
       }).pipe(Effect.provide(layerFor(fake)));
     },
   );

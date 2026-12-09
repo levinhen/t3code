@@ -13,7 +13,9 @@ import {
   type ModelSelection,
   type ProjectScript,
   type RuntimeMode,
+  type OrchestrationTaskGroupShell,
   type OrchestrationV2ThreadShell,
+  TaskGroupId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -36,6 +38,7 @@ import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as TaskGroupStore from "../../../orchestration-v2/TaskGroupStore.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as Project from "../../../project/ProjectService.ts";
@@ -71,6 +74,8 @@ const clientLaunchHarness = (input: {
   readonly refusedByCeiling?: true;
   /** A thread making the call, instead of a client. */
   readonly callerThread?: OrchestrationV2ThreadShell;
+  /** Task groups by id, with when each was completed. */
+  readonly taskGroups?: Readonly<Record<string, { readonly archivedAt: string | null }>>;
 }) => {
   const projectId = ProjectId.make("project:client-target");
   const modelSelection = {
@@ -202,6 +207,16 @@ const clientLaunchHarness = (input: {
       workspaceScanDirectory: Effect.succeed,
     }),
     Layer.mock(PeerForwarding.PeerForwarding)({}),
+    Layer.mock(TaskGroupStore.TaskGroupStore)({
+      getShell: (taskGroupId) => {
+        const group = input.taskGroups?.[taskGroupId];
+        return Effect.succeed(
+          group === undefined
+            ? Option.none()
+            : Option.some({ id: taskGroupId, ...group } as unknown as OrchestrationTaskGroupShell),
+        );
+      },
+    }),
     Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
       namedProjectsRoot: "/projects",
       isScratchProject: () => Effect.succeed(false),
@@ -447,6 +462,48 @@ it.effect("a worker launched by a thread starts with that thread's tool override
       .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
 
     expect(launched[0]?.toolOverrides).toEqual(toolOverrides);
+  }),
+);
+
+it.effect("a thread an agent launches joins the agent's task group while the group is open", () =>
+  Effect.gen(function* () {
+    const launchFrom = Effect.fn("test.launchFrom")(function* (taskGroupId: string | null) {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const { projectId, modelSelection, dependencies } = clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        taskGroups: { "group:open": { archivedAt: null }, "group:done": { archivedAt: "2026-12-01" } },
+        callerThread: {
+          id: ThreadId.make("thread:member"),
+          projectId: ProjectId.make("project:client-target"),
+          taskGroupId: taskGroupId === null ? null : TaskGroupId.make(taskGroupId),
+          modelSelection: {
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+            model: "claude-opus",
+          },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+          archivedAt: null,
+          deletedAt: null,
+        } as unknown as OrchestrationV2ThreadShell,
+      });
+      const toolkit = yield* ProjectToolkit.pipe(
+        Effect.provide(
+          McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(
+            Layer.provide(dependencies),
+          ),
+        ),
+      );
+      yield* toolkit
+        .handle("t3_thread_launch", { projectId, title: "Push MR-1", modelSelection })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+      return launched[0]?.taskGroupId;
+    });
+
+    expect(yield* launchFrom("group:open")).toBe("group:open");
+    expect(yield* launchFrom("group:done")).toBeUndefined();
+    expect(yield* launchFrom(null)).toBeUndefined();
   }),
 );
 

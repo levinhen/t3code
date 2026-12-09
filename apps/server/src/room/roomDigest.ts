@@ -11,7 +11,8 @@ import {
 } from "@t3tools/provider-core/server/roomDelivery";
 
 export const DIGEST_MAX_CHARS = 24_000;
-const HEADER_MAX_CHARS = 1_000;
+const HEADER_MAX_CHARS = 2_000;
+const TASK_MAX_CHARS = 60;
 const TRIGGER_MAX_CHARS = 4_000;
 const CHAIN_MAX_CHARS = 2_000;
 const REST_MAX_CHARS = 2_000;
@@ -23,6 +24,8 @@ export interface RosterEntry {
   /** The name the user gave it, if any. */
   readonly displayName: string | null;
   readonly model: string | null;
+  /** Its thread's title, which says what it works on. */
+  readonly task?: string;
   /** Where it works, such as "worktree feat/auth-ui" or "project checkout". */
   readonly workspace: string;
   readonly sharesYourCheckout?: boolean;
@@ -96,8 +99,15 @@ function pointerLine(message: RoomMessage, you: ThreadId): string {
   return `#${message.seq} ${authorLabel(message, you)} ${tagOf(message)}: (long; room_read seq:${message.seq})`;
 }
 
-function rosterLine(entry: RosterEntry): string {
+/** One member as others see it: `@codex "Docs" (task "Session expiry docs", gpt-6, writer)`. */
+export function rosterLine(entry: RosterEntry): string {
+  const chars = Array.from(entry.task?.trim() ?? "");
+  const task =
+    chars.length === 0
+      ? null
+      : `task "${escapeRoomText(chars.length > TASK_MAX_CHARS ? `${chars.slice(0, TASK_MAX_CHARS).join("")}…` : chars.join(""))}"`;
   const traits = [
+    task,
     entry.model,
     entry.sharesYourCheckout ? "shares your checkout" : entry.workspace,
     entry.writer ? "writer" : "read-only",
@@ -195,7 +205,7 @@ export function buildRoomDigest(input: DigestInput): string {
   const rules =
     input.family === true
       ? ROOM_RULES.split("\n")
-          .filter((line) => !line.includes("room_set_notice"))
+          .filter((line) => !line.includes("room_set_notice") && !line.includes("t3_thread_launch"))
           .join("\n")
       : ROOM_RULES;
   const fixed = [header, scopeRule, input.reprime ? rules : "", notice ?? "", footer, heading];
