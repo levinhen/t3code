@@ -424,19 +424,24 @@ const make = Effect.gen(function* () {
       input.wakes.map((wake) => wake.seq),
     );
     const notice = (yield* store.getNotice(member.roomId)) ?? { text: "", revision: 0 };
-    const checkouts = new Map<string, Array<string>>();
-    for (const candidate of input.roster) {
-      const candidateShell = input.shells.get(candidate.threadId);
-      if (candidateShell === undefined) continue;
-      const key = checkoutKeyOf(candidateShell);
-      checkouts.set(key, [...(checkouts.get(key) ?? []), candidate.handle]);
-    }
+    const memberShell = input.shells.get(member.threadId);
+    const memberCheckout = memberShell === undefined ? null : checkoutKeyOf(memberShell);
+    const triggerAuthors = new Set(
+      triggers.flatMap((message) =>
+        message.author.type === "agent" ? [message.author.threadId] : [],
+      ),
+    );
     const roster: Array<RosterEntry> = input.roster.flatMap((candidate) => {
       const candidateShell = input.shells.get(candidate.threadId);
       if (candidateShell === undefined) return [];
-      const sharing = (checkouts.get(checkoutKeyOf(candidateShell)) ?? []).filter(
-        (handle) => handle !== candidate.handle,
-      );
+      if (
+        candidate.threadId !== member.threadId &&
+        candidateShell.settledOverride === "settled" &&
+        isMemberIdle(candidateShell) &&
+        !triggerAuthors.has(candidate.threadId)
+      ) {
+        return [];
+      }
       return [
         {
           threadId: candidate.threadId,
@@ -444,7 +449,10 @@ const make = Effect.gen(function* () {
           displayName: candidate.displayName,
           model: candidateShell.modelSelection.model,
           workspace: workspaceOf(candidateShell),
-          sharesCheckoutWith: sharing,
+          sharesYourCheckout:
+            memberCheckout !== null &&
+            candidate.threadId !== member.threadId &&
+            checkoutKeyOf(candidateShell) === memberCheckout,
           writer: isWriter(candidateShell),
         },
       ];

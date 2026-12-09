@@ -610,9 +610,53 @@ describe("room deliveries", () => {
       yield* settle;
       expect(fake.deliveries(claude)).toHaveLength(1);
       expect(fake.deliveries(codex)).toHaveLength(1);
-      expect(fake.deliveries(codex)[0]!.text).toContain("shares checkout with @claude");
+      expect(fake.deliveries(codex)[0]!.text).toContain(
+        "@claude (claude-opus-5-5, shares your checkout, writer)",
+      );
+      expect(fake.deliveries(codex)[0]!.text).toContain(
+        "@gemini (gemini-4, shares your checkout, writer)",
+      );
     }).pipe(Effect.provide(layerFor(fake)));
   });
+
+  it.effect(
+    "omits idle settled members from the digest roster and room_read, keeping active or triggering ones",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Room");
+      const settledThreads = Array.from({ length: 8 }, (_, index) =>
+        fake.addThread(`thread-old-${index}`, { taskGroupId: room, model: "gemini-4" }),
+      );
+      const settledBusy = fake.addThread("thread-settled-busy", {
+        taskGroupId: room,
+        model: "gemini-4",
+      });
+      fake.addThread("thread-claude", {
+        taskGroupId: room,
+        model: "claude-opus-5-5",
+      });
+      const codex = fake.addThread("thread-codex", { taskGroupId: room });
+      return Effect.gen(function* () {
+        const { rooms } = yield* services;
+        yield* rooms.open({ roomId: room });
+        for (const id of settledThreads) fake.setShell(id, { settledOverride: "settled" });
+        fake.setShell(settledBusy, { settledOverride: "settled" });
+        fake.userTurn(settledBusy, "finishing up");
+
+        yield* userAsks(["codex"], "Check the branch.");
+        yield* settle;
+        const delivery = fake.deliveries(codex)[0]!.text;
+        expect(delivery).toContain("@claude (claude-opus-5-5, shares your checkout, writer)");
+        expect(delivery).toContain("@gemini-9 (gemini-4, shares your checkout, writer)");
+        expect(delivery).not.toContain("@gemini (");
+        expect(delivery).not.toContain("@gemini-8");
+        expect(delivery).not.toContain(" …]");
+
+        const read = yield* rooms.readAsMember({ threadId: codex });
+        expect(read.members).toEqual(["@claude", "@codex", "@gemini-9"]);
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
 
   it.effect(
     "joining revokes a guest link, and room history keeps blocking new ones after leaving",

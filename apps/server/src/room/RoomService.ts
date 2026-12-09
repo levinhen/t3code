@@ -54,6 +54,7 @@ import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as RoomStore from "./RoomStore.ts";
 import * as RoomThreads from "./RoomThreads.ts";
+import { isMemberIdle } from "./roomRuns.ts";
 import { familyRoomId, familyRootId, type ConversationScope } from "./threadFamilyRoom.ts";
 
 export interface MemberPostInput {
@@ -762,7 +763,22 @@ const make = Effect.gen(function* () {
     const roomTitle = group?.title ?? "Room";
     const you = `@${member.handle}`;
     const roster = yield* store.listMembers(roomId).pipe(Effect.mapError(unavailable(roomId)));
-    const members = roster.map((entry) => `@${entry.handle}`);
+    const members: Array<string> = [];
+    for (const entry of roster) {
+      if (entry.threadId !== input.threadId) {
+        const entryShell = yield* threads
+          .getShell(entry.threadId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (
+          entryShell !== null &&
+          entryShell.settledOverride === "settled" &&
+          isMemberIdle(entryShell)
+        ) {
+          continue;
+        }
+      }
+      members.push(`@${entry.handle}`);
+    }
     const notice = yield* requireNotice(roomId);
     if (input.seq !== undefined) {
       const message =

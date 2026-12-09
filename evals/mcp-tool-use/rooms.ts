@@ -126,7 +126,6 @@ export const roomDeliveryPrompt = (room: RoomCaseSetup): string | undefined => {
       displayName: null,
       model: member.model,
       workspace: member.workspace,
-      sharesCheckoutWith: [],
       writer: member.writer,
     })),
     notice: noticeOf(room),

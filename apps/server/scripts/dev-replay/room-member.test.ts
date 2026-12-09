@@ -39,7 +39,6 @@ const roster = (threadId: ThreadId, handle: string) => ({
   displayName: null,
   model: "Showcase",
   workspace: "project checkout",
-  sharesCheckoutWith: [],
   writer: true,
 });
 const task = message(1, "user", { mentions: ["claude"], text: "@claude Draft the intro." });
@@ -67,7 +66,10 @@ describe("roomMemberAction", () => {
     expect(toAlpha?.calls).toEqual([
       {
         tool: "room_set_notice",
-        args: { text: "Task from #1. @claude drafts; @codex reviews the draft.", expectedRevision: 1 },
+        args: {
+          text: "Task from #1. @claude drafts; @codex reviews the draft.",
+          expectedRevision: 1,
+        },
       },
       {
         tool: "room_post",

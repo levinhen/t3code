@@ -47,7 +47,6 @@ const base: DigestInput = {
       displayName: null,
       model: "Opus 5.5",
       workspace: "project checkout",
-      sharesCheckoutWith: [],
       writer: true,
     },
     {
@@ -56,7 +55,6 @@ const base: DigestInput = {
       displayName: null,
       model: "GPT-6.2",
       workspace: "worktree feat/auth",
-      sharesCheckoutWith: [],
       writer: true,
     },
   ],
@@ -187,6 +185,46 @@ describe("buildRoomDigest", () => {
     });
     expect(digest).toContain(ROOM_RULES);
     expect(digest).toContain("#2 @codex (you) [notify]: Pushed feat/auth.");
+  });
+
+  it("marks peers sharing the recipient's checkout without repeating peer lists", () => {
+    const gemini = ThreadId.make("thread-gemini");
+    const digest = buildRoomDigest({
+      ...base,
+      roster: [
+        {
+          threadId: claude,
+          handle: "claude",
+          displayName: null,
+          model: "Opus 5.5",
+          workspace: "project checkout",
+          sharesYourCheckout: true,
+          writer: true,
+        },
+        {
+          threadId: gemini,
+          handle: "gemini",
+          displayName: null,
+          model: "Gemini 4",
+          workspace: "project checkout",
+          sharesYourCheckout: true,
+          writer: true,
+        },
+        {
+          threadId: codex,
+          handle: "codex",
+          displayName: null,
+          model: "GPT-6.2",
+          workspace: "project checkout",
+          writer: true,
+        },
+      ],
+      triggers: [goal],
+      visible: [goal],
+    });
+    expect(digest).toContain(
+      "Members: @claude (Opus 5.5, shares your checkout, writer), @gemini (Gemini 4, shares your checkout, writer), user.",
+    );
   });
 
   it("cannot close a provider's prompt wrapper", () => {

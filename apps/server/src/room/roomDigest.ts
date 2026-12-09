@@ -25,7 +25,7 @@ export interface RosterEntry {
   readonly model: string | null;
   /** Where it works, such as "worktree feat/auth-ui" or "project checkout". */
   readonly workspace: string;
-  readonly sharesCheckoutWith: ReadonlyArray<string>;
+  readonly sharesYourCheckout?: boolean;
   readonly writer: boolean;
 }
 
@@ -99,9 +99,7 @@ function pointerLine(message: RoomMessage, you: ThreadId): string {
 function rosterLine(entry: RosterEntry): string {
   const traits = [
     entry.model,
-    entry.sharesCheckoutWith.length > 0
-      ? `shares checkout with ${entry.sharesCheckoutWith.map((handle) => `@${handle}`).join(", ")}`
-      : entry.workspace,
+    entry.sharesYourCheckout ? "shares your checkout" : entry.workspace,
     entry.writer ? "writer" : "read-only",
   ].filter((trait): trait is string => trait !== null && trait.length > 0);
   const name = entry.displayName === null ? "" : ` "${escapeRoomText(entry.displayName)}"`;
