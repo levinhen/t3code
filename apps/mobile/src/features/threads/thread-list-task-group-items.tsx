@@ -1,5 +1,6 @@
 import { AuthOrchestrationOperateScope, TaskGroupColor } from "@t3tools/contracts";
 import type { MenuAction } from "@react-native-menu/menu";
+import { useNavigation } from "@react-navigation/native";
 import { msg, part, plural, useGT, useMessages, type Msg } from "gt-react-native";
 import { memo, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -12,6 +13,7 @@ import { m } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import type { EnvironmentTaskGroupShell } from "../../state/taskGroups";
+import { openRoom } from "../rooms/room-navigation";
 import {
   completeTaskGroup,
   confirmUngroupTaskGroup,
@@ -151,6 +153,9 @@ function groupMenuActions(
   resolve: ReturnType<typeof useMessages>,
 ): MenuAction[] {
   return [
+    ...(group.room == null
+      ? []
+      : [{ id: "room", title: gt`Open room`, image: "bubble.left.and.bubble.right" }]),
     { id: "rename", title: gt`Rename task group`, image: "square.and.pencil" },
     { id: "regenerate", title: gt`Regenerate name`, image: "arrow.clockwise" },
     {
@@ -182,7 +187,12 @@ function groupMenuActions(
   ];
 }
 
-function runGroupMenuAction(group: EnvironmentTaskGroupShell, event: string) {
+function runGroupMenuAction(
+  group: EnvironmentTaskGroupShell,
+  event: string,
+  navigation: Parameters<typeof openRoom>[0],
+) {
+  if (event === "room") return openRoom(navigation, group.environmentId, group.id);
   const color = TaskGroupColor.literals.find((candidate) => event === `color:${candidate}`);
   if (color !== undefined) return setTaskGroupColor(group, color);
   if (event === "rename") return renameTaskGroup(group);
@@ -198,12 +208,13 @@ const TaskGroupHeaderRow = memo(function TaskGroupHeaderRow(props: {
 }) {
   const gt = useGT();
   const resolve = useMessages();
+  const navigation = useNavigation();
   const { group, collapsed, memberCount, dot, groupKey } = props.item;
   const canOperate = useEnvironmentScope(group.environmentId, AuthOrchestrationOperateScope);
   const colors = COLORS[group.color];
   const actions = canOperate ? groupMenuActions(group, gt, resolve) : [];
   const onPressAction = ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) =>
-    runGroupMenuAction(group, nativeEvent.event);
+    runGroupMenuAction(group, nativeEvent.event, navigation);
   const countLabel = gt`${plural(
     { count: memberCount },
     { one: part`${{ count: memberCount }} thread`, other: part`${{ count: memberCount }} threads` },
