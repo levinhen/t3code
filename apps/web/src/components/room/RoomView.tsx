@@ -9,6 +9,7 @@ import {
   roomMemberStatus,
   type RoomMemberRuns,
 } from "@t3tools/client-runtime/state/room-timeline";
+import { roomSpeakerLabel } from "@t3tools/client-runtime/state/room-presentation";
 import { mergeRoomHistory, type RoomViewState } from "@t3tools/client-runtime/state/rooms";
 import {
   AuthOrchestrationOperateScope,
@@ -72,7 +73,6 @@ import {
   type RoomModelCandidate,
   type RoomSpeaker,
   roomInviteTitle,
-  roomSpeakerLabel,
   roomSpeakerModelName,
   taskGroupFolderPath,
 } from "./room.logic";

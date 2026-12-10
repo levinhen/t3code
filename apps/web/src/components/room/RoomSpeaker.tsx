@@ -1,14 +1,10 @@
+import { roomSpeakerLabel, roomTitlePrefix } from "@t3tools/client-runtime/state/room-presentation";
 import { useGT } from "gt-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import {
-  type RoomModelCandidate,
-  type RoomSpeaker,
-  roomSpeakerLabel,
-  roomTitlePrefix,
-} from "./room.logic";
+import { type RoomModelCandidate, type RoomSpeaker } from "./room.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 // Literal class names, so Tailwind finds them. Ordered so the first members differ the most.

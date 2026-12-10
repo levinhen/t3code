@@ -1,4 +1,8 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import {
+  roomMemberStatusLabel,
+  rosterFoldsMember,
+} from "@t3tools/client-runtime/state/room-presentation";
 import type { RoomMemberStatus } from "@t3tools/client-runtime/state/room-timeline";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -21,7 +25,7 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { AddRoomMemberDialog } from "./AddRoomMemberDialog";
-import { roomMemberStatusLabel, rosterFoldsMember, type RoomSpeaker } from "./room.logic";
+import type { RoomSpeaker } from "./room.logic";
 import { RoomAvatar, roomNameColor } from "./RoomSpeaker";
 
 export interface RoomRosterMember {

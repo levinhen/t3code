@@ -6,8 +6,13 @@ workspace, permissions and history.
 
 Turn on **Settings → Threads → Rooms** on the server, and every new task group starts with room
 chat on. For a group made before that, or one whose room you closed, open its menu in the sidebar
-and choose **Turn on room chat**; **New room** in the command palette starts an empty one. Rooms
-are on web and desktop; the mobile app does not show them yet.
+and choose **Turn on room chat**; **New room** in the command palette starts an empty one.
+
+In the mobile app, choose **Open room** in a thread's header menu when its task group has room
+chat. There you can read and send messages, edit the notice, and rename members. Adding models or
+threads, attaching files, changing the wake budget, the shared folder, and answering members'
+approvals and questions from the room are on web and desktop only; answer those in the member's
+own thread.
 
 ## Members
 

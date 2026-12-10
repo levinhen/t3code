@@ -1,6 +1,6 @@
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, EnvironmentId, type TaskGroupId } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -25,6 +25,7 @@ import {
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
 import { useProjectNotesAction } from "../projects/project-notes-entry";
+import { useOpenRoomAction } from "../rooms/useOpenRoomAction";
 
 export function ThreadHeader(props: {
   readonly title: string;
@@ -37,6 +38,7 @@ export function ThreadHeader(props: {
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
   readonly project?: EnvironmentProject | null;
+  readonly taskGroupId?: TaskGroupId | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -84,6 +86,8 @@ export function ThreadHeader(props: {
       },
     });
   }
+  const roomAction = useOpenRoomAction(environmentId, props.taskGroupId);
+  if (roomAction !== null) actions.push(roomAction);
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (

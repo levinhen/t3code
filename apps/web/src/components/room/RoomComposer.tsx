@@ -1,4 +1,10 @@
 import {
+  composerAudience,
+  matchesMentionQuery,
+  mentionQueryAt,
+  roomSpeakerLabel,
+} from "@t3tools/client-runtime/state/room-presentation";
+import {
   type ChatAttachment,
   ChatAttachmentId,
   type EnvironmentId,
@@ -41,14 +47,10 @@ import { ComposerBanner } from "../chat/ComposerBanner";
 import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import {
-  composerAudience,
-  matchesMentionQuery,
-  mentionQueryAt,
   type RoomComposerInvite,
   type RoomModelCandidate,
   type RoomSpeaker,
   roomInviteFor,
-  roomSpeakerLabel,
 } from "./room.logic";
 import {
   ROOM_MENTION_NODE,

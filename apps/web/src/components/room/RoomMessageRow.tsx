@@ -1,3 +1,8 @@
+import {
+  roomRequestStateLabel,
+  roomSpeakerLabel,
+  roomSystemText,
+} from "@t3tools/client-runtime/state/room-presentation";
 import type { RoomRequestRecipient } from "@t3tools/client-runtime/state/room-timeline";
 import {
   type EnvironmentId,
@@ -15,12 +20,7 @@ import { formatShortTimestamp } from "~/timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import {
-  type RoomSpeaker,
-  roomRequestStateLabel,
-  roomSpeakerLabel,
-  roomSystemText,
-} from "./room.logic";
+import type { RoomSpeaker } from "./room.logic";
 import { RoomMessageAttachments } from "./RoomAttachments";
 import { RoomMentionPill } from "./RoomSpeaker";
 

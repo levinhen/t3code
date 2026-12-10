@@ -1347,6 +1347,7 @@ function ThreadRouteContent(
               onOpenFilesInspector={handleOpenFilesInspector}
               onReturnToThread={props.onReturnToThread}
               project={selectedThreadProject}
+              taskGroupId={selectedThread.taskGroupId}
             />
           )
         }
