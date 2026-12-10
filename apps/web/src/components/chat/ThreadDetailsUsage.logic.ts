@@ -1,6 +1,5 @@
 import {
   EnvironmentId,
-  type OrchestrationV2ContextBreakdown,
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageLimits,
@@ -120,49 +119,7 @@ export function poolSources(window: LimitPoolWindow) {
   return { hubs: [...new Set(hubs)], signedIn };
 }
 
-export type ContextBreakdownRowId = keyof OrchestrationV2ContextBreakdown | "messages" | "free";
-
-export interface ContextBreakdownRow {
-  readonly id: ContextBreakdownRowId;
-  readonly tokens: number;
-  /** Share of the window, or of the used tokens when the window is unknown, from 0 to 1. */
-  readonly share: number;
-}
-
-const CONTEXT_BREAKDOWN_ORDER = [
-  "systemPrompt",
-  "systemTools",
-  "mcpTools",
-  "customAgents",
-  "memoryFiles",
-  "skills",
-] as const satisfies ReadonlyArray<keyof OrchestrationV2ContextBreakdown>;
-
-/**
- * The breakdown's fixed rows, then messages as the rest of the used tokens, then free space.
- * Null when the fixed rows outgrow the usage, as after a clear, since they no longer describe it.
- */
-export function contextBreakdownRows(
-  usedTokens: number,
-  maxTokens: number | null,
-  breakdown: OrchestrationV2ContextBreakdown | null,
-): readonly ContextBreakdownRow[] | null {
-  if (breakdown === null) return null;
-  const fixed = CONTEXT_BREAKDOWN_ORDER.flatMap((id) => {
-    const tokens = breakdown[id] ?? 0;
-    return tokens > 0 ? [{ id, tokens }] : [];
-  });
-  const fixedTokens = fixed.reduce((total, row) => total + row.tokens, 0);
-  if (fixed.length === 0 || fixedTokens > usedTokens) return null;
-  const rows: Array<Omit<ContextBreakdownRow, "share">> = [
-    ...fixed,
-    { id: "messages", tokens: usedTokens - fixedTokens },
-  ];
-  if (maxTokens !== null && maxTokens > usedTokens) {
-    rows.push({ id: "free", tokens: maxTokens - usedTokens });
-  }
-  const whole = maxTokens !== null && maxTokens >= usedTokens ? maxTokens : usedTokens;
-  return rows
-    .filter((row) => row.tokens > 0)
-    .map((row) => ({ ...row, share: whole > 0 ? row.tokens / whole : 0 }));
-}
+export {
+  contextBreakdownRows,
+  type ContextBreakdownRowId,
+} from "@t3tools/client-runtime/state/context-usage";

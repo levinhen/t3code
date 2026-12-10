@@ -109,6 +109,8 @@ import {
 } from "./composerSendPresentation";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
+import { ComposerContextRing } from "./ComposerContextRing";
+import { type ComposerUsage, ComposerUsageGauge } from "./ComposerUsageGauge";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
 import { useComposerCommandMenu } from "./use-composer-command-menu";
@@ -194,6 +196,7 @@ export interface ThreadComposerProps {
     stillSendable?: () => boolean,
   ) => Promise<MessageId | null>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
+  readonly usage?: ComposerUsage;
   readonly canSwitchProvider: boolean;
   readonly onHeightChange?: (height: number) => void;
   readonly onEditorFocusChange?: (focused: boolean) => void;
@@ -1071,6 +1074,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   {compactControl}
                   {modelControl}
                 </Animated.View>
+                {props.usage ? (
+                  <ComposerUsageGauge
+                    size={usesLargeControls ? "large" : "regular"}
+                    selection={currentModelSelection}
+                    serverConfig={props.serverConfig}
+                    context={props.usage.context}
+                    onPress={props.usage.onToggle}
+                  />
+                ) : null}
                 <ComposerDictationStartAction
                   ref={dictationStartRef}
                   size={usesLargeControls ? "large" : "regular"}
@@ -1106,6 +1118,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     onSend={handleSend}
                   />
                 )}
+                <ComposerContextRing
+                  size={usesLargeControls ? "large" : "regular"}
+                  usedPercent={
+                    !showStopAction && showResumeAction ? null : (props.usage?.sendPercent ?? null)
+                  }
+                />
               </View>
             </ComposerDictationDraftContent>
           </View>

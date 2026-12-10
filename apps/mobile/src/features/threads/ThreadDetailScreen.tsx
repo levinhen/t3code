@@ -38,6 +38,7 @@ import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { HandoffEndpoints } from "@t3tools/client-runtime/handoff";
+import type { ThreadContextUsage } from "@t3tools/client-runtime/state/context-usage";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import {
   childThreadInputsTitle,
@@ -272,6 +273,9 @@ export interface ThreadDetailScreenProps {
   readonly isCompacting: boolean;
   /** Set while the next send compacts the thread first. */
   readonly compactBeforeSend?: ThreadComposerProps["compactBeforeSend"];
+  readonly contextUsage?: ThreadContextUsage | null;
+  /** The context share the next send carries; null when it starts a fresh context. */
+  readonly contextSendPercent?: number | null;
   readonly creationState:
     | {
         readonly kind: "preparing";
@@ -1077,6 +1081,16 @@ function ThreadDetailBody(
           },
     );
   const dismissUsageLimits = () => setUsageLimitsPanel(null);
+  const usagePanelContext =
+    usageLimitsPanel !== null && usageLimitsPanel.key === usageLimitsKey
+      ? (props.contextUsage ?? null)
+      : null;
+  const toggleUsagePanel = () =>
+    setUsageLimitsPanel((current) =>
+      current !== null && current.key === usageLimitsKey
+        ? null
+        : { key: usageLimitsKey, threadKey: selectedThreadKey, now: Date.now() },
+    );
   // Late sends clear only their originating thread's limits panel.
   const clearUsageLimitsFor = (threadKey: string) =>
     setUsageLimitsPanel((current) =>
@@ -1154,7 +1168,8 @@ function ThreadDetailBody(
   // The usage panel stacks with the composer and any approval card, so it gets
   // whatever room they leave below the header. Measured only while it is open
   // so typing in the composer does not re-render the screen.
-  const usageLimitsOpen = usageLimitsReport !== null && activeUserInputRequestId === null;
+  const usageLimitsOpen =
+    (usageLimitsReport !== null || usagePanelContext !== null) && activeUserInputRequestId === null;
   const [usageLimitsLayout, setUsageLimitsLayout] = useState({ overlay: 0, panel: 0 });
   const handleComposerOverlayLayout = (event: LayoutChangeEvent) => {
     if (!questionInFlow) onComposerLayout(event);
@@ -1843,7 +1858,7 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    {usageLimitsReport && activeUserInputRequestId === null ? (
+                    {usageLimitsOpen ? (
                       <Animated.View
                         className="shrink-0 px-4"
                         style={{ paddingBottom: USAGE_LIMITS_PANEL_GAP }}
@@ -1853,6 +1868,7 @@ function ThreadDetailBody(
                       >
                         <ComposerUsageLimits
                           report={usageLimitsReport}
+                          context={usagePanelContext}
                           environmentId={props.environmentId}
                           maxHeight={usageLimitsMaxHeight}
                           onClose={dismissUsageLimits}
@@ -2073,6 +2089,11 @@ function ThreadDetailBody(
                         onResumeQueue={props.onResumeQueue}
                         onSendMessage={handleSendMessage}
                         onShowUsageLimits={showUsageLimits}
+                        usage={{
+                          context: props.contextUsage ?? null,
+                          sendPercent: props.contextSendPercent ?? null,
+                          onToggle: toggleUsagePanel,
+                        }}
                         canSwitchProvider={props.canSwitchThreadProvider}
                         onHeightChange={handleComposerHeightChange}
                         onEditorFocusChange={handleOwnedInputFocusChange}

@@ -6,6 +6,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { readEnvironmentScope } from "./session";
 import { useAtomValue } from "@effect/atom-react";
 import { compactBeforeSendTokens } from "@t3tools/client-runtime/state/context-window";
+import { deriveThreadContextUsage } from "@t3tools/client-runtime/state/context-usage";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import {
   runStopRequested,
@@ -488,6 +489,10 @@ export function useThreadComposerState(input: {
     selectedDraft.freshContext === true
       ? null
       : resumeCompactionTokens(modelSelection, "", new Date(nowMinuteMs).toISOString());
+  const contextUsage = deriveThreadContextUsage(
+    selectedThreadProjection?.projection ?? null,
+    selectedThreadVisibleTurnItems,
+  );
   const fullHistoryThreadKeys = useAtomValue(fullHistoryThreadKeysAtom);
   const keepFullHistory =
     selectedThreadKey !== null && fullHistoryThreadKeys[selectedThreadKey] === true;
@@ -1062,6 +1067,12 @@ export function useThreadComposerState(input: {
             keepFullHistory,
             toggleKeepFullHistory: () => setKeepFullHistory(selectedThreadKey, !keepFullHistory),
           },
+    contextUsage,
+    // Neither a handoff destination nor the fresh session armed by /clear inherits the context.
+    contextSendPercent:
+      pendingHandoff === null && selectedDraft.freshContext !== true
+        ? (contextUsage?.usedPercent ?? null)
+        : null,
     composerDraftKey,
     followUpBehavior,
     canSteerActiveTurn,

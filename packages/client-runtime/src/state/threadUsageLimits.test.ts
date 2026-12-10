@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { tightestThreadLimit } from "./ComposerUsageLimitsIndicator.logic";
+import { tightestThreadLimit } from "./threadUsageLimits.ts";
 
 const now = Date.parse("2026-12-07T12:00:00.000Z");
 const checkedAt = "2026-12-07T11:59:00.000Z";

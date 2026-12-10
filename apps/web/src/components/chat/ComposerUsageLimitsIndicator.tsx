@@ -13,7 +13,7 @@ import { cn } from "../../lib/utils";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
-import { tightestThreadLimit } from "./ComposerUsageLimitsIndicator.logic";
+import { tightestThreadLimit } from "@t3tools/client-runtime/state/thread-usage-limits";
 import { limitTone, ThreadDetailsUsage } from "./ThreadDetailsUsage";
 
 /** The room left in the selected provider's tightest limit; opens the thread details limit rows. */

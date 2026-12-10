@@ -1,4 +1,5 @@
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
+import type { ThreadContextUsage } from "@t3tools/client-runtime/state/context-usage";
 import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
@@ -6,19 +7,30 @@ import { Pressable, ScrollView, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { AccountLimits, ResetCredits } from "../usage/UsageLimitsSection";
+import { ComposerContextSection } from "./ComposerContextSection";
+
+const NO_LIMITS: UsageLimitsReport = {
+  createdAt: new Date(0).toISOString(),
+  accounts: [],
+  notices: [],
+};
 
 export function ComposerUsageLimits({
-  report,
+  report: limitsReport,
+  context = null,
   environmentId,
   maxHeight,
   onClose,
 }: {
-  readonly report: UsageLimitsReport;
+  readonly report: UsageLimitsReport | null;
+  /** The thread's context, shown above its limits. */
+  readonly context?: ThreadContextUsage | null;
   readonly environmentId: EnvironmentId;
   readonly maxHeight: number;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const report = limitsReport ?? NO_LIMITS;
   const now = Date.parse(report.createdAt);
   const close = (
     <Pressable
@@ -34,6 +46,7 @@ export function ComposerUsageLimits({
   return (
     <View className="overflow-hidden rounded-[20px] border-continuous bg-card">
       <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ maxHeight }}>
+        {context ? <ComposerContextSection usage={context} trailing={close} /> : null}
         {report.accounts.map((account, index) => {
           const resetCreditInput =
             account.resetCreditInput ??
@@ -43,7 +56,7 @@ export function ComposerUsageLimits({
             <AccountLimits
               key={account.id}
               dense
-              first={index === 0}
+              first={index === 0 && !context}
               driver={account.driver}
               accentColor={account.accentColor}
               label={driverLabel}
@@ -58,7 +71,7 @@ export function ComposerUsageLimits({
               detail={account.plan}
               limits={account.limits}
               now={now}
-              trailing={index === 0 ? close : undefined}
+              trailing={index === 0 && !context ? close : undefined}
               footer={
                 resetCreditInput && account.limits.resetCredits ? (
                   <ResetCredits
@@ -73,12 +86,14 @@ export function ComposerUsageLimits({
             />
           );
         })}
-        {report.accounts.length === 0 ? (
-          <View className="flex-row items-center gap-3 px-4 pt-3">
+        {report.accounts.length === 0 && (!context || report.notices.length > 0) ? (
+          <View
+            className={`flex-row items-center gap-3 px-4 pt-3 ${context ? "border-t border-border-subtle" : ""}`}
+          >
             <Text className="min-w-0 flex-1 text-base text-foreground">
               <T>Usage limits</T>
             </Text>
-            {close}
+            {context ? null : close}
           </View>
         ) : null}
         {report.notices.map((notice) => (
