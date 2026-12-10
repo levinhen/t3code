@@ -37,6 +37,11 @@ import {
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import type { PendingUserInput } from "../../lib/threadActivity";
+import {
+  UserInputTranslateButton,
+  UserInputTranslationStatus,
+  useUserInputTranslation,
+} from "./TurnTranslation";
 
 export interface PendingUserInputCardProps {
   readonly environmentId: EnvironmentId;
@@ -127,6 +132,11 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const canRespond = props.pendingUserInput.responseCapability !== "not_resumable";
   const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
   const responseDisabled = !canRespond || isResponding;
+  const translation = useUserInputTranslation(
+    props.environmentId,
+    props.threadId,
+    props.pendingUserInput.questions,
+  );
   const setDirection = markdownProseDirection(
     props.pendingUserInput.questions
       .flatMap((question) => [
@@ -134,6 +144,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         question.question,
         ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
       ])
+      .map(translation.text)
       .join(" "),
   );
 
@@ -264,6 +275,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
             />
           </View>
         </Pressable>
+        <UserInputTranslateButton translation={translation} />
         {stopButton}
       </View>
       <ScrollView
@@ -289,12 +301,12 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
             <View key={question.id} className="gap-2 pt-1">
               <Text
                 className="font-t3-bold text-xs uppercase tracking-[1px] text-foreground-muted"
-                style={proseDirectionStyle(question.header, setDirection)}
+                style={proseDirectionStyle(translation.text(question.header), setDirection)}
               >
-                {question.header}
+                {translation.text(question.header)}
               </Text>
               <QuestionText
-                markdown={question.question}
+                markdown={translation.text(question.question)}
                 environmentId={props.environmentId}
                 threadId={props.threadId}
                 workspaceRoot={props.workspaceRoot}
@@ -306,7 +318,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                   const optionValue = option.value ?? option.label.trim();
                   const selected = isPendingUserInputOptionSelected(question, draft, optionValue);
                   const description =
-                    option.description !== option.label ? option.description : undefined;
+                    option.description !== option.label && option.description
+                      ? translation.text(option.description)
+                      : undefined;
                   return (
                     <View key={optionValue} className="gap-1.5">
                       <Pressable
@@ -331,9 +345,12 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                               "font-t3-bold text-sm",
                               selected ? "text-foreground" : "text-foreground-secondary",
                             )}
-                            style={proseDirectionStyle(option.label, setDirection)}
+                            style={proseDirectionStyle(
+                              translation.text(option.label),
+                              setDirection,
+                            )}
                           >
-                            {option.label}
+                            {translation.text(option.label)}
                           </Text>
                           {description ? (
                             <Text
@@ -378,6 +395,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
             </View>
           );
         })}
+        <UserInputTranslationStatus translation={translation} />
       </ScrollView>
       <Button
         label={gt`Submit answers`}

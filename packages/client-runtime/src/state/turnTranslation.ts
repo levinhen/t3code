@@ -6,6 +6,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -65,6 +66,42 @@ export function isWrittenIn(text: string, locale: string): boolean {
   return native > 0 && native >= (prose.match(/\p{Script=Latin}+/gu)?.length ?? 0);
 }
 
+/** What a question card shows, each text once: headers, questions, and option labels and descriptions. */
+export function userInputTranslationTexts(
+  questions: ReadonlyArray<{
+    readonly header: string;
+    readonly question: string;
+    readonly options: ReadonlyArray<{
+      readonly label: string;
+      readonly description?: string | undefined;
+    }>;
+  }>,
+): string[] {
+  const texts = questions.flatMap((question) => [
+    question.header,
+    question.question,
+    ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
+  ]);
+  return [...new Set(texts.map((text) => text.trim()).filter((text) => text.length > 0))];
+}
+
+export interface UserInputTranslation {
+  readonly translator: string | undefined;
+  /** Keyed by the trimmed original text. */
+  readonly translations: ReadonlyMap<string, string>;
+}
+
+/** The model merged or split a question card's texts, so none can be shown in place. */
+export class UserInputTranslationMergedError extends Schema.TaggedError<UserInputTranslationMergedError>()(
+  "UserInputTranslationMergedError",
+  {},
+) {}
+
+const NO_USER_INPUT_TRANSLATION: UserInputTranslation = {
+  translator: undefined,
+  translations: new Map(),
+};
+
 /**
  * Translations of whole turns, asked for one turn at a time and kept in memory only, so a reload
  * asks again.
@@ -108,6 +145,37 @@ export function createTurnTranslationAtoms<R, E>(
         .pipe(Effect.ensuring(Effect.sync(() => rereadUsage(get.registry, environmentId)))),
     ).pipe(Atom.setIdleTTL(10 * 60_000));
   });
+  const userInputFamily = Atom.family((key: string) => {
+    const [environmentId, targetLocale, texts] = JSON.parse(key) as [
+      EnvironmentId,
+      string,
+      ReadonlyArray<string>,
+    ];
+    return Atom.make((get) =>
+      texts.length === 0
+        ? Effect.succeed(NO_USER_INPUT_TRANSLATION)
+        : translate.run(get.registry, { environmentId, input: { texts, targetLocale } }).pipe(
+            Effect.ensuring(Effect.sync(() => rereadUsage(get.registry, environmentId))),
+            Effect.flatMap(({ texts: translated, translator }) =>
+              translated?.length === texts.length
+                ? Effect.succeed<UserInputTranslation>({
+                    translator,
+                    translations: new Map(
+                      texts.map((text, index) => [text, translated[index] ?? text]),
+                    ),
+                  })
+                : Effect.fail(new UserInputTranslationMergedError()),
+            ),
+          ),
+    ).pipe(Atom.setIdleTTL(10 * 60_000));
+  });
+  /** Each text of a question card translated on its own, so the card shows them in place. */
+  const userInputAtom = (
+    environmentId: EnvironmentId,
+    targetLocale: string,
+    texts: ReadonlyArray<string>,
+  ) => userInputFamily(JSON.stringify([environmentId, targetLocale, texts]));
+
   /**
    * One agent message, translated once something shows it, for threads that translate as they go.
    * A row that scrolls back in reads it again; the server keeps it for reloads and other devices.
@@ -175,11 +243,11 @@ export function createTurnTranslationAtoms<R, E>(
     return isAtomCommandInterrupted(result) ? null : { failure: squashAtomCommandFailure(result) };
   };
 
-  return { stateAtom, messageAtom, translate, toggle, check, usageAtom };
+  return { stateAtom, messageAtom, userInputAtom, translate, toggle, check, usageAtom };
 }
 
-/** A failed translation for the UI: the server's reason when it gave one. */
-export function turnTranslationFailureMessage(failure: unknown, resolve: M = mFallback): string {
+/** The server's reason a translation failed, when it gave one. */
+export function turnTranslationFailureReason(failure: unknown): string | undefined {
   if (typeof failure === "object" && failure !== null && "_tag" in failure) {
     if (
       failure._tag === "TextGenerationError" &&
@@ -196,5 +264,13 @@ export function turnTranslationFailureMessage(failure: unknown, resolve: M = mFa
       return failure.message;
     }
   }
-  return resolve(msg("Could not translate this turn. Try again."));
+  return undefined;
+}
+
+/** A failed translation for the UI: the server's reason when it gave one. */
+export function turnTranslationFailureMessage(failure: unknown, resolve: M = mFallback): string {
+  return (
+    turnTranslationFailureReason(failure) ??
+    resolve(msg("Could not translate this turn. Try again."))
+  );
 }

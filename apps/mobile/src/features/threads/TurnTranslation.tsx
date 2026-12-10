@@ -1,15 +1,18 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 import {
   isWrittenIn,
   turnTranslationFailureMessage,
+  turnTranslationFailureReason,
+  userInputTranslationTexts,
 } from "@t3tools/client-runtime/state/turn-translation";
 import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import { T, useGT, useLocale, useMessages, Var } from "gt-react-native";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Platform, Pressable, Text, View, type ColorValue } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -194,6 +197,108 @@ function TranslationCard(props: {
         )}
       </Text>
       {props.renderMarkdown(props.text)}
+    </View>
+  );
+}
+
+/**
+ * A question card's wording in the UI language, shown in place of the agent's. Offered unless the
+ * questions already read in that language; on from the start in threads that translate as they go.
+ */
+export function useUserInputTranslation(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  questions: ReadonlyArray<ThreadUserInputQuestion>,
+) {
+  const locale = useLocale();
+  const permitted = useAtomValue(turnTranslation.translate.permissionAtom(environmentId));
+  const automatic = useAtomValue(
+    threadAutoTranslate.enabledAtom(scopeThreadRef(environmentId, threadId)),
+  );
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const texts = userInputTranslationTexts(questions);
+  const offered = permitted && texts.length > 0 && !isWrittenIn(texts.join("\n\n"), locale);
+  const shown = offered && (chosen ?? automatic);
+  const atom = turnTranslation.userInputAtom(environmentId, locale, shown ? texts : []);
+  const result = useAtomValue(atom);
+  const retry = useAtomRefresh(atom);
+  const translated = AsyncResult.isSuccess(result) ? result.value : undefined;
+  return {
+    offered,
+    shown,
+    toggle: () => {
+      void Haptics.selectionAsync();
+      setChosen(!shown);
+    },
+    retry,
+    translator: translated?.translator,
+    failure:
+      shown && AsyncResult.isFailure(result) && !result.waiting
+        ? { reason: turnTranslationFailureReason(Cause.squash(result.cause)) }
+        : undefined,
+    pending: shown && translated === undefined && !AsyncResult.isFailure(result),
+    /** The text as the card shows it: translated while the translation is on and ready. */
+    text: (original: string) => translated?.translations.get(original.trim()) ?? original,
+  };
+}
+
+export type UserInputTranslationState = ReturnType<typeof useUserInputTranslation>;
+
+export function UserInputTranslateButton(props: {
+  readonly translation: UserInputTranslationState;
+}) {
+  const gt = useGT();
+  const { translation } = props;
+  if (!translation.offered) return null;
+  const label = translation.shown ? gt`Show the original question` : gt`Translate the question`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy: translation.pending, selected: translation.shown }}
+      onPress={translation.toggle}
+      className="h-8 w-8 items-center justify-center rounded-full bg-subtle-strong active:opacity-70"
+      style={translation.pending ? { opacity: 0.4 } : null}
+    >
+      <SymbolView
+        name="translate"
+        size={13}
+        tintColorClassName={translation.shown ? "accent-icon" : "accent-icon-subtle"}
+        type="monochrome"
+      />
+    </Pressable>
+  );
+}
+
+export function UserInputTranslationStatus(props: {
+  readonly translation: UserInputTranslationState;
+}) {
+  const { translation } = props;
+  if (!translation.shown) return null;
+  return (
+    <View className="flex-row items-center gap-2">
+      <Text className="min-w-0 flex-1 font-sans text-xs text-foreground-muted">
+        {translation.failure ? (
+          <>
+            <T>Could not translate this question.</T> {translation.failure.reason}
+          </>
+        ) : translation.pending ? (
+          <T>Translating…</T>
+        ) : translation.translator ? (
+          <T>
+            Translated by <Var>{translation.translator}</Var>
+          </T>
+        ) : (
+          <T>Translation</T>
+        )}
+      </Text>
+      {translation.failure ? (
+        <Pressable accessibilityRole="button" onPress={translation.retry} className="px-2 py-1">
+          <Text className="font-t3-medium text-xs text-foreground-secondary">
+            <T>Retry</T>
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

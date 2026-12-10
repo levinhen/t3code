@@ -19399,6 +19399,8 @@
   "92e794a8d8608c23": "Translating…",
   "592916f387b1cd37": "Translate this turn",
   "f5aa9a2b4b8ddf13": "Could not translate this turn",
+  "ddb5d77bb643720c": "Show the original question",
+  "28f97b14a14dec4b": "Translate the question",
   "da3269d0281100b9": "Could not translate this message:",
   "badac898854b98bc": "Translating…",
   "09532d9946a8634c": [
@@ -19409,6 +19411,7 @@
     }
   ],
   "20b51c5658ea0be6": "Translation",
+  "e5256aaa5ee248ad": "Could not translate this question.",
   "46119b67f9a0235a": [
     "Retoma ",
     [

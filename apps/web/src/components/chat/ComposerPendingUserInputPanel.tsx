@@ -15,6 +15,11 @@ import { isEditableFocused } from "~/lib/editableFocus";
 import { isInSideChatPane } from "~/lib/sideChatPane";
 import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
+import {
+  UserInputTranslateButton,
+  UserInputTranslationStatus,
+  useUserInputTranslation,
+} from "./TurnTranslation";
 
 interface PendingUserInputPanelProps {
   pendingUserInputs: PendingUserInput[];
@@ -149,6 +154,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
 
   const selectOptionFromShortcut = useEffectEvent(handleOptionSelection);
   const backgroundThread = use(BackgroundThreadContext);
+  const translation = useUserInputTranslation(threadRef, prompt.questions);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes a document keydown listener for digit shortcuts while a question is answerable
   useEffect(() => {
@@ -190,6 +196,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         question.question,
         ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
       ])
+      .map(translation.text)
       .join(" "),
   );
   const questionTextAlign = promptDirection === "rtl" ? "text-right" : "text-left";
@@ -218,23 +225,24 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
               "min-w-0 text-muted-foreground",
               isCollapsed ? "max-w-1/2 truncate" : "wrap-anywhere",
             )}
-            dir={textDirection(activeQuestion.header)}
+            dir={textDirection(translation.text(activeQuestion.header))}
           >
-            {activeQuestion.header}
+            {translation.text(activeQuestion.header)}
           </span>
           {isCollapsed ? (
             <>
               <ComposerBanner.Separator />
               <span
                 className={cn("min-w-0 flex-1 truncate text-secondary-label", questionTextAlign)}
-                dir={markdownProseDirection(activeQuestion.question)}
+                dir={markdownProseDirection(translation.text(activeQuestion.question))}
               >
-                {activeQuestion.question}
+                {translation.text(activeQuestion.question)}
               </span>
             </>
           ) : null}
         </ComposerBanner.Content>
         <ComposerBanner.Actions className="gap-0">
+          <UserInputTranslateButton translation={translation} />
           {prompt.questions.length > 1 ? (
             <ComposerBanner.Count>
               {questionIndex + 1}/{prompt.questions.length}
@@ -267,7 +275,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         <ComposerBanner.Scroll>
           <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
             <ChatMarkdown
-              text={activeQuestion.question}
+              text={translation.text(activeQuestion.question)}
               cwd={cwd}
               threadRef={threadRef}
               lineBreaks
@@ -300,15 +308,18 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                       )}
                     </span>
                     <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                      <span className="text-sm font-medium" dir={textDirection(option.label)}>
-                        {option.label}
+                      <span
+                        className="text-sm font-medium"
+                        dir={textDirection(translation.text(option.label))}
+                      >
+                        {translation.text(option.label)}
                       </span>
                       {option.description && option.description !== option.label ? (
                         <span
                           className="text-secondary-label text-2xs"
-                          dir={textDirection(option.description)}
+                          dir={textDirection(translation.text(option.description))}
                         >
-                          {option.description}
+                          {translation.text(option.description)}
                         </span>
                       ) : null}
                     </div>
@@ -346,6 +357,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 );
               })}
             </div>
+            <UserInputTranslationStatus translation={translation} />
           </ComposerBanner.Body>
         </ComposerBanner.Scroll>
       </CollapsiblePanel>

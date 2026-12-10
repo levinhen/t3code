@@ -71,6 +71,8 @@ export type TurnTranslationInput = typeof TurnTranslationInput.Type;
 /** The turn translated as one Markdown document, its messages separated by rules. */
 export const TurnTranslationResult = Schema.Struct({
   text: Schema.String,
+  /** Each message on its own, in order, when the translator kept them apart. */
+  texts: Schema.optional(Schema.Array(Schema.String)),
   /** Who wrote it: the machine translation service, or the model's name. */
   translator: Schema.optional(Schema.String),
 });

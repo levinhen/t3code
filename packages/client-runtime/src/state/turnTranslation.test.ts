@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { isWrittenIn } from "./turnTranslation.ts";
+import { isWrittenIn, userInputTranslationTexts } from "./turnTranslation.ts";
 
 describe("isWrittenIn", () => {
   it("reads Chinese prose that names code and files as Chinese", () => {
@@ -17,5 +17,23 @@ describe("isWrittenIn", () => {
 
   it("never claims a language without a script of its own", () => {
     expect(isWrittenIn("Done.", "en")).toBe(false);
+  });
+});
+
+describe("userInputTranslationTexts", () => {
+  it("lists each text a question card shows once, trimmed, without blanks", () => {
+    expect(
+      userInputTranslationTexts([
+        {
+          header: "Database",
+          question: " Which database? ",
+          options: [
+            { label: "SQLite", description: "Embedded" },
+            { label: "Postgres", description: "" },
+          ],
+        },
+        { header: "Database", question: "Keep the cache?", options: [{ label: "SQLite" }] },
+      ]),
+    ).toEqual(["Database", "Which database?", "SQLite", "Embedded", "Postgres", "Keep the cache?"]);
   });
 });

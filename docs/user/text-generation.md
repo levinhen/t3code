@@ -24,6 +24,10 @@ T3 Code only spends free allowances. It counts the characters it sends with each
 
 To read an agent's notes while it works, turn on **Translate agent messages automatically** in the thread's menu (click the thread title, right-click the thread, or search the command palette; in the mobile app, long-press the thread in the list). Each agent message is then translated once it finishes, below the message, and the turn's translate button steps aside. The switch belongs to the thread on this device, since the translation follows this device's app language. Messages already written in that language are skipped, and the server keeps finished translations for 30 days, so reopening the thread or reading it on another device doesn't spend characters again.
 
+## Translate a question
+
+When an agent stops to ask you something, the question card has a translate button in its header. It shows the questions and options in the app's language in place of the agent's wording, and the button switches back to the original. In threads that translate automatically, questions arrive translated. Your answer still goes back to the agent as the option it wrote.
+
 ## Limitations
 
 - **Review guides** always require a coding agent (Codex or Claude), not a text generator—choose one under **Settings → Source control & issues → Review guide model**.

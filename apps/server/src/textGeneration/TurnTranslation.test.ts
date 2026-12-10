@@ -149,6 +149,7 @@ it.effect("translates a turn's messages in order with the text generation model"
     );
     assert.deepStrictEqual(result, {
       text: "我来看看。\n\n---\n\n完成了。",
+      texts: ["我来看看。", "完成了。"],
       translator: "Claude Haiku 4.5",
     });
     const [call] = yield* Ref.get(calls.model);
@@ -161,6 +162,27 @@ it.effect("translates a turn's messages in order with the text generation model"
       call?.prompt,
       '<message index="1">\nLet me look.\n</message>\n\n<message index="2">\nDone.\n</message>',
     );
+  }),
+);
+
+it.effect("keeps no translation whose messages the model merged, so asking again tries again", () =>
+  Effect.gen(function* () {
+    const calls = yield* makeCalls;
+    const texts = ["Pick a database", "Which one?", "SQLite"];
+    const [first, again] = yield* withTranslation(
+      calls,
+      {},
+      Effect.all([
+        translate({ texts, targetLocale: "zh" }),
+        translate({ texts, targetLocale: "zh" }),
+      ]),
+    );
+    assert.deepStrictEqual(first, {
+      text: "我来看看。\n\n---\n\n完成了。",
+      translator: "Claude Haiku 4.5",
+    });
+    assert.deepStrictEqual(again, first);
+    assert.lengthOf(yield* Ref.get(calls.model), 2);
   }),
 );
 
@@ -208,6 +230,7 @@ it.effect("falls through the machine translators in order and keeps code as writ
     );
     assert.deepStrictEqual(result, {
       text: "译 Let me look at `a.ts`.\n\n---\n\n译 Done.",
+      texts: ["译 Let me look at `a.ts`.", "译 Done."],
       translator: "Google Translate",
     });
     // The Azure account that would pass its allowance sent nothing; the other was refused but still counts.
@@ -253,7 +276,11 @@ it.effect("tests one machine translator even while the model translates turns", 
       { machineTranslators: [AZURE, { ...GOOGLE, enabled: false, label: "Work Google" }] },
       translate({ texts: ["Done."], targetLocale: "zh-TW", machineTranslatorId: "google" }),
     );
-    assert.deepStrictEqual(result, { text: "译 Done.", translator: "Work Google" });
+    assert.deepStrictEqual(result, {
+      text: "译 Done.",
+      texts: ["译 Done."],
+      translator: "Work Google",
+    });
     const [google, ...rest] = yield* Ref.get(calls.http);
     assert.lengthOf(rest, 0);
     assert.deepInclude(google?.body as object, { target: "zh-TW" });

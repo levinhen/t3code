@@ -87,11 +87,8 @@ const characterCount = (texts: ReadonlyArray<string>) =>
   texts.reduce((total, text) => total + text.length, 0);
 
 // The model marks message boundaries; a bare "---" it wrote under a line would make that line a heading.
-const joinMessages = (translated: string) =>
-  translated
-    .split(/\s*<next-message\s*\/>\s*/)
-    .filter((part) => part.length > 0)
-    .join(MESSAGE_SEPARATOR);
+const splitMessages = (translated: string) =>
+  translated.split(/\s*<next-message\s*\/>\s*/).filter((part) => part.length > 0);
 
 /** Groups texts into requests a service accepts, keeping their order. */
 const batches = (texts: ReadonlyArray<string>, driver: MachineTranslatorDriver) => {
@@ -160,7 +157,7 @@ const translateWith = Effect.fn("TurnTranslation.translateWith")(function* (
     }
     messages.push(rebuilt);
   }
-  return messages.join(MESSAGE_SEPARATOR);
+  return messages;
 });
 
 export const make = Effect.gen(function* () {
@@ -190,7 +187,11 @@ export const make = Effect.gen(function* () {
         readAccount(secrets, config).pipe(
           Effect.flatMap((account) =>
             translateWith(ledger, config, account, texts, targetLocale).pipe(
-              Effect.map((text) => ({ text, translator: account.label })),
+              Effect.map((messages) => ({
+                text: messages.join(MESSAGE_SEPARATOR),
+                texts: messages,
+                translator: account.label,
+              })),
             ),
           ),
           Effect.provideService(HttpClient.HttpClient, http),
@@ -227,8 +228,10 @@ export const make = Effect.gen(function* () {
       prompt: buildTurnTranslationPrompt(texts, targetLanguageName(targetLocale)),
       modelSelection: settings.textGenerationModelSelection,
     });
+    const messages = splitMessages(generated.transcription.trim());
     return {
-      text: joinMessages(generated.transcription.trim()),
+      text: messages.join(MESSAGE_SEPARATOR),
+      ...(messages.length === texts.length ? { texts: messages } : {}),
       translator: formatModelSlugName(
         (generated.modelSelection ?? settings.textGenerationModelSelection).model,
       ),
@@ -249,7 +252,7 @@ export const make = Effect.gen(function* () {
     }),
     translate: Effect.fn("TurnTranslation.translate")(function* (input) {
       const texts = input.texts.map((text) => text.trim()).filter((text) => text.length > 0);
-      if (texts.length === 0) return { text: "" };
+      if (texts.length === 0) return { text: "", texts: [] };
       if (characterCount(texts) > MAX_TURN_CHARACTERS) {
         return yield* fail("This turn is too long to translate at once.");
       }
@@ -270,7 +273,8 @@ export const make = Effect.gen(function* () {
           const settled = yield* cache.read(key);
           if (Option.isSome(settled)) return settled.value;
           const result = yield* translateWithEngine(settings, texts, input.targetLocale);
-          yield* cache.write(key, result);
+          // A model that merged messages can't be paired with them; asking again tries again.
+          if (result.texts !== undefined) yield* cache.write(key, result);
           return result;
         }),
       );

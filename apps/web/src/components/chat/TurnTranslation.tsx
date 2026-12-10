@@ -3,13 +3,16 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   isWrittenIn,
   turnTranslationFailureMessage,
+  turnTranslationFailureReason,
+  userInputTranslationTexts,
 } from "@t3tools/client-runtime/state/turn-translation";
 import type { RunId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { LanguagesIcon } from "lucide-react";
-import { use, type ReactNode } from "react";
+import { use, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -212,6 +215,109 @@ function TranslationCard({
         onRunShellCommand={ctx.onRunShellCommand}
         onImageExpand={ctx.onImageExpand}
       />
+    </div>
+  );
+}
+
+/**
+ * A question card's wording in the UI language, shown in place of the agent's. Offered unless the
+ * questions already read in that language; on from the start in threads that translate as they go.
+ */
+export function useUserInputTranslation(
+  threadRef: ScopedThreadRef,
+  questions: ReadonlyArray<ThreadUserInputQuestion>,
+) {
+  const locale = useLocale();
+  const permitted = useAtomValue(turnTranslation.translate.permissionAtom(threadRef.environmentId));
+  const automatic = useAtomValue(threadAutoTranslateAtom(scopedThreadKey(threadRef)));
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const texts = userInputTranslationTexts(questions);
+  const offered = permitted && texts.length > 0 && !isWrittenIn(texts.join("\n\n"), locale);
+  const shown = offered && (chosen ?? automatic);
+  const atom = turnTranslation.userInputAtom(threadRef.environmentId, locale, shown ? texts : []);
+  const result = useAtomValue(atom);
+  const retry = useAtomRefresh(atom);
+  const translated = AsyncResult.isSuccess(result) ? result.value : undefined;
+  return {
+    offered,
+    shown,
+    toggle: () => setChosen(!shown),
+    retry,
+    translator: translated?.translator,
+    failure:
+      shown && AsyncResult.isFailure(result) && !result.waiting
+        ? { reason: turnTranslationFailureReason(Cause.squash(result.cause)) }
+        : undefined,
+    pending: shown && translated === undefined && !AsyncResult.isFailure(result),
+    /** The text as the card shows it: translated while the translation is on and ready. */
+    text: (original: string) => translated?.translations.get(original.trim()) ?? original,
+  };
+}
+
+export type UserInputTranslationState = ReturnType<typeof useUserInputTranslation>;
+
+/** Sits in the question card's header row, which is itself a button. */
+export function UserInputTranslateButton({
+  translation,
+}: {
+  readonly translation: UserInputTranslationState;
+}) {
+  const gt = useGT();
+  if (!translation.offered) return null;
+  const label = translation.shown ? gt`Show the original question` : gt`Translate the question`;
+  const toggle = (event: MouseEvent | KeyboardEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    translation.toggle();
+  };
+  return (
+    <Button
+      render={<span role="button" tabIndex={0} />}
+      size="icon-xs"
+      variant="ghost"
+      aria-pressed={translation.shown}
+      aria-label={label}
+      title={label}
+      data-pending-user-input-translate
+      onClick={toggle}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") toggle(event);
+      }}
+    >
+      <LanguagesIcon
+        className={cn(
+          "size-3.5",
+          translation.shown && "text-primary",
+          translation.pending && "motion-safe:animate-pulse",
+        )}
+      />
+    </Button>
+  );
+}
+
+export function UserInputTranslationStatus({
+  translation,
+}: {
+  readonly translation: UserInputTranslationState;
+}) {
+  if (!translation.shown) return null;
+  return (
+    <div className="mt-1 flex min-h-6 items-center gap-1.5 text-2xs text-muted-foreground">
+      <LanguagesIcon className="size-3 shrink-0" />
+      {translation.failure ? (
+        <>
+          <span className="min-w-0">
+            <T>Could not translate this question.</T> {translation.failure.reason}
+          </span>
+          <Button type="button" size="xs" variant="ghost" onClick={translation.retry}>
+            <T>Retry</T>
+          </Button>
+        </>
+      ) : translation.pending ? (
+        <T>Translating…</T>
+      ) : (
+        <TranslatedByHeading translator={translation.translator} />
+      )}
     </div>
   );
 }
