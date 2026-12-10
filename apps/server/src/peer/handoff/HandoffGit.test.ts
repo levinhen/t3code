@@ -444,14 +444,11 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
         yield* workOnLaptop(laptop);
         const packed = yield* handoff.pack({ cwd: laptop, handoffId: "h7", outDir });
         // A checkout hook would run with this machine's rights on content another one sent.
-        const hooks = yield* sh(box, [
-          "rev-parse",
-          "--path-format=absolute",
-          "--git-path",
-          "hooks",
-        ]);
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+        // A global core.hooksPath would otherwise send this hook into the user's own hooks.
+        const hooks = path.join(path.dirname(box), "hooks");
+        yield* sh(box, ["config", "core.hooksPath", hooks]);
         const ran = path.join(path.dirname(box), "hook-ran");
         const hook = path.join(hooks, "post-checkout");
         yield* fileSystem.makeDirectory(hooks, { recursive: true });
