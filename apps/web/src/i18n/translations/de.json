@@ -28079,6 +28079,14 @@
     " Min. offline. Laufende Agenten werden beim Neustart beendet."
   ],
   "c56b618d212bf018": "Neu starten und zurückgewinnen",
+  "216fc7623c01d6d1": [
+    "Double-tap left ",
+    [
+      "modifierLabel"
+    ],
+    " in a chat to switch between the project's default model and the global default. Neither default changes."
+  ],
+  "73217149a8da1467": "Reset default model swap to default",
   "2f712bd044f73b7d": "Umgebungen werden geprüft…",
   "3da1c6c4ef6f1238": [
     [
@@ -35113,6 +35121,8 @@
   "ed563ada609c0b4a": "logs traces prozesse ressourcenverlauf fehler spans cpu speicher",
   "6fadcc01fe308c7c": "report bug problem feedback agents tools automatic when i ask analyze analysis project daily weekly",
   "5201b8c26ff58c79": "tastenkürzel hotkeys befehle tastenzuweisungen json",
+  "e03a6cf190fa56e2": "Swap default models",
+  "3a8e1319cfbb0a66": "double tap command control model switch toggle default global project",
   "fd99201d73f2bd1d": "fenster aufnahme bildschirmfoto",
   "e3a45cb8f4591ace": "App-Text einbeziehen",
   "ef7d949a7115d9aa": "aufnahme barrierefreiheit daten text ui struktur elemente datenschutz weglassen agent kontext",

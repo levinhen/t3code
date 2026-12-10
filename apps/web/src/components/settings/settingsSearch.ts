@@ -1096,6 +1096,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/keybindings",
     searchTerms: [msg("keyboard shortcuts hotkeys commands bindings json")],
   },
+  {
+    id: "default-model-swap",
+    title: msg("Swap default models"),
+    to: "/settings/keybindings",
+    searchTerms: [msg("double tap command control model switch toggle default global project")],
+  },
   ...KEYBINDING_SEARCH_ITEMS,
   {
     id: "snap-shot-enabled",

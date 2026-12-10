@@ -23,7 +23,7 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 
 Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Chat → Send shortcut** (`Shift+Enter` always inserts a newline).
 
-Double-tap left `mod` in a chat to swap the composer between the project's (or task group's) default model and the global default. Neither default changes, and this shortcut can't be rebound.
+Double-tap left `mod` in a chat to swap the composer between the project's (or task group's) default model and the global default. Neither default changes. Turn it off with **Swap default models** at the top of **Settings → Keybindings**; it can't be rebound.
 
 In the model picker, use `Left`/`Shift+Tab` to move to the provider list, `Right` to return to search or move into effort levels, and `Up`/`Down`/`Enter` to select.
 

@@ -34074,6 +34074,14 @@
     " мин. Запущенные агенты остановятся при перезапуске."
   ],
   "c56b618d212bf018": "Перезапустить и освободить",
+  "216fc7623c01d6d1": [
+    "Double-tap left ",
+    [
+      "modifierLabel"
+    ],
+    " in a chat to switch between the project's default model and the global default. Neither default changes."
+  ],
+  "73217149a8da1467": "Reset default model swap to default",
   "2f712bd044f73b7d": "Проверка окружений…",
   "3da1c6c4ef6f1238": [
     "Ошибок: ",
@@ -41748,6 +41756,8 @@
   "ed563ada609c0b4a": "логи трассировки процессы история ресурсов сбои спаны cpu память",
   "6fadcc01fe308c7c": "report bug problem feedback agents tools automatic when i ask analyze analysis project daily weekly",
   "5201b8c26ff58c79": "сочетания клавиш горячие клавиши команды привязки json",
+  "e03a6cf190fa56e2": "Swap default models",
+  "3a8e1319cfbb0a66": "double tap command control model switch toggle default global project",
   "fd99201d73f2bd1d": "окно захват снимок экрана",
   "e3a45cb8f4591ace": "Включать текст приложения",
   "ef7d949a7115d9aa": "захват данные доступности текст структура интерфейса элементы конфиденциальность исключить контекст агента",

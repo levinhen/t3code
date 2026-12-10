@@ -100,6 +100,7 @@ import {
 } from "./KeybindingsSettings.logic";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import { DefaultModelSwapSetting } from "./DefaultModelSwapSetting";
 import { keybindingSearchAnchorId, useSearchableSetting } from "./settingsSearch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -1734,6 +1735,7 @@ export function KeybindingsSettingsPanel() {
           />
         </div>
       </SettingsSection>
+      {query === "" ? <DefaultModelSwapSetting /> : null}
 
       {!canWriteSettings ? (
         <p className="text-xs text-muted-foreground">

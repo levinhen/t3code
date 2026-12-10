@@ -4,6 +4,7 @@ import { msg } from "gt-react";
 import { useEffect } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { m } from "../../i18n/messages";
 import { isMacPlatform } from "../../lib/utils";
@@ -30,16 +31,10 @@ export function useDefaultModelSwap(input: {
   readonly readShownModel: () => ModelRef | null;
   readonly selectModel: (selection: ModelRef) => void;
 }) {
-  const {
-    enabled,
-    settings,
-    providers,
-    projectId,
-    project,
-    taskGroupId,
-    readShownModel,
-    selectModel,
-  } = input;
+  const { settings, providers, projectId, project, taskGroupId, readShownModel, selectModel } =
+    input;
+  const doubleTapEnabled = useClientSettings((client) => client.defaultModelSwapEnabled);
+  const enabled = input.enabled && doubleTapEnabled;
   const swap = useStableCallback(() => {
     // An unset default is the automatic pick the composer shows, not "no default".
     const target = resolveDefaultModelSwapTarget({

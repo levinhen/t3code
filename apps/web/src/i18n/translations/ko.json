@@ -25154,6 +25154,14 @@
     "분 동안 오프라인 상태가 됩니다. 실행 중인 에이전트는 다시 시작할 때 중지됩니다."
   ],
   "c56b618d212bf018": "다시 시작하고 회수",
+  "216fc7623c01d6d1": [
+    "Double-tap left ",
+    [
+      "modifierLabel"
+    ],
+    " in a chat to switch between the project's default model and the global default. Neither default changes."
+  ],
+  "73217149a8da1467": "Reset default model swap to default",
   "2f712bd044f73b7d": "환경 확인 중…",
   "3da1c6c4ef6f1238": [
     [
@@ -31878,6 +31886,8 @@
   "ed563ada609c0b4a": "로그 추적 프로세스 리소스 기록 실패 스팬 cpu 메모리",
   "6fadcc01fe308c7c": "report bug problem feedback agents tools automatic when i ask analyze analysis project daily weekly",
   "5201b8c26ff58c79": "키보드 단축키 핫키 명령 바인딩 json",
+  "e03a6cf190fa56e2": "Swap default models",
+  "3a8e1319cfbb0a66": "double tap command control model switch toggle default global project",
   "fd99201d73f2bd1d": "창 캡처 스크린샷",
   "e3a45cb8f4591ace": "앱 텍스트 포함",
   "ef7d949a7115d9aa": "캡처 접근성 데이터 텍스트 UI 구조 요소 개인정보 제외 에이전트 컨텍스트",
