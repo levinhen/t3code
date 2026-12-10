@@ -147,7 +147,13 @@ describe("t3_dispatch", () => {
       expect(results[0]).toMatchObject({ kind: "sub", taskId: "task-1" });
       expect(results[1]).toMatchObject({ kind: "main", threadId: "thread-1" });
       expect(subs).toEqual([
-        { task: "Review the diff.", title: "Review", mode: "async", isolation: "worktree" },
+        {
+          task: "Review the diff.",
+          title: "Review",
+          mode: "async",
+          isolation: "worktree",
+          wakeGroup: "default",
+        },
       ]);
       // `inherit` is the launch's own default, so it is left out.
       expect(mains[0]?.params).toEqual({
@@ -155,6 +161,23 @@ describe("t3_dispatch", () => {
         message: "Do Docs.",
         interactionMode: "plan",
       });
+    }),
+  );
+
+  it.effect("puts subs without a wakeGroup in this turn's default group", () =>
+    Effect.gen(function* () {
+      const { ports, subs } = fakes();
+      yield* run(
+        {
+          tasks: [
+            sub("One.", { wakeGroup: "review" }),
+            sub("Two.", { wakeGroup: "review" }),
+            sub("Three."),
+          ],
+        },
+        ports,
+      );
+      expect(subs.map((params) => params.wakeGroup)).toEqual(["review", "review", "default"]);
     }),
   );
 
@@ -218,7 +241,7 @@ describe("t3_dispatch", () => {
         ports,
       );
       expect(errorOf(results[0]!)).toBeUndefined();
-      expect(subs).toEqual([{ task: "Brief" }]);
+      expect(subs).toEqual([{ task: "Brief", wakeGroup: "default" }]);
     }),
   );
 

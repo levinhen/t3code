@@ -11,6 +11,7 @@ import * as Hex from "effect/encoding/Hex";
 import * as Schema from "effect/Schema";
 import type { Tool } from "effect/ai";
 
+import { DEFAULT_WAKE_GROUP } from "../../../orchestration-v2/ForkWakeGroups.ts";
 import * as TaskGroupStore from "../../../orchestration-v2/TaskGroupStore.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -65,6 +66,7 @@ const SUB_FIELDS = [
   "isolation",
   "mode",
   "timeoutMs",
+  "wakeGroup",
 ] as const satisfies ReadonlyArray<keyof DispatchItem>;
 const MAIN_FIELDS = [
   "message",
@@ -249,6 +251,7 @@ export const runDispatch = Effect.fn("t3_dispatch.run")(function* <RS, RM>(
           ...pick(item, SUB_FIELDS),
           ...pick(item, ["title", "runtimeMode", "interactionMode"]),
           task,
+          wakeGroup: item.wakeGroup ?? DEFAULT_WAKE_GROUP,
           ...key,
         }),
       ).pipe(
