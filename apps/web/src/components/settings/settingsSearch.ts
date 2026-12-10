@@ -922,6 +922,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("caffeinate sleep prevent stay awake power laptop lid inhibit")],
   },
   {
+    id: "keep-awake-schedule",
+    title: msg("Keep awake on a schedule"),
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    searchTerms: [msg("caffeinate sleep schedule hours time range daily remote online stay awake")],
+  },
+  {
     id: "background-activity",
     title: msg("Background activity"),
     to: "/settings/maintenance",

@@ -10332,6 +10332,103 @@
   "f35ed412353e4761": "Окружение не ответило на запрос PR.",
   "fbd8f6c6e68baa18": "Окружение удалено.",
   "d08ccb18ce9f350f": "HTTP-подключение к окружению не готово.",
+  "54e4810f21eea13e": [
+    "@",
+    [
+      "handle"
+    ],
+    " joined the room."
+  ],
+  "a7da503ff18dee76": [
+    "@",
+    [
+      "handle"
+    ],
+    " left the room."
+  ],
+  "ea1a11441101e681": "You paused the room.",
+  "3c5263a127d59c64": "You resumed the room.",
+  "a88d20eef3103bff": "You stopped the room's work.",
+  "fddfceb85bf8bce2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Members woke each other ",
+          [
+            "count"
+          ],
+          " time since your last message."
+        ],
+        "other": [
+          "Members woke each other ",
+          [
+            "count"
+          ],
+          " times since your last message."
+        ]
+      }
+    ],
+    " Continue to let them go on."
+  ],
+  "230a90b799cc10a0": [
+    "@",
+    [
+      "sender"
+    ],
+    " has fewer permissions than @",
+    [
+      "target"
+    ],
+    ", so its #",
+    [
+      "seq"
+    ],
+    " waits for you to wake @",
+    [
+      "target"
+    ],
+    "."
+  ],
+  "9dc4b7a9cf2727b2": "You closed the room.",
+  "c61221995aba543a": "You reopened the room.",
+  "ee54ab42a8039bd4": "You cleared the room notice.",
+  "35dd9b0f5d7da32e": "You updated the room notice.",
+  "3c94a574a2e0d3f6": [
+    "@",
+    [
+      "handle"
+    ],
+    " cleared the room notice."
+  ],
+  "ca032812571bd954": [
+    "@",
+    [
+      "handle"
+    ],
+    " updated the room notice."
+  ],
+  "c8613c4bc0c5a5c3": "waiting",
+  "6b02321e15865bf2": "held by the budget",
+  "ab9a7a2240b0fa99": "needs you to wake it",
+  "23ab2175f4b7cc9c": "on its way",
+  "e8d16fffd1ebceb4": "working on it",
+  "529c1b535d4d01d6": "replied",
+  "98346e258c2ca5b3": "ended without replying",
+  "390748064d5cfb31": "done",
+  "c81ec1913c8a0e9d": "interrupted",
+  "d77344220c130647": "failed",
+  "2ad6d639fa2fccc6": "dropped",
+  "48201dd99c4eff96": "Idle",
+  "cfa7ba33d0501542": "Working for the room",
+  "388cfe41ea03bc3e": "In a private turn",
+  "f797e44c61aaaad8": "Queued",
+  "8f87dd57633cf866": "Нужно подтверждение",
+  "4209b50bf1ef8475": "Asking a question",
+  "e6b57abcbbe34c37": "Failed",
+  "eea70653672817f0": "No members yet",
+  "306761208fe4685c": "Wakes every member",
   "bc5b3e98befaf0e5": [
     "Окружение ",
     [
@@ -10625,7 +10722,6 @@
     ]
   ],
   "f5655e9e3559a718": "Работает",
-  "8f87dd57633cf866": "Нужно подтверждение",
   "775c4a4f12684201": "Нужен ваш ответ",
   "0a85b907cb9dc873": "Готово",
   "7648cd8201317d85": "Ошибка",
@@ -31723,102 +31819,6 @@
   "a0e2c87a480f721c": "Open in file manager",
   "7ee538d81433b30d": "Close the shared folder",
   "8e73efbc4cd40854": "Only the start of this file is shown.",
-  "54e4810f21eea13e": [
-    "@",
-    [
-      "handle"
-    ],
-    " joined the room."
-  ],
-  "a7da503ff18dee76": [
-    "@",
-    [
-      "handle"
-    ],
-    " left the room."
-  ],
-  "ea1a11441101e681": "You paused the room.",
-  "3c5263a127d59c64": "You resumed the room.",
-  "a88d20eef3103bff": "You stopped the room's work.",
-  "fddfceb85bf8bce2": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Members woke each other ",
-          [
-            "count"
-          ],
-          " time since your last message."
-        ],
-        "other": [
-          "Members woke each other ",
-          [
-            "count"
-          ],
-          " times since your last message."
-        ]
-      }
-    ],
-    " Continue to let them go on."
-  ],
-  "230a90b799cc10a0": [
-    "@",
-    [
-      "sender"
-    ],
-    " has fewer permissions than @",
-    [
-      "target"
-    ],
-    ", so its #",
-    [
-      "seq"
-    ],
-    " waits for you to wake @",
-    [
-      "target"
-    ],
-    "."
-  ],
-  "9dc4b7a9cf2727b2": "You closed the room.",
-  "c61221995aba543a": "You reopened the room.",
-  "ee54ab42a8039bd4": "You cleared the room notice.",
-  "35dd9b0f5d7da32e": "You updated the room notice.",
-  "3c94a574a2e0d3f6": [
-    "@",
-    [
-      "handle"
-    ],
-    " cleared the room notice."
-  ],
-  "ca032812571bd954": [
-    "@",
-    [
-      "handle"
-    ],
-    " updated the room notice."
-  ],
-  "c8613c4bc0c5a5c3": "waiting",
-  "6b02321e15865bf2": "held by the budget",
-  "ab9a7a2240b0fa99": "needs you to wake it",
-  "23ab2175f4b7cc9c": "on its way",
-  "e8d16fffd1ebceb4": "working on it",
-  "529c1b535d4d01d6": "replied",
-  "98346e258c2ca5b3": "ended without replying",
-  "390748064d5cfb31": "done",
-  "c81ec1913c8a0e9d": "interrupted",
-  "d77344220c130647": "failed",
-  "2ad6d639fa2fccc6": "dropped",
-  "48201dd99c4eff96": "Idle",
-  "cfa7ba33d0501542": "Working for the room",
-  "388cfe41ea03bc3e": "In a private turn",
-  "f797e44c61aaaad8": "Queued",
-  "4209b50bf1ef8475": "Asking a question",
-  "e6b57abcbbe34c37": "Failed",
-  "eea70653672817f0": "No members yet",
-  "306761208fe4685c": "Wakes every member",
   "0998f5cd003b6d23": "New room",
   "d9d299053173c7c0": [
     "Open room: ",
@@ -35566,6 +35566,33 @@
   "9eae463720500113": "Хранится на сервере.",
   "b6e27ab2537ef874": "Создать",
   "6d8e4ebc889bace9": "Добавить аккаунт",
+  "4e98090a4bdf0028": "Keep the computer awake during these hours every day, even with no agents working, so it stays reachable remotely. Times follow the computer's own clock. Closing a laptop lid still puts it to sleep, and a computer that is already asleep does not wake up for a window.",
+  "dff8aaebe456e42c": "Reset keep awake on a schedule to default",
+  "f31299baef895c61": [
+    "Time range ",
+    [
+      "number"
+    ]
+  ],
+  "94beb42f3b47aa92": "Start time",
+  "8c96b91470815d4b": "End time",
+  "91539402205a1fb2": "All day",
+  "91be11b5e2d6c44f": "Ends the next day",
+  "92482ecc34ee5569": [
+    "Remove time range ",
+    [
+      "number"
+    ]
+  ],
+  "75f0977669df15c4": "Add time range",
+  "6dc91e341fdce23f": [
+    "Up to ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " time ranges"
+  ],
   "efcff280a5c896b4": "Очистить все условия",
   "f9acaf4dcbd2ad74": "Удалить условие",
   "5e4f65d543e41b85": "Удалить группу и её условия",
@@ -38452,6 +38479,7 @@
   "57f49234792f5ab8": "Продолжать треды после перезапуска",
   "786cf46a0c226dc5": "Фоновая активность",
   "ed2b58aa84b4ca1c": "Не давать уснуть, пока работают агенты",
+  "3676ffebc50710fd": "Keep awake on a schedule",
   "cdc4bd4153a3c440": "Режим нового треда",
   "7977c8bfe083b169": "Новые рабочие деревья начинаются с удалённой ветки",
   "31024bdb03ce8c2e": "Базовая папка для добавления проектов",
@@ -41730,6 +41758,7 @@
   "dc537c6650e2c7b3": "установленные cli версии новее доступно codex claude cursor grok fx kiro opencode",
   "e53f6cbec5550e10": "возобновить выполняющаяся активная прерванная работа перезапуск перезагрузка компьютер сбой обновление десктоп автоматически",
   "613eaeb9848690c9": "caffeinate сон не давать уснуть бодрствование питание ноутбук крышка блокировать",
+  "1d20bddb4f788cfc": "caffeinate sleep schedule hours time range daily remote online stay awake",
   "97da9f198299a802": "сбалансированный производительность экономия батареи дополнительно git fetch проверка провайдеров обновление питание хоста монитор простой политика",
   "2daed4667c7dad3b": "рабочая область по умолчанию режим черновик локально рабочее дерево",
   "bc2c491bd598d957": "Подмодули",
