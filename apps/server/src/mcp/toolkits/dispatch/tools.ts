@@ -63,8 +63,6 @@ export const DispatchItem = Schema.Struct({
   target: sub.target,
   role: sub.role,
   isolation: sub.isolation,
-  mode: sub.mode,
-  timeoutMs: sub.timeoutMs,
   wakeGroup: sub.wakeGroup,
   report: sub.report,
   // main only.

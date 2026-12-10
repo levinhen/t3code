@@ -137,7 +137,7 @@ describe("t3_dispatch", () => {
       const { results } = yield* run(
         {
           tasks: [
-            sub("Review the diff.", { title: "Review", mode: "async", isolation: "worktree" }),
+            sub("Review the diff.", { title: "Review", isolation: "worktree" }),
             main("Docs", { runtimeMode: "inherit", interactionMode: "plan" }),
           ],
         },
@@ -150,7 +150,6 @@ describe("t3_dispatch", () => {
         {
           task: "Review the diff.",
           title: "Review",
-          mode: "async",
           isolation: "worktree",
           wakeGroup: "default",
         },

@@ -15,13 +15,6 @@ export function t3DispatchItems(input: unknown): ReadonlyArray<object> {
   return Array.isArray(tasks) ? tasks.flatMap((item) => asObject(item) ?? []) : [];
 }
 
-/** Whether a `t3_dispatch` call blocks its turn on a sub, as `delegate_task` with `mode:'wait'` did. */
-export function t3DispatchWaitsOnSub(input: unknown): boolean {
-  return t3DispatchItems(input).some(
-    (item) => Reflect.get(item, "kind") === "sub" && Reflect.get(item, "mode") === "wait",
-  );
-}
-
 /**
  * The tool whose row a `t3_dispatch` call reads as: subs only are delegations, mains only are new
  * threads. A mixed call keeps its own row.

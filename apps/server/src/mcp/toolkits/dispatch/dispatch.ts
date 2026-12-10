@@ -64,8 +64,6 @@ const SUB_FIELDS = [
   "target",
   "role",
   "isolation",
-  "mode",
-  "timeoutMs",
   "wakeGroup",
   "report",
 ] as const satisfies ReadonlyArray<keyof DispatchItem>;
