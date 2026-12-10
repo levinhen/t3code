@@ -83,7 +83,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 
 ## Evals
 
-`evals/` checks how real models behave with T3 Code's model-facing text: agent instructions, MCP tool descriptions and schemas, and generated titles. Before changing that text, read [evals/README.md](evals/README.md) and run the evals it names. When fixing a model behavior bug, add a case that fails before the fix.
+`evals/` checks how real models behave with T3 Code's model-facing text: agent instructions, MCP tool descriptions and schemas, and generated titles. **Live eval runs are currently paused** because the OpenAI API key has no credits left (and there is no Anthropic key): do not run live evals or probe `run-eval.sh` until the user says API key credits are available again. When changing model-facing text or fixing a model behavior bug, still read [evals/README.md](evals/README.md), update or add cases as needed, and limit checks to offline checks (`--dry-run`, grader unit tests, and typecheck).
 
 ## Pull requests
 
