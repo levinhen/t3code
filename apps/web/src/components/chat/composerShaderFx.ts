@@ -11,10 +11,10 @@ const MAX_EFFECTS = 8;
 const DURATION_MS: Record<ComposerFxKind, number> = {
   input: 650,
   type: 400,
-  erase: 420,
+  erase: 650,
   press: 600,
   send: 900,
-  complete: 1500,
+  complete: 2400,
 };
 const KIND_CODE: Record<ComposerFxKind, number> = {
   input: 0,
@@ -140,19 +140,23 @@ void main() {
       a = u * u * (0.75 * exp(-x * x) + 0.6 * u * exp(-dist / (8.0 * s)))
         * (rim + 0.5 * halo + 0.12 * innerEdge);
     } else if (kind == 4) {
-      // A deletion: two sparks close in on the top edge and a few specks drift up off it.
-      float x = (dist - (1.0 - easeOut(t)) * 22.0 * s) / (4.0 * s);
+      // A deletion: two sparks fold into the top edge above the caret, then specks drift up off it.
+      float x = (dist - (1.0 - easeOut(t)) * 36.0 * s) / (6.0 * s);
+      float fold = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.4, 0.75, t));
+      float puff = clamp((t - 0.3) / 0.7, 0.0, 1.0);
       float seed = hash(fx.xy);
       float dust = 0.0;
-      for (int k = 0; k < 4; k++) {
+      for (int k = 0; k < 5; k++) {
         float fk = float(k);
         float side = fract(seed + fk * 0.618034) - 0.5;
-        float rise = 5.0 + 9.0 * fract(seed * 7.0 + fk * 0.37);
-        vec2 speck = fx.xy + vec2(side * 24.0, -rise) * s * easeOut(t);
+        float rise = 6.0 + 10.0 * fract(seed * 7.0 + fk * 0.37);
+        vec2 speck = fx.xy + vec2(side * 36.0, -rise) * s * easeOut(puff);
         float e = length(p - speck) / s;
-        dust += exp(-e * e / 2.2);
+        dust += exp(-e * e / 4.5);
       }
-      a = 0.45 * u * exp(-x * x) * (rim + 0.5 * halo) + 0.7 * u * dust;
+      a = fold * (0.9 * exp(-x * x) + 0.6 * smoothstep(0.2, 0.4, t) * exp(-dist / (8.0 * s)))
+          * (rim + 0.5 * halo + 0.12 * innerEdge)
+        + 0.85 * smoothstep(0.25, 0.35, t) * (1.0 - puff) * dust;
       c = uMuted;
     } else if (kind == 5) {
       // A click on the card: a ripple from the pointer that catches the border.
@@ -173,16 +177,19 @@ void main() {
           + ring * (0.22 * innerEdge + 0.06 * inside))
         + pow(u, 4.0) * exp(-dist / (18.0 * s)) * 0.3;
     } else if (kind == 2) {
-      // Turn finished: light climbs both sides from the bottom and meets at the top.
+      // Turn finished: light climbs both sides from the bottom, meets at the top, and the lit
+      // border holds a moment before it fades.
       vec2 n = q / halfSize;
       float angle = atan(n.y, abs(n.x) + 1e-4);
-      float run = clamp(t / 0.72, 0.0, 1.0);
+      float run = clamp(t / 0.5, 0.0, 1.0);
       float head = 1.5707963 - run * run * (3.0 - 2.0 * run) * 3.1415927;
       float behind = angle - head;
-      float trail = behind >= 0.0 ? exp(-behind / 0.9) : exp(behind / 0.16);
-      float meet = smoothstep(0.55, 0.75, t) * (1.0 - smoothstep(0.75, 1.0, t));
-      a = 0.85 * ((1.0 - smoothstep(0.65, 1.0, t)) * trail + 0.3 * meet)
-        * (rim + 0.55 * halo + 0.18 * innerEdge);
+      float trail = behind >= 0.0 ? max(exp(-behind / 1.2), 0.4 * run) : exp(behind / 0.16);
+      float meet = smoothstep(0.42, 0.52, t) * (1.0 - smoothstep(0.52, 0.85, t))
+        * exp(-(angle + 1.5707963) / 0.7);
+      float edge = exp(-abs(d) / (2.0 * s));
+      a = (1.0 - smoothstep(0.7, 1.0, t)) * (0.9 * trail + 0.6 * meet)
+        * (edge + 0.7 * halo + 0.25 * innerEdge);
       c = uSuccess;
     } else {
       a = 0.0;
