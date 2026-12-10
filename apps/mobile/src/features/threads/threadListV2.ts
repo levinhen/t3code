@@ -40,12 +40,17 @@ import {
   isShownUnderParent,
   sidebarChildrenWithListedParents,
 } from "@t3tools/client-runtime/state/threads";
-import { type EnvironmentId, type ProjectId } from "@t3tools/contracts";
+import { type EnvironmentId, type ProjectId, type TaskGroupColor } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
 
 import type { ThreadListProvider } from "../../state/thread-list-environments";
 import type { ThreadMoveAvailability } from "./threadOrder";
+import {
+  isThreadListTaskGroupListItem,
+  threadListTaskGroupItemsAreEqual,
+  type ThreadListTaskGroupListItem,
+} from "./threadListTaskGroupItems";
 
 import { relativeTime } from "../../lib/time";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
@@ -508,6 +513,8 @@ export interface ThreadListV2ThreadListItem {
   readonly hasQueuedMessages: boolean;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
+  /** Set on a task group member: the colour of its group's rail. */
+  readonly taskGroupRail?: TaskGroupColor;
 }
 
 export interface ThreadListV2PendingListItem {
@@ -548,7 +555,8 @@ export type ThreadListV2ListItem =
   | ThreadListV2PendingListItem
   | ThreadListV2WorkingShelfListItem
   | ThreadListV2SnoozedShelfListItem
-  | ThreadListV2SettledShelfListItem;
+  | ThreadListV2SettledShelfListItem
+  | ThreadListTaskGroupListItem;
 
 export function isThreadListV2ListItem(value: {
   readonly type: string;
@@ -558,7 +566,8 @@ export function isThreadListV2ListItem(value: {
     value.type === "v2-pending" ||
     value.type === "v2-working-shelf" ||
     value.type === "v2-snoozed-shelf" ||
-    value.type === "v2-settled-shelf"
+    value.type === "v2-settled-shelf" ||
+    isThreadListTaskGroupListItem(value)
   );
 }
 
@@ -583,7 +592,8 @@ export function threadListV2ListItemsAreEqual(
         previous.showTrailingDivider === item.showTrailingDivider &&
         previous.hasQueuedMessages === item.hasQueuedMessages &&
         previous.canMoveUp === item.canMoveUp &&
-        previous.canMoveDown === item.canMoveDown
+        previous.canMoveDown === item.canMoveDown &&
+        previous.taskGroupRail === item.taskGroupRail
       );
     case "v2-pending":
       return (
@@ -614,6 +624,10 @@ export function threadListV2ListItemsAreEqual(
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
       );
+    case "v2-task-group":
+    case "v2-task-group-settled":
+    case "v2-task-groups-completed":
+      return threadListTaskGroupItemsAreEqual(previous, item);
   }
 }
 

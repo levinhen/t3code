@@ -1,21 +1,149 @@
 import {
+  TaskGroupColor,
   WS_METHODS,
   type EnvironmentId,
   type OrchestrationTaskGroupShell,
   type OrchestrationV2ShellSnapshot,
   type TaskGroupId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import { enabledEnvironmentIds, type EnvironmentCatalogState } from "./connections.ts";
 import { arrayElementsEqual } from "./entities.ts";
 import type { EnvironmentTaskGroupShell } from "./models.ts";
 import { createAtomCommandScheduler, createEnvironmentRpcCommand } from "./runtime.ts";
+import { sortActiveThreadsByOrderKey, sortSettledThreads } from "./threadSort.ts";
 
 export type { EnvironmentTaskGroupShell } from "./models.ts";
 
 const EMPTY_GROUPS: ReadonlyArray<OrchestrationTaskGroupShell> = [];
+
+type TaskGroupRef = Pick<
+  OrchestrationTaskGroupShell,
+  "id" | "archivedAt" | "pinnedAt" | "createdAt"
+> & {
+  readonly environmentId: EnvironmentId;
+};
+
+type TaskGroupMemberThread = Parameters<typeof sortActiveThreadsByOrderKey>[0][number] &
+  Parameters<typeof sortSettledThreads>[0][number] & {
+    readonly environmentId: EnvironmentId;
+    readonly id: ThreadId;
+    readonly taskGroupId?: TaskGroupId | null | undefined;
+  };
+
+export const taskGroupKey = (environmentId: EnvironmentId, taskGroupId: TaskGroupId) =>
+  `${environmentId}:${taskGroupId}`;
+
+export function threadTaskGroupKey(thread: {
+  readonly environmentId: EnvironmentId;
+  readonly taskGroupId?: TaskGroupId | null | undefined;
+}): string | null {
+  return thread.taskGroupId == null ? null : taskGroupKey(thread.environmentId, thread.taskGroupId);
+}
+
+export interface TaskGroupBlock<G, T> {
+  readonly key: string;
+  readonly group: G;
+  /** Members still in play, in the Active list's order. */
+  readonly openThreads: readonly T[];
+  /** Settled members, newest first; they fold at the bottom of the group. */
+  readonly settledThreads: readonly T[];
+}
+
+/**
+ * Pulls the members of live (unarchived) groups out of the thread list. Snoozed members stay in
+ * the rest so they wait in the Snoozed shelf like any other thread, and return to their group
+ * when they wake. An archived group lists nothing: its members read as ordinary threads.
+ */
+export function partitionTaskGroupMembers<
+  G extends TaskGroupRef,
+  T extends TaskGroupMemberThread,
+>(input: {
+  readonly threads: readonly T[];
+  readonly groups: readonly G[];
+  readonly isSnoozed: (thread: T) => boolean;
+  readonly isSettled: (thread: T) => boolean;
+  /** Under a project filter, a group with no member in scope is hidden. */
+  readonly keepEmptyGroups: boolean;
+  /** A thread held in place by a drop that is taking it out of its group. */
+  readonly leavingKey?: string | null;
+}): {
+  readonly blocks: readonly TaskGroupBlock<G, T>[];
+  readonly memberKeys: ReadonlySet<string>;
+  readonly rest: readonly T[];
+} {
+  const live = new Map(
+    input.groups
+      .filter((group) => group.archivedAt === null)
+      .map((group) => [taskGroupKey(group.environmentId, group.id), group] as const),
+  );
+  if (live.size === 0) return { blocks: [], memberKeys: new Set(), rest: input.threads };
+  const open = new Map<string, T[]>();
+  const settled = new Map<string, T[]>();
+  const memberKeys = new Set<string>();
+  const rest: T[] = [];
+  for (const thread of input.threads) {
+    const key = threadTaskGroupKey(thread);
+    const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+    if (
+      key === null ||
+      !live.has(key) ||
+      threadKey === input.leavingKey ||
+      input.isSnoozed(thread)
+    ) {
+      rest.push(thread);
+      continue;
+    }
+    memberKeys.add(threadKey);
+    const target = input.isSettled(thread) ? settled : open;
+    const list = target.get(key);
+    if (list) list.push(thread);
+    else target.set(key, [thread]);
+  }
+  const blocks = [...live]
+    .flatMap(([key, group]) => {
+      const openThreads = open.get(key) ?? [];
+      const settledThreads = settled.get(key) ?? [];
+      if (!input.keepEmptyGroups && openThreads.length + settledThreads.length === 0) return [];
+      return [
+        {
+          key,
+          group,
+          openThreads: sortActiveThreadsByOrderKey(openThreads),
+          settledThreads: sortSettledThreads(settledThreads),
+        },
+      ];
+    })
+    .sort((left, right) => compareTaskGroups(left.group, right.group));
+  return { blocks, memberKeys, rest };
+}
+
+/** Pinned groups first, oldest pin on top; then the newest group first. Activity never reorders. */
+export function compareTaskGroups(left: TaskGroupRef, right: TaskGroupRef): number {
+  if ((left.pinnedAt === null) !== (right.pinnedAt === null))
+    return left.pinnedAt === null ? 1 : -1;
+  if (left.pinnedAt !== null && right.pinnedAt !== null && left.pinnedAt !== right.pinnedAt) {
+    return left.pinnedAt < right.pinnedAt ? -1 : 1;
+  }
+  if (left.createdAt !== right.createdAt) return left.createdAt < right.createdAt ? 1 : -1;
+  return left.id.localeCompare(right.id);
+}
+
+/** Like Chrome's tab groups, a new group takes the first colour its environment is not using. */
+export function nextTaskGroupColor(used: Iterable<TaskGroupColor>): TaskGroupColor {
+  const counts = new Map<TaskGroupColor, number>();
+  for (const color of used) counts.set(color, (counts.get(color) ?? 0) + 1);
+  const palette = TaskGroupColor.literals.filter((color) => color !== "slate");
+  let best = palette[0] ?? "blue";
+  for (const color of palette) {
+    if ((counts.get(color) ?? 0) < (counts.get(best) ?? 0)) best = color;
+  }
+  return best;
+}
 
 export function createEnvironmentTaskGroupAtoms(input: {
   readonly catalogValueAtom: Atom.Atom<EnvironmentCatalogState>;

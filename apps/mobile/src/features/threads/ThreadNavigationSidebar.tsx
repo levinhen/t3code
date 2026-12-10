@@ -78,6 +78,7 @@ import {
   ThreadListV2WorkingShelfHeader,
 } from "./thread-list-v2-items";
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
+import { ThreadListTaskGroupItemView, withTaskGroupRail } from "./thread-list-task-group-items";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
 import {
@@ -439,7 +440,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         const scopeKey = scopedProjectKey(thread.environmentId, thread.projectId);
         const rowPermissions =
           rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
-        return (
+        return withTaskGroupRail(
+          item.taskGroupRail,
+          "sidebar",
           <ThreadListV2Row
             rowLayout={rowLayout}
             onNewThreadOnBranch={props.onNewThreadOnBranch}
@@ -520,9 +523,13 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             onSwipeableClose={handleSwipeableClose}
             onSwipeableWillOpen={handleSwipeableWillOpen}
             simultaneousSwipeGesture={sidebarScrollGesture}
-          />
+          />,
         );
       }
+      case "v2-task-group":
+      case "v2-task-group-settled":
+      case "v2-task-groups-completed":
+        return <ThreadListTaskGroupItemView item={item} pane="sidebar" />;
       case "v2-working-shelf":
         return (
           <ThreadListV2WorkingShelfHeader

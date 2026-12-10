@@ -16,6 +16,7 @@ import {
   threadListV2LayoutTime,
 } from "./threadListV2";
 import { computeThreadMoveAvailability } from "./threadOrder";
+import { useThreadListTaskGroups } from "./useThreadListTaskGroups";
 
 /**
  * Screens' select handlers read the content-only key set; a fresh one per list rebuild gave
@@ -103,17 +104,22 @@ export function useThreadListV2(input: {
     () => observeInbox(workingShelfEnabled ? threads : null, inboxVersion),
     [threads, workingShelfEnabled, inboxVersion],
   );
+  const { layout: taskGroupLayout, insert: insertTaskGroupItems } = useThreadListTaskGroups({
+    ...input,
+    layoutTime,
+  });
+  const listThreads = taskGroupLayout.rest;
   // Compute move availability per section; per-row planning is quadratic.
   const moveAvailability = useMemo(() => {
     const sectionAvailability = (section: "pinned" | "active") =>
       computeThreadMoveAvailability({
-        allThreads: threads,
+        allThreads: listThreads,
         section,
         pendingOrder: input.pendingOrder,
         reorderableEnvironmentIds:
           section === "pinned" ? input.pinReorderEnvironmentIds : input.activeReorderEnvironmentIds,
         ordered: getThreadListV2OrderedSection({
-          threads,
+          threads: listThreads,
           section,
           pendingOrder: input.pendingOrder,
           now: layoutTime,
@@ -127,7 +133,7 @@ export function useThreadListV2(input: {
       ...(workingShelfEnabled ? [] : sectionAvailability("active")),
     ]);
   }, [
-    threads,
+    listThreads,
     input.pendingOrder,
     input.pinReorderEnvironmentIds,
     input.activeReorderEnvironmentIds,
@@ -158,7 +164,7 @@ export function useThreadListV2(input: {
     () =>
       buildThreadListV2Items({
         pendingOrder: input.pendingOrder,
-        threads: threads.filter((thread) => thread.archivedAt === null),
+        threads: listThreads.filter((thread) => thread.archivedAt === null),
         environmentId: input.environmentId,
         projectRefs: input.projectRefs,
         searchQuery: input.searchQuery,
@@ -191,6 +197,7 @@ export function useThreadListV2(input: {
     [
       input.pendingOrder,
       threads,
+      listThreads,
       input.environmentId,
       input.projectRefs,
       input.searchQuery,
@@ -267,7 +274,8 @@ export function useThreadListV2(input: {
       messages,
     ],
   );
-  return { layout, items, contentOnlyThreadKeys, olderSettledShelf };
+  const groupedItems = useMemo(() => insertTaskGroupItems(items), [insertTaskGroupItems, items]);
+  return { layout, items: groupedItems, contentOnlyThreadKeys, olderSettledShelf };
 }
 
 /** The list's scope per environment: its projects there, or every project. */

@@ -84,7 +84,13 @@ the group to **Completed tasks**, below **Settled**. **Restore task group** brin
 the threads that completing it settled. **Ungroup threads**
 removes the group and keeps every thread. Turn on **Settings → Labs → Task group folders** to
 split each group by project. A group belongs to one machine, so threads on other machines can't
-join it, and the mobile app lists grouped threads without their groups.
+join it.
+
+On mobile, each open group shows as a block below your pinned threads. Tap its header to fold it,
+or long-press it or tap **⋯** to rename it, write a new name, change the colour, pin it, complete
+it, or ungroup its threads. A thread's menu has **Task group**, and the new-thread composer has
+the same **Task group** picker as on web. Completed groups gather in **Completed tasks** at the end
+of the list, where you can restore or ungroup them.
 
 Each open group has a shared folder. Its agents, and the agents they delegate to, keep plans,
 reviews, and codebase notes there for one another, link what they write, and fix or delete notes

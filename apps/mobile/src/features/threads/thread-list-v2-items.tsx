@@ -81,6 +81,7 @@ import {
 } from "./thread-auto-translate-menu";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
+import { useThreadRowTaskGroupMenu, withTaskGroupMenuAction } from "./useThreadRowTaskGroupMenu";
 import { threadCanArchive } from "../home/threadArchive";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import {
@@ -1396,9 +1397,16 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     thread.branch,
     titleMenuItems,
   ]);
+  const { actions: taskGroupMenuActions, run: runTaskGroupMenuAction } =
+    useThreadRowTaskGroupMenu(thread);
+  const rowMenuActions = useMemo(
+    () => withTaskGroupMenuAction(menuActions, taskGroupMenuActions),
+    [menuActions, taskGroupMenuActions],
+  );
   const handleMenuAction = useCallback(
     ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) => {
       if (runThreadAutoTranslateMenuAction(nativeEvent.event, thread)) return;
+      if (runTaskGroupMenuAction(nativeEvent.event)) return;
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
       if (nativeEvent.event === "settle") handleSettle();
       if (nativeEvent.event === "unsettle") handleUnsettle();
@@ -1496,6 +1504,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       setCustomSnoozeOpen,
       snoozePresets,
       props.snoozePresets,
+      runTaskGroupMenuAction,
     ],
   );
   const primaryAction = useMemo(() => {
@@ -1853,8 +1862,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             accessibilityLabel={rowAccessibilityLabel}
             actions={
               triageOnly
-                ? menuActions.filter((action) => TRIAGE_MENU_ACTION_IDS.has(action.id ?? ""))
-                : menuActions
+                ? rowMenuActions.filter((action) => TRIAGE_MENU_ACTION_IDS.has(action.id ?? ""))
+                : rowMenuActions
             }
             onPressAction={handleMenuAction}
             shouldOpenOnLongPress

@@ -41,7 +41,9 @@ describe("partitionTaskGroupMembers", () => {
   const partition = (
     threads: ReturnType<typeof thread>[],
     groups: ReturnType<typeof group>[],
-    options: Partial<Parameters<typeof partitionTaskGroupMembers>[0]> = {},
+    options: Partial<
+      Pick<Parameters<typeof partitionTaskGroupMembers>[0], "keepEmptyGroups" | "leavingKey">
+    > = {},
   ) =>
     partitionTaskGroupMembers({
       threads,

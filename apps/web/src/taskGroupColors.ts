@@ -1,6 +1,8 @@
 import { TaskGroupColor } from "@t3tools/contracts";
 import { msg, type Msg } from "gt-react";
 
+export { nextTaskGroupColor } from "@t3tools/client-runtime/state/task-groups";
+
 export interface TaskGroupColorClasses {
   readonly label: string | Msg;
   /** The tinted title chip. */
@@ -56,16 +58,4 @@ export const TASK_GROUP_COLORS: ReadonlyArray<TaskGroupColor> = TaskGroupColor.l
 
 export function taskGroupColorClasses(color: TaskGroupColor): TaskGroupColorClasses {
   return COLORS[color];
-}
-
-/** Like Chrome's tab groups, a new group takes the first colour its environment is not using. */
-export function nextTaskGroupColor(used: Iterable<TaskGroupColor>): TaskGroupColor {
-  const counts = new Map<TaskGroupColor, number>();
-  for (const color of used) counts.set(color, (counts.get(color) ?? 0) + 1);
-  const palette = TASK_GROUP_COLORS.filter((color) => color !== "slate");
-  let best = palette[0] ?? "blue";
-  for (const color of palette) {
-    if ((counts.get(color) ?? 0) < (counts.get(best) ?? 0)) best = color;
-  }
-  return best;
 }

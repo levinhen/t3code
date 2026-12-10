@@ -100,6 +100,9 @@ import {
 } from "../sharing/IncomingShareProvider";
 import { idleShareFlagAtom, idleShareImportPhaseAtom } from "./incomingShareImport";
 import { newTaskFlowKey } from "./new-task-flow-state";
+import { NewTaskGroupControl } from "./NewTaskGroupControl";
+import { setNewTaskGroupChoice } from "./new-task-group-choice";
+import { withDraftTaskGroup } from "./taskGroupActions";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -706,7 +709,12 @@ export function NewTaskDraftScreen(props: {
     }
     // Persist locally before clearing or leaving the draft; server setup runs on the thread.
     flow.setSubmitting(true);
-    const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
+    const groupedMessage = await withDraftTaskGroup(draftKey, message);
+    if (!groupedMessage) {
+      flow.setSubmitting(false);
+      return null;
+    }
+    const queued = await settlePromise(() => enqueueThreadOutboxMessage(groupedMessage));
     flow.setSubmitting(false);
     if (AsyncResult.isFailure(queued)) {
       const error = squashAtomCommandFailure(queued);
@@ -733,6 +741,7 @@ export function NewTaskDraftScreen(props: {
       clearWorkspaceSelection: true,
       deferAttachmentCleanup: true,
     });
+    setNewTaskGroupChoice(draftKey, { kind: "none" });
     scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
     return message.messageId;
   }
@@ -930,6 +939,13 @@ export function NewTaskDraftScreen(props: {
     </View>
   );
 
+  const taskGroupControl = (
+    <NewTaskGroupControl
+      draftKey={flow.draftKey}
+      environmentId={selectedProject.environmentId}
+      disabled={isComposerInteractionLocked}
+    />
+  );
   const startsNewWorktree = flow.workspaceMode === "worktree";
   const offersRepositoryChoice =
     startsNewWorktree && (flow.worktreeRepositoryChoices?.length ?? 0) > 0;
@@ -997,6 +1013,7 @@ export function NewTaskDraftScreen(props: {
           />
         </View>
       )}
+      {taskGroupControl}
     </View>
   );
 
@@ -1027,7 +1044,11 @@ export function NewTaskDraftScreen(props: {
         </View>
       ) : null}
       {viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? contextControls : null}
-      {flow.canChooseWorkspace ? workspaceControls : null}
+      {flow.canChooseWorkspace ? (
+        workspaceControls
+      ) : (
+        <View className="flex-row px-2">{taskGroupControl}</View>
+      )}
     </View>
   );
 

@@ -93,6 +93,11 @@ import {
   type ThreadListV2ListItem,
 } from "../threads/threadListV2";
 import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
+import {
+  ThreadListTaskGroupItemView,
+  withTaskGroupRail,
+} from "../threads/thread-list-task-group-items";
+import { isThreadListTaskGroupListItem } from "../threads/threadListTaskGroupItems";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
@@ -473,6 +478,11 @@ export function HomeScreen(props: HomeScreenProps) {
   }, [activateVisibleRows, swipeEnabled, threadListV2Items]);
 
   const renderV2Item = ({ item }: { readonly item: ThreadListV2ListItem }) => {
+    if (isThreadListTaskGroupListItem(item)) {
+      return (
+        <ThreadListTaskGroupItemView item={item} pane={sidebarSurface ? "sidebar" : "screen"} />
+      );
+    }
     if (item.type === "v2-pending") {
       const pendingScopeKey = scopedProjectKey(
         item.pendingTask.environmentId,
@@ -541,7 +551,9 @@ export function HomeScreen(props: HomeScreenProps) {
     const thread = item.item.thread;
     const rowPermissions =
       rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
-    return (
+    return withTaskGroupRail(
+      item.taskGroupRail,
+      sidebarSurface ? "sidebar" : "screen",
       <ThreadListV2Row
         rowLayout={rowLayout}
         pane={sidebarSurface ? "sidebar" : "screen"}
@@ -618,7 +630,7 @@ export function HomeScreen(props: HomeScreenProps) {
         onSwipeableWillOpen={handleSwipeableWillOpen}
         simultaneousSwipeGesture={homeScrollGesture}
         activationKey={item.key}
-      />
+      />,
     );
   };
   const v2KeyExtractor = (item: ThreadListV2ListItem) => item.key;
