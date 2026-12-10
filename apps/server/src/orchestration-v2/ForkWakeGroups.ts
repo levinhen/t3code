@@ -9,7 +9,10 @@ import type * as DateTime from "effect/DateTime";
 export const DEFAULT_WAKE_GROUP = "default";
 
 const isFinished = (status: OrchestrationV2Subagent["status"]) =>
-  status === "completed" || status === "failed" || status === "cancelled" || status === "interrupted";
+  status === "completed" ||
+  status === "failed" ||
+  status === "cancelled" ||
+  status === "interrupted";
 
 const sameWakeGroup = (task: OrchestrationV2Subagent) => (other: OrchestrationV2Subagent) =>
   other.id !== task.id &&
@@ -18,12 +21,16 @@ const sameWakeGroup = (task: OrchestrationV2Subagent) => (other: OrchestrationV2
   other.runId === task.runId &&
   other.wakeGroup === task.wakeGroup;
 
-/** A finished task whose wake waits for a task of its wake group that is still working. */
+/**
+ * A completed task whose wake waits for a task of its wake group that is still working. A task
+ * that failed or was stopped wakes the parent at once, so it can retry or redirect it.
+ */
 export const heldForWakeGroup = (
   task: OrchestrationV2Subagent,
   tasks: ReadonlyArray<OrchestrationV2Subagent>,
 ): boolean =>
   task.wakeGroup !== undefined &&
+  task.status === "completed" &&
   tasks.some((other) => sameWakeGroup(task)(other) && !isFinished(other.status));
 
 /**

@@ -249,7 +249,7 @@ it.layer(layerTest)("wake groups", (it) => {
       const first = yield* start(parent, "first", "default");
       const second = yield* start(parent, "second", "default");
 
-      yield* finish(parent, first, "failed");
+      yield* finish(parent, first);
       const held = yield* wakeOf(parent);
       assert.deepEqual(held.taskIds, []);
       assert.equal(held.states.get(first), "pending");
@@ -260,6 +260,25 @@ it.layer(layerTest)("wake groups", (it) => {
       assert.deepEqual([...woke.taskIds].sort(), [first, second].sort());
       assert.equal(woke.states.get(first), "claimed");
       assert.equal(woke.states.get(second), "claimed");
+      assert.equal(yield* offerCount, offersBefore + 1);
+    }),
+  );
+
+  it.effect("a failed sub wakes the parent at once, with its group's finished subs", () =>
+    Effect.gen(function* () {
+      const parent = yield* seedLiveParent("failure");
+      const offersBefore = yield* offerCount;
+      const done = yield* start(parent, "done", "default");
+      const broken = yield* start(parent, "broken", "default");
+      const slow = yield* start(parent, "slow", "default");
+
+      yield* finish(parent, done);
+      assert.equal(yield* offerCount, offersBefore);
+
+      yield* finish(parent, broken, "failed");
+      const woke = yield* wakeOf(parent);
+      assert.deepEqual([...woke.taskIds].sort(), [broken, done].sort());
+      assert.equal(woke.states.get(slow), undefined);
       assert.equal(yield* offerCount, offersBefore + 1);
     }),
   );

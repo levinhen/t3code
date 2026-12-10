@@ -1,4 +1,5 @@
 import {
+  type NodeId,
   type OrchestratorMcpDelegateTaskInput,
   type OrchestratorMcpDelegateTaskResult,
   OrchestratorMcpFailure,
@@ -29,6 +30,14 @@ import type {
 type LaunchTool = (typeof ProjectToolkit.tools)["t3_thread_launch"];
 export type SubParams = OrchestratorMcpDelegateTaskInput;
 export type MainParams = Tool.Parameters<LaunchTool>;
+/** More work for a sub the caller started: sent to its thread, after or instead of its turn. */
+export interface ContinueParams {
+  readonly taskId: NodeId;
+  readonly task: SubParams["task"];
+  readonly replace: boolean;
+  readonly report?: SubParams["report"];
+  readonly clientRequestId?: SubParams["clientRequestId"];
+}
 
 /** Any failure a port reports; the item's result carries its message. */
 export interface DispatchPortFailure {
@@ -44,6 +53,9 @@ export interface DispatchPorts<RS, RM> {
   readonly main: (
     params: MainParams,
   ) => Effect.Effect<Tool.Success<LaunchTool>, DispatchPortFailure, RM>;
+  readonly continueSub: (
+    params: ContinueParams,
+  ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, DispatchPortFailure, RS>;
   readonly taskGroups:
     | {
         readonly get: (
@@ -61,6 +73,8 @@ export interface DispatchPorts<RS, RM> {
 
 const SUB_FIELDS = [
   "task",
+  "taskId",
+  "replace",
   "target",
   "role",
   "isolation",
@@ -78,6 +92,17 @@ const MAIN_FIELDS = [
   "attachments",
   "outputSchema",
   "taskGroup",
+] as const satisfies ReadonlyArray<keyof DispatchItem>;
+
+/** What a new sub is started with; a sub given more work keeps its own. */
+const NEW_SUB_FIELDS = [
+  "title",
+  "target",
+  "role",
+  "isolation",
+  "runtimeMode",
+  "interactionMode",
+  "wakeGroup",
 ] as const satisfies ReadonlyArray<keyof DispatchItem>;
 
 const OTHER_KIND_HINTS: Partial<Record<keyof DispatchItem, string>> = {
@@ -140,6 +165,14 @@ export function itemProblem(item: DispatchItem, remote: boolean): string | undef
   if (item.kind === "sub") {
     if (item.task === undefined)
       return `A 'sub' item needs \`task\`, the child's brief. ${NOTHING_STARTED}`;
+    if (item.taskId !== undefined) {
+      const kept = NEW_SUB_FIELDS.filter((key) => isSet(item[key]));
+      return kept.length === 0
+        ? undefined
+        : `${kept.map((key) => `\`${key}\``).join(", ")} ${kept.length === 1 ? "starts" : "start"} a new sub; the sub \`taskId\` names keeps its own. ${NOTHING_STARTED}`;
+    }
+    if (item.replace === true)
+      return `\`replace\` needs \`taskId\`, the sub whose turn it stops. ${NOTHING_STARTED}`;
     return item.report !== undefined && remote
       ? `\`report\` is not available for a sub in a linked environment; put what you need back in \`task\`. ${NOTHING_STARTED}`
       : undefined;
@@ -254,6 +287,19 @@ export const runDispatch = Effect.fn("t3_dispatch.run")(function* <RS, RM>(
     if (item.kind === "sub") {
       const task = item.task;
       if (task === undefined) return itemError("sub", "invalid_request", NOTHING_STARTED);
+      if (item.taskId !== undefined)
+        return yield* isolated(
+          ports.continueSub({
+            taskId: item.taskId,
+            task,
+            replace: item.replace === true,
+            ...pick(item, ["report"]),
+            ...key,
+          }),
+        ).pipe(
+          Effect.map((result): DispatchSubResult => ({ kind: "sub", ...result })),
+          Effect.catch((error) => Effect.succeed(failureOf("sub", error))),
+        );
       return yield* isolated(
         ports.sub({
           ...pick(item, SUB_FIELDS),

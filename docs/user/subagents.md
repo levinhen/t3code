@@ -18,6 +18,7 @@ The main thread and its T3-owned children can send each other requests and notif
 ## Follow and manage subagents
 
 - **Inspect**: Click a subagent card in the conversation or open **Agents** in the thread to view its timeline.
+- **Results**: The subagents an agent starts in one turn report back together once all have finished, so the agent is woken once. A subagent that fails or is stopped reports right away. The agent can give a subagent more work, or redirect it, without starting a new one.
 - **Side panel vs. main view**: On web and desktop, subagents open as a tab in the right panel by default (`Cmd`/`Ctrl`-click or middle-click opens in the main view). Change the default in **Settings → Chat → Open subagents and side chats in**.
 - **Stopping & archiving**: Pressing **Stop** on a parent thread also stops its delegated subagents. Wait for or cancel active delegated tasks before archiving the parent thread.
 - **Permissions**: A delegated subagent can never exceed its parent thread's [permission mode](./permission-modes.md).

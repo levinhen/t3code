@@ -1,4 +1,5 @@
 import {
+  NodeId,
   OrchestratorMcpClientRequestId,
   OrchestratorMcpDelegateTaskInput,
   OrchestratorMcpDelegateTaskResult,
@@ -21,6 +22,7 @@ import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
+import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import { ProjectToolkit } from "../project/tools.ts";
@@ -57,7 +59,20 @@ export const DispatchItem = Schema.Struct({
   // sub only.
   task: Schema.optional(
     sub.task.annotate({
-      description: "sub: the child's whole brief. It gets no parent history. Required for sub.",
+      description:
+        "sub: the child's whole brief. It gets no parent history. Required for sub. With `taskId`: your next message to that sub.",
+    }),
+  ),
+  taskId: Schema.optional(
+    NodeId.annotate({
+      description:
+        "sub: a sub you started before. `task` goes to it instead of starting a new one; it keeps its thread, context and wake group. To continue it after its result or retry it after a failure.",
+    }),
+  ),
+  replace: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "With `taskId`: stop its current turn and do `task` instead. Default: `task` runs after its current turn.",
     }),
   ),
   target: sub.target,
@@ -121,7 +136,7 @@ export type DispatchResult = typeof DispatchResult.Type;
 
 const DispatchTool = Tool.make("t3_dispatch", {
   description:
-    "Start agent work, one item per agent. `kind:'sub'`: a child whose result you need back. The child gets no parent history: whole brief in `task`, model in `target`. The subs you start in one turn wake you once, when all have finished; give subs a `wakeGroup` to be woken per group instead. Say in `report` what a sub's result must tell you. Keep `taskId` for `task_status` and `task_cancel`. Separate checkout or PR per child: `isolation:'worktree'`. `kind:'main'`: an independent top-level thread you don't wait on, only when the user asks for a new thread. First prompt in `message`, model in `modelSelection`; omit `projectId`, model and modes to inherit yours. A field of the other kind is refused. One result per item, in order; a failed item starts nothing, the rest still start. On error or lost reply, retry with the same `clientRequestId`. No secrets in `task` or `message`. Mention threads by `link`.",
+    "Start agent work, one item per agent. `kind:'sub'`: a child whose result you need back. The child gets no parent history: whole brief in `task`, model in `target`. The subs you start in one turn wake you once, when all have finished; give subs a `wakeGroup` to be woken per group instead. A sub that fails or is stopped wakes you at once. Say in `report` what a sub's result must tell you. Keep `taskId` for `task_status`, `task_cancel`, and to send a sub more work with `taskId` and `task` (`replace:true` stops what it is doing first). Separate checkout or PR per child: `isolation:'worktree'`. `kind:'main'`: an independent top-level thread you don't wait on, only when the user asks for a new thread. First prompt in `message`, model in `modelSelection`; omit `projectId`, model and modes to inherit yours. A field of the other kind is refused. One result per item, in order; a failed item starts nothing, the rest still start. On error or lost reply, retry with the same `clientRequestId`. No secrets in `task` or `message`. Mention threads by `link`.",
   parameters: DispatchInput,
   success: DispatchResult,
   failure: OrchestratorMcpFailure,
@@ -130,6 +145,7 @@ const DispatchTool = Tool.make("t3_dispatch", {
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
     OrchestratorMcpService.OrchestratorMcpService,
+    RemoteDelegation.RemoteDelegation,
     ProjectService.ProjectService,
     ServerSettings.ServerSettingsService,
     SecureRandom.SecureRandom,

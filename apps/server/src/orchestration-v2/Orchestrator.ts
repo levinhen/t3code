@@ -249,6 +249,7 @@ import {
 import {
   owedSubReport,
   subReportRequest,
+  subReportRuns,
   subReportState,
   subReportText,
 } from "./ForkSubReports.ts";
@@ -16836,13 +16837,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return;
       }
       const report = subReportState(
-        taskRuns.length > 0
-          ? taskRuns
-          : (childControls.runsFloor === undefined
-              ? childControls.runs
-              : (yield* projectionStore.getThreadRecords(childThreadId, ["runs"])).runs
-            ).filter((run) => run.delegatedTaskId === undefined),
+        subReportRuns(
+          taskRuns,
+          childControls.runsFloor === undefined
+            ? childControls.runs
+            : (yield* projectionStore.getThreadRecords(childThreadId, ["runs"])).runs,
+        ),
       );
+      if (report.awaiting) return;
       const owing = terminalStatus === "completed" ? owedSubReport(report) : undefined;
       if (owing !== undefined) {
         const asked = yield* threadDispatch

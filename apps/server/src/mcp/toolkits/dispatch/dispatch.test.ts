@@ -14,7 +14,13 @@ import * as Effect from "effect/Effect";
 
 import * as TaskGroupStore from "../../../orchestration-v2/TaskGroupStore.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
-import { type DispatchPorts, type MainParams, runDispatch, type SubParams } from "./dispatch.ts";
+import {
+  type ContinueParams,
+  type DispatchPorts,
+  type MainParams,
+  runDispatch,
+  type SubParams,
+} from "./dispatch.ts";
 import type { DispatchInput, DispatchItem, DispatchResult } from "./tools.ts";
 
 const HERE = EnvironmentId.make("environment-here");
@@ -46,6 +52,27 @@ const group = (id: string, archivedAt: string | null = null): OrchestrationTaskG
 /** Fake ports that record what each item ran with, and the task group a main item launched in. */
 const fakes = (options: { readonly failMain?: string; readonly groups?: boolean } = {}) => {
   const subs: Array<SubParams> = [];
+  const continued: Array<ContinueParams> = [];
+  const started = (n: number, prefix: string) => ({
+    taskId: NodeId.make(`${prefix}-${n}`),
+    childThreadId: ThreadId.make(`child-${n}`),
+    childRunId: null,
+    childNodeId: NodeId.make(`node-${n}`),
+    status: "starting" as const,
+    workState: "working" as const,
+    hasPendingChildRuns: false,
+    latestTerminalRunId: null,
+    latestTerminalStatus: null,
+    latestTerminalSummary: null,
+    latestTerminalResultContextTransferId: null,
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    model: null,
+    summary: null,
+    resultContextTransferId: null,
+    hasPendingQuestion: false,
+    pendingApproval: null,
+    waitTimedOut: false,
+  });
   const mains: Array<{ params: MainParams; taskGroup: TaskGroupId | null | undefined }> = [];
   const created: Array<{ taskGroupId: TaskGroupId | undefined; title: string; room: boolean }> = [];
   const known = new Map([
@@ -56,27 +83,12 @@ const fakes = (options: { readonly failMain?: string; readonly groups?: boolean 
     sub: (params) =>
       Effect.sync(() => {
         subs.push(params);
-        const n = subs.length;
-        return {
-          taskId: NodeId.make(`task-${n}`),
-          childThreadId: ThreadId.make(`child-${n}`),
-          childRunId: null,
-          childNodeId: NodeId.make(`node-${n}`),
-          status: "starting" as const,
-          workState: "working" as const,
-          hasPendingChildRuns: false,
-          latestTerminalRunId: null,
-          latestTerminalStatus: null,
-          latestTerminalSummary: null,
-          latestTerminalResultContextTransferId: null,
-          providerInstanceId: ProviderInstanceId.make("codex"),
-          model: null,
-          summary: null,
-          resultContextTransferId: null,
-          hasPendingQuestion: false,
-          pendingApproval: null,
-          waitTimedOut: false,
-        };
+        return started(subs.length, "task");
+      }),
+    continueSub: (params) =>
+      Effect.sync(() => {
+        continued.push(params);
+        return started(continued.length, "follow-up");
       }),
     main: (params) =>
       Effect.gen(function* () {
@@ -106,7 +118,7 @@ const fakes = (options: { readonly failMain?: string; readonly groups?: boolean 
               }),
           },
   };
-  return { ports, subs, mains, created };
+  return { ports, subs, continued, mains, created };
 };
 
 const run = (input: DispatchInput, ports: DispatchPorts<never, never>) =>
@@ -197,6 +209,59 @@ describe("t3_dispatch", () => {
       );
       expect(subs.map((params) => params.report)).toEqual(["Files changed."]);
       expect(errorOf(results[1]!)?.message).toContain("`report` is not available");
+    }),
+  );
+
+  it.effect("sends a sub you started more work by taskId instead of starting one", () =>
+    Effect.gen(function* () {
+      const { ports, subs, continued } = fakes();
+      const taskId = NodeId.make("task-earlier");
+      const result = yield* run(
+        {
+          tasks: [
+            sub("Retry, and skip the flaky test.", { taskId, replace: true, report: "Results." }),
+            sub("Also update the docs.", { taskId }),
+          ],
+          clientRequestId: "batch",
+        },
+        ports,
+      );
+      expect(subs).toEqual([]);
+      expect(continued).toEqual([
+        {
+          taskId,
+          task: "Retry, and skip the flaky test.",
+          replace: true,
+          report: "Results.",
+          clientRequestId: "batch#0",
+        },
+        { taskId, task: "Also update the docs.", replace: false, clientRequestId: "batch#1" },
+      ]);
+      expect(result.results.map((item) => ("taskId" in item ? item.taskId : null))).toEqual([
+        "follow-up-1",
+        "follow-up-2",
+      ]);
+    }),
+  );
+
+  it.effect("refuses new-sub fields with taskId, and replace without it", () =>
+    Effect.gen(function* () {
+      const { ports, subs, continued } = fakes();
+      const taskId = NodeId.make("task-earlier");
+      const result = yield* run(
+        {
+          tasks: [
+            sub("Go on.", { taskId, target: { model: "gpt-5.4" }, wakeGroup: "later" }),
+            sub("Start over.", { replace: true }),
+            main("Elsewhere", { taskId }),
+          ],
+        },
+        ports,
+      );
+      expect(errorOf(result.results[0]!)?.message).toMatch(/`target`, `wakeGroup` start a new sub/);
+      expect(errorOf(result.results[1]!)?.message).toMatch(/`replace` needs `taskId`/);
+      expect(errorOf(result.results[2]!)?.message).toMatch(/`taskId` is for kind 'sub'/);
+      expect([subs, continued]).toEqual([[], []]);
     }),
   );
 

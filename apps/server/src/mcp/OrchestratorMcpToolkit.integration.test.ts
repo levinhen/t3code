@@ -392,7 +392,6 @@ describe("orchestrator MCP toolkit", () => {
                 providerInstanceId: codexInstanceId,
                 model: codexModel,
               },
-              mode: "async",
             },
           ],
           clientRequestId: "delegate-codex-replay-1",

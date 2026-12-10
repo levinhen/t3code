@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -81,15 +82,17 @@ describe("sub reports", () => {
 const driver = ProviderDriverKind.make("claudeAgent");
 const instanceId = ProviderInstanceId.make("claudeAgent");
 const modelSelection = { instanceId, model: "claude-test" };
-const parentThreadId = ThreadId.make("thread:fork-sub-report-parent");
 
-it.effect("a sub that ends without its report is asked once, and its report is its result", () =>
+interface ScriptedTurn {
+  readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
+}
+
+/** A provider whose turns run until the test ends them. */
+const scriptedProvider = (name: string) =>
   Effect.gen(function* () {
-    const cwd = yield* checkpointWorkspace("fork-sub-report");
-    const turns: Array<{
-      readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
-      readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
-    }> = [];
+    const cwd = yield* checkpointWorkspace(name);
+    const turns: Array<ScriptedTurn> = [];
     const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
       instanceId,
       driver,
@@ -163,115 +166,140 @@ it.effect("a sub that ends without its report is asked once, and its report is i
           };
         }),
     };
-    const layerTest = ProviderReplayHarness.layerWithRegistry(
-      { name: "fork-sub-report" },
+    const layer = ProviderReplayHarness.layerWithRegistry(
+      { name },
       ProviderAdapterRegistry.layerSingle(adapter),
       { runEffectWorker: false, runContinuationWorker: true },
     );
+    return { cwd, turns, layer };
+  });
 
-    return yield* Effect.gen(function* () {
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-      const watch = (predicate: (event: OrchestrationV2DomainEvent) => boolean) =>
-        orchestrator.streamDomainEvents.pipe(
-          Stream.filter(predicate),
-          Stream.take(1),
-          Stream.runDrain,
-          Effect.forkScoped,
-        );
-      const settle = Effect.gen(function* () {
-        for (let attempt = 0; attempt < 5; attempt++) {
-          yield* worker.drain();
-          yield* TestClock.adjust("1 second");
-        }
-      });
-      const turnStarted = (threadId: ThreadId, count: number) =>
-        Effect.gen(function* () {
-          for (let attempt = 0; attempt < 20; attempt++) {
-            if (turns.filter((entry) => entry.turn.threadId === threadId).length >= count) return;
-            yield* settle;
-          }
-          assert.fail(`turn ${count} of ${threadId} never started`);
-        });
-      const endTurn = (threadId: ThreadId) =>
-        Effect.gen(function* () {
-          const projection = yield* orchestrator.getThreadProjection(threadId);
-          const turn = projection.providerTurns.findLast(
-            (candidate) => candidate.status === "running",
-          )!;
-          const run = projection.runs.find(
-            (candidate) => candidate.activeAttemptId === turn.runAttemptId,
-          )!;
-          const entry = turns.findLast((candidate) => candidate.turn.threadId === threadId)!;
-          const now = yield* DateTime.now;
-          yield* Queue.offer(entry.events, {
-            type: "provider_turn.updated",
-            driver,
-            providerTurn: { ...turn, status: "completed", completedAt: now },
-          });
-          yield* Queue.offer(entry.events, {
-            type: "turn.terminal",
-            driver,
-            providerThreadId: turn.providerThreadId,
-            providerTurnId: turn.id,
-            runOrdinal: run.ordinal,
-            status: "completed",
-            failure: null,
-            threadDisposition: "reusable",
-          });
+/** A running parent turn that has delegated one task. */
+const delegateOne = (
+  name: string,
+  cwd: string,
+  turns: ReadonlyArray<ScriptedTurn>,
+  outputSchema: Record<string, Schema.Json> | undefined,
+) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+    const parentThreadId = ThreadId.make(`thread:${name}-parent`);
+    const settle = Effect.gen(function* () {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        yield* worker.drain();
+        yield* TestClock.adjust("1 second");
+      }
+    });
+    const turnStarted = (threadId: ThreadId, count: number) =>
+      Effect.gen(function* () {
+        for (let attempt = 0; attempt < 20; attempt++) {
+          if (turns.filter((entry) => entry.turn.threadId === threadId).length >= count) return;
           yield* settle;
-          return run;
+        }
+        assert.fail(`turn ${count} of ${threadId} never started`);
+      });
+    const endTurn = (threadId: ThreadId) =>
+      Effect.gen(function* () {
+        const projection = yield* orchestrator.getThreadProjection(threadId);
+        const turn = projection.providerTurns.findLast(
+          (candidate) => candidate.status === "running",
+        )!;
+        const run = projection.runs.find(
+          (candidate) => candidate.activeAttemptId === turn.runAttemptId,
+        )!;
+        const entry = turns.findLast((candidate) => candidate.turn.threadId === threadId)!;
+        const now = yield* DateTime.now;
+        yield* Queue.offer(entry.events, {
+          type: "provider_turn.updated",
+          driver,
+          providerTurn: { ...turn, status: "completed", completedAt: now },
         });
-
-      yield* orchestrator.dispatch({
-        type: "thread.create",
-        commandId: CommandId.make("create-parent"),
-        threadId: parentThreadId,
-        projectId: ProjectId.make("project:fork-sub-report"),
-        title: "Parent",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        branch: null,
-        worktreePath: cwd,
-        createdBy: "user",
-        creationSource: "web",
+        yield* Queue.offer(entry.events, {
+          type: "turn.terminal",
+          driver,
+          providerThreadId: turn.providerThreadId,
+          providerTurnId: turn.id,
+          runOrdinal: run.ordinal,
+          status: "completed",
+          failure: null,
+          threadDisposition: "reusable",
+        });
+        yield* settle;
+        return run;
       });
-      const parentRunning = yield* watch(
-        (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-parent"),
+      threadId: parentThreadId,
+      projectId: ProjectId.make(`project:${name}`),
+      title: "Parent",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: cwd,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const parentRunning = yield* orchestrator.streamDomainEvents.pipe(
+      Stream.filter(
+        (event: OrchestrationV2DomainEvent) =>
+          event.type === "provider-turn.updated" && event.payload.status === "running",
+      ),
+      Stream.take(1),
+      Stream.runDrain,
+      Effect.forkScoped,
+    );
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("start-parent"),
+      threadId: parentThreadId,
+      messageId: MessageId.make("message:start-parent"),
+      text: "Delegate a change",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* worker.drain();
+    yield* Fiber.join(parentRunning);
+    const parentRun = (yield* orchestrator.getThreadProjection(parentThreadId)).runs[0]!;
+
+    yield* orchestrator.dispatch({
+      type: "delegated_task.request",
+      commandId: CommandId.make("delegate"),
+      parentThreadId,
+      parentRunId: parentRun.id,
+      parentNodeId: parentRun.rootNodeId!,
+      task: "Make the change",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      completionWake: "always",
+      ...(outputSchema === undefined ? {} : { outputSchema }),
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    const task = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!;
+    const childThreadId = task.childThreadId!;
+    const tasks = orchestrator
+      .getThreadProjection(parentThreadId)
+      .pipe(Effect.map((projection) => projection.subagents));
+    return { orchestrator, parentThreadId, childThreadId, task, tasks, turnStarted, endTurn };
+  });
+
+it.effect("a sub that ends without its report is asked once, and its report is its result", () =>
+  Effect.gen(function* () {
+    const { cwd, turns, layer } = yield* scriptedProvider("fork-sub-report");
+    return yield* Effect.gen(function* () {
+      const { orchestrator, childThreadId, tasks, turnStarted, endTurn } = yield* delegateOne(
+        "fork-sub-report",
+        cwd,
+        turns,
+        subReportSchema("What changed."),
       );
-      yield* orchestrator.dispatch({
-        type: "message.dispatch",
-        commandId: CommandId.make("start-parent"),
-        threadId: parentThreadId,
-        messageId: MessageId.make("message:start-parent"),
-        text: "Delegate a change",
-        attachments: [],
-        dispatchMode: { type: "start_immediately" },
-        createdBy: "user",
-        creationSource: "web",
-      });
-      yield* worker.drain();
-      yield* Fiber.join(parentRunning);
-      const parentRun = (yield* orchestrator.getThreadProjection(parentThreadId)).runs[0]!;
-
-      yield* orchestrator.dispatch({
-        type: "delegated_task.request",
-        commandId: CommandId.make("delegate"),
-        parentThreadId,
-        parentRunId: parentRun.id,
-        parentNodeId: parentRun.rootNodeId!,
-        task: "Make the change",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        completionWake: "always",
-        outputSchema: subReportSchema("What changed."),
-        createdBy: "agent",
-        creationSource: "mcp",
-      });
-      const task = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!;
-      const childThreadId = task.childThreadId!;
 
       yield* turnStarted(childThreadId, 1);
       const first = yield* endTurn(childThreadId);
@@ -283,10 +311,7 @@ it.effect("a sub that ends without its report is asked once, and its report is i
       const request = child.runs.find((run) => run.ordinal === 2)!;
       assert.equal(request.userMessageId, subReportRequest(first).messageId);
       assert.deepEqual(request.outputSchema, first.outputSchema);
-      assert.equal(
-        (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]?.status,
-        "running",
-      );
+      assert.equal((yield* tasks)[0]?.status, "running");
 
       yield* orchestrator.dispatch({
         type: "run.output.submit",
@@ -297,7 +322,7 @@ it.effect("a sub that ends without its report is asked once, and its report is i
       });
       yield* endTurn(childThreadId);
 
-      const settled = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0];
+      const settled = (yield* tasks)[0];
       assert.equal(settled?.status, "completed");
       assert.equal(settled?.result, "Status: done\n\nChanged two files.");
       assert.equal(
@@ -305,6 +330,63 @@ it.effect("a sub that ends without its report is asked once, and its report is i
         2,
         "a run that was asked again is not asked a third time",
       );
-    }).pipe(Effect.provide(layerTest));
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("a follow-up asked for a report waits for the run that asks again", () =>
+  Effect.gen(function* () {
+    const { cwd, turns, layer } = yield* scriptedProvider("fork-sub-report-follow-up");
+    return yield* Effect.gen(function* () {
+      const { orchestrator, parentThreadId, childThreadId, task, tasks, turnStarted, endTurn } =
+        yield* delegateOne("fork-sub-report-follow-up", cwd, turns, undefined);
+      yield* turnStarted(childThreadId, 1);
+      yield* endTurn(childThreadId);
+      assert.equal((yield* tasks)[0]?.status, "completed");
+
+      // The parent continues the finished sub and asks this time for a report.
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("continue-sub"),
+        threadId: childThreadId,
+        messageId: MessageId.make("message:continue-sub"),
+        senderThreadId: parentThreadId,
+        text: "Now also update the docs.",
+        attachments: [],
+        outputSchema: subReportSchema("What changed."),
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      yield* turnStarted(childThreadId, 2);
+      const followUp = (yield* tasks).find((candidate) => candidate.id !== task.id)!;
+      assert.isDefined(followUp);
+      const followUpRun = yield* endTurn(childThreadId);
+      assert.equal(followUpRun.delegatedTaskId, followUp.id);
+
+      yield* turnStarted(childThreadId, 3);
+      const request = (yield* orchestrator.getThreadProjection(childThreadId)).runs.find(
+        (run) => run.ordinal === 3,
+      )!;
+      assert.equal(request.userMessageId, subReportRequest(followUpRun).messageId);
+      assert.equal(
+        (yield* tasks).find((candidate) => candidate.id === followUp.id)?.result,
+        null,
+        "the follow-up waits for the run that asked again",
+      );
+
+      yield* orchestrator.dispatch({
+        type: "run.output.submit",
+        commandId: CommandId.make("submit-follow-up-report"),
+        threadId: childThreadId,
+        runId: request.id,
+        value: { status: "partial", report: "Docs half done." },
+      });
+      yield* endTurn(childThreadId);
+      const settled = (yield* tasks).find((candidate) => candidate.id === followUp.id);
+      assert.equal(settled?.status, "completed");
+      assert.equal(settled?.result, "Status: partial\n\nDocs half done.");
+      assert.equal((yield* orchestrator.getThreadProjection(childThreadId)).runs.length, 3);
+    }).pipe(Effect.provide(layer));
   }),
 );

@@ -2,6 +2,8 @@ import { CommandId, MessageId, type OrchestrationV2Run } from "@t3tools/contract
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { isActiveRun } from "./CommandPolicy.ts";
+
 /**
  * What a `t3_dispatch` sub given a `report` hands back with `t3_submit_output`: how it ended, and
  * what its dispatcher asked to hear, in the dispatcher's own words.
@@ -12,7 +14,8 @@ export const subReportSchema = (report: string): Record<string, Schema.Json> => 
     status: {
       type: "string",
       enum: ["done", "partial", "blocked"],
-      description: "done: the task is finished. partial: only some of it. blocked: you could not go on.",
+      description:
+        "done: the task is finished. partial: only some of it. blocked: you could not go on.",
     },
     report: { type: "string", description: report },
   },
@@ -25,12 +28,39 @@ const REQUEST = "fork-sub-report-request:";
 const isReportRequest = (run: OrchestrationV2Run) =>
   String(run.userMessageId).startsWith(`message:${REQUEST}`);
 
-/** The newest of a task's runs asked for data, and what any of them submitted. */
+/**
+ * The runs a task's report can come from. The original task owns the child's untagged runs; a
+ * follow-up owns its tagged runs and, found by message id, the untagged run that asked it again.
+ */
+export const subReportRuns = (
+  taskRuns: ReadonlyArray<OrchestrationV2Run>,
+  childRuns: ReadonlyArray<OrchestrationV2Run>,
+): ReadonlyArray<OrchestrationV2Run> => {
+  if (taskRuns.length === 0) return childRuns.filter((run) => run.delegatedTaskId === undefined);
+  const requests = new Set(taskRuns.map((run) => String(subReportRequest(run).messageId)));
+  return [
+    ...taskRuns,
+    ...childRuns.filter(
+      (run) => run.delegatedTaskId === undefined && requests.has(String(run.userMessageId)),
+    ),
+  ];
+};
+
+/**
+ * The newest of a task's runs asked for data, what any of them submitted, and whether a run that
+ * asked again has yet to end.
+ */
 export const subReportState = (runs: ReadonlyArray<OrchestrationV2Run>) => {
   const asked = runs
     .filter((run) => run.outputSchema !== undefined)
     .toSorted((left, right) => right.ordinal - left.ordinal);
-  return { asked: asked[0], submitted: asked.find((run) => run.output !== undefined)?.output };
+  return {
+    asked: asked[0],
+    submitted: asked.find((run) => run.output !== undefined)?.output,
+    awaiting: runs.some(
+      (run) => isReportRequest(run) && (run.status === "queued" || isActiveRun(run)),
+    ),
+  };
 };
 
 /** The run whose turn ended without the asked-for report, unless it was already asked again. */
