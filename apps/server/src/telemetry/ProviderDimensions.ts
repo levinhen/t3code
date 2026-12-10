@@ -169,6 +169,16 @@ export function handoffSettings(tool: string, args: unknown, result: unknown): F
         targetChosen: threads.some((thread) => asFields(thread).target !== undefined),
       };
     }
+    case "t3_dispatch": {
+      const tasks = (Array.isArray(input.tasks) ? input.tasks : []).map(asFields);
+      return {
+        batchSize: tasks.length,
+        subCount: tasks.filter((task) => task.kind === "sub").length,
+        targetChosen: tasks.some(
+          (task) => task.target !== undefined || task.modelSelection !== undefined,
+        ),
+      };
+    }
     case "t3_thread_launch":
       return defined({
         targetChosen: input.modelSelection !== undefined,

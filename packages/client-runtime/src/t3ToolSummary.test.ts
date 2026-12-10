@@ -185,6 +185,44 @@ describe("summarizeT3ToolCalls", () => {
     });
   });
 
+  it("counts a t3_dispatch call's items by what each one started", () => {
+    const sub = { kind: "sub", task: "Review" };
+    const main = { kind: "main", title: "Docs", message: "Write docs" };
+    const refused = { kind: "sub", error: { code: "invalid_request", message: "No task." } };
+    expect(
+      summarizeT3ToolCalls("delegate", [
+        completed({ tasks: [sub, sub] }, { results: [{ kind: "sub", taskId: "task-1" }, refused] }),
+      ]).label,
+    ).toBe("Delegated 1 task");
+    expect(
+      summarizeT3ToolCalls("delegate", [
+        { input: { tasks: [sub, sub] }, output: undefined, outcome: "unfinished" },
+      ]).label,
+    ).toBe("Tried to delegate 2 tasks");
+    expect(
+      summarizeT3ToolCalls("dispatch", [
+        completed(
+          { tasks: [sub, main, sub] },
+          {
+            results: [
+              { kind: "sub", taskId: "task-1" },
+              { kind: "main", threadId: "t-1" },
+              refused,
+            ],
+          },
+        ),
+      ]).label,
+    ).toBe("Started 2 agents");
+    expect(
+      summarizeT3ToolCalls("thread-create", [
+        completed(
+          { tasks: [main, main] },
+          { results: [{ kind: "main", threadId: "t-1" }, refused] },
+        ),
+      ]).label,
+    ).toBe(summarizeT3ToolCalls("thread-create", [completed({}, { threadId: "t-1" })]).label);
+  });
+
   it("does not confuse a child's failure or wait timeout with failure of the orchestration call", () => {
     const failedChild = { taskId: "task-1", status: "failed", summary: "command not found" };
     expect(

@@ -97,6 +97,9 @@ import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as OrchestratorHandlers from "./toolkits/orchestrator/handlers.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
+import * as DispatchHandlers from "./toolkits/dispatch/handlers.ts";
+import { REPLACED_BY_DISPATCH } from "./toolkits/dispatch/retired.ts";
+import { DispatchToolkit } from "./toolkits/dispatch/tools.ts";
 import * as PreviewHandlers from "./toolkits/preview/handlers.ts";
 import {
   PreviewSnapshotTool,
@@ -1125,6 +1128,7 @@ const registerHtmlPreview = Effect.fn("McpHttpServer.registerHtmlPreview")(funct
  */
 const HANDOFF_TOOLS: ReadonlySet<string> = new Set([
   "delegate_task",
+  "t3_dispatch",
   "create_threads",
   "t3_thread_launch",
   "t3_thread_send",
@@ -1162,6 +1166,7 @@ const resultThreadIds = (content: unknown): ReadonlyArray<string> => {
   if (typeof content !== "object" || content === null) return [];
   const record = content as Readonly<Record<string, unknown>>;
   if (Array.isArray(record.threads)) return record.threads.flatMap(resultThreadIds);
+  if (Array.isArray(record.results)) return record.results.flatMap(resultThreadIds);
   const key = resultThreadKeys.find((candidate) => typeof record[candidate] === "string");
   return key === undefined ? [] : [record[key] as string];
 };
@@ -1615,6 +1620,11 @@ export const layerOrchestratorToolkit = toolkitRegistration(
   OrchestratorHandlers.layer,
 ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
 
+export const layerDispatchToolkit = toolkitRegistration(
+  DispatchToolkit,
+  DispatchHandlers.layer,
+).pipe(Layer.provide(OrchestratorMcpService.layer));
+
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
@@ -1742,6 +1752,7 @@ const layerSharedLocalTools = Layer.unwrap(
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
   layerOrchestratorToolkit,
+  layerDispatchToolkit,
   layerThreadToolkit,
   layerWorkflowToolkit,
   layerAttachmentToolkit,
@@ -1789,7 +1800,8 @@ const layerToolExposure = Layer.effect(
           name: tool.name,
           description: tool.description ?? "",
           inputSchema: tool.inputSchema,
-          isEnabled: () => isToolRegistrationEnabled(annotations),
+          isEnabled: () =>
+            !REPLACED_BY_DISPATCH.has(tool.name) && isToolRegistrationEnabled(annotations),
         })),
       () => server.notifications["notifications/tools/list_changed"]({}),
     );
@@ -1929,6 +1941,7 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
  * A provider session sending `MCP_TOOL_EXPOSURE_HEADER` (`deferred` or `deferred-proxy`)
  * lists only its core set (plus any tools dynamically loaded in `deferred` mode).
  * Calls are never gated, and every other client lists everything except `tool_search`/`tool_call`.
+ * No thread lists the tools `t3_dispatch` replaced.
  */
 const layerDeferredListing = McpServer.visibility(
   Effect.gen(function* () {
@@ -1938,6 +1951,7 @@ const layerDeferredListing = McpServer.visibility(
       if (method !== "tools/list") return true;
       const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
       const providerSessionId = Option.getOrUndefined(scope)?.thread?.providerSessionId;
+      if (providerSessionId !== undefined && REPLACED_BY_DISPATCH.has(target)) return false;
       const mode = parseMcpToolExposureMode(headers[MCP_TOOL_EXPOSURE_HEADER]);
       if (mode === undefined || providerSessionId === undefined) {
         return target !== McpToolExposure.TOOL_SEARCH && target !== McpToolExposure.TOOL_CALL;

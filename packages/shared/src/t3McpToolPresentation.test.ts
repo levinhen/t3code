@@ -70,4 +70,27 @@ describe("resolveT3McpSummaryAction", () => {
     );
     expect(resolveT3McpSummaryAction("delegate_task", { task: "x" })).toBe("delegate");
   });
+
+  it("reads a t3_dispatch call as the tool its items replace, and a mixed one as its own", () => {
+    const sub = { kind: "sub", task: "Review" };
+    const main = { kind: "main", title: "Docs", message: "Write docs" };
+    expect(resolveT3McpSummaryAction("t3_dispatch", { tasks: [sub, sub] })).toBe("delegate");
+    expect(resolveT3McpToolDefinition("t3_dispatch", { tasks: [main] })).toBe(
+      resolveT3McpToolDefinition("t3_thread_launch"),
+    );
+    expect(resolveT3McpToolDefinition("t3_dispatch", { tasks: [main, main] })).toBe(
+      resolveT3McpToolDefinition("create_threads"),
+    );
+    // Providers may report the input, or each item, as JSON text.
+    expect(
+      resolveT3McpSummaryAction("t3_dispatch", JSON.stringify({ tasks: [JSON.stringify(sub)] })),
+    ).toBe("delegate");
+    expect(resolveT3McpSummaryAction("t3_dispatch", { tasks: [sub, main] })).toBe("dispatch");
+    expect(resolveT3McpToolDefinition("t3_dispatch", {})?.labels).toEqual([
+      "Start",
+      "Starting",
+      "Started",
+      "agents",
+    ]);
+  });
 });

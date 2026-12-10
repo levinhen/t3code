@@ -158,7 +158,16 @@ export function summarizeT3ToolCalls(
   let label: string;
   switch (action) {
     case "delegate": {
-      const count = countEntities(entityIds("taskId"));
+      // A t3_dispatch call reports one result per item; only started ones have a taskId.
+      const count = countEntities(
+        selected.flatMap((call) =>
+          Array.isArray(call.output?.results)
+            ? call.output.results.flatMap((result) => id(asRecord(result)?.taskId) ?? [])
+            : Array.isArray(call.input?.tasks)
+              ? call.input.tasks.map(() => undefined)
+              : [id(call.output?.taskId) ?? id(call.input?.taskId)],
+        ),
+      );
       label = done
         ? resolve(
             msg`${plural(
@@ -175,6 +184,39 @@ export function summarizeT3ToolCalls(
               {
                 one: part`Tried to delegate ${{ count }} task`,
                 other: part`Tried to delegate ${{ count }} tasks`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "dispatch": {
+      // Items that started report a task or a thread; an unread result counts its items.
+      const count = selected.reduce((total, call) => {
+        const results = Array.isArray(call.output?.results) ? call.output.results : undefined;
+        const tasks = Array.isArray(call.input?.tasks) ? call.input.tasks.length : 1;
+        return (
+          total +
+          (done && results
+            ? results.filter((result) => asRecord(result)?.error == null).length
+            : tasks)
+        );
+      }, 0);
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Started ${{ count }} agent`,
+                other: part`Started ${{ count }} agents`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to start ${{ count }} agent`,
+                other: part`Tried to start ${{ count }} agents`,
               },
             )}`,
           );
@@ -1846,10 +1888,14 @@ export function summarizeT3ToolCalls(
       const resultsKnown =
         completed.length > 0 &&
         completed.every((call) => {
-          const threads = Array.isArray(call.output?.threads) ? call.output.threads : [call.output];
+          const threads = Array.isArray(call.output?.threads)
+            ? call.output.threads
+            : Array.isArray(call.output?.results)
+              ? call.output.results
+              : [call.output];
           return threads.every((thread) => {
             const record = asRecord(thread);
-            if (record?.status === "rolled_back") return true;
+            if (record?.status === "rolled_back" || record?.error != null) return true;
             const threadId = id(record?.threadId);
             if (!threadId) return false;
             createdIds.push(threadId);

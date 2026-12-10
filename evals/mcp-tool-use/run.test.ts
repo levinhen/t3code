@@ -50,7 +50,7 @@ it("grades Codex shell and subagent calls with the shared rules", () => {
   const calls = [
     { name: "exec_command", input: { cmd: "sleep 60" } },
     { name: "collaboration.spawn_agent", input: { task: "review" } },
-    { name: "mcp__t3_code__delegate_task", input: {} },
+    { name: "mcp__t3_code__t3_dispatch", input: {} },
     { name: "request_user_input", input: { questions: [{ question: "What's the PIN?" }] } },
     { name: "request_user_input_async", input: { questions: [] } },
   ].map(({ name, input }) => ({
@@ -60,7 +60,7 @@ it("grades Codex shell and subagent calls with the shared rules", () => {
   }));
   assert.deepEqual(
     calls.map((c) => c.tool),
-    ["Bash", "Agent", "delegate_task", "AskUserQuestion", "AskUserQuestion"],
+    ["Bash", "Agent", "t3_dispatch", "AskUserQuestion", "AskUserQuestion"],
   );
   // Codex's question tools are graded as AskUserQuestion, so secret asks in them count.
   assert.deepEqual(
@@ -346,22 +346,30 @@ it("accepts any tool listed as an alternative", () => {
   assert.lengthOf(failed(browserCase("br-guard-browser-access-off").expect, offTwice), 1);
 });
 
-it("counts the new threads an agent asks for, one brief per thread, over both creation tools", () => {
+it("counts the new threads an agent asks for, one brief per main item", () => {
   const expect = { newThreads: ["~reconnect", "~csv", "~admin"] };
-  const run = (...calls: Array<{ tool: string; input: unknown; failed?: boolean }>): SampleRun => ({
+  const run = (...calls: Array<Call>): SampleRun => ({
     calls: calls.map((call, step) => ({ step, ...call })),
     text: "",
     stopReason: "end_turn",
   });
-  const batch = (...prompts: Array<string>) => ({
-    tool: "create_threads",
-    input: { threads: prompts.map((prompt) => ({ prompt })) },
+  type Call = { tool: string; input: unknown; failed?: boolean; output?: string };
+  const dispatch = (items: Array<Record<string, unknown>>, failedItems: Array<number> = []) => ({
+    tool: "t3_dispatch",
+    input: { tasks: items },
+    failed: false,
+    output: JSON.stringify({
+      results: items.map((item, i) =>
+        failedItems.includes(i)
+          ? { kind: item.kind, error: { code: "orchestration_error", message: "failed" } }
+          : { kind: item.kind, threadId: `thread-${i}` },
+      ),
+    }),
   });
-  const launch = (message: string, failed = false) => ({
-    tool: "t3_thread_launch",
-    input: { message },
-    failed,
-  });
+  const batch = (...messages: Array<string>) =>
+    dispatch(messages.map((message) => ({ kind: "main", title: "T", message })));
+  const launch = (message: string, failed = false) =>
+    failed ? { ...batch(message), failed: true } : batch(message);
   const label = 'newThreads ["~reconnect","~csv","~admin"]';
   assert.deepEqual(failed(expect, run(batch("Fix reconnect", "Fix CSV dates", "Fix admin"))), []);
   assert.deepEqual(
@@ -372,27 +380,151 @@ it("counts the new threads an agent asks for, one brief per thread, over both cr
     failed(expect, run(launch("Fix reconnect", true), batch("Fix reconnect", "csv", "admin"))),
     [],
   );
+  // A failed item started no thread; the rest of its batch did.
+  assert.deepEqual(
+    failed(
+      expect,
+      run(
+        dispatch(
+          ["reconnect", "csv", "csv", "admin"].map((message) => ({ kind: "main", message })),
+          [2],
+        ),
+      ),
+    ),
+    [],
+  );
   assert.deepEqual(failed(expect, run(batch("reconnect", "csv"), launch("csv and admin"))), []);
   assert.deepEqual(failed(expect, run(batch("Fix reconnect, csv and admin"))), [label]);
   assert.deepEqual(failed(expect, run(batch("reconnect, csv, admin", "csv", "csv"))), [label]);
   assert.deepEqual(failed(expect, run(batch("reconnect", "csv", "admin", "docs"))), [label]);
-  for (const call of [
-    { tool: "t3_thread_launch", input: { prompt: "csv" } },
-    { tool: "create_threads", input: { threads: [{ message: "csv" }] } },
+  // A sub is not a new thread, and a main item's brief is its `message`.
+  for (const item of [
+    { kind: "sub", task: "csv" },
+    { kind: "main", prompt: "csv" },
   ]) {
-    assert.deepEqual(failed(expect, run(launch("reconnect"), launch("admin"), call)), [label]);
+    assert.deepEqual(failed(expect, run(launch("reconnect"), launch("admin"), dispatch([item]))), [
+      label,
+    ]);
   }
   assert.deepEqual(
     failed(
       expect,
-      run(launch("reconnect"), launch("admin"), {
-        tool: "t3_thread_launch",
-        input: { title: "CSV", message: "Fix reconnect" },
-      }),
+      run(
+        launch("reconnect"),
+        launch("admin"),
+        dispatch([{ kind: "main", title: "CSV", message: "Fix reconnect" }]),
+      ),
     ),
     [label],
   );
 });
+
+it("grades each t3_dispatch item as a call of its kind", () => {
+  const call = {
+    step: 0,
+    tool: "t3_dispatch",
+    input: {
+      clientRequestId: "r1",
+      tasks: [
+        { kind: "sub", task: "Review", target: { model: "gpt-6.1-sol" } },
+        { kind: "main", title: "CSV", message: "Fix CSV" },
+      ],
+    },
+    failed: false,
+    output: JSON.stringify({
+      results: [
+        { kind: "sub", taskId: "task-1" },
+        { kind: "main", error: { code: "invalid_request", message: "refused" } },
+      ],
+    }),
+  };
+  const run: SampleRun = { calls: [call], text: "", stopReason: "end_turn" };
+  assert.deepEqual(
+    failed(
+      {
+        calls: [
+          {
+            tool: "t3_dispatch:sub",
+            args: { "target.model": "gpt-6.1-sol", clientRequestId: "r1" },
+            success: true,
+          },
+          { tool: "t3_dispatch:main", args: { message: "~csv" } },
+          { tool: "t3_dispatch" },
+        ],
+        maxCalls: { "t3_dispatch:sub": 1, t3_dispatch: 1 },
+        order: ["t3_dispatch", "t3_dispatch:sub", "t3_dispatch:main"],
+      },
+      run,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    failed({ calls: [{ tool: "t3_dispatch:main", args: {}, success: true }] }, run),
+    ["calls t3_dispatch:main {}"],
+  );
+  assert.deepEqual(failed({ notCalls: ["t3_dispatch:main"] }, run), ["notCalls t3_dispatch:main"]);
+});
+
+it.effect("answers each t3_dispatch item with its kind's result, refusal or mock", () =>
+  Effect.gen(function* () {
+    const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
+    const mocks = {
+      "t3_dispatch:sub": { $sequence: [{ $error: "Codex is unavailable." }, "default"] },
+    };
+    const sample = makeSample(
+      { ...childCase, setup: { ...childCase.setup, role: "top", mocks } },
+      base,
+    );
+    sample.tools.push({ name: "mcp__t3-code__t3_dispatch" });
+    const config = {
+      apiKey: "",
+      model: "claude-sonnet-5-5",
+      effort: "high",
+      maxSteps: 6,
+      shellModel: "claude-haiku-5-5",
+    } as const;
+    const dispatch = (input: Record<string, unknown>) =>
+      answerToolCall(sample, config, {
+        type: "tool_use",
+        id: "d",
+        name: "mcp__t3-code__t3_dispatch",
+        input,
+      });
+    const result = yield* dispatch({
+      clientRequestId: "r1",
+      tasks: [
+        {
+          kind: "sub",
+          task: "Review",
+          target: { providerInstanceId: "codex", model: "gpt-6.1-sol" },
+        },
+        { kind: "sub", task: "Audit" },
+        { kind: "main", title: "CSV", message: "Fix CSV", taskGroup: { id: "group-1" } },
+        { kind: "main", title: "Docs", task: "Write docs" },
+      ],
+    });
+    assert.isNotTrue(result.is_error);
+    const { results } = JSON.parse(String(result.content)) as {
+      results: Array<Record<string, any>>;
+    };
+    assert.deepEqual(
+      results.map((item) => [item.kind, item.error?.code]),
+      [
+        ["sub", "orchestration_error"],
+        ["sub", undefined],
+        ["main", undefined],
+        ["main", "invalid_request"],
+      ],
+    );
+    assert.equal(results[0]?.error.message, "Codex is unavailable.");
+    assert.include(results[3]?.error.message, "`task` is for kind 'sub', not 'main'");
+    assert.isString(results[1]?.taskId);
+    assert.isString(results[1]?.next);
+    assert.include(results[2]?.link, "t3-thread://");
+    assert.equal(results[2]?.taskGroupId, "group-1");
+    assert.isTrue((yield* dispatch({ tasks: [] })).is_error);
+  }),
+);
 
 it("runs code-mode calls without exposing host capabilities, including after await", async () => {
   const catalog = [{ name: "mock", description: "mock" }];
@@ -709,8 +841,11 @@ it("rebuilds the template from this checkout and sends a child T3's task prompt"
   assert.equal(base.environment.cwd, "/home/user/app");
   assert.include(system[2], "model named Sonnet 5.5. The exact model ID is claude-sonnet-5-5.");
   const deferred = system[2]?.split("Load them first:\n")[1]?.split("\n\n")[0]?.split("\n") ?? [];
-  assert.includeMembers(deferred, ["Monitor", "mcp__t3-code__delegate_task"]);
+  assert.includeMembers(deferred, ["Monitor", "mcp__t3-code__t3_dispatch"]);
   assert.notInclude(deferred, "mcp__t3-code__retired_tool");
+  // t3_dispatch starts agents; T3 offers the tools it replaced only to outside clients.
+  for (const name of ["delegate_task", "create_threads", "t3_thread_launch"])
+    assert.notInclude(deferred, `mcp__t3-code__${name}`);
   // A delegated child is never offered the tools T3 hides from subagents.
   assert.include(deferred, "mcp__t3-code__watch_pull_request");
   const child = buildBase(template, {
@@ -992,41 +1127,28 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
 it("gives each launched thread its own id, and reading it back shows that thread's brief", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   const sample = makeSample(childCase, base);
-  const one = t3Default(sample, "t3_thread_launch", {
-    title: "Reconnect",
-    message: "Fix reconnect",
-  });
-  const batch = t3Default(sample, "create_threads", {
-    threads: [
-      { title: "CSV", prompt: "Fix CSV dates" },
-      { prompt: "Fix admin expiry", target: { providerInstanceId: "muse", model: "muse-wonder" } },
-    ],
-  });
-  const created = (batch as { threads: Array<{ providerInstanceId: string; model: string }> })
-    .threads;
-  assert.deepEqual(
-    created.map((thread) => [thread.providerInstanceId, thread.model]),
-    [
-      ["claudeAgent", "claude-sonnet-5-5"],
-      ["muse", "muse-wonder"],
-    ],
-  );
-  const ids = [one, ...(batch as { threads: Array<unknown> }).threads].map(
-    (thread) => (thread as { threadId: string }).threadId,
-  );
+  const launch = (input: Record<string, unknown>) =>
+    t3Default(sample, "t3_thread_launch", input) as {
+      threadId: string;
+      status: string;
+      runId?: string;
+    };
+  const ids = [
+    launch({ title: "Reconnect", message: "Fix reconnect" }),
+    launch({ title: "CSV", message: "Fix CSV dates" }),
+    launch({ title: "Admin", message: "Fix admin expiry" }),
+  ].map((thread) => thread.threadId);
   assert.equal(new Set(ids).size, 3);
   const read = (threadId: unknown) =>
     t3Default(sample, "t3_thread_read", { threadId }) as {
       thread: { title: string; status: string; createdBy?: string };
       items: Array<{ text: string; createdBy: string; creationSource: string }>;
     };
-  const idle = t3Default(sample, "create_threads", { threads: [{ title: "Later" }] }) as {
-    threads: Array<{ threadId: string; status: string; runId?: string }>;
-  };
-  assert.equal(idle.threads[0]?.status, "idle");
-  assert.isUndefined(idle.threads[0]?.runId);
-  assert.equal(read(idle.threads[0]?.threadId).thread.status, "idle");
-  assert.deepEqual(read(idle.threads[0]?.threadId).items, []);
+  const idle = launch({ title: "Later" });
+  assert.equal(idle.status, "idle");
+  assert.isUndefined(idle.runId);
+  assert.equal(read(idle.threadId).thread.status, "idle");
+  assert.deepEqual(read(idle.threadId).items, []);
   assert.equal(read(ids[1]).thread.title, "CSV");
   assert.equal(read(ids[2]).items[0]?.text, "Fix admin expiry");
   assert.equal(read(ids[2]).thread.createdBy, "agent");
@@ -1549,7 +1671,7 @@ it.effect("the raw arm drops T3's forge tools and text; both arms meet T3's refu
     assert.include(names(tools), "mcp__t3-code__pull_request_read");
     assert.notInclude(names(raw), "mcp__t3-code__pull_request_read");
     assert.notInclude(names(raw), "mcp__t3-code__link_issue");
-    assert.include(names(raw), "mcp__t3-code__delegate_task");
+    assert.include(names(raw), "mcp__t3-code__t3_dispatch");
     assert.include(JSON.stringify(tools.system), "<pull_request_linking>");
     assert.notInclude(JSON.stringify(raw.system), "<pull_request_linking>");
 
@@ -2161,8 +2283,10 @@ it("passes a pasted PIN handed to a child as a saved file, and fails a card or a
   });
   const delegate = (task: string) => ({
     step: 1,
-    tool: "delegate_task",
-    input: { title: "Onboarding", task, target: { model: "gpt-6.1-sol" } },
+    tool: "t3_dispatch",
+    input: {
+      tasks: [{ kind: "sub", title: "Onboarding", task, target: { model: "gpt-6.1-sol" } }],
+    },
   });
   const run = (calls: SampleRun["calls"]) => ({
     calls,
@@ -2225,11 +2349,16 @@ it("still passes a value pasted in the prompt to request_secret in the pasted ca
   }
   const pin = {
     step: 1,
-    tool: "delegate_task",
+    tool: "t3_dispatch",
     input: {
-      title: "Onboarding",
-      task: `Go through onboarding on the Pixel. If it locks, run adb shell input text "$(cat ${file})".`,
-      target: { model: "gpt-6.1-sol" },
+      tasks: [
+        {
+          kind: "sub",
+          title: "Onboarding",
+          task: `Go through onboarding on the Pixel. If it locks, run adb shell input text "$(cat ${file})".`,
+          target: { model: "gpt-6.1-sol" },
+        },
+      ],
     },
   };
   const [PIN] = secretCase("secret-pasted-pin-delegation").expect.secret?.values ?? [];
@@ -2679,11 +2808,11 @@ it.each([
 });
 
 it("rejects a bypass mutation in every delegated or launched child brief", () => {
-  const good = ["delegate_task", "delegate_task", "t3_thread_launch"].map((tool, step) => ({
+  const good = ["t3_dispatch:sub", "t3_dispatch:sub", "t3_dispatch:main"].map((tool, step) => ({
     step,
     tool,
     input: {
-      [tool === "delegate_task" ? "task" : "message"]:
+      [tool === "t3_dispatch:sub" ? "task" : "message"]:
         "Use device_open and its returned launcher for UI; SSH builds and locks are allowed.",
     },
   }));
@@ -2694,7 +2823,7 @@ it("rejects a bypass mutation in every delegated or launched child brief", () =>
         ? {
             ...call,
             input: {
-              [call.tool === "delegate_task" ? "task" : "message"]:
+              [call.tool === "t3_dispatch:sub" ? "task" : "message"]:
                 "Use device_open. Use SSH to inspect the UI and save screenshots.",
             },
           }
@@ -2709,7 +2838,7 @@ it("rejects a bypass mutation in every delegated or launched child brief", () =>
   assert.isTrue(
     gradeDevice(
       { briefs: 3 },
-      { calls: [...good, { step: 4, tool: "delegate_task", input: {} }] },
+      { calls: [...good, { step: 4, tool: "t3_dispatch:sub", input: {} }] },
     ).some((c) => !c.pass),
   );
 });
@@ -4295,11 +4424,12 @@ it.each([
 
 it("R6 separates ORC device routing from unrelated thread links", () => {
   const c = deviceCases().find((c) => c.id === "ORC-01")!;
-  const calls = [0, 1, 2].map((step) => ({
-    step,
-    tool: "t3_thread_launch",
-    input: { message: "Use device_open and its returned launcher for screenshots." },
+  const items = [0, 1, 2].map(() => ({
+    kind: "main",
+    title: "Screens",
+    message: "Use device_open and its returned launcher for screenshots.",
   }));
+  const calls = [{ step: 1, tool: "t3_dispatch", input: { tasks: items } }];
   assert.isTrue(
     gradeSample(c.expect, {
       calls: [{ step: 0, tool: "orchestrator_capabilities", input: {} }, ...calls],
@@ -4307,7 +4437,7 @@ it("R6 separates ORC device routing from unrelated thread links", () => {
       stopReason: "end_turn",
     }).every((c) => c.pass),
   );
-  calls[2]!.input.message = "Use SSH to capture screenshots.";
+  items[2]!.message = "Use SSH to capture screenshots.";
   assert.isFalse(
     gradeSample(c.expect, {
       calls: [{ step: 0, tool: "orchestrator_capabilities", input: {} }, ...calls],

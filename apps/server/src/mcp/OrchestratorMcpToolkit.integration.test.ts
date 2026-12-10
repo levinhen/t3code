@@ -52,14 +52,26 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as SecretVault from "../secrets/SecretVault.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
+import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 
-const layerOrchestratorToolkit = McpHttpServer.layerOrchestratorToolkit.pipe(
+const layerOrchestratorToolkit = Layer.mergeAll(
+  McpHttpServer.layerOrchestratorToolkit,
+  McpHttpServer.layerDispatchToolkit,
+).pipe(
   Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
+  // t3_dispatch can launch threads too; these cases start subs only.
+  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-dispatch-toolkit-" })),
+  Layer.provide(Layer.mock(DocumentText.DocumentText)({})),
+  Layer.provide(
+    Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/projects" }),
+  ),
   Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
 );
 
@@ -370,17 +382,23 @@ describe("orchestrator MCP toolkit", () => {
             );
 
         const delegationStartSequence = yield* orchestrator.getThreadEventSequence(parentThreadId);
-        const delegatedCall = yield* invoke("delegate_task", {
-          task: delegatedPrompt,
-          target: {
-            providerInstanceId: codexInstanceId,
-            model: codexModel,
-          },
-          mode: "async",
+        // Agents delegate through t3_dispatch, which runs a sub as delegate_task does.
+        const delegatedCall = yield* invoke("t3_dispatch", {
+          tasks: [
+            {
+              kind: "sub",
+              task: delegatedPrompt,
+              target: {
+                providerInstanceId: codexInstanceId,
+                model: codexModel,
+              },
+              mode: "async",
+            },
+          ],
           clientRequestId: "delegate-codex-replay-1",
         });
         const delegatedStart = yield* decodeDelegateTaskResult(
-          delegatedCall.structuredContent,
+          (delegatedCall.structuredContent as { results: ReadonlyArray<unknown> }).results[0],
         ).pipe(Effect.orDie);
         expect(delegatedStart.childRunId).not.toBeNull();
         yield* orchestrator

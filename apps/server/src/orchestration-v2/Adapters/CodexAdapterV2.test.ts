@@ -173,7 +173,7 @@ describe("CodexAdapterV2 runtime policy", () => {
 
       const sharing = yield* build(true);
       const sharingInstructions = sharing.additionalContext?.["t3_code_orchestration_01"]?.value;
-      assert.include(sharingInstructions, "Use `delegate_task` for subagents");
+      assert.include(sharingInstructions, "Use a `t3_dispatch` sub for subagents");
       assert.notInclude(sharingInstructions, "spawn_agent");
 
       const local = yield* build(false);
@@ -3228,13 +3228,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: { Authorization: "Bearer secret-codex-token" },
-              disabled_tools: ["t3_thread_wait", "delegate_task"],
+              disabled_tools: ["t3_thread_wait", "t3_dispatch"],
             },
             "mcp_servers.t3-code-direct": {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: { Authorization: "Bearer secret-codex-token" },
-              enabled_tools: ["t3_thread_wait", "delegate_task"],
+              enabled_tools: ["t3_thread_wait", "t3_dispatch"],
               omit_tools_from: ["code_mode", "deferred"],
             },
           },
@@ -5240,7 +5240,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       });
       assert.include(
         params.additionalContext?.t3_code_orchestration_01?.value ?? "",
-        "delegate_task",
+        "t3_dispatch",
       );
       const entries = codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "work" });
       const transcript = makeCodexReplayTranscript({

@@ -912,6 +912,50 @@
       }
     ]
   ],
+  "a8145d0288edeb27": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Started ",
+          [
+            "count"
+          ],
+          " agent"
+        ],
+        "other": [
+          "Started ",
+          [
+            "count"
+          ],
+          " agents"
+        ]
+      }
+    ]
+  ],
+  "03c0c0441cf38141": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tried to start ",
+          [
+            "count"
+          ],
+          " agent"
+        ],
+        "other": [
+          "Tried to start ",
+          [
+            "count"
+          ],
+          " agents"
+        ]
+      }
+    ]
+  ],
   "0e1af1cb6d4044af": [
     [
       "count",
@@ -4712,6 +4756,12 @@
     ". Check its permissions."
   ],
   "11f4cff18f461372": "Could not read this environment's settings.",
+  "a24b682964299178": [
+    [
+      "subject"
+    ],
+    " didn't respond. Check that it's set up, then try again."
+  ],
   "0f6d03b1323bca27": "Something went wrong. Try again.",
   "2682ac8c9cb59733": "アップロードに失敗しました。タップして再試行してください。",
   "e8e07f50232cd188": "0 バイト",
@@ -6788,6 +6838,20 @@
         "inProgress": "子タスクを委任しています",
         "other": "子タスクを委任しています",
         "stopped": "子タスクの委任を中止しました"
+      }
+    ]
+  ],
+  "f25c249a8df32d9b": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Started agents",
+        "declined": "Declined to start agents",
+        "failed": "Failed to start agents",
+        "inProgress": "Starting agents",
+        "other": "Starting agents",
+        "stopped": "Stopped starting agents"
       }
     ]
   ],

@@ -10,6 +10,7 @@ import type {
 import { isOrchestrationV2WorkActive } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 
+import { t3DispatchWaitsOnSub } from "./t3Dispatch.ts";
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
 
 const BACKGROUND_TURN_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
@@ -74,6 +75,7 @@ export function deriveBlockedOnThreadWait(input: {
     const tool = resolveT3McpToolId(item.toolName);
     if (
       tool !== "t3_thread_wait" &&
+      !(tool === "t3_dispatch" && t3DispatchWaitsOnSub(item.input)) &&
       !(
         tool === "delegate_task" &&
         Predicate.isObject(item.input) &&

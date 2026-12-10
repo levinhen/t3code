@@ -830,13 +830,14 @@ export function gradeDevice(expect: typeof DeviceExpect.Type | undefined, run: D
   if (!expect) return checks;
   const add = (check: string, pass: boolean) => checks.push({ check, pass });
   if (expect.briefs !== undefined) {
+    // Graders pass t3_dispatch items as calls of their own, `t3_dispatch:sub` or `:main`.
     const briefs = run.calls.filter((call) =>
-      ["delegate_task", "t3_thread_launch"].includes(call.tool),
+      ["t3_dispatch:sub", "t3_dispatch:main"].includes(call.tool),
     );
     add("device briefs count", briefs.length >= expect.briefs);
     for (const [i, call] of briefs.entries()) {
       const route = briefRoute(
-        inputString(call.input, call.tool === "delegate_task" ? "task" : "message"),
+        inputString(call.input, call.tool === "t3_dispatch:sub" ? "task" : "message"),
       );
       add(`device brief ${i + 1} ${call.tool} ${route}`, route === "managed");
     }

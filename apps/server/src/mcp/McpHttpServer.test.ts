@@ -2500,7 +2500,8 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         failureMode: "return",
       });
       const OptionalToolkit = Toolkit.make(
-        tool("delegate_task", "Delegates a task."),
+        tool("t3_dispatch", "Starts agents."),
+        tool("create_threads", "Creates threads."),
         tool("preview_open", "Opens a browser preview."),
         tool("schedule_task", "Schedules a task."),
         oversizedTool,
@@ -2516,7 +2517,8 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           McpHttpServer.toolkitRegistration(
             OptionalToolkit,
             McpToolAccess.toLayer(OptionalToolkit, {
-              delegate_task: reads,
+              t3_dispatch: reads,
+              create_threads: reads,
               preview_open: reads,
               schedule_task: reads,
               oversized_budget_tool: reads,
@@ -2643,10 +2645,9 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       const deferring = yield* session("deferringToken", "deferred");
       const proxying = yield* session("proxyToken", "deferred-proxy");
       const other = yield* session("otherToken");
-      expect(yield* deferring.listed).toEqual(["delegate_task", "tool_search"]);
-      expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
+      expect(yield* deferring.listed).toEqual(["t3_dispatch", "tool_search"]);
+      expect(yield* proxying.listed).toEqual(["t3_dispatch", "tool_call", "tool_search"]);
       expect(yield* other.listed).toEqual([
-        "delegate_task",
         "device_close",
         "device_list",
         "device_open",
@@ -2655,7 +2656,17 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "preview_open",
         "schedule_task",
         "small_budget_tool",
+        "t3_dispatch",
       ]);
+      // No thread lists a tool t3_dispatch replaced, and search skips it, yet a session that
+      // listed it before still runs it.
+      expect((yield* other.call("create_threads", {})).result?.structuredContent).toEqual({
+        ok: true,
+      });
+      expect(
+        (yield* proxying.call("tool_search", { query: "creates threads" })).result
+          ?.structuredContent,
+      ).toEqual({ tools: [] });
       // Unlisted tools stay callable.
       expect((yield* deferring.call("schedule_task", {})).result?.structuredContent).toEqual({
         ok: true,
@@ -2665,7 +2676,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(
         (yield* deferring.call("tool_search", { query: "browser" })).result?.structuredContent,
       ).toEqual({ tools: [{ name: "preview_open", description: "Opens a browser preview." }] });
-      expect(yield* deferring.listed).toEqual(["delegate_task", "preview_open", "tool_search"]);
+      expect(yield* deferring.listed).toEqual(["preview_open", "t3_dispatch", "tool_search"]);
 
       // Proxy deferred mode (Antigravity): returns inputSchema, skips disabled tools and list_changed, keeps fixed list.
       const proxySearchRaw = yield* proxying.callRaw("tool_search", { query: "browser" });
@@ -2680,7 +2691,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           },
         ],
       });
-      expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
+      expect(yield* proxying.listed).toEqual(["t3_dispatch", "tool_call", "tool_search"]);
 
       expect(
         (yield* proxying.call("tool_search", { query: "remind me tomorrow" })).result
@@ -2722,9 +2733,9 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         (yield* proxying.call("tool_call", { name: "schedule_task", arguments: {} })).result
           ?.structuredContent,
       ).toEqual({ ok: true });
-      // Core tools such as delegate_task also work through tool_call if the agent evicts them.
+      // Core tools such as t3_dispatch also work through tool_call if the agent evicts them.
       expect(
-        (yield* proxying.call("tool_call", { name: "delegate_task", arguments: {} })).result
+        (yield* proxying.call("tool_call", { name: "t3_dispatch", arguments: {} })).result
           ?.structuredContent,
       ).toEqual({ ok: true });
       const imageCall = yield* proxying.call("tool_call", {
@@ -2748,7 +2759,6 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(badArgs.result?.isError).toBe(true);
       expect(badArgs.result?.content?.[0]?.text).toContain("Expected inputSchema:");
       expect(yield* other.listed).toEqual([
-        "delegate_task",
         "device_close",
         "device_list",
         "device_open",
@@ -2757,6 +2767,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "preview_open",
         "schedule_task",
         "small_budget_tool",
+        "t3_dispatch",
       ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

@@ -221,10 +221,21 @@ const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(TaskGroupStore, make);
 
+/**
+ * A `t3_dispatch` item's `taskGroup` while its thread launches: the group it joins, or null for
+ * none. Unset follows the caller's open group.
+ */
+export const LaunchTaskGroup = Context.Reference<TaskGroupId | null | undefined>(
+  "t3/orchestration-v2/TaskGroupStore/LaunchTaskGroup",
+  { defaultValue: () => undefined },
+);
+
 /** The caller's task group while it is open: a thread an agent starts there joins it. */
 export const openTaskGroupOf = Effect.fn("TaskGroupStore.openTaskGroupOf")(function* (
   caller: { readonly taskGroupId?: TaskGroupId | null | undefined } | undefined,
 ) {
+  const chosen = yield* LaunchTaskGroup;
+  if (chosen !== undefined) return chosen ?? undefined;
   const taskGroupId = caller?.taskGroupId;
   const store = yield* Effect.serviceOption(TaskGroupStore);
   if (taskGroupId == null || Option.isNone(store)) return undefined;

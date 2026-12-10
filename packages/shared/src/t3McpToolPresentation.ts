@@ -1,3 +1,5 @@
+import { t3DispatchPresentedAs } from "./t3Dispatch.ts";
+
 export type T3McpToolLogo = "t3-code";
 
 export interface T3McpToolPresentation {
@@ -8,6 +10,7 @@ export interface T3McpToolPresentation {
 export type T3McpToolSummaryAction =
   | "capabilities"
   | "delegate"
+  | "dispatch"
   | "task-status"
   | "task-cancel"
   | "schedule-run"
@@ -217,6 +220,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     "capabilities",
   ),
   delegate_task: tool(["Delegate", "Delegating", "Delegated", "a child task"], "delegate"),
+  t3_dispatch: tool(["Start", "Starting", "Started", "agents"], "dispatch"),
   task_status: tool(["Get", "Getting", "Got", "delegated task status"], "task-status"),
   task_cancel: tool(
     ["Cancel", "Canceling", "Requested cancellation of", "a delegated task"],
@@ -542,6 +546,8 @@ export function resolveT3McpToolDefinition(
   const name = toolName == null ? null : resolveT3McpToolName(toolName);
   if (name === null || !Object.hasOwn(T3_MCP_TOOLS, name)) return null;
   const fields = asSummaryInput(input);
+  const dispatchedAs = name === "t3_dispatch" ? t3DispatchPresentedAs(input) : undefined;
+  if (dispatchedAs !== undefined) return T3_MCP_TOOLS[dispatchedAs]!;
   if (name === "pull_request_list") {
     const query = fields?.query ?? asSummaryInput(fields?.args)?.query;
     if (typeof query === "string" && query.trim() !== "") return PULL_REQUEST_SEARCH;

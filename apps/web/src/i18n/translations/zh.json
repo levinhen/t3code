@@ -925,6 +925,36 @@
       }
     ]
   ],
+  "a8145d0288edeb27": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [
+          "已启动 ",
+          [
+            "count"
+          ],
+          " 个智能体"
+        ]
+      }
+    ]
+  ],
+  "03c0c0441cf38141": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [
+          "尝试启动 ",
+          [
+            "count"
+          ],
+          " 个智能体"
+        ]
+      }
+    ]
+  ],
   "0e1af1cb6d4044af": [
     [
       "count",
@@ -6940,6 +6970,20 @@
         "inProgress": "正在委派子任务",
         "other": "正在委派子任务",
         "stopped": "已停止委派子任务"
+      }
+    ]
+  ],
+  "f25c249a8df32d9b": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已启动智能体",
+        "declined": "已拒绝启动智能体",
+        "failed": "启动智能体失败",
+        "inProgress": "正在启动智能体",
+        "other": "正在启动智能体",
+        "stopped": "已停止启动智能体"
       }
     ]
   ],

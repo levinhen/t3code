@@ -205,7 +205,10 @@ export function buildRoomDigest(input: DigestInput): string {
   const rules =
     input.family === true
       ? ROOM_RULES.split("\n")
-          .filter((line) => !line.includes("room_set_notice") && !line.includes("t3_thread_launch"))
+          .filter(
+            (line) =>
+              !line.includes("room_set_notice") && !line.includes("the new thread joins this room"),
+          )
           .join("\n")
       : ROOM_RULES;
   const fixed = [header, scopeRule, input.reprime ? rules : "", notice ?? "", footer, heading];

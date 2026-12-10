@@ -985,6 +985,50 @@
       }
     ]
   ],
+  "a8145d0288edeb27": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Started ",
+          [
+            "count"
+          ],
+          " agent"
+        ],
+        "other": [
+          "Started ",
+          [
+            "count"
+          ],
+          " agents"
+        ]
+      }
+    ]
+  ],
+  "03c0c0441cf38141": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tried to start ",
+          [
+            "count"
+          ],
+          " agent"
+        ],
+        "other": [
+          "Tried to start ",
+          [
+            "count"
+          ],
+          " agents"
+        ]
+      }
+    ]
+  ],
   "0e1af1cb6d4044af": [
     [
       "count",
@@ -8571,6 +8615,20 @@
         "inProgress": "Unteraufgabe wird delegiert",
         "other": "Unteraufgabe wird delegiert",
         "stopped": "Delegieren einer Unteraufgabe abgebrochen"
+      }
+    ]
+  ],
+  "f25c249a8df32d9b": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Started agents",
+        "declined": "Declined to start agents",
+        "failed": "Failed to start agents",
+        "inProgress": "Starting agents",
+        "other": "Starting agents",
+        "stopped": "Stopped starting agents"
       }
     ]
   ],

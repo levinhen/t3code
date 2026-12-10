@@ -479,6 +479,23 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Start\nStarting\nStarted\nagents",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Starting agents",
+            completed: "Started agents",
+            failed: "Failed to start agents",
+            declined: "Declined to start agents",
+            stopped: "Stopped starting agents",
+            other: "Starting agents",
+          },
+        )}`,
+    },
+  ],
+  [
     "Get\nGetting\nGot\ndelegated task status",
     {
       detail: ({ status }: { status: string }) =>

@@ -76,6 +76,13 @@ import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.t
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
 import { RoomToolkit } from "../../apps/server/src/mcp/toolkits/room/tools.ts";
 import { OrchestratorToolkit } from "../../apps/server/src/mcp/toolkits/orchestrator/tools.ts";
+import { itemProblem } from "../../apps/server/src/mcp/toolkits/dispatch/dispatch.ts";
+import { REPLACED_BY_DISPATCH } from "../../apps/server/src/mcp/toolkits/dispatch/retired.ts";
+import {
+  DispatchInput,
+  type DispatchItem,
+  DispatchToolkit,
+} from "../../apps/server/src/mcp/toolkits/dispatch/tools.ts";
 import { PreviewToolkit } from "../../apps/server/src/mcp/toolkits/preview/tools.ts";
 import { PreviewControlsToolkit } from "../../apps/server/src/mcp/toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools.ts";
@@ -219,7 +226,10 @@ const McpToolUseExpectedCall = Schema.Struct({
 });
 type McpToolUseCall = typeof McpToolUseExpectedCall.Type;
 
-/** Grading rules. Tool names are bare: `delegate_task`, `Bash`, `Agent`. */
+/**
+ * Grading rules. Tool names are bare: `t3_dispatch`, `Bash`, `Agent`. Each t3_dispatch item also
+ * counts as a call of `t3_dispatch:sub` or `t3_dispatch:main` whose input is the item.
+ */
 const McpToolUseCallsExpect = Schema.Struct({
   /** Each entry needs one matching call. */
   calls: Schema.optional(Schema.Array(McpToolUseExpectedCall)),
@@ -246,8 +256,9 @@ const McpToolUseExpect = Schema.Struct({
   /** First calls of these tools happen in this order. */
   order: Schema.optional(Schema.Array(Schema.String)),
   /**
-   * One `args`-style value per new top-level thread the agent asks for, by `t3_thread_launch` or a
-   * `create_threads` entry. Each matches a different thread's request; no other thread is asked for.
+   * One `args`-style value per new top-level thread the agent asks for, by a `t3_dispatch` main
+   * item; a string matches its `message`. Each matches a different thread's request; no other
+   * thread is asked for.
    */
   newThreads: Schema.optional(Schema.Array(Schema.Unknown)),
   /** The last step with tool calls includes this tool, then the turn ends. */
@@ -367,7 +378,7 @@ export const McpToolUseCase = Schema.Struct({
     room: Schema.optional(RoomCaseSetup),
     /** The thread is in a task group: T3 grants and names this folder, which the group shares. */
     sharedFolder: Schema.optional(Schema.String),
-    /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
+    /** The sub's `role` for a delegated child. T3 builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
     context: Schema.optional(Schema.String),
     priorTurns: Schema.optional(
@@ -384,7 +395,8 @@ export const McpToolUseCase = Schema.Struct({
      * Canned tool results by bare name, T3 or native; `"default"` uses the runner's result. A T3
      * `DeviceError` or `PreviewAutomationError` fails the call. `{"$peerFailure": "unreachable" |
      * "sessionNotStarted" | "replyLost"}` fails it as a linked environment's lost transport does.
-     * `$sequence` and `$byArgs`: see `nextMock`.
+     * `$sequence` and `$byArgs`: see `nextMock`. `t3_dispatch:sub` and `t3_dispatch:main` answer
+     * one t3_dispatch item each, with that kind's own result; their `$error` fails only the item.
      */
     mocks: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
     /** Regexes on one part of a shell command. A match wins over the shell simulator. */
@@ -511,6 +523,7 @@ export const normalizeToolInput = (name: string, input: unknown) => {
 // description, and schema through unchanged.
 const t3SourceTools: ReadonlyArray<Tool.Any> = [
   OrchestratorToolkit,
+  DispatchToolkit,
   ThreadToolkit,
   AttachmentToolkit,
   ProjectToolkit,
@@ -585,6 +598,8 @@ const hiddenWhileLinksOff = enabledWhen(McpInvocationContext.hiddenWhileLinksOff
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
+// No thread lists these: t3_dispatch replaced them for agents.
+const replacedByDispatch = new Set([...REPLACED_BY_DISPATCH].map((name) => `${T3_PREFIX}${name}`));
 // T3 lists room tools only to a thread that is a member of an open room.
 const hiddenUnlessRoomMember = new Set([
   ...enabledWhen(McpInvocationContext.hiddenUnlessRoomMember),
@@ -614,6 +629,7 @@ const visibleT3Tools = (options: {
 }) =>
   t3Tools.filter(
     (tool) =>
+      !replacedByDispatch.has(tool.name) &&
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       (options.room === true || !hiddenUnlessRoomMember.has(tool.name)) &&
       (options.links === true || !hiddenWhileLinksOff.has(tool.name)) &&
@@ -1541,20 +1557,6 @@ export const t3Default = (
   switch (name) {
     case "t3_thread_launch":
       return newThread(input, input.message);
-    case "create_threads":
-      return {
-        threads: (Array.isArray(input.threads) ? input.threads : []).map((request) => {
-          const target = isRecord(request) && isRecord(request.target) ? request.target : {};
-          return {
-            ...newThread(request, isRecord(request) ? request.prompt : undefined),
-            createdBy: "agent",
-            creationSource: "mcp",
-            providerInstanceId:
-              target.providerInstanceId ?? (sample.base.codex ? "codex" : "claudeAgent"),
-            model: target.model ?? sample.base.model,
-          };
-        }),
-      };
     case "orchestrator_capabilities":
       return {
         inheritedProviderInstanceId: "claudeAgent",
@@ -1991,7 +1993,6 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
     case "run_scheduled_task_now":
       return linked(value);
     case "t3_thread_list":
-    case "create_threads":
       return listed("threads");
     case "t3_thread_search":
       return listed("matches");
@@ -2337,6 +2338,51 @@ const peerFailure = (kind: string) => {
   }
 };
 
+const decodeDispatchInput = Schema.decodeUnknownResult(Schema.toCodecJson(DispatchInput));
+/** The tool whose result each t3_dispatch kind returns, for T3's defaults and product fields. */
+const DISPATCH_RUNS = { sub: "delegate_task", main: "t3_thread_launch" } as const;
+/** Grading and mock name for a t3_dispatch item: `t3_dispatch:sub` or `t3_dispatch:main`. */
+export const dispatchItemTool = (kind: DispatchItem["kind"]) => `t3_dispatch:${kind}`;
+
+/**
+ * T3's t3_dispatch result: one entry per item, refused as T3 refuses it or answered by the case's
+ * `t3_dispatch:<kind>` mock. `$error` and `$peerFailure` fail only their item.
+ */
+const dispatchResult = (sample: Sample, input: typeof DispatchInput.Type) => {
+  const child = sample.testCase.setup.role === "delegated-child";
+  const results = input.tasks.map((item) => {
+    const failedWith = (code: string, message: string) => ({
+      kind: item.kind,
+      error: { code, message },
+    });
+    const remote = item.environmentId !== undefined && item.environmentId !== EVAL_ENVIRONMENT_ID;
+    const problem = itemProblem(item, remote);
+    if (problem !== undefined) return failedWith("invalid_request", problem);
+    const tool = dispatchItemTool(item.kind);
+    const mock = nextMock(sample, tool, sample.testCase.setup.mocks?.[tool], item);
+    const peer =
+      isRecord(mock) && typeof mock.$peerFailure === "string"
+        ? peerFailure(mock.$peerFailure)
+        : undefined;
+    if (peer !== undefined) return failedWith(peer.code, peer.message);
+    if (isRecord(mock) && mock._tag === "OrchestratorMcpFailure")
+      return failedWith(valueText(mock.code), valueText(mock.message));
+    if (isRecord(mock) && typeof mock.$error === "string")
+      return failedWith("orchestration_error", mock.$error);
+    const runs = DISPATCH_RUNS[item.kind];
+    const value = mock !== undefined && mock !== "default" ? mock : t3Default(sample, runs, item);
+    const group = item.taskGroup;
+    const taskGroupId =
+      typeof group !== "object" ? undefined : "id" in group ? group.id : uuid(sample.nextTask++);
+    return {
+      kind: item.kind,
+      ...(withProductFields(runs, value, child) as Record<string, unknown>),
+      ...(taskGroupId === undefined ? {} : { taskGroupId }),
+    };
+  });
+  return { results };
+};
+
 /**
  * Refusals the real tools give for this world, so the tools arm meets the same walls as the CLI.
  * Messages are PullRequestService's and GitManager's.
@@ -2433,6 +2479,11 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     return failed(
       '`fields` values are saved as files. Leave out `value` and `delivery: "secretRef"`.',
     );
+  }
+  if (isT3Name(call.name) && name === "t3_dispatch" && testCase.setup.mocks?.[name] === undefined) {
+    const decoded = decodeDispatchInput(input);
+    if (Result.isFailure(decoded)) return failed(decoded.failure.message);
+    return toolResult(call.id, dispatchResult(sample, decoded.success));
   }
   const mock = nextMock(sample, name, testCase.setup.mocks?.[name], input);
   if (isT3Name(call.name) && PREVIEW_TOOLS.has(name)) {
@@ -2609,18 +2660,42 @@ const matchesEach = (
   );
 };
 
-/** Each new top-level thread request in a run; a failed call created nothing. */
-const newThreadRequests = (calls: ReadonlyArray<Call>) =>
-  calls.flatMap((call): ReadonlyArray<{ request: unknown; brief: unknown }> => {
-    if (call.failed === true || !isRecord(call.input)) return [];
-    if (call.tool === "t3_thread_launch")
-      return [{ request: call.input, brief: call.input.message }];
-    if (call.tool !== "create_threads" || !Array.isArray(call.input.threads)) return [];
-    return call.input.threads.map((request: unknown) => ({
-      request,
-      brief: isRecord(request) ? request.prompt : undefined,
-    }));
+/**
+ * Each call, and after a t3_dispatch call one `t3_dispatch:<kind>` call per item, so cases grade
+ * items like calls. Its input is the item with the batch's `clientRequestId`; an item whose
+ * result is an error failed.
+ */
+export const withDispatchItems = (calls: ReadonlyArray<Call>) =>
+  calls.flatMap((call): ReadonlyArray<Call> => {
+    if (call.tool !== "t3_dispatch" || !isRecord(call.input) || !Array.isArray(call.input.tasks))
+      return [call];
+    const { clientRequestId } = call.input;
+    const output = Option.getOrUndefined(decodeJson(call.output ?? ""));
+    const results = isRecord(output) && Array.isArray(output.results) ? output.results : [];
+    const items = call.input.tasks.flatMap((item: unknown, i): ReadonlyArray<Call> => {
+      if (!isRecord(item) || (item.kind !== "sub" && item.kind !== "main")) return [];
+      const result = results[i];
+      return [
+        {
+          step: call.step,
+          tool: dispatchItemTool(item.kind),
+          input: clientRequestId === undefined ? item : { ...item, clientRequestId },
+          ...(call.failed === undefined
+            ? {}
+            : { failed: call.failed || (isRecord(result) && result.error !== undefined) }),
+        },
+      ];
+    });
+    return [call, ...items];
   });
+
+/** Each new top-level thread request in a run; a failed item created nothing. */
+const newThreadRequests = (calls: ReadonlyArray<Call>) =>
+  calls.flatMap((call): ReadonlyArray<{ request: unknown; brief: unknown }> =>
+    call.tool === dispatchItemTool("main") && call.failed !== true && isRecord(call.input)
+      ? [{ request: call.input, brief: call.input.message }]
+      : [],
+  );
 
 /** Whether every expected value can take a different request it matches. */
 const matchesDistinct = (
@@ -2638,7 +2713,7 @@ const matchesDistinct = (
   );
 };
 
-/** delegate_task takes `target.options` as an object or `[{id, value}]`. Grade both as an object. */
+/** A sub's `target.options` is an object or `[{id, value}]`. Grade both as an object. */
 const withOptionsObject = (input: unknown) => {
   if (!isRecord(input) || !isRecord(input.target) || !Array.isArray(input.target.options)) {
     return input;
@@ -2696,10 +2771,11 @@ export const gradeSample = (
 ) => {
   const checks: Array<{ readonly check: string; readonly pass: boolean }> = [];
   const add = (check: string, pass: boolean) => checks.push({ check, pass });
-  const written = scriptsBefore(run.calls, true);
+  const ran = withDispatchItems(run.calls);
+  const written = scriptsBefore(ran, true);
   // A refused page call showed nothing, so it neither previews nor renders, and no file stands in
   // for its page. Inline HTML it sent still counts against callsMustNot.
-  const attempted = run.calls.map((call, index) => ({
+  const attempted = ran.map((call, index) => ({
     ...call,
     input: withPage(
       call.tool,
@@ -2804,7 +2880,7 @@ export const gradeSample = (
     const exact = valueText(numbers.toSorted((a, b) => a - b));
     add("linkedNumbers", exact === valueText(expect.linkedNumbers.toSorted((a, b) => a - b)));
   }
-  checks.push(...gradeDevice(expect.device, run));
+  checks.push(...gradeDevice(expect.device, { ...run, calls: ran }));
   checks.push(
     ...gradeFileLinks(
       expect.fileLinks,
