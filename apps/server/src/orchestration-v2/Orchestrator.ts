@@ -246,6 +246,12 @@ import {
   releasedByWakeGroup,
   releasedWakeGroupEvents,
 } from "./ForkWakeGroups.ts";
+import {
+  owedSubReport,
+  subReportRequest,
+  subReportState,
+  subReportText,
+} from "./ForkSubReports.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 
@@ -11167,6 +11173,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         messageId: childMessageId,
         text: command.task,
         attachments: [],
+        ...(command.outputSchema === undefined ? {} : { outputSchema: command.outputSchema }),
         modelSelection: command.modelSelection,
         dispatchMode:
           command.workspaceStrategy === undefined
@@ -16828,9 +16835,47 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (existingResultTransfer !== undefined) {
         return;
       }
+      const report = subReportState(
+        taskRuns.length > 0
+          ? taskRuns
+          : (childControls.runsFloor === undefined
+              ? childControls.runs
+              : (yield* projectionStore.getThreadRecords(childThreadId, ["runs"])).runs
+            ).filter((run) => run.delegatedTaskId === undefined),
+      );
+      const owing = terminalStatus === "completed" ? owedSubReport(report) : undefined;
+      if (owing !== undefined) {
+        const asked = yield* threadDispatch
+          .withLock(
+            childThreadId,
+            dispatchWithReceiptEffect({
+              type: "message.dispatch",
+              createdBy: "agent",
+              creationSource: "server",
+              ...subReportRequest(owing),
+              threadId: childThreadId,
+              attachments: [],
+              outputSchema: owing.outputSchema!,
+              dispatchMode: { type: "queue_after_active" },
+            }),
+          )
+          .pipe(
+            Effect.as(true),
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Could not ask a sub for its report", { cause }).pipe(
+                Effect.as(false),
+              ),
+            ),
+          );
+        if (asked) return;
+      }
 
       const now = yield* DateTime.now;
-      const result = subagentResultForRun(childProjection, { ...childRun, status: outcome });
+      const runResult = subagentResultForRun(childProjection, { ...childRun, status: outcome });
+      const result =
+        report.submitted === undefined
+          ? runResult
+          : { ...runResult, text: subReportText(report.submitted.value) };
       const { parentRun, ...parentProjection } = yield* readDelegatedCompletionPlanRecords(
         parentThreadId,
         task,

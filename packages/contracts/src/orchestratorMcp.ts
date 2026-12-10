@@ -198,6 +198,12 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
         "Subs of this turn with the same wakeGroup wake you once, when all have finished. Without one, all of this turn's subs without one wake you together.",
     }),
   ),
+  report: Schema.optional(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(4000)).annotate({
+      description:
+        "What the sub's result must tell you, e.g. 'files changed, test results, open questions'. It returns that with a status: done, partial or blocked.",
+    }),
+  ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
   runtimeMode: Schema.optional(
     OrchestratorMcpRuntimeMode.annotate({

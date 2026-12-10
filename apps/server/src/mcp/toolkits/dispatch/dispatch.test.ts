@@ -181,6 +181,26 @@ describe("t3_dispatch", () => {
     }),
   );
 
+  it.effect("passes a sub's report on, and refuses it for a sub in a linked environment", () =>
+    Effect.gen(function* () {
+      const { ports, subs } = fakes();
+      const { results } = yield* run(
+        {
+          tasks: [
+            sub("Here.", { report: "Files changed." }),
+            sub("There.", {
+              report: "Files changed.",
+              target: { environmentId: EnvironmentId.make("environment-box") },
+            }),
+          ],
+        },
+        ports,
+      );
+      expect(subs.map((params) => params.report)).toEqual(["Files changed."]);
+      expect(errorOf(results[1]!)?.message).toContain("`report` is not available");
+    }),
+  );
+
   it.effect("refuses a field of the other kind by name, and starts nothing for that item", () =>
     Effect.gen(function* () {
       const { ports, subs, mains } = fakes();

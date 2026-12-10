@@ -119,6 +119,7 @@ import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTit
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as TaskGroupStore from "../orchestration-v2/TaskGroupStore.ts";
+import { subReportSchema } from "../orchestration-v2/ForkSubReports.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
@@ -3223,6 +3224,7 @@ const make = Effect.gen(function* () {
               // gives up the wait (timeout, cancelled call) and upgrades the wake.
               completionWake: input.mode === "wait" ? "settled_only" : "always",
               ...(input.wakeGroup === undefined ? {} : { wakeGroup: input.wakeGroup }),
+              ...(input.report === undefined ? {} : { outputSchema: subReportSchema(input.report) }),
             })
             .pipe(
               Effect.mapError((error) =>

@@ -67,6 +67,7 @@ const SUB_FIELDS = [
   "mode",
   "timeoutMs",
   "wakeGroup",
+  "report",
 ] as const satisfies ReadonlyArray<keyof DispatchItem>;
 const MAIN_FIELDS = [
   "message",
@@ -138,10 +139,13 @@ export function itemProblem(item: DispatchItem, remote: boolean): string | undef
     const hints = misplaced.flatMap((key) => OTHER_KIND_HINTS[key] ?? []);
     return `${names} ${misplaced.length === 1 ? "is" : "are"} for kind '${otherKind}', not '${item.kind}'${hints.map((hint) => `; ${hint}`).join("")}. ${NOTHING_STARTED}`;
   }
-  if (item.kind === "sub")
-    return item.task === undefined
-      ? `A 'sub' item needs \`task\`, the child's brief. ${NOTHING_STARTED}`
+  if (item.kind === "sub") {
+    if (item.task === undefined)
+      return `A 'sub' item needs \`task\`, the child's brief. ${NOTHING_STARTED}`;
+    return item.report !== undefined && remote
+      ? `\`report\` is not available for a sub in a linked environment; put what you need back in \`task\`. ${NOTHING_STARTED}`
       : undefined;
+  }
   if (item.title === undefined) return `A 'main' item needs \`title\`. ${NOTHING_STARTED}`;
   if (typeof item.taskGroup === "object" && remote)
     return `\`taskGroup\` puts threads of this environment in a group; omit it with \`environmentId\`. ${NOTHING_STARTED}`;
@@ -175,7 +179,13 @@ export const runDispatch = Effect.fn("t3_dispatch.run")(function* <RS, RM>(
 ) {
   const scope = yield* McpInvocationContext.McpInvocationContext;
   const problems = input.tasks.map((item) =>
-    itemProblem(item, PeerForwarding.remoteTarget(scope, item.environmentId) !== undefined),
+    itemProblem(
+      item,
+      PeerForwarding.remoteTarget(
+        scope,
+        item.kind === "sub" ? item.target?.environmentId : item.environmentId,
+      ) !== undefined,
+    ),
   );
 
   // Groups first, one per distinct choice, so items sharing a new title share its group.
