@@ -83,6 +83,7 @@ import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
+import { useCanOpenProjectNotes } from "../projects/project-notes-entry";
 
 const PALETTE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -301,6 +302,7 @@ export function CommandPalette(props: {
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
+  const canOpenProjectNotes = useCanOpenProjectNotes(activeThreadRef?.environmentId ?? null);
   const contentMatchByKey = new Map(
     search.matches
       .filter((match) => match.source === "user" || match.source === "assistant")
@@ -410,6 +412,20 @@ export function CommandPalette(props: {
                 title: activeProject.title,
               },
             },
+          }),
+      });
+    }
+    if (activeProject && canOpenProjectNotes) {
+      actions.push({
+        key: "projectNotes",
+        kind: "action",
+        title: gt`Open project notes`,
+        detail: activeProject.title,
+        searchTerms: ["notes", "note", "memo", "jot", "scratchpad", "project"],
+        run: () =>
+          navigation.navigate("ProjectNotes", {
+            environmentId: activeProject.environmentId,
+            projectId: activeProject.id,
           }),
       });
     }
@@ -545,6 +561,7 @@ export function CommandPalette(props: {
     canShareWithGuest,
     canMoveThreads,
     canMoveWorkspace,
+    canOpenProjectNotes,
     navigation,
     projects,
     sidebarOrderedProjects,

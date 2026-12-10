@@ -1,6 +1,7 @@
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
@@ -23,6 +24,7 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
+import { useProjectNotesAction } from "../projects/project-notes-entry";
 
 export function ThreadHeader(props: {
   readonly title: string;
@@ -34,6 +36,7 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly project?: EnvironmentProject | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -59,6 +62,8 @@ export function ThreadHeader(props: {
         },
       ]
     : [];
+  const notesAction = useProjectNotesAction(props.project ?? null);
+  if (notesAction) actions.push(notesAction);
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
     actions.push({
       accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,

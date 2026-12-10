@@ -91,6 +91,7 @@ import {
 import { AddProjectNewRoute } from "./features/projects/AddProjectNewRoute";
 import { AddProjectRepositoryRoute } from "./features/projects/AddProjectRepositoryRoute";
 import { AddProjectSourceRoute } from "./features/projects/AddProjectSourceRoute";
+import { ProjectNotesScreen } from "./features/projects/ProjectNotesScreen";
 import {
   NewTaskBranchPickerRouteScreen,
   NewTaskEnvironmentPickerRouteScreen,
@@ -724,6 +725,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
       linking: "new/add-project/new",
       screen: AddProjectNewRoute,
       options: pageRoute(),
+    }),
+    ProjectNotes: createNativeStackScreen({
+      screen: ProjectNotesScreen,
+      options: sheetRoute({ detent: 0.9, android: "fullScreen" }),
     }),
     NewTaskFiles: createNativeStackScreen({
       linking: "new/draft/files",

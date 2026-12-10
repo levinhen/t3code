@@ -56,6 +56,7 @@ export function DraftThreadHeader(props: {
       cwd={props.cwd}
       inspectorMode={null}
       onOpenFilesInspector={openFiles}
+      project={props.project}
       gitControls={{
         environmentId,
         threadId: props.thread.id,

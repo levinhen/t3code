@@ -57,6 +57,11 @@ type. Notes live in T3 Code's data folder, not in your repository, and stay with
 you move or rename it. Agents don't read them on their own: right-click the file in the panel's
 file list and choose **Add to chat** to hand an agent its path.
 
+In the mobile app, tap the notes button in a thread's top bar (on Android, **Project notes** in its
+menu), or open **Settings → Projects**, pick the project, and tap **Open notes**. Notes save a
+moment after you stop typing. If someone changed them elsewhere while you were typing, the app
+asks whether to keep your version or the newer one instead of overwriting either.
+
 ### Group threads into tasks
 
 A task group collects the threads of one piece of work, even across projects, like a tab group
