@@ -219,7 +219,7 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
-import { TurnTranslateButton, TurnTranslationBlock } from "./TurnTranslation";
+import { MessageTranslation, TurnTranslateButton, TurnTranslationBlock } from "./TurnTranslation";
 import { Menu } from "../../components/ui/Menu";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
@@ -2183,6 +2183,22 @@ function renderFeedEntry(
             skills={props.skills}
           />
         </MarkdownImageAvailableWidthContext>
+        <MessageTranslation
+          environmentId={props.environmentId}
+          threadId={props.threadId}
+          text={entry.text}
+          iconColor={iconSubtleColor}
+          renderMarkdown={(markdown) => (
+            <AssistantMarkdownContent
+              markdown={markdown}
+              environmentId={props.environmentId}
+              markdownStyles={markdownStyles.assistant}
+              linkHandlers={props.markdownLinkHandlers}
+              renderImage={props.renderMarkdownImage}
+              skills={props.skills}
+            />
+          )}
+        />
       </View>
     );
   }
@@ -2772,6 +2788,24 @@ function renderFeedEntry(
           onPressPreview={props.onPressPreview}
           onPlaybackStart={props.onPlaybackStart}
         />
+        {message.streaming ? null : (
+          <MessageTranslation
+            environmentId={props.environmentId}
+            threadId={props.threadId}
+            text={renderedText}
+            iconColor={iconSubtleColor}
+            renderMarkdown={(markdown) => (
+              <AssistantMarkdownContent
+                markdown={markdown}
+                environmentId={props.environmentId}
+                markdownStyles={styles}
+                linkHandlers={props.markdownLinkHandlers}
+                renderImage={props.renderMarkdownImage}
+                skills={props.skills}
+              />
+            )}
+          />
+        )}
         {showAssistantMeta ? (
           <View className="mt-1 flex-row items-center gap-1">
             <CopyTextButton

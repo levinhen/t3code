@@ -22,7 +22,7 @@ T3 Code only spends free allowances. It counts the characters it sends with each
 
 ## Translate a thread automatically
 
-To read an agent's notes while it works, turn on **Translate agent messages automatically** in the thread's menu (click the thread title, right-click the thread, or search the command palette). Each agent message is then translated once it finishes, below the message, and the turn's translate button steps aside. The switch belongs to the thread on this device, since the translation follows this device's app language. Messages already written in that language are skipped, and the server keeps finished translations for 30 days, so reopening the thread or reading it on another device doesn't spend characters again.
+To read an agent's notes while it works, turn on **Translate agent messages automatically** in the thread's menu (click the thread title, right-click the thread, or search the command palette; in the mobile app, long-press the thread in the list). Each agent message is then translated once it finishes, below the message, and the turn's translate button steps aside. The switch belongs to the thread on this device, since the translation follows this device's app language. Messages already written in that language are skipped, and the server keeps finished translations for 30 days, so reopening the thread or reading it on another device doesn't spend characters again.
 
 ## Limitations
 

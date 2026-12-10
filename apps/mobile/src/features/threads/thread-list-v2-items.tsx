@@ -75,6 +75,10 @@ import { useThreadPr } from "../../state/use-thread-pr";
 import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
+import {
+  runThreadAutoTranslateMenuAction,
+  useThreadAutoTranslateMenuItems,
+} from "./thread-auto-translate-menu";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
@@ -1214,6 +1218,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
+  const autoTranslateMenuItems = useThreadAutoTranslateMenuItems(thread);
   const titleMenuItems = useMemo<MenuAction[]>(
     () => [
       {
@@ -1241,8 +1246,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             } satisfies MenuAction,
           ]
         : []),
+      ...autoTranslateMenuItems,
     ],
     [
+      autoTranslateMenuItems,
       canTurnIntoProject,
       gt,
       m,
@@ -1391,6 +1398,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   ]);
   const handleMenuAction = useCallback(
     ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) => {
+      if (runThreadAutoTranslateMenuAction(nativeEvent.event, thread)) return;
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
       if (nativeEvent.event === "settle") handleSettle();
       if (nativeEvent.event === "unsettle") handleUnsettle();
