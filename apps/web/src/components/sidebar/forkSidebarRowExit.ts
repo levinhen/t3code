@@ -14,6 +14,15 @@ export function clearSidebarRowExit(threadKey: string) {
   intents.delete(threadKey);
 }
 
+/** Whether a Delete or Settle is still waiting for its row to leave. */
+export function hasSidebarRowExit() {
+  const now = performance.now();
+  for (const intent of intents.values()) {
+    if (now - intent.at < INTENT_TTL_MS) return true;
+  }
+  return false;
+}
+
 function takeExitKind(node: HTMLElement) {
   const threadKey = node.dataset.threadItem;
   if (threadKey === undefined) return null;
@@ -23,48 +32,66 @@ function takeExitKind(node: HTMLElement) {
   return performance.now() - intent.at < INTENT_TTL_MS ? intent.kind : null;
 }
 
-// Rows below slide up over the clone, so it has to clear out early.
-const exitTiming = { duration: 180, easing: "ease-out" };
+const exitTiming = { duration: 300, easing: "ease-in-out" };
+// The exit plays in the row's own slot: rows below hold this long, then close the gap.
+const EXIT_HOLD_MS = 240;
+let holdUntil = 0;
+
+/** Rows that move while an exit holds its slot wait for it before closing the gap. */
+export function sidebarRowMoveTiming(timing: KeyframeAnimationOptions): KeyframeAnimationOptions {
+  const delay = holdUntil - performance.now();
+  return delay > 0 ? { ...timing, delay, fill: "backwards" } : timing;
+}
+
+function tint(clone: HTMLElement, color: string) {
+  const surface = clone.querySelector<HTMLElement>("[data-sidebar-row]");
+  if (surface) surface.style.backgroundColor = `color-mix(in srgb, ${color} 20%, transparent)`;
+}
 
 /** Animates a removed row's clone for Delete or Settle; null leaves the list's own fade. */
 export function playSidebarRowExit(
   node: HTMLElement,
   clone: HTMLElement,
-  from: { readonly opacity: number; readonly travel: number },
+  from: { readonly opacity: number },
 ): Animation | null {
   const kind = takeExitKind(node);
   if (kind === null) return null;
+  holdUntil = performance.now() + EXIT_HOLD_MS;
   if (kind === "delete") {
-    const surface = clone.querySelector<HTMLElement>("[data-sidebar-row]");
-    if (surface) {
-      surface.style.backgroundColor = "color-mix(in srgb, var(--destructive) 14%, transparent)";
-    }
+    tint(clone, "var(--destructive)");
     return clone.animate(
       [
-        { opacity: from.opacity, transform: "translate(0px, 0px)" },
-        { opacity: 0, transform: `translate(-24px, ${from.travel}px)` },
+        { opacity: from.opacity, transform: "translateX(0px)" },
+        { opacity: from.opacity * 0.85, transform: "translateX(-10px)", offset: 0.4 },
+        { opacity: 0, transform: "translateX(-56px)" },
       ],
       exitTiming,
     );
   }
-  const count = clone.parentElement?.querySelector<HTMLElement>(
-    '[data-sidebar-row="shelf:settled"] [data-shelf-count]',
-  );
+  tint(clone, "var(--success)");
+  const group = clone.closest("[data-task-group]");
+  // A task group's own Settled fold, or the main list's Settled shelf.
+  const count = group
+    ? group.querySelector<HTMLElement>('[data-sidebar-row$=":settled"] [data-shelf-count]')
+    : clone.parentElement?.querySelector<HTMLElement>(
+        '[data-sidebar-row="shelf:settled"] [data-shelf-count]',
+      );
   // A sweep settles several rows in one pass; the count bumps once.
   if (count && count.getAnimations().length === 0) {
     count.animate(
       [
         { transform: "scale(1)" },
-        { transform: "scale(1.3)", color: "var(--sidebar-foreground)", offset: 0.35 },
+        { transform: "scale(1.4)", color: "var(--success)", offset: 0.35 },
         { transform: "scale(1)" },
       ],
-      { duration: 320, delay: 140, easing: "ease-out" },
+      { duration: 420, delay: EXIT_HOLD_MS, easing: "ease-out" },
     );
   }
   return clone.animate(
     [
       { opacity: from.opacity, transform: "translateY(0px) scale(1)" },
-      { opacity: 0, transform: `translateY(${from.travel + 12}px) scale(0.97)` },
+      { opacity: from.opacity * 0.85, transform: "translateY(2px) scale(0.99)", offset: 0.4 },
+      { opacity: 0, transform: "translateY(14px) scale(0.94)" },
     ],
     exitTiming,
   );

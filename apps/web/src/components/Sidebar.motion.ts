@@ -1,4 +1,4 @@
-import { playSidebarRowExit } from "./sidebar/forkSidebarRowExit";
+import { playSidebarRowExit, sidebarRowMoveTiming } from "./sidebar/forkSidebarRowExit";
 
 const motionTiming = { duration: 150, easing: "ease-out" };
 const rowTravel = (height: number) => Math.min(height, 40);
@@ -92,7 +92,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     const entry = entering.get(node);
     const entryProgress = entry ? progress(entry.animation) : 1;
     const animation =
-      playSidebarRowExit(node, clone, { opacity: entryProgress, travel }) ??
+      playSidebarRowExit(node, clone, { opacity: entryProgress }) ??
       clone.animate(
         [
           { opacity: entryProgress, transform: "translateY(0px)" },
@@ -128,7 +128,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     if (offset === 0 && !entry) return;
     const animation = node.animate(
       [{ transform: `translateY(${offset}px)` }, { transform: "translateY(0px)" }],
-      motionTiming,
+      sidebarRowMoveTiming(motionTiming),
     );
     running.set(node, { animation, offset });
     animation.addEventListener(

@@ -39,10 +39,23 @@ describe("sidebar row exits", () => {
 
     markSidebarRowExit("env:a", "delete");
     const deleted = removeAndExit(rows[0]!);
-    expect(deleted.last.transform).toMatch(/^translate\(-24px/);
+    expect(deleted.last.transform).toMatch(/^translateX\(-/);
 
     const removed = removeAndExit(rows[1]!);
     expect(removed.last.transform).toMatch(/^translateY\(/);
+  });
+
+  it("holds the rows below a deleted row in place while its exit plays", async () => {
+    await using screen = await render(null);
+    const { rows, motion, removeAndExit } = createList(screen.container);
+    using _motion = { [Symbol.dispose]: () => motion.dispose() };
+
+    markSidebarRowExit("env:a", "delete");
+    removeAndExit(rows[0]!);
+
+    const timing = rows[1]!.getAnimations()[0]!.effect!.getTiming();
+    expect(timing.delay).toBeGreaterThan(0);
+    expect(timing.fill).toBe("backwards");
   });
 
   it("sinks a settled row and bumps the Settled shelf count", async () => {
@@ -53,7 +66,7 @@ describe("sidebar row exits", () => {
     markSidebarRowExit("env:b", "settle");
     const settled = removeAndExit(rows[1]!);
 
-    expect(settled.last.transform).toContain("scale(0.97)");
+    expect(settled.last.transform).toContain("scale(0.94)");
     expect(list.querySelector("[data-shelf-count]")!.getAnimations()).toHaveLength(1);
   });
 });

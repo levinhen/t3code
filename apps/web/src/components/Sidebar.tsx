@@ -2378,6 +2378,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           `${folder.group.projectKey}:${folder.canShowLess}:${folder.threads.map(threadShellKey).join(",")}`,
       )
       .join("\n") ?? "",
+    taskGroupBlocks
+      .map((block) =>
+        [...block.visibleOpenThreads, ...block.visibleSettledThreads].map(threadShellKey).join(","),
+      )
+      .join("\n"),
     childThreadsByParent.size,
     subtreeExpansionKey,
     visibleDraftSessionCount,

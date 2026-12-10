@@ -15,6 +15,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
+  isValidElement,
   memo,
   useRef,
   useState,
@@ -33,6 +34,10 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SortableSidebarMarker } from "./SidebarListMarkers";
 import { sidebarTaskGroupDropId, sidebarTaskGroupRowId } from "./taskGroups.logic";
+import { useTaskGroupListMotion } from "./useTaskGroupListMotion";
+
+const rowKeys = (rows: readonly ReactNode[]) =>
+  rows.map((row) => (isValidElement(row) ? row.key : "")).join(",");
 
 const GROUP_DOT_CLASS_NAME = {
   attention: "bg-warning",
@@ -131,6 +136,10 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
   const dot = threadDot ?? (collapsed && roomUnread ? ("room-unread" as const) : null);
   const { isDropTarget } = props;
   const hasMembers = props.memberRows.length > 0;
+  const showSettledFold = !collapsed && props.settledCount > 0;
+  const { attachMembers, attachSettled } = useTaskGroupListMotion(
+    `${rowKeys(props.memberRows)}|${rowKeys(props.settledRows)}|${showSettledFold}`,
+  );
   const openContextMenu = (event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -277,33 +286,47 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               ) : null}
             </Link>
           ) : null}
-          {hasMembers ? (
-            <ul role="presentation" className="flex flex-col gap-px">
-              {props.memberRows}
-            </ul>
-          ) : collapsed ? null : (
+          {!hasMembers && !collapsed ? (
             <div className="flex h-9 items-center rounded-md border border-dashed border-sidebar-foreground/20 px-2.5 text-xs text-sidebar-muted-foreground">
               <T>Drag threads here</T>
             </div>
-          )}
-          {!collapsed && props.settledCount > 0 ? (
-            <div className="mt-px">
-              <CollapsibleSectionHeader
-                data-sidebar-row={`${rowId}:settled`}
-                data-sidebar-parent={rowId}
-                onClick={() => props.onToggleSettled(groupKey, props.settledExpanded)}
-                expanded={props.settledExpanded}
-                tone="muted"
-                accessory={<span className="font-normal tabular-nums">{props.settledCount}</span>}
-              >
-                {gt({ context: "sidebar section" })`Settled`}
-              </CollapsibleSectionHeader>
-              {props.settledRows.length > 0 ? (
-                <ul role="presentation" className="flex flex-col gap-px">
-                  {props.settledRows}
-                </ul>
+          ) : null}
+          {hasMembers || showSettledFold ? (
+            <ul
+              ref={attachMembers}
+              role="presentation"
+              className="relative flex flex-col gap-px"
+            >
+              {props.memberRows}
+              {/* Inside the list, so the fold waits with the rows while a removed row exits. */}
+              {showSettledFold ? (
+                <li className={cn("list-none", !hasMembers && "mt-px")}>
+                  <CollapsibleSectionHeader
+                    data-sidebar-row={`${rowId}:settled`}
+                    data-sidebar-parent={rowId}
+                    onClick={() => props.onToggleSettled(groupKey, props.settledExpanded)}
+                    expanded={props.settledExpanded}
+                    tone="muted"
+                    accessory={
+                      <span data-shelf-count className="font-normal tabular-nums">
+                        {props.settledCount}
+                      </span>
+                    }
+                  >
+                    {gt({ context: "sidebar section" })`Settled`}
+                  </CollapsibleSectionHeader>
+                  {props.settledRows.length > 0 ? (
+                    <ul
+                      ref={attachSettled}
+                      role="presentation"
+                      className="relative flex flex-col gap-px"
+                    >
+                      {props.settledRows}
+                    </ul>
+                  ) : null}
+                </li>
               ) : null}
-            </div>
+            </ul>
           ) : null}
         </div>
       ) : null}
