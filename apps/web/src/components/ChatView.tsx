@@ -26,6 +26,7 @@ import {
 import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
 import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
 import { useComposerSelection } from "./chat/useComposerSelection";
+import { useDefaultModelSwap } from "./chat/useDefaultModelSwap";
 import { useComposerFocus } from "./chat/useComposerFocus";
 import { useProjectCloneBanner } from "./chat/useProjectCloneBanner";
 import { useAttachmentPreviewHandoff } from "./chat/useAttachmentPreviewHandoff";
@@ -3313,6 +3314,21 @@ export default function ChatView(props: ChatViewProps) {
     setPendingServerThreadEnvModeEntry,
     setPendingServerThreadStartFromOriginByThreadId,
     scheduleComposerFocus: scheduleComposerFocusStable,
+  });
+  useDefaultModelSwap({
+    enabled: activeThreadId !== null && !backgroundThread && !embedded,
+    settings,
+    providers: providerStatuses,
+    projectId: activeProject?.id ?? null,
+    project: activeProject ?? undefined,
+    taskGroupId: draftThread?.taskGroupId ?? activeThread?.taskGroupId ?? null,
+    readShownModel: () => composerRef.current?.getSendContext().selectedModelSelection ?? null,
+    selectModel: (selection) => {
+      if (multipleModelSelections !== null) return;
+      onProviderModelSelectStable(selection.instanceId, selection.model, {
+        persistAsDefault: false,
+      });
+    },
   });
   const { onResume, isResuming } = useComposerResume({
     environmentId,
