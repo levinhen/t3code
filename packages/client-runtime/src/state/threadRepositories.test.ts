@@ -22,6 +22,7 @@ import {
   repositorySectionForPath,
   resolveWorktreeRepositorySelection,
   rewindFileRestore,
+  rewindHasRecordedChanges,
   THREAD_REPOSITORY_SECTIONS_VISIBLE,
   isRelativePathInsideFolder,
   threadChangedRepositories,
@@ -450,6 +451,48 @@ describe("rewindFileRestore", () => {
         taskFolder: linkedProjectFolder,
       }),
     ).toBe(null);
+  });
+});
+
+describe("rewindHasRecordedChanges", () => {
+  const root = (ordinal: number, overrides: Partial<OrchestrationV2Checkpoint> = {}) =>
+    checkpoint(`root-${ordinal}`, "scope-root", ordinal, { appRunOrdinal: ordinal, ...overrides });
+  const target = { scopeId: rootScopeId, appRunOrdinal: 1 };
+  const rootOnly = (later: OrchestrationV2Checkpoint) => ({
+    projection: {
+      checkpointScopes: [scope("scope-root", "/work/app")],
+      checkpoints: [root(1, { files: [file("before.ts")] }), root(2), later],
+    },
+    checkpoint: target,
+  });
+
+  it.each([
+    { why: "later runs changed no file", later: root(3), changes: false },
+    { why: "a later run changed a file", later: root(3, { files: [file("a.ts")] }), changes: true },
+    {
+      why: "the wire carries only the totals",
+      later: root(3, { filesTotal: { count: 2, additions: 3, deletions: 0 } }),
+      changes: true,
+    },
+    { why: "a later snapshot failed", later: root(3, { status: "error" }), changes: true },
+    {
+      why: "a rewound run no longer counts",
+      later: root(3, { status: "stale", files: [file("a.ts")] }),
+      changes: false,
+    },
+  ])("$why", ({ later, changes }) => {
+    expect(rewindHasRecordedChanges(rootOnly(later))).toBe(changes);
+  });
+
+  it("counts a repository a later run changed, not changes up to the target", () => {
+    const projection = { checkpointScopes: scopes, checkpoints };
+    const rootTarget = (appRunOrdinal: number) => ({ scopeId: rootScopeId, appRunOrdinal });
+    expect(rewindHasRecordedChanges({ projection, checkpoint: rootTarget(1) })).toBe(true);
+    expect(rewindHasRecordedChanges({ projection, checkpoint: rootTarget(2) })).toBe(false);
+  });
+
+  it("keeps the choice when there is no target", () => {
+    expect(rewindHasRecordedChanges({ ...rootOnly(root(3)), checkpoint: undefined })).toBe(true);
   });
 });
 

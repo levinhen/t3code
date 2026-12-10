@@ -121,6 +121,29 @@ export function rewindFileRestore(input: {
     : null;
 }
 
+/**
+ * Whether the runs after `checkpoint` recorded a change a file rewind would undo: a changed file
+ * in the thread's folder or a repository, or a failed snapshot whose changes are unknown. Edits
+ * made outside a run are never recorded.
+ */
+export function rewindHasRecordedChanges(input: {
+  readonly projection: Pick<OrchestrationV2ThreadProjection, "checkpoints" | "checkpointScopes">;
+  readonly checkpoint: Pick<OrchestrationV2Checkpoint, "scopeId" | "appRunOrdinal"> | undefined;
+}): boolean {
+  const { checkpoint, projection } = input;
+  if (checkpoint === undefined) return true;
+  const targetOrdinal = checkpoint.appRunOrdinal ?? 0;
+  const repositoryScopeIds = repositoryCheckpointScopeIds(projection.checkpointScopes);
+  return projection.checkpoints.some(
+    (candidate) =>
+      candidate.runId !== null &&
+      candidate.status !== "stale" &&
+      candidate.ordinalWithinScope > targetOrdinal &&
+      (candidate.scopeId === checkpoint.scopeId || repositoryScopeIds.has(candidate.scopeId)) &&
+      (candidate.status === "error" || changedFileTotals(candidate).count > 0),
+  );
+}
+
 function pathSegments(path: string): { root: string; segments: string[] } | undefined {
   // A backslash is a separator on Windows but an ordinary filename character on POSIX.
   if (path.startsWith("/")) return { root: "/", segments: path.split("/").filter(Boolean) };

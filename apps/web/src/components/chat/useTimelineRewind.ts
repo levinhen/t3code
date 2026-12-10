@@ -15,6 +15,7 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { rewindHasRecordedChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
@@ -137,7 +138,14 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       );
       return;
     }
-    if (restoreFiles === undefined) {
+    // Keep the live checkpoint identity when command context refetches a bounded window.
+    const checkpoint = findRevertCheckpoint(serverProjection, turnCount);
+    // Ask about files only when a later run recorded changes; otherwise rewind and keep them.
+    if (
+      restoreFiles === undefined &&
+      (serverProjection === null ||
+        rewindHasRecordedChanges({ projection: serverProjection, checkpoint }))
+    ) {
       openRevertConfirm(routeThreadKey, { turnCount, messageId });
       return;
     }
@@ -157,9 +165,8 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       routeThreadRef,
       threadId: activeThread.id,
       turnCount,
-      restoreFiles,
-      // Keep the live checkpoint identity when command context refetches a bounded window.
-      checkpoint: findRevertCheckpoint(serverProjection, turnCount),
+      restoreFiles: restoreFiles ?? false,
+      checkpoint,
       draftTarget: composerDraftTarget,
       composerHasPendingAttachments: composerRef.current?.hasPendingAttachments() === true,
       createAssetUrl: createAttachmentAssetUrl,

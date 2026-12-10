@@ -106,6 +106,8 @@ On web and desktop, select **Edit from here** under a sent message to rewind the
 - **Revert and keep changes**: Rewinds the conversation only.
 - **Revert files too**: Restores workspace files to the checkpoint before that message (including your own edits). Only available for worktree threads when no other thread or active session shares that directory.
 
+When no later turn changed a file, there is nothing to choose: it rewinds right away and leaves your files as they are.
+
 Rewinding removes later messages from the active thread and provider history (requires provider rewind support), but cannot undo external actions or separate provider memory.
 
 You can edit the returned prompt right away; sending waits until the provider finishes rewinding. If the rewind fails, the later messages come back and your edit stays in the composer.
