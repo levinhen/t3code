@@ -1,10 +1,20 @@
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, fakeTimers, render } from "../../../test/render";
 import { ComposerUsageLimitsIndicator } from "./ComposerUsageLimitsIndicator";
+
+const { useLimitRhythm } = vi.hoisted(() => ({ useLimitRhythm: vi.fn() }));
+vi.mock(import("./useLimitRhythm"), () => ({ useLimitRhythm }));
+
+const environmentId = EnvironmentId.make("environment-limits");
 
 const instanceId = ProviderInstanceId.make("codex");
 const checkedAt = "2026-12-07T11:59:00.000Z";
@@ -33,12 +43,18 @@ const codex: ServerProvider = {
 };
 
 it("shows the tightest limit and every limit's details on hover", async () => {
-  // A 5h session 60% through projects 30% used to 50% at its reset; a week 4 days in at 88% runs
-  // out about 13h from now.
+  // Every hour is as busy as the next, so forecasts carry the average rate: a 5h session 60%
+  // through projects 30% used to 50% at its reset; a week 4 days in at 88% runs out in about 13h.
+  useLimitRhythm.mockReturnValue({
+    timeZone: "UTC",
+    weights: Array.from({ length: 168 }, () => 1),
+    learned: true,
+  });
   using _timers = fakeTimers();
   vi.setSystemTime(new Date("2026-12-07T12:00:00.000Z"));
   await using screen = await render(
     <ComposerUsageLimitsIndicator
+      environmentId={environmentId}
       providerInstanceId={instanceId}
       model={null}
       providers={[
@@ -87,12 +103,17 @@ it("shows the tightest limit and every limit's details on hover", async () => {
   expect(weekly).toContain("12% left");
   expect(weekly).toMatch(/Forecast\s*Runs out in 13h 5m/);
   expect(weekly).toMatch(/Resets.*in 3d 0h/);
+  expect(useLimitRhythm).toHaveBeenCalledWith(environmentId, "codex");
+  expect(
+    page.getByText("Forecasts follow the hours you usually work, from the last 4 weeks.").element(),
+  ).toBeTruthy();
   expect(page.getByRole("link", { name: "Open usage" }).element()).toBeTruthy();
 });
 
 it("renders nothing for a provider without readable limits", async () => {
   await using screen = await render(
     <ComposerUsageLimitsIndicator
+      environmentId={environmentId}
       providerInstanceId={instanceId}
       model={null}
       providers={[{ ...codex, usageLimits: { checkedAt, windows: [] } }]}

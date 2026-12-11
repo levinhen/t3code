@@ -23,6 +23,7 @@ import {
   resolveProviderInstanceEnabled,
   shouldRecommendDatabaseCompaction,
   type UsageSummary,
+  UsageRhythm,
   type WorkflowRunsSnapshot,
   WS_METHODS,
 } from "@t3tools/contracts";
@@ -57,6 +58,7 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { runCachePersistence } from "./cachePersistence.ts";
+import { persistQuery } from "./queryPersistence.ts";
 import { workflowRunRefreshKey } from "../workflows.ts";
 import {
   currentSession,
@@ -1810,6 +1812,14 @@ export function createServerEnvironmentAtoms<R, E>(
           }),
         );
       },
+    }),
+    usageRhythm: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:usage-rhythm",
+      tag: WS_METHODS.serverGetUsageRhythm,
+      // Four weeks of history barely move in an hour; the saved copy answers at startup.
+      staleTimeMs: 60 * 60_000,
+      idleTtlMs: 60 * 60_000,
+      persistence: persistQuery(UsageRhythm),
     }),
     resourceTelemetry: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:resource-telemetry",

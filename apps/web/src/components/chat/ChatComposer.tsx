@@ -4389,6 +4389,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   </div>
                   {isComposerFooterCompact || dictationTakesFooter ? null : (
                     <ComposerUsageLimitsIndicator
+                      environmentId={environmentId}
                       providerInstanceId={props.usageProviderInstanceId}
                       model={props.usageModel}
                       providers={providerStatuses}

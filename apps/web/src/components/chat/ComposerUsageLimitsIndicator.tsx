@@ -1,4 +1,5 @@
 import type {
+  EnvironmentId,
   ProviderInstanceId,
   ServerProvider,
   ServerProviderUsageWindow,
@@ -32,6 +33,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import { limitTone, type UsageTone } from "./ThreadDetailsUsage";
 import { nextPoolReset, poolSources } from "./ThreadDetailsUsage.logic";
+import { useLimitRhythm } from "./useLimitRhythm";
 
 const PACE_LABEL: Record<LimitPace, string> = {
   ahead: msg("Ahead of pace"),
@@ -41,11 +43,13 @@ const PACE_LABEL: Record<LimitPace, string> = {
 
 /** The room left in the selected provider's tightest limit; hovering it shows every limit in full. */
 export const ComposerUsageLimitsIndicator = memo(function ComposerUsageLimitsIndicator({
+  environmentId,
   providerInstanceId,
   model,
   providers,
   sources,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
   readonly providers: readonly ServerProvider[];
@@ -84,6 +88,7 @@ export const ComposerUsageLimitsIndicator = memo(function ComposerUsageLimitsInd
       </PopoverTrigger>
       <PopoverPopup side="top" align="end" width="lg" padding="none">
         <UsageLimitsCard
+          environmentId={environmentId}
           providerInstanceId={providerInstanceId}
           model={model}
           providers={providers}
@@ -102,12 +107,14 @@ interface LimitDetail {
 }
 
 function UsageLimitsCard({
+  environmentId,
   providerInstanceId,
   model,
   providers,
   sources,
   now,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
   readonly providers: readonly ServerProvider[];
@@ -132,6 +139,21 @@ function UsageLimitsCard({
         : [];
   const oldestReading = readings.length > 0 ? Math.min(...readings) : Number.NaN;
   const credits = instance?.resetCredits?.availableCount ?? 0;
+  const driver = providers.find((provider) => provider.instanceId === providerInstanceId)?.driver;
+  const rhythm = useLimitRhythm(environmentId, driver ?? null);
+  // A pool's members reset apart, so only a single-account pool has one rate to carry forward.
+  const forecastable = [
+    ...(resolved?.kind === "pool"
+      ? resolved.windows.flatMap((window) =>
+          window.members.length === 1 ? [window.members[0]!.window] : [],
+        )
+      : (instance?.windows ?? [])),
+    ...quotas.map((quota) => quota.window),
+  ];
+  const forecasts = new Map(
+    forecastable.map((window) => [window, rhythm && projectLimit(window, now, rhythm)]),
+  );
+  const forecast = (window: ServerProviderUsageWindow) => forecasts.get(window) ?? null;
   return (
     <div className="flex flex-col gap-3 py-3 text-xs" data-composer-usage-limits-card>
       <div className="flex items-baseline justify-between gap-3 px-3">
@@ -144,14 +166,32 @@ function UsageLimitsCard({
       </div>
       {resolved?.kind === "pool"
         ? resolved.windows.map((window) => (
-            <PoolWindowBlock key={window.id} window={window} now={now} />
+            <PoolWindowBlock
+              key={window.id}
+              window={window}
+              now={now}
+              projection={window.members.length === 1 ? forecast(window.members[0]!.window) : null}
+            />
           ))
         : instance?.windows.map((window) => (
-            <WindowBlock key={window.id} window={window} now={now} />
+            <WindowBlock key={window.id} window={window} now={now} projection={forecast(window)} />
           ))}
       {quotas.map(({ key, accountLabel, window }) => (
-        <WindowBlock key={key} window={window} now={now} account={accountLabel} />
+        <WindowBlock
+          key={key}
+          window={window}
+          now={now}
+          projection={forecast(window)}
+          account={accountLabel}
+        />
       ))}
+      {rhythm && [...forecasts.values()].some(Boolean) ? (
+        <p className="px-3 text-muted-foreground">
+          {rhythm.learned
+            ? gt`Forecasts follow the hours you usually work, from the last 4 weeks.`
+            : gt`Forecasts assume weekday office hours (9–18) until there is a week of your turns.`}
+        </p>
+      ) : null}
       <div className="flex items-center justify-between gap-3 border-t border-border/60 px-3 pt-2.5">
         <span className="text-muted-foreground">
           {credits > 0
@@ -178,10 +218,12 @@ function UsageLimitsCard({
 function WindowBlock({
   window,
   now,
+  projection,
   account,
 }: {
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
+  readonly projection: LimitProjection | null;
   readonly account?: string;
 }) {
   const gt = useGT();
@@ -190,7 +232,7 @@ function WindowBlock({
   const pace = paceOf(window, now);
   const timeLeft = paceRemainingPercent(window, now);
   const reset = useResetDetail(window, now);
-  const forecast = useForecastDetail(projectLimit(window, now), now);
+  const forecast = useForecastDetail(projection, now);
   const details: LimitDetail[] = [];
   if (account) details.push({ term: gt`Account`, value: account });
   if (pace && timeLeft !== null) {
@@ -207,18 +249,19 @@ function WindowBlock({
 function PoolWindowBlock({
   window,
   now,
+  projection,
 }: {
   readonly window: LimitPoolWindow;
   readonly now: number;
+  readonly projection: LimitProjection | null;
 }) {
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const accounts = window.members.length;
-  const only = accounts === 1 ? window.members[0]!.window : null;
   const next = nextPoolReset(window, now);
   const reset = useResetDetail(next?.member.window ?? null, now);
-  const forecast = useForecastDetail(only ? projectLimit(only, now) : null, now);
+  const forecast = useForecastDetail(projection, now);
   const from = poolSources(window);
   const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])];
   const details: LimitDetail[] = [];
