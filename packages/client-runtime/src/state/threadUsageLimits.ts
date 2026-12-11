@@ -11,6 +11,7 @@ import {
   collectLimitPools,
   collectProviderUsageLimits,
   displayLimitWindows,
+  elapsedShare,
   hubRoutes,
   instanceHubs,
   remainingPercent,
@@ -160,4 +161,29 @@ export function tightestThreadLimit(
     if (tightest === null || window.left < tightest.left) tightest = window;
   }
   return tightest;
+}
+
+export type LimitProjection =
+  | { readonly kind: "atReset"; readonly usedPercent: number }
+  | { readonly kind: "runsOut"; readonly at: number };
+
+// Early in a window one burst of work swamps the average rate.
+const MIN_PROJECTION_ELAPSED = 0.1;
+
+/**
+ * Where the window ends up if spending keeps its average rate so far: the share used by the reset,
+ * or when it runs out first. Null without a reset clock, too early to tell, or already spent.
+ */
+export function projectLimit(
+  window: ServerProviderUsageWindow,
+  now: number,
+): LimitProjection | null {
+  const elapsed = elapsedShare(window, now);
+  if (elapsed === null || elapsed < MIN_PROJECTION_ELAPSED || window.usedPercent >= 100) {
+    return null;
+  }
+  const atReset = window.usedPercent / elapsed;
+  if (atReset <= 100) return { kind: "atReset", usedPercent: Math.round(atReset) };
+  const spentMs = elapsed * (window.windowDurationMins ?? 0) * 60_000;
+  return { kind: "runsOut", at: now - spentMs + (spentMs * 100) / window.usedPercent };
 }

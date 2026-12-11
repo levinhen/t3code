@@ -16976,6 +16976,9 @@
   "5c40f1cc9782862d": "Clic para mostrar la cuenta",
   "e8077c880effb48e": "Clic para ocultar la cuenta",
   "6df4c22a9ae17336": "Gestionar uso",
+  "b00acc791a8e0a29": "Por encima del ritmo",
+  "552e139c0166cffe": "Al ritmo",
+  "e9a32d3bc6c4b17d": "Por debajo del ritmo",
   "386db21ccdd57560": [
     "Usage limits: ",
     [
@@ -16987,11 +16990,59 @@
     ],
     "% left"
   ],
-  "b2623d5adf5b4887": [
+  "37ec49b86ec4eba9": [
+    "Updated ",
     [
-      "label"
+      "ago"
+    ]
+  ],
+  "fc4d22d805be5987": "Cuenta",
+  "8b4a9395322e3100": "Pace",
+  "95937b8d260b6a03": [
+    "Queda un ",
+    [
+      "timeLeft"
     ],
-    ": ",
+    "% de la ventana"
+  ],
+  "8e3bdf76bd97ef90": "Cuentas con sesión iniciada",
+  "99dc2bc33b72657d": "Accounts",
+  "8ca5f594819e6803": "Next refill",
+  "f6729ad1815600e9": [
+    "+",
+    [
+      "percent"
+    ],
+    " % en ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "542b6cc324265cb6": "Vía",
+  "d842db45f35ec58e": "Se restablece",
+  "6b07674f91625b46": "Forecast",
+  "7f3bbdc0064e8c6b": [
+    "About ",
+    [
+      "percent"
+    ],
+    "% used by reset"
+  ],
+  "e93f56d3395fb701": [
+    "Runs out in ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "97e259062514b692": [
     [
       "left"
     ],
@@ -18696,9 +18747,6 @@
     ],
     " completadas"
   ],
-  "b00acc791a8e0a29": "Por encima del ritmo",
-  "552e139c0166cffe": "Al ritmo",
-  "e9a32d3bc6c4b17d": "Por debajo del ritmo",
   "af8cf253663d2106": "System prompt",
   "d4d1dccfcf1729bb": "System tools",
   "efe68a5abe55a3c9": "MCP tools",
@@ -18740,13 +18788,6 @@
     ],
     " tokens"
   ],
-  "95937b8d260b6a03": [
-    "Queda un ",
-    [
-      "timeLeft"
-    ],
-    "% de la ventana"
-  ],
   "faee49a94a7f52f7": [
     "Se restablece en ",
     [
@@ -18757,26 +18798,15 @@
       "time"
     ]
   ],
-  "97e259062514b692": [
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    ": ",
     [
       "left"
     ],
     " % restante"
-  ],
-  "8e3bdf76bd97ef90": "Cuentas con sesión iniciada",
-  "f6729ad1815600e9": [
-    "+",
-    [
-      "percent"
-    ],
-    " % en ",
-    [
-      "duration"
-    ],
-    " · ",
-    [
-      "time"
-    ]
   ],
   "cc79e9adf707d227": [
     "De ",
@@ -30417,7 +30447,6 @@
   "2ff57f87e8109ebd": "Falló el inicio de sesión del proveedor. Inténtalo de nuevo.",
   "445d87468187ff0e": "Este enlace de inicio de sesión no es una dirección web, así que no se abrió.",
   "8301f8ff80b05204": "No se pudo abrir la página de inicio de sesión. Copia el enlace y ábrelo en tu navegador.",
-  "fc4d22d805be5987": "Cuenta",
   "50528e41401a698f": "Método de inicio de sesión",
   "1327f20ad8a52cb1": "Predeterminado del proveedor",
   "21ed11c81a6d836a": "Copiar enlace de inicio de sesión",
@@ -36793,9 +36822,7 @@
     ]
   ],
   "21fbd82ecb2862c7": "Plan",
-  "542b6cc324265cb6": "Vía",
   "b542cf2e60ab1a0a": "Restante",
-  "d842db45f35ec58e": "Se restablece",
   "e686e0ac1986b577": "Ritmo uniforme",
   "9915572f1f5d2fac": [
     "Debería quedar un ",

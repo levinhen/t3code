@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { tightestThreadLimit } from "./threadUsageLimits.ts";
+import { projectLimit, tightestThreadLimit } from "./threadUsageLimits.ts";
 
 const now = Date.parse("2026-12-07T12:00:00.000Z");
 const checkedAt = "2026-12-07T11:59:00.000Z";
@@ -99,5 +99,39 @@ describe("tightestThreadLimit", () => {
     });
     expect(tightestThreadLimit(instanceId, null, [provider], [], now)).toBeNull();
     expect(tightestThreadLimit(null, null, [provider], [], now)).toBeNull();
+  });
+});
+
+describe("projectLimit", () => {
+  // A 5h window that resets at 14:00, so 12:00 is 60% of the way through.
+  const window = {
+    id: "primary",
+    kind: "session",
+    label: "Session",
+    resetsAt: "2026-12-07T14:00:00.000Z",
+    windowDurationMins: 300,
+  } as const;
+
+  it("projects the share used by the reset at the rate so far", () => {
+    expect(projectLimit({ ...window, usedPercent: 30 }, now)).toEqual({
+      kind: "atReset",
+      usedPercent: 50,
+    });
+  });
+
+  it("says when the window runs out before it resets", () => {
+    // 90% in 3h is 30% an hour, so the last 10% lasts 20 minutes.
+    expect(projectLimit({ ...window, usedPercent: 90 }, now)).toEqual({
+      kind: "runsOut",
+      at: Date.parse("2026-12-07T12:20:00.000Z"),
+    });
+  });
+
+  it("waits for a tenth of the window and skips spent or unclocked windows", () => {
+    const early = Date.parse("2026-12-07T09:20:00.000Z");
+    expect(projectLimit({ ...window, usedPercent: 30 }, early)).toBeNull();
+    expect(projectLimit({ ...window, usedPercent: 100 }, now)).toBeNull();
+    const { id, kind, label, resetsAt } = window;
+    expect(projectLimit({ id, kind, label, resetsAt, usedPercent: 30 }, now)).toBeNull();
   });
 });

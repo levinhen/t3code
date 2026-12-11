@@ -16953,6 +16953,9 @@
   "5c40f1cc9782862d": "Click to reveal account",
   "e8077c880effb48e": "Click to hide account",
   "6df4c22a9ae17336": "Manage usage",
+  "b00acc791a8e0a29": "Ahead of pace",
+  "552e139c0166cffe": "On pace",
+  "e9a32d3bc6c4b17d": "Under pace",
   "386db21ccdd57560": [
     "Usage limits: ",
     [
@@ -16964,11 +16967,58 @@
     ],
     "% left"
   ],
-  "b2623d5adf5b4887": [
+  "37ec49b86ec4eba9": [
+    "Updated ",
     [
-      "label"
+      "ago"
+    ]
+  ],
+  "fc4d22d805be5987": "Account",
+  "8b4a9395322e3100": "Pace",
+  "95937b8d260b6a03": [
+    [
+      "timeLeft"
     ],
-    ": ",
+    "% of the window left"
+  ],
+  "8e3bdf76bd97ef90": "Signed-in accounts",
+  "99dc2bc33b72657d": "Accounts",
+  "8ca5f594819e6803": "Next refill",
+  "f6729ad1815600e9": [
+    "+",
+    [
+      "percent"
+    ],
+    "% in ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "542b6cc324265cb6": "Via",
+  "d842db45f35ec58e": "Resets",
+  "6b07674f91625b46": "Forecast",
+  "7f3bbdc0064e8c6b": [
+    "About ",
+    [
+      "percent"
+    ],
+    "% used by reset"
+  ],
+  "e93f56d3395fb701": [
+    "Runs out in ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "97e259062514b692": [
     [
       "left"
     ],
@@ -18677,9 +18727,6 @@
     ],
     " completed"
   ],
-  "b00acc791a8e0a29": "Ahead of pace",
-  "552e139c0166cffe": "On pace",
-  "e9a32d3bc6c4b17d": "Under pace",
   "af8cf253663d2106": "System prompt",
   "d4d1dccfcf1729bb": "System tools",
   "efe68a5abe55a3c9": "MCP tools",
@@ -18721,12 +18768,6 @@
     ],
     " tokens"
   ],
-  "95937b8d260b6a03": [
-    [
-      "timeLeft"
-    ],
-    "% of the window left"
-  ],
   "faee49a94a7f52f7": [
     "Resets in ",
     [
@@ -18737,26 +18778,15 @@
       "time"
     ]
   ],
-  "97e259062514b692": [
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    ": ",
     [
       "left"
     ],
     "% left"
-  ],
-  "8e3bdf76bd97ef90": "Signed-in accounts",
-  "f6729ad1815600e9": [
-    "+",
-    [
-      "percent"
-    ],
-    "% in ",
-    [
-      "duration"
-    ],
-    " · ",
-    [
-      "time"
-    ]
   ],
   "cc79e9adf707d227": [
     "From ",
@@ -30397,7 +30427,6 @@
   "2ff57f87e8109ebd": "Provider sign-in failed. Try again.",
   "445d87468187ff0e": "This sign-in link is not a web address, so it was not opened.",
   "8301f8ff80b05204": "Could not open the sign-in page. Copy the link and open it in your browser.",
-  "fc4d22d805be5987": "Account",
   "50528e41401a698f": "Sign-in method",
   "1327f20ad8a52cb1": "Provider default",
   "21ed11c81a6d836a": "Copy sign-in link",
@@ -36779,9 +36808,7 @@
     ]
   ],
   "21fbd82ecb2862c7": "Plan",
-  "542b6cc324265cb6": "Via",
   "b542cf2e60ab1a0a": "Left",
-  "d842db45f35ec58e": "Resets",
   "e686e0ac1986b577": "Even pace",
   "9915572f1f5d2fac": [
     [

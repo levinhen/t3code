@@ -16816,6 +16816,9 @@
   "5c40f1cc9782862d": "Cliquez pour afficher le compte",
   "e8077c880effb48e": "Cliquez pour masquer le compte",
   "6df4c22a9ae17336": "Gérer l’utilisation",
+  "b00acc791a8e0a29": "En avance sur le rythme",
+  "552e139c0166cffe": "Dans le rythme",
+  "e9a32d3bc6c4b17d": "En dessous du rythme",
   "386db21ccdd57560": [
     "Usage limits: ",
     [
@@ -16827,11 +16830,58 @@
     ],
     "% left"
   ],
-  "b2623d5adf5b4887": [
+  "37ec49b86ec4eba9": [
+    "Updated ",
     [
-      "label"
+      "ago"
+    ]
+  ],
+  "fc4d22d805be5987": "Compte",
+  "8b4a9395322e3100": "Pace",
+  "95937b8d260b6a03": [
+    [
+      "timeLeft"
     ],
-    " : ",
+    " % de la fenêtre restant"
+  ],
+  "8e3bdf76bd97ef90": "Comptes connectés",
+  "99dc2bc33b72657d": "Accounts",
+  "8ca5f594819e6803": "Next refill",
+  "f6729ad1815600e9": [
+    "+",
+    [
+      "percent"
+    ],
+    " % dans ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "542b6cc324265cb6": "Via",
+  "d842db45f35ec58e": "Réinitialisation",
+  "6b07674f91625b46": "Forecast",
+  "7f3bbdc0064e8c6b": [
+    "About ",
+    [
+      "percent"
+    ],
+    "% used by reset"
+  ],
+  "e93f56d3395fb701": [
+    "Runs out in ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "97e259062514b692": [
     [
       "left"
     ],
@@ -18530,9 +18580,6 @@
     ],
     " terminées"
   ],
-  "b00acc791a8e0a29": "En avance sur le rythme",
-  "552e139c0166cffe": "Dans le rythme",
-  "e9a32d3bc6c4b17d": "En dessous du rythme",
   "af8cf253663d2106": "System prompt",
   "d4d1dccfcf1729bb": "System tools",
   "efe68a5abe55a3c9": "MCP tools",
@@ -18573,12 +18620,6 @@
       "max"
     ]
   ],
-  "95937b8d260b6a03": [
-    [
-      "timeLeft"
-    ],
-    " % de la fenêtre restant"
-  ],
   "faee49a94a7f52f7": [
     "Réinitialisation dans ",
     [
@@ -18589,26 +18630,15 @@
       "time"
     ]
   ],
-  "97e259062514b692": [
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    " : ",
     [
       "left"
     ],
     " % restant"
-  ],
-  "8e3bdf76bd97ef90": "Comptes connectés",
-  "f6729ad1815600e9": [
-    "+",
-    [
-      "percent"
-    ],
-    " % dans ",
-    [
-      "duration"
-    ],
-    " · ",
-    [
-      "time"
-    ]
   ],
   "cc79e9adf707d227": [
     "Depuis ",
@@ -30208,7 +30238,6 @@
   "2ff57f87e8109ebd": "La connexion au fournisseur a échoué. Réessayez.",
   "445d87468187ff0e": "Ce lien de connexion n’est pas une adresse web, il n’a donc pas été ouvert.",
   "8301f8ff80b05204": "Impossible d’ouvrir la page de connexion. Copiez le lien et ouvrez-le dans votre navigateur.",
-  "fc4d22d805be5987": "Compte",
   "50528e41401a698f": "Méthode de connexion",
   "1327f20ad8a52cb1": "Valeur par défaut du fournisseur",
   "21ed11c81a6d836a": "Copier le lien de connexion",
@@ -36576,9 +36605,7 @@
     ]
   ],
   "21fbd82ecb2862c7": "Forfait",
-  "542b6cc324265cb6": "Via",
   "b542cf2e60ab1a0a": "Restant",
-  "d842db45f35ec58e": "Réinitialisation",
   "e686e0ac1986b577": "Rythme régulier",
   "9915572f1f5d2fac": [
     [

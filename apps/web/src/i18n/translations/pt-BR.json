@@ -16954,6 +16954,9 @@
   "5c40f1cc9782862d": "Clique para revelar a conta",
   "e8077c880effb48e": "Clique para ocultar a conta",
   "6df4c22a9ae17336": "Gerenciar uso",
+  "b00acc791a8e0a29": "Acima do ritmo",
+  "552e139c0166cffe": "No ritmo",
+  "e9a32d3bc6c4b17d": "Abaixo do ritmo",
   "386db21ccdd57560": [
     "Usage limits: ",
     [
@@ -16965,11 +16968,58 @@
     ],
     "% left"
   ],
-  "b2623d5adf5b4887": [
+  "37ec49b86ec4eba9": [
+    "Updated ",
     [
-      "label"
+      "ago"
+    ]
+  ],
+  "fc4d22d805be5987": "Conta",
+  "8b4a9395322e3100": "Pace",
+  "95937b8d260b6a03": [
+    [
+      "timeLeft"
     ],
-    ": ",
+    "% da janela restante"
+  ],
+  "8e3bdf76bd97ef90": "Contas conectadas",
+  "99dc2bc33b72657d": "Accounts",
+  "8ca5f594819e6803": "Next refill",
+  "f6729ad1815600e9": [
+    "+",
+    [
+      "percent"
+    ],
+    "% em ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "542b6cc324265cb6": "Via",
+  "d842db45f35ec58e": "Redefine",
+  "6b07674f91625b46": "Forecast",
+  "7f3bbdc0064e8c6b": [
+    "About ",
+    [
+      "percent"
+    ],
+    "% used by reset"
+  ],
+  "e93f56d3395fb701": [
+    "Runs out in ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "97e259062514b692": [
     [
       "left"
     ],
@@ -18662,9 +18712,6 @@
     ],
     " concluídas"
   ],
-  "b00acc791a8e0a29": "Acima do ritmo",
-  "552e139c0166cffe": "No ritmo",
-  "e9a32d3bc6c4b17d": "Abaixo do ritmo",
   "af8cf253663d2106": "System prompt",
   "d4d1dccfcf1729bb": "System tools",
   "efe68a5abe55a3c9": "MCP tools",
@@ -18706,12 +18753,6 @@
     ],
     " tokens"
   ],
-  "95937b8d260b6a03": [
-    [
-      "timeLeft"
-    ],
-    "% da janela restante"
-  ],
   "faee49a94a7f52f7": [
     "Renova em ",
     [
@@ -18722,26 +18763,15 @@
       "time"
     ]
   ],
-  "97e259062514b692": [
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    ": ",
     [
       "left"
     ],
     "% restante"
-  ],
-  "8e3bdf76bd97ef90": "Contas conectadas",
-  "f6729ad1815600e9": [
-    "+",
-    [
-      "percent"
-    ],
-    "% em ",
-    [
-      "duration"
-    ],
-    " · ",
-    [
-      "time"
-    ]
   ],
   "cc79e9adf707d227": [
     "De ",
@@ -30362,7 +30392,6 @@
   "2ff57f87e8109ebd": "O login no provedor falhou. Tente novamente.",
   "445d87468187ff0e": "Este link de login não é um endereço web, então não foi aberto.",
   "8301f8ff80b05204": "Não foi possível abrir a página de login. Copie o link e abra-o no navegador.",
-  "fc4d22d805be5987": "Conta",
   "50528e41401a698f": "Método de login",
   "1327f20ad8a52cb1": "Padrão do provedor",
   "21ed11c81a6d836a": "Copiar link de login",
@@ -36729,9 +36758,7 @@
     ]
   ],
   "21fbd82ecb2862c7": "Plano",
-  "542b6cc324265cb6": "Via",
   "b542cf2e60ab1a0a": "Restante",
-  "d842db45f35ec58e": "Redefine",
   "e686e0ac1986b577": "Ritmo uniforme",
   "9915572f1f5d2fac": [
     [
