@@ -109,6 +109,33 @@ it.effect("posts as the calling member and reads what it may see", () => {
       }),
     ).toMatchObject({ woken: [], message: expect.stringContaining("It wakes no one.") });
 
+    // A query matches every word in any case, newest first, and pages back with beforeSeq.
+    const found = yield* call(dev, "room_read", { query: "FEAT/SESSION  merged", limit: 5 });
+    expect(found).toMatchObject({
+      messages: [expect.stringContaining("Merged the fix @claude suggested")],
+      earlierBeforeSeq: null,
+    });
+    const newest = yield* call(dev, "room_read", { query: "feat/session", limit: 1 });
+    expect(newest).toMatchObject({ messages: [expect.stringContaining("Merged the fix")] });
+    const older = yield* call(dev, "room_read", {
+      query: "feat/session",
+      beforeSeq: (newest as { earlierBeforeSeq: number }).earlierBeforeSeq,
+    });
+    expect(older).toMatchObject({
+      messages: [expect.stringContaining("@claude Please review")],
+      earlierBeforeSeq: null,
+    });
+    // A member searches only what it may read: @claude joined after @codex did.
+    expect(yield* call(dev, "room_read", { query: "joined" })).toMatchObject({
+      messages: [
+        expect.stringContaining("@claude joined"),
+        expect.stringContaining("@codex joined"),
+      ],
+    });
+    expect(yield* call(reviewer, "room_read", { query: "joined" })).toMatchObject({
+      messages: ["#2 system: @claude joined the room."],
+    });
+
     expect(
       yield* call(reviewer, "room_set_notice", {
         text: "@codex writes feat/session; @claude reviews.",

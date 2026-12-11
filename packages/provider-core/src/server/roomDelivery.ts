@@ -19,7 +19,7 @@ export const ROOM_POST_TOOL_DESCRIPTION =
   "The user reads your final message, so don't post answers, progress or summaries for the user here.";
 
 export const ROOM_READ_TOOL_DESCRIPTION =
-  'Read your T3 Code room or private thread family\'s members, notice and messages. Use scope:"family" for main/subthreads. Newest first; older: beforeSeq. Full text of one message: seq.';
+  'Read your T3 Code room or private thread family\'s members, notice and messages. Use scope:"family" for main/subthreads. Newest first; older: beforeSeq. Find earlier messages by words: query. Full text of one message: seq.';
 
 export const ROOM_SET_NOTICE_TOOL_DESCRIPTION =
   "Replace your T3 Code room's notice: the compact shared index every thread in the task group gets automatically: " +

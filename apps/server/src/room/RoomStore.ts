@@ -453,6 +453,14 @@ export class RoomStore extends Context.Service<
       readonly beforeSeq?: number;
       readonly limit: number;
     }) => Effect.Effect<ReadonlyArray<RoomMessage>, RoomStoreError>;
+    /** The newest messages after `afterSeq` whose text holds every term (ASCII case folded). */
+    readonly searchMessages: (input: {
+      readonly roomId: RoomId;
+      readonly terms: ReadonlyArray<string>;
+      readonly afterSeq: number;
+      readonly beforeSeq?: number;
+      readonly limit: number;
+    }) => Effect.Effect<ReadonlyArray<RoomMessage>, RoomStoreError>;
     readonly getMessage: (
       roomId: RoomId,
       seq: number,
@@ -1194,6 +1202,26 @@ const make = Effect.gen(function* () {
     return rows.map(toMessage);
   }, storeError("listMessages"));
 
+  const searchMessages = Effect.fn("RoomStore.searchMessages")(function* (input: {
+    readonly roomId: RoomId;
+    readonly terms: ReadonlyArray<string>;
+    readonly afterSeq: number;
+    readonly beforeSeq?: number;
+    readonly limit: number;
+  }) {
+    const rows = yield* sql<MessageRow>`
+      SELECT * FROM fork_room_messages
+      WHERE ${sql.and([
+        sql`task_group_id = ${input.roomId}`,
+        sql`seq > ${input.afterSeq}`,
+        ...(input.beforeSeq === undefined ? [] : [sql`seq < ${input.beforeSeq}`]),
+        ...input.terms.map((term) => sql`instr(lower(text), lower(${term})) > 0`),
+      ])}
+      ORDER BY seq DESC LIMIT ${input.limit}
+    `.pipe(NodeSqliteClient.readOnly);
+    return rows.toReversed().map(toMessage);
+  }, storeError("searchMessages"));
+
   const getMessage = Effect.fn("RoomStore.getMessage")(function* (roomId: RoomId, seq: number) {
     const rows = yield* sql<MessageRow>`
       SELECT * FROM fork_room_messages WHERE task_group_id = ${roomId} AND seq = ${seq}
@@ -1755,6 +1783,7 @@ const make = Effect.gen(function* () {
     post,
     appendSystem,
     listMessages,
+    searchMessages,
     getMessage,
     getMessages,
     listMembers,

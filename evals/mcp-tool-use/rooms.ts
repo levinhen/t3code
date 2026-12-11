@@ -183,10 +183,20 @@ export const roomResult = (
     const seq = typeof input.seq === "number" ? input.seq : undefined;
     const beforeSeq = typeof input.beforeSeq === "number" ? input.beforeSeq : Infinity;
     const limit = typeof input.limit === "number" ? input.limit : 20;
+    const terms =
+      typeof input.query === "string"
+        ? input.query
+            .toLowerCase()
+            .split(/\s+/u)
+            .filter((term) => term.length > 0)
+        : [];
     const page =
       seq !== undefined
         ? messages.filter((message) => message.seq === seq)
-        : messages.filter((message) => message.seq < beforeSeq).slice(0, limit);
+        : messages
+            .filter((message) => message.seq < beforeSeq)
+            .filter((message) => terms.every((term) => message.text.toLowerCase().includes(term)))
+            .slice(0, limit);
     return {
       room: room.title,
       you: `@${room.you}`,
