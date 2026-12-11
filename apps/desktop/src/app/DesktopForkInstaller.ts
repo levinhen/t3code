@@ -26,8 +26,9 @@ import * as DesktopState from "./DesktopState.ts";
 
 // The app, not the script, installs, so the install outlives the agent turn that asked for it. Only
 // a build with this app's desktop shell (Electron and main process code) can run under this main
-// process; any other build needs the app to quit.
-const PROTOCOL_VERSION = 2;
+// process; any other build needs the app to quit. From protocol 3 the app also builds the commits
+// scripts/fork-deploy.sh asks for (DesktopForkUpdates.ts).
+const PROTOCOL_VERSION = 3;
 const HOT_SWAP_REQUEST_TTL_MS = 2 * 60 * 1_000;
 const BACKEND_READY_TIMEOUT = Duration.minutes(2);
 const RENDERER_READY_TIMEOUT = Duration.minutes(1);

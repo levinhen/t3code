@@ -6,7 +6,8 @@
 # desktop shell (Electron and the main process), the app runs this script's `swap` step, restarts
 # its backend, and replaces its window without quitting. Otherwise it quits and runs the `apply`
 # step, which replaces the bundle and reopens the app on the page it showed. The script returns
-# once the new build is running.
+# once the new build is running. `--stage <dir>` builds into <dir> without installing, for the
+# app's own updater (apps/desktop/src/updates/DesktopForkUpdates.ts).
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -73,6 +74,16 @@ swap_bundle() {
   rm -rf "$replaced" || true
 }
 
+install_extension() {
+  # $1 staged bundle. Chrome loads the T3 extension unpacked from here and reloads it once it
+  # reconnects, so it changes only with the build that speaks to it.
+  local extension
+  extension="$(dirname "$1")/chrome-extension"
+  [ -d "$extension" ] || return 0
+  mkdir -p "$HOME/.t3/chrome-extension"
+  rsync -a --delete "$extension/" "$HOME/.t3/chrome-extension/"
+}
+
 prepare_step() {
   export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
   mkdir -p -m 700 "$deploy_dir"
@@ -103,6 +114,7 @@ apply() {
     finish "$id" error "$message"
     return 1
   fi
+  install_extension "$bundle" || echo "Could not copy the Chrome extension."
   [ "$pid" = 0 ] || open "$dest"
   finish "$id" ok "Installed $version."
 }
@@ -117,6 +129,7 @@ swap() {
   # The running app serves the new build's assets from here.
   mv "$(dirname "$bundle")/client" "$deploy_dir/app-$id"
   swap_bundle "$bundle"
+  install_extension "$bundle" || echo "Could not copy the Chrome extension."
 }
 
 brand() {
@@ -158,9 +171,12 @@ case "${1:-}" in
     exit
     ;;
   # Accepted from when the handover was opt-in.
-  "" | --hot) ;;
+  "" | --hot) stage_dir="" ;;
+  --stage)
+    stage_dir="${2:?usage: $0 --stage <dir>}"
+    ;;
   *)
-    echo "usage: $0" >&2
+    echo "usage: $0 [--stage <dir>]" >&2
     exit 64
     ;;
 esac
@@ -215,12 +231,25 @@ plist="$staged/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :T3ForkCommit string $commit" "$plist"
 # A running app with the same shell installs this build without quitting.
 /usr/libexec/PlistBuddy -c "Add :T3ForkShell string $shell" "$plist"
+# The checkout whose origin/main the app's updater follows (the main checkout, not a worktree).
+source_repo="$(dirname "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)")"
+/usr/libexec/PlistBuddy -c "Add :T3ForkSource string $source_repo" "$plist"
 brand "$staged"
 
-# Chrome loads the T3 extension unpacked from here and reloads it once it reconnects to this build.
 (cd "$repo/apps/chrome-extension" && vp build)
-mkdir -p "$HOME/.t3/chrome-extension"
-rsync -a --delete "$repo/apps/chrome-extension/dist/" "$HOME/.t3/chrome-extension/"
+ditto "$repo/apps/chrome-extension/dist" "$out/staged/chrome-extension"
+
+if [ -n "$stage_dir" ]; then
+  extract_client "$staged" "$out/staged/client"
+  rm -rf "$stage_dir"
+  mkdir -p "$(dirname "$stage_dir")"
+  mv "$out/staged" "$stage_dir"
+  printf '{"commit":%s,"version":%s,"shell":%s,"helper":%s}\n' "$(json_string "$commit")" \
+    "$(json_string "$build_version")" "$(json_string "$shell")" \
+    "$(json_string "$repo/scripts/fork-desktop-install.sh")" >"$stage_dir/build.json"
+  echo "Staged $build_version ($commit) in $stage_dir."
+  exit
+fi
 
 id="$(date +%Y%m%d%H%M%S)-$$"
 mkdir -p -m 700 "$deploy_dir"
