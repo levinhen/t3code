@@ -297,27 +297,22 @@ import {
   SidebarSearchResultRow,
   SortableThreadRow,
   type SidebarProviderEntry,
-  type SidebarRowDropHint,
   type SidebarSweepAction,
 } from "./sidebar/SidebarThreadRow";
+import { SidebarArchivedTaskGroups } from "./sidebar/SidebarTaskGroupBlock";
 import {
-  SidebarArchivedTaskGroups,
-  SidebarTaskGroupBlock,
-  SidebarTaskGroupFolderHeader,
-  SidebarTaskGroupRegion,
-} from "./sidebar/SidebarTaskGroupBlock";
-import {
-  groupTaskGroupThreadsByFolder,
   partitionTaskGroupMembers,
   sidebarJoinKey,
   sidebarTaskGroupDropKey,
-  sidebarTaskGroupRowId,
 } from "./sidebar/taskGroups.logic";
 import { useForkSidebarTaskGroups } from "./sidebar/forkSidebarTaskGroups";
+import { forkSidebarTaskGroupRegion } from "./sidebar/forkSidebarTaskGroupRegion";
+import { useForkSidebarDrop } from "./sidebar/forkSidebarDrop";
+import { useForkSidebarQuickDelete } from "./sidebar/forkSidebarQuickDelete";
+import { forkLabeledEnvironments } from "./sidebar/forkSidebarEnvironmentLabels";
 import { SidebarSubagentTreeRow, SidebarThreadFamilyMount } from "./sidebar/SidebarSubagentTreeRow";
 import {
   buildSidebarChildThreadsByParent,
-  canNestSidebarThread,
   collectVisibleSidebarDescendants,
 } from "./sidebar/subagentTree";
 import {
@@ -969,11 +964,10 @@ function useSidebarLookups() {
   const serverConfigs = useServerConfigs();
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const projectGroups = useSidebarProjectGroups();
-  // fork: with one machine every row would name it, so rows leave it out, as mobile does.
   const environmentLabelById = new Map(
-    environments.length > 1
-      ? environments.map((environment) => [environment.environmentId, environment.label] as const)
-      : [],
+    forkLabeledEnvironments(environments).map(
+      (environment) => [environment.environmentId, environment.label] as const,
+    ),
   );
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
@@ -987,13 +981,6 @@ function useSidebarLookups() {
   );
   const projectGroupByScopeKey = new Map(
     projectGroups.map((project) => [project.projectKey, project] as const),
-  );
-  const projectGroupKeyByProjectKey = new Map(
-    projectGroups.flatMap((group) =>
-      group.memberProjects.map(
-        (project) => [`${project.environmentId}:${project.id}`, group.projectKey] as const,
-      ),
-    ),
   );
   const projectScopeItems = [
     { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt`Add project` },
@@ -1012,7 +999,6 @@ function useSidebarLookups() {
     projectByKey,
     projectDisplayNameByKey,
     projectGroupByScopeKey,
-    projectGroupKeyByProjectKey,
     projectScopeItems,
   };
 }
@@ -1086,7 +1072,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectByKey,
     projectDisplayNameByKey,
     projectGroupByScopeKey,
-    projectGroupKeyByProjectKey,
     projectScopeItems: lookupProjectScopeItems,
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
@@ -1114,22 +1099,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     archiveThread,
     deleteThread,
   } = useThreadActions();
+  const quickDeleteThread = useForkSidebarQuickDelete(deleteThread);
   const setSidebarParent = useOrchestrationCommand(threadEnvironment.setSidebarParent, {
     reportFailure: true,
   });
   const setThreadTaskGroup = useOrchestrationCommand(threadEnvironment.setTaskGroup, {
     reportFailure: true,
   });
+  const taskGroupActions = useTaskGroupActions();
   const {
     taskGroups,
-    taskGroupByKey,
-    liveTaskGroupOf,
-    promoteForGrouping,
-    joinTaskGroup,
-    startTaskGroup,
     menuState: taskGroupMenuState,
     runMenuAction: runTaskGroupMenuAction,
-  } = useTaskGroupActions();
+  } = taskGroupActions;
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -1610,6 +1592,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projects,
     newThreadContext,
   });
+  const forkDrop = useForkSidebarDrop({
+    allThreadsByKey,
+    childThreadsByParent,
+    connectedEnvironmentIds,
+    serverConfigs,
+    isListedRow: (key) => sectionByThreadKey.has(key) || taskGroupMemberKeys.has(key),
+    taskGroupActions,
+    checkThreadOperations,
+  });
 
   // Ranked across environments as the palette ranks them, so one
   // environment's list does not sit above another's better matches; rows
@@ -1932,41 +1923,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const attemptSettleStable = useStableCallback(attemptSettle);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's settle handler in the module-level settleAndAdvance registry
   useEffect(() => registerSettleAndAdvance(attemptSettleStable), [attemptSettleStable]);
-  const deleteThreadNow = async (threadRef: ScopedThreadRef) => {
-    const result = await deleteThread(threadRef);
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Failed to delete thread`,
-          description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
-        }),
-      );
-    }
-  };
-  const attemptDelete = useStableCallback((threadRef: ScopedThreadRef, title: string) => {
-    void (async () => {
-      if (confirmThreadDelete) {
-        const api = readLocalApi();
-        if (!api) return;
-        const confirmed = await settlePromise(() =>
-          api.dialogs.confirm(
-            [
-              gt`Delete thread "${{ title }}"?`,
-              gt`This permanently clears conversation history for this thread.`,
-            ].join("\n"),
-            { variant: "destructive" },
-          ),
-        );
-        if (confirmed._tag === "Failure" || !confirmed.value) return;
-      }
-      await deleteThreadNow(threadRef);
-    })();
-  });
-  const quickDeleteThread = useStableCallback((threadRef: ScopedThreadRef) => {
-    void deleteThreadNow(threadRef);
-  });
   const settleThreads = (threadKeys: readonly string[]) => {
     const coSettlingKeys = new Set(threadKeys);
     for (const threadKey of threadKeys) {
@@ -2408,67 +2364,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     sidebarListItems.some((item) => item.kind === "thread" && item.key === key)
       ? sidebarListItems
       : [...sidebarListItems, { kind: "thread", key, section: "active" } as const];
-  const canNest = (sourceKey: string, targetKey: string) => {
-    const source = allThreadsByKey.get(sourceKey);
-    const target = allThreadsByKey.get(targetKey);
-    return (
-      source !== undefined &&
-      target !== undefined &&
-      connectedEnvironmentIds.includes(source.environmentId) &&
-      serverConfigs.has(source.environmentId) &&
-      readEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope) &&
-      canNestSidebarThread(source, target, childThreadsByParent)
-    );
-  };
-  const canGroupThread = (thread: EnvironmentThreadShell) =>
-    connectedEnvironmentIds.includes(thread.environmentId) &&
-    serverConfigs.has(thread.environmentId) &&
-    readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope) &&
-    thread.archivedAt === null &&
-    thread.lineage.sideChat !== true &&
-    thread.lineage.workflowStep !== true;
-  const canJoinThreads = (sourceKey: string, targetKey: string) => {
-    const source = allThreadsByKey.get(sourceKey);
-    const target = allThreadsByKey.get(targetKey);
-    // Only top-level and group rows split; a subagent row stays a nest target.
-    const targetListed = sectionByThreadKey.has(targetKey) || taskGroupMemberKeys.has(targetKey);
-    if (
-      source === undefined ||
-      target === undefined ||
-      !targetListed ||
-      sourceKey === targetKey ||
-      source.environmentId !== target.environmentId ||
-      !canGroupThread(source) ||
-      !canGroupThread(target)
-    )
-      return false;
-    const targetGroup = liveTaskGroupOf(target);
-    // Within its own group a thread lands on the group block, which keeps it where it is.
-    return targetGroup === null || liveTaskGroupOf(source)?.id !== targetGroup.id;
-  };
-  const canJoinTaskGroup = (sourceKey: string, groupKey: string) => {
-    const source = allThreadsByKey.get(sourceKey);
-    const group = taskGroupByKey.get(groupKey);
-    return (
-      source !== undefined &&
-      group !== undefined &&
-      group.archivedAt === null &&
-      group.environmentId === source.environmentId &&
-      canGroupThread(source)
-    );
-  };
-  const resolveRowDropHint = (sourceKey: string, targetKey: string): SidebarRowDropHint => {
-    const target = allThreadsByKey.get(targetKey);
-    const group = target ? liveTaskGroupOf(target) : null;
-    return {
-      joinLabel: canJoinThreads(sourceKey, targetKey)
-        ? group
-          ? gt`Add to ${{ group: group.title }}`
-          : gt`New task group`
-        : null,
-      canNest: canNest(sourceKey, targetKey),
-    };
-  };
   // Over a covered row or a group, the sortable source gets no transform from dnd-kit; the
   // dragged row reads the pointer's offset from this variable instead of re-rendering per move.
   const handleThreadDragMove = (event: DragMoveEvent) => {
@@ -2573,29 +2468,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       {
         items: dropItems(draggedThreadKey),
         activationY: dragActivationY ?? null,
-        canNest: (key) => canNest(draggedThreadKey, key),
-        canJoin: (key) => canJoinThreads(draggedThreadKey, key),
-        canJoinGroup: (groupKey) => canJoinTaskGroup(draggedThreadKey, groupKey),
+        canNest: (key) => forkDrop.canNest(draggedThreadKey, key),
+        canJoin: (key) => forkDrop.canJoinThreads(draggedThreadKey, key),
+        canJoinGroup: (groupKey) => forkDrop.canJoinTaskGroup(draggedThreadKey, groupKey),
       },
     );
   })();
-  const groupThreadWith = (
-    source: EnvironmentThreadShell,
-    targetKey: string,
-    sourceIsChild: boolean,
-  ) => {
-    const target = allThreadsByKey.get(targetKey);
-    if (target === undefined || !checkThreadOperations([source, target])) return;
-    const group = liveTaskGroupOf(target);
-    if (group !== null) {
-      void joinTaskGroup(source, group, sourceIsChild);
-      return;
-    }
-    void (async () => {
-      if (!(await promoteForGrouping(source, sourceIsChild))) return;
-      await startTaskGroup(source.environmentId, [target, source]);
-    })();
-  };
   const handleThreadDragEnd = (event: DragEndEvent) => {
     const activeKey = String(event.active.id);
     const activeThread = allThreadsByKey.get(activeKey);
@@ -2612,48 +2490,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const overId = String(event.over.id);
     const isGroupMember = taskGroupMemberKeys.has(activeKey);
     const isChild = !sectionByThreadKey.has(activeKey) && !isGroupMember;
-    const joinKey = sidebarJoinKey(overId);
-    if (joinKey !== null) {
-      if (canJoinThreads(activeKey, joinKey)) groupThreadWith(activeThread, joinKey, isChild);
-      return;
-    }
-    const dropGroupKey = sidebarTaskGroupDropKey(overId);
-    if (dropGroupKey !== null) {
-      const group = taskGroupByKey.get(dropGroupKey);
-      if (
-        group &&
-        canJoinTaskGroup(activeKey, dropGroupKey) &&
-        checkThreadOperations([activeThread])
-      ) {
-        void joinTaskGroup(activeThread, group, isChild);
-      }
-      return;
-    }
-    const nestKey = sidebarNestKey(overId);
-    if (nestKey !== null) {
-      const parent = allThreadsByKey.get(nestKey);
-      if (parent && canNest(activeKey, nestKey) && checkThreadOperations([activeThread, parent])) {
-        setThreadSubtreeExpanded(nestKey, true);
-        void (async () => {
-          const nested = await setSidebarParent({
-            environmentId: threadRef.environmentId,
-            input: {
-              threadId: threadRef.threadId,
-              parent: { kind: "thread", threadId: parent.id },
-            },
-          });
-          // A child follows its parent's group; a membership of its own would be stale.
-          const parentGroup = liveTaskGroupOf(parent)?.id ?? null;
-          if (nested._tag === "Success" && (activeThread.taskGroupId ?? null) !== parentGroup) {
-            void setThreadTaskGroup({
-              environmentId: threadRef.environmentId,
-              input: { threadId: threadRef.threadId, taskGroupId: parentGroup },
-            });
-          }
-        })();
-      }
-      return;
-    }
+    if (forkDrop.dropOnTarget(activeThread, activeKey, overId, isChild)) return;
     // A child or a group member dropped into the list comes out to the top level there.
     const detached = isChild || isGroupMember;
     if (projectFolders !== null && !detached) return;
@@ -3541,9 +3378,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }
             return;
           }
-          case "delete":
-            attemptDelete(threadRef, thread.title);
+          case "delete": {
+            if (confirmThreadDelete) {
+              const confirmed = await settlePromise(() =>
+                api.dialogs.confirm(
+                  [
+                    gt`Delete thread "${{ title: thread.title }}"?`,
+                    gt`This permanently clears conversation history for this thread.`,
+                  ].join("\n"),
+                  { variant: "destructive" },
+                ),
+              );
+              if (confirmed._tag === "Failure" || !confirmed.value) return;
+            }
+            const result = await deleteThread(threadRef);
+            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              const error = squashAtomCommandFailure(result);
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: gt`Failed to delete thread`,
+                  description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+                }),
+              );
+              return;
+            }
             return;
+          }
           default:
             return;
         }
@@ -4188,7 +4049,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           draggingOverNest={isDraggedRow && dragCoversTarget}
                           dropHint={
                             coveredRowKey === threadKey && dragState !== null
-                              ? resolveRowDropHint(dragState.activeKey, threadKey)
+                              ? forkDrop.resolveRowDropHint(dragState.activeKey, threadKey)
                               : null
                           }
                           insertEdge={
@@ -4390,133 +4251,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       switch (item.marker) {
                         case "task-groups":
                           items.push(
-                            <SidebarTaskGroupRegion key="task-groups">
-                              {taskGroupBlocks.map((block) => {
-                                const rowId = sidebarTaskGroupRowId(block.key);
-                                const groupOperable = readEnvironmentScope(
-                                  block.group.environmentId,
-                                  AuthOrchestrationOperateScope,
-                                );
-                                const memberRows: ReactNode[] = [];
-                                const settledRows: ReactNode[] = [];
-                                if (block.collapsed) {
-                                  for (const thread of [
-                                    ...block.visibleOpenThreads,
-                                    ...block.visibleSettledThreads,
-                                  ]) {
-                                    appendThreadRows(
-                                      memberRows,
-                                      thread,
-                                      thread.settledOverride === "settled" ? "settled" : "active",
-                                      undefined,
-                                      rowId,
-                                    );
-                                  }
-                                } else {
-                                  // Folders follow the sidebar's project groups, so a repo's
-                                  // projects share one folder as they share one name.
-                                  const folders = taskGroupDirectoryGrouping
-                                    ? groupTaskGroupThreadsByFolder(
-                                        block.visibleOpenThreads,
-                                        (thread) =>
-                                          projectGroupKeyByProjectKey.get(
-                                            `${thread.environmentId}:${thread.projectId}`,
-                                          ) ?? `${thread.environmentId}:${thread.projectId}`,
-                                      )
-                                    : [{ folderKey: null, threads: block.visibleOpenThreads }];
-                                  for (const folder of folders) {
-                                    const first = folder.threads[0];
-                                    if (folder.folderKey !== null && first !== undefined) {
-                                      const projectKey =
-                                        `${first.environmentId}:${first.projectId}` as const;
-                                      memberRows.push(
-                                        <SidebarTaskGroupFolderHeader
-                                          key={`task-folder:${block.key}:${folder.folderKey}`}
-                                          label={
-                                            projectDisplayNameByKey.get(projectKey) ??
-                                            projectByKey.get(projectKey)?.title ??
-                                            gt`Project`
-                                          }
-                                          count={folder.threads.length}
-                                          navigationParent={rowId}
-                                          onNewThread={
-                                            groupOperable
-                                              ? () =>
-                                                  taskGroupUi.startThread(
-                                                    block.group,
-                                                    scopeProjectRef(
-                                                      first.environmentId,
-                                                      first.projectId,
-                                                    ),
-                                                  )
-                                              : null
-                                          }
-                                        />,
-                                      );
-                                    }
-                                    for (const thread of folder.threads) {
-                                      appendThreadRows(
-                                        memberRows,
-                                        thread,
-                                        "active",
-                                        undefined,
-                                        rowId,
-                                      );
-                                    }
-                                  }
-                                  for (const thread of block.visibleSettledThreads) {
-                                    appendThreadRows(
-                                      settledRows,
-                                      thread,
-                                      "settled",
-                                      undefined,
-                                      rowId,
-                                    );
-                                  }
-                                }
-                                return (
-                                  <SidebarTaskGroupBlock
-                                    key={block.key}
-                                    groupKey={block.key}
-                                    group={block.group}
-                                    collapsed={block.collapsed}
-                                    memberCount={
-                                      block.openThreads.length + block.settledThreads.length
-                                    }
-                                    hiddenThreads={block.hiddenThreads}
-                                    canOperate={groupOperable}
-                                    canStartThread={
-                                      taskGroupUi.projectRef(block.group, [
-                                        ...block.openThreads,
-                                        ...block.settledThreads,
-                                      ]) !== null
-                                    }
-                                    isDropTarget={
-                                      !isContextDrag &&
-                                      dragState?.groupDropTarget === block.key &&
-                                      !block.openThreads
-                                        .concat(block.settledThreads)
-                                        .some(
-                                          (thread) =>
-                                            threadShellKey(thread) === dragState.activeKey,
-                                        )
-                                    }
-                                    isRenaming={taskGroupUi.renamingKey === block.key}
-                                    settledCount={block.settledThreads.length}
-                                    settledExpanded={block.settledExpanded}
-                                    memberRows={memberRows}
-                                    settledRows={settledRows}
-                                    onToggle={taskGroupUi.toggle}
-                                    onToggleSettled={taskGroupUi.toggleSettled}
-                                    onNewThread={taskGroupUi.startThread}
-                                    onStartRename={taskGroupUi.startRename}
-                                    onCommitRename={taskGroupUi.commitRename}
-                                    onCancelRename={taskGroupUi.cancelRename}
-                                    onContextMenu={taskGroupUi.openContextMenu}
-                                  />
-                                );
-                              })}
-                            </SidebarTaskGroupRegion>,
+                            forkSidebarTaskGroupRegion({
+                              blocks: taskGroupBlocks,
+                              appendThreadRows,
+                              groupByFolder: taskGroupDirectoryGrouping,
+                              projectGroups,
+                              projectLabel: (projectKey) =>
+                                projectDisplayNameByKey.get(projectKey) ??
+                                projectByKey.get(projectKey)?.title ??
+                                gt`Project`,
+                              dropTarget:
+                                isContextDrag || dragState?.groupDropTarget == null
+                                  ? null
+                                  : {
+                                      groupKey: dragState.groupDropTarget,
+                                      activeKey: dragState.activeKey,
+                                    },
+                              ui: taskGroupUi,
+                            }),
                           );
                           break;
                         case "pinned-header":
