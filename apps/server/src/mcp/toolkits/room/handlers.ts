@@ -87,6 +87,7 @@ const handlers = {
           ...(input.beforeSeq === undefined ? {} : { beforeSeq: input.beforeSeq }),
           ...(input.seq === undefined ? {} : { seq: input.seq }),
           ...(input.limit === undefined ? {} : { limit: input.limit }),
+          ...(input.query === undefined ? {} : { query: input.query }),
         })
         .pipe(Effect.mapError(toFailure));
       const maxChars = input.seq === undefined ? PAGE_LINE_MAX_CHARS : ROOM_MESSAGE_MAX_CHARS;

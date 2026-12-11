@@ -118,6 +118,7 @@ export class RoomService extends Context.Service<
       readonly beforeSeq?: number;
       readonly seq?: number;
       readonly limit?: number;
+      readonly query?: string;
     }) => Effect.Effect<MemberReadResult, RoomError>;
     readonly control: (input: RoomControlInput) => Effect.Effect<RoomState, RoomError>;
     readonly updateMember: (
@@ -757,6 +758,7 @@ const make = Effect.gen(function* () {
     readonly beforeSeq?: number;
     readonly seq?: number;
     readonly limit?: number;
+    readonly query?: string;
   }) {
     const member = yield* requireMember(input.threadId, input.scope);
     const roomId = member.roomId;
@@ -773,7 +775,8 @@ const make = Effect.gen(function* () {
     };
     const members: Array<string> = [];
     for (const entry of roster) {
-      const entryShell = entry.threadId === input.threadId ? yourShell : yield* shellOf(entry.threadId);
+      const entryShell =
+        entry.threadId === input.threadId ? yourShell : yield* shellOf(entry.threadId);
       if (
         entry.threadId !== input.threadId &&
         entryShell !== null &&
@@ -783,7 +786,9 @@ const make = Effect.gen(function* () {
         continue;
       }
       members.push(
-        entryShell === null ? `@${entry.handle}` : rosterLine(rosterEntryOf(entry, entryShell, reader)),
+        entryShell === null
+          ? `@${entry.handle}`
+          : rosterLine(rosterEntryOf(entry, entryShell, reader)),
       );
     }
     const notice = yield* requireNotice(roomId);
@@ -802,6 +807,20 @@ const make = Effect.gen(function* () {
       return { roomTitle, you, members, notice, messages: [message], earlierSeq: null };
     }
     const limit = Math.min(input.limit ?? 20, ROOM_PAGE_MESSAGES);
+    const terms = input.query?.split(/\s+/u).filter((term) => term.length > 0) ?? [];
+    if (terms.length > 0) {
+      const hits = yield* store
+        .searchMessages({
+          roomId,
+          terms,
+          afterSeq: member.joinedSeq,
+          ...(input.beforeSeq === undefined ? {} : { beforeSeq: input.beforeSeq }),
+          limit,
+        })
+        .pipe(Effect.mapError(unavailable(roomId)));
+      const earlierSeq = hits.length === limit ? (hits[0]?.seq ?? null) : null;
+      return { roomTitle, you, members, notice, messages: hits.toReversed(), earlierSeq };
+    }
     const page = yield* store
       .listMessages({
         roomId,

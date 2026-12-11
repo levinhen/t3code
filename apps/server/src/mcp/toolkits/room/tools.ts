@@ -80,6 +80,12 @@ const RoomReadTool = Tool.make(ROOM_READ_TOOL_NAME, {
     limit: Schema.optionalKey(
       Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(50)),
     ),
+    query: Schema.optionalKey(
+      Schema.String.check(Schema.isMaxLength(200)).annotate({
+        description:
+          "Only messages whose text contains every space-separated word, any case. Pages back with beforeSeq too.",
+      }),
+    ),
   }),
   success: Schema.Struct({
     room: Schema.String,
