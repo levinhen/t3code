@@ -14,7 +14,7 @@ import {
   parsePairingLink,
   renewIfDue,
 } from "./auth.ts";
-import { drawAgentCursor } from "./cursor.ts";
+import { drawAgentCursor, hideAgentCursor, removeAgentCursor } from "./cursor.ts";
 import type { ExtensionRequest, ExtensionStatus } from "./messages.ts";
 import {
   type AgentWindow,
@@ -47,7 +47,9 @@ interface State {
 interface Attachment {
   readonly tabId: number;
   readonly relay: CdpRelayConnection;
-  cursorContext: number | null;
+  cursorWorld: Promise<number> | null;
+  cursorAt: { x: number; y: number } | null;
+  cursorArrival: Promise<void>;
 }
 
 const keyOf = ({ threadId, tabId }: PreviewKey) => `${threadId}\u0000${tabId}`;
@@ -56,6 +58,7 @@ const keyFrom = (key: string): PreviewKey => {
   return { threadId, tabId };
 };
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const settle = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 let state: State = { windows: {}, tabs: {} };
 const ready = chrome.storage.session.get(STATE_KEY).then((stored) => {
@@ -158,7 +161,7 @@ function disconnect() {
 function releaseAll() {
   for (const [key, attachment] of attachments) {
     dropAttachment(key);
-    void chrome.debugger.detach({ tabId: attachment.tabId }).catch(() => {});
+    void detach(attachment);
   }
 }
 
@@ -277,7 +280,7 @@ async function groupTab(windowKey: string, tabId: number) {
   }
 }
 
-function relayTarget(tabId: number): CdpRelayTarget {
+function relayTarget(tabId: number, current: () => Attachment): CdpRelayTarget {
   // Streamed viewers in T3 each own a session; the tab's one screencast runs while any watches.
   const screencasts = new Set<string>();
   const ownerKey = (owner: string | undefined) => owner ?? "";
@@ -291,11 +294,19 @@ function relayTarget(tabId: number): CdpRelayTarget {
         screencasts.delete(ownerKey(owner));
         if (screencasts.size > 0) return {};
       }
-      const result = await chrome.debugger.sendCommand(
-        sessionId === undefined ? { tabId } : { tabId, sessionId },
-        method,
-        params,
-      );
+      // The agent's input lands when its cursor does, not while the cursor is still on the way.
+      if (sessionId === undefined && method === "Input.dispatchMouseEvent")
+        await current().cursorArrival;
+      const command = () =>
+        chrome.debugger.sendCommand(
+          sessionId === undefined ? { tabId } : { tabId, sessionId },
+          method,
+          params,
+        );
+      const result =
+        sessionId === undefined && method === "Page.captureScreenshot"
+          ? await withoutCursor(current(), command)
+          : await command();
       received?.();
       return result ?? {};
     },
@@ -333,14 +344,16 @@ async function attach(key: string, tabId: number) {
   const preview = keyFrom(key);
   const attachment: Attachment = {
     tabId,
-    cursorContext: null,
+    cursorWorld: null,
+    cursorAt: null,
+    cursorArrival: Promise.resolve(),
     relay: createCdpRelayConnection(
-      relayTarget(tabId),
+      relayTarget(tabId, () => attachment),
       (message) => send({ type: "cdp", ...preview, message }),
       () => {
         if (attachments.get(key) !== attachment) return;
         dropAttachment(key);
-        void chrome.debugger.detach({ tabId }).catch(() => {});
+        void detach(attachment);
         send({ type: "detached", ...preview, reason: "other" });
       },
     ),
@@ -352,7 +365,37 @@ async function release(key: string) {
   const attachment = attachments.get(key);
   if (!attachment) return;
   dropAttachment(key);
+  await detach(attachment);
+}
+
+/** Takes the cursor off the page while the debugger can still reach it. */
+async function detach(attachment: Attachment) {
+  await inCursorWorld(attachment, `(${removeAgentCursor.toString()})()`);
   await chrome.debugger.detach({ tabId: attachment.tabId }).catch(() => {});
+}
+
+/** Agents read their screenshots, and the cursor's glow would cover what they look at. */
+async function withoutCursor<T>(attachment: Attachment, run: () => Promise<T>) {
+  if (!attachment.cursorWorld) return run();
+  await inCursorWorld(attachment, `(${hideAgentCursor.toString()})(true)`);
+  try {
+    return await run();
+  } finally {
+    void inCursorWorld(attachment, `(${hideAgentCursor.toString()})(false)`);
+  }
+}
+
+/** Capped, since a page showing an alert answers no evaluation until it closes. */
+async function inCursorWorld({ tabId, cursorWorld }: Attachment, expression: string) {
+  if (!cursorWorld) return;
+  await Promise.race([
+    cursorWorld
+      .then((contextId) =>
+        chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", { contextId, expression }),
+      )
+      .catch(() => {}),
+    settle(500),
+  ]);
 }
 
 async function close(key: string) {
@@ -385,24 +428,39 @@ async function viewport(key: string, size: { width: number; height: number } | n
 async function pointer(key: string, x: number, y: number, click: boolean) {
   const attachment = attachments.get(key);
   if (!attachment) return;
+  attachment.cursorAt = { x, y };
+  // Capped, so a page that never answers cannot hold the agent's input.
+  const arrival = Promise.race([
+    drawCursor(attachment, x, y, click).then((wait) => settle(Math.min(wait, 1000))),
+    settle(1000),
+  ]);
+  attachment.cursorArrival = arrival;
+  await arrival;
+}
+
+/** Resolves to the milliseconds left until the drawn cursor reaches the point. */
+async function drawCursor(attachment: Attachment, x: number, y: number, click: boolean) {
   const { tabId } = attachment;
   const draw = async () => {
-    attachment.cursorContext ??= await cursorWorld(tabId);
-    await chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", {
-      contextId: attachment.cursorContext,
+    // Shared, so draws racing after a navigation never make two worlds and two cursors.
+    attachment.cursorWorld ??= createCursorWorld(tabId);
+    const { result } = (await chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", {
+      contextId: await attachment.cursorWorld,
       expression: `(${drawAgentCursor.toString()})(${x}, ${y}, ${click})`,
-    });
+      returnByValue: true,
+    })) as { result?: { value?: unknown } };
+    return typeof result?.value === "number" ? result.value : 0;
   };
   try {
-    await draw();
+    return await draw();
   } catch {
     // A navigation destroys the world; the next document gets a new one.
-    attachment.cursorContext = null;
-    await draw().catch(() => {});
+    attachment.cursorWorld = null;
+    return draw().catch(() => 0);
   }
 }
 
-async function cursorWorld(tabId: number) {
+async function createCursorWorld(tabId: number) {
   const { frameTree } = (await chrome.debugger.sendCommand({ tabId }, "Page.getFrameTree")) as {
     frameTree: { frame: { id: string } };
   };
@@ -418,9 +476,14 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (source.tabId === undefined) return;
   const found = attachmentForTab(source.tabId);
   if (!found) return;
-  if (method === "Runtime.executionContextsCleared" && source.sessionId === undefined)
-    found[1].cursorContext = null;
-  found[1].relay.event(method, params, source.sessionId);
+  const attachment = found[1];
+  if (source.sessionId === undefined) {
+    if (method === "Runtime.executionContextsCleared") attachment.cursorWorld = null;
+    // A new document starts without the cursor, so it goes back where the agent left it.
+    if (method === "Page.domContentEventFired" && attachment.cursorAt)
+      void drawCursor(attachment, attachment.cursorAt.x, attachment.cursorAt.y, false);
+  }
+  attachment.relay.event(method, params, source.sessionId);
 });
 
 chrome.debugger.onDetach.addListener((source, reason) => {
