@@ -13630,25 +13630,10 @@
   "98fc8937fe327596": "Thread title cannot be empty",
   "44d341907571bd4f": "Failed to rename thread",
   "19180f7cff28da58": "Failed to settle thread",
-  "2713f967f437f01d": "Failed to delete thread",
-  "5e26a7ec14a66804": [
-    "Delete thread \"",
-    [
-      "title"
-    ],
-    "\"?"
-  ],
-  "58be89b53188dea6": "This permanently clears conversation history for this thread.",
   "a2443e01cb5501bc": "Failed to un-settle thread",
   "99b72aeecee88e20": "Failed to wake thread",
   "aaaf9d1c347e7d96": "Failed to pin thread",
   "00659cc1f70ba570": "Failed to unpin thread",
-  "c341324f07c06fdf": [
-    "Add to ",
-    [
-      "group"
-    ]
-  ],
   "726c1ca1320813bf": "Failed to move thread",
   "b06495be9eda6e6c": "Failed to reorder active threads",
   "dff11c9fb579760b": "Failed to reorder pinned threads",
@@ -13744,6 +13729,15 @@
   ],
   "0b4cbe90b5ec4cd8": "Thread archived, but navigation failed",
   "bce781677dec6069": "Failed to archive thread",
+  "5e26a7ec14a66804": [
+    "Delete thread \"",
+    [
+      "title"
+    ],
+    "\"?"
+  ],
+  "58be89b53188dea6": "This permanently clears conversation history for this thread.",
+  "2713f967f437f01d": "Failed to delete thread",
   "2a75a0477e58f02c": [
     "Projects: ",
     [
@@ -14668,20 +14662,20 @@
     ],
     " did not apply. Click to retry."
   ],
-  "5bfbd8914c1139f8": [
-    "Download failed for ",
+  "fca1e20a8d3c6484": [
+    "Build failed for ",
     [
       "version"
     ],
     ". Click to retry."
   ],
-  "2e6c772c4d4be938": "Update available ready to download",
-  "0e1c64e5095b181a": [
+  "96fd41ad136208ae": "Update available ready to build",
+  "443253e3c3f5b7c7": [
     "Update ",
     [
       "version"
     ],
-    " ready to download"
+    " ready to build"
   ],
   "c45575c537bfaa12": [
     "Downloading update (",
@@ -14690,7 +14684,7 @@
     ],
     "%)"
   ],
-  "2a93fc6963cb16d8": "Downloading update",
+  "dcffa8d7cbc38738": "Building update",
   "0290bf8141e1211f": [
     "Install failed for ",
     [
@@ -14698,13 +14692,13 @@
     ],
     ". Click to retry."
   ],
-  "4028a06ca7011326": "Update ready downloaded. Click to restart and install.",
-  "37c66d57c4c2cc2d": [
+  "f6ad0c4b0b8c1023": "Update built. Click to install.",
+  "9780657e14871ea7": [
     "Update ",
     [
       "version"
     ],
-    " downloaded. Click to restart and install."
+    " built. Click to install."
   ],
   "048f1619c9b7a71d": "Update failed",
   "b80079f025b79057": [
@@ -14719,23 +14713,23 @@
     " releases. Review the update track in Settings to finish the switch."
   ],
   "da7dbb06eb0521bc": "Up to date",
-  "1d45e88138b4a837": "Update ready to download",
+  "b06e5adbce192d3e": "Update ready to build",
   "f44a122983fb1952": "Update ready to install",
-  "3ac5c5f3a546423a": [
+  "6e898299910f31eb": [
     "Install update ",
     [
       "version"
     ],
-    " and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing."
+    "?\n\nT3 Code switches to the new build, reopening only if it must. Running Claude, Codex, and ACP turns carry over; other turns can resume afterwards. Terminals restart."
   ],
-  "3675d866837f3ca0": "Install update and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
+  "e33a052088d1b79f": "Install the update?\n\nT3 Code switches to the new build, reopening only if it must. Running Claude, Codex, and ACP turns carry over; other turns can resume afterwards. Terminals restart.",
   "592fa6b64e637926": "Automatic updates are not available in this build.",
   "21f3082feec7a4a3": "Updates unavailable",
   "785d723afe13e35d": "Check for updates",
   "f1db4339a19ab6c7": "Unable to open release notes",
-  "bb8efb117b692fd9": "Update downloaded",
+  "aa264075d0c61643": "Update built",
   "cfd874b32f0c1855": "Read more",
-  "9592253e7bd2bc04": "Restart the app from the update button to install it.",
+  "4bf041a2252d17b0": "Install it from the update button.",
   "d79fec3060cebf1f": "Play",
   "4bd6d5c945dae995": "Test",
   "e31ab43e664b6759": "Lint",
@@ -27803,18 +27797,18 @@
   "6d8afa770f773281": "Add direct route",
   "cc02b788b6488cf4": "Turn on Network access to detect Tailscale.",
   "0c2a66276421595f": "Start Tailscale to set up HTTPS access through MagicDNS.",
-  "7435b85fbb6eabfe": [
-    "Downloading update ",
+  "e95725c15af7939e": [
+    "Building update ",
     [
       "version"
     ]
   ],
-  "ebe3d7c09c1fc470": [
+  "9889745d29cd08fa": [
     "Update ",
     [
       "version"
     ],
-    " downloaded"
+    " built"
   ],
   "44493efcb69fb407": [
     "Update ",
@@ -32004,7 +31998,7 @@
   "922783a6b2755f58": "Install failed.",
   "3ef224a6d1edb064": "Could not check for updates",
   "3bd99f4244a51051": "Update check failed.",
-  "a2574f8f3909bcee": "Download",
+  "da0535c420f55bed": "Building…",
   "4785cb44c3a35f8c": "Up to Date",
   "93a0de7f3ff8287b": "Check for Updates",
   "68898ceffcc969e0": "Update available.",
@@ -35871,7 +35865,7 @@
     "s"
   ],
   "c277f3ed47d88909": "restarting",
-  "5d4ce58a69bafd3b": "downloading",
+  "5415f18e3b0cfeb9": "building",
   "2aed9f73e41e16ca": [
     "downloading ",
     [
@@ -35883,8 +35877,8 @@
   "e821adbeb7085e2f": "Later",
   "d6a3ce01f1a7330f": "This app",
   "013b586a2034d312": "Restart to update",
-  "bf51e139bf7b5f36": "Could not download update",
-  "f2b9f0ec0a0cdd88": "Could not start update download",
+  "33e1166f43672ab4": "Could not build update",
+  "13f54f78dc863b58": "Could not start update build",
   "090e7070ddac5217": "Checking for updates…",
   "8c7ca771b5379228": "Could not update everything",
   "59872434619c8cae": [
@@ -36094,6 +36088,12 @@
   ],
   "f4baf8deafbb227d": "Skipped",
   "f938bb483eb3d189": "restarts last",
+  "c341324f07c06fdf": [
+    "Add to ",
+    [
+      "group"
+    ]
+  ],
   "016a8894ec3445da": "Ungroup threads",
   "3ad0bed813601676": "New thread in task group",
   "59e4961dfcd1bb69": "Open room chat",
@@ -36217,6 +36217,7 @@
     ],
     " updated"
   ],
+  "dbd1df6ba1f7b7fa": "Building",
   "ec53e7669c2028c5": [
     "Downloading ",
     [
@@ -36232,6 +36233,7 @@
   ],
   "dc8379827614781d": "updating providers",
   "702991d004304b1c": "waiting",
+  "5d4ce58a69bafd3b": "downloading",
   "ff69810de5340bfb": "done",
   "165a1c9ccc2ccb64": "failed",
   "34a97cfcb55a8a1b": [

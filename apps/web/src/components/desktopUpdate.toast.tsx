@@ -53,10 +53,10 @@ export function showDesktopUpdateDownloadedToast(
   const releaseUrl = getDesktopUpdateReleaseUrl(getDesktopUpdateDownloadedVersion(state));
   toastManager.add({
     type: "success",
-    title: m(msg("Update downloaded")),
+    title: m(msg("Update built")),
     description: (
       <>
-        <T>Restart the app from the update button to install it.</T>
+        <T>Install it from the update button.</T>
         {releaseUrl ? <ReleaseNotesLink releaseUrl={releaseUrl} shell={shell} /> : null}
       </>
     ),

@@ -13645,25 +13645,10 @@
   "98fc8937fe327596": "El título del hilo no puede estar vacío",
   "44d341907571bd4f": "No se pudo cambiar el nombre del hilo",
   "19180f7cff28da58": "No se pudo resolver el hilo",
-  "2713f967f437f01d": "No se pudo eliminar el hilo",
-  "5e26a7ec14a66804": [
-    "¿Eliminar el hilo \"",
-    [
-      "title"
-    ],
-    "\"?"
-  ],
-  "58be89b53188dea6": "Esto borra de forma permanente el historial de conversación de este hilo.",
   "a2443e01cb5501bc": "No se pudo quitar el hilo de resueltos",
   "99b72aeecee88e20": "No se pudo reactivar el hilo",
   "aaaf9d1c347e7d96": "No se pudo fijar el hilo",
   "00659cc1f70ba570": "No se pudo desfijar el hilo",
-  "c341324f07c06fdf": [
-    "Add to ",
-    [
-      "group"
-    ]
-  ],
   "726c1ca1320813bf": "Failed to move thread",
   "b06495be9eda6e6c": "No se pudieron reordenar los hilos activos",
   "dff11c9fb579760b": "No se pudieron reordenar los hilos fijados",
@@ -13759,6 +13744,15 @@
   ],
   "0b4cbe90b5ec4cd8": "Hilo archivado, pero falló la navegación",
   "bce781677dec6069": "No se pudo archivar el hilo",
+  "5e26a7ec14a66804": [
+    "¿Eliminar el hilo \"",
+    [
+      "title"
+    ],
+    "\"?"
+  ],
+  "58be89b53188dea6": "Esto borra de forma permanente el historial de conversación de este hilo.",
+  "2713f967f437f01d": "No se pudo eliminar el hilo",
   "2a75a0477e58f02c": [
     "Proyectos: ",
     [
@@ -14682,20 +14676,20 @@
     ],
     ". Haz clic para reintentarlo."
   ],
-  "5bfbd8914c1139f8": [
-    "Falló la descarga de ",
+  "fca1e20a8d3c6484": [
+    "Build failed for ",
     [
       "version"
     ],
-    ". Haz clic para reintentarlo."
+    ". Click to retry."
   ],
-  "2e6c772c4d4be938": "Actualización disponible lista para descargar",
-  "0e1c64e5095b181a": [
-    "Actualización ",
+  "96fd41ad136208ae": "Update available ready to build",
+  "443253e3c3f5b7c7": [
+    "Update ",
     [
       "version"
     ],
-    " lista para descargar"
+    " ready to build"
   ],
   "c45575c537bfaa12": [
     "Descargando actualización (",
@@ -14704,7 +14698,7 @@
     ],
     " %)"
   ],
-  "2a93fc6963cb16d8": "Descargando actualización",
+  "dcffa8d7cbc38738": "Building update",
   "0290bf8141e1211f": [
     "Falló la instalación de ",
     [
@@ -14712,13 +14706,13 @@
     ],
     ". Haz clic para reintentarlo."
   ],
-  "4028a06ca7011326": "Actualización descargada. Haz clic para reiniciar e instalar.",
-  "37c66d57c4c2cc2d": [
-    "Actualización ",
+  "f6ad0c4b0b8c1023": "Update built. Click to install.",
+  "9780657e14871ea7": [
+    "Update ",
     [
       "version"
     ],
-    " descargada. Haz clic para reiniciar e instalar."
+    " built. Click to install."
   ],
   "048f1619c9b7a71d": "Falló la actualización",
   "b80079f025b79057": [
@@ -14733,23 +14727,23 @@
     ". Revisa el canal de actualizaciones en Ajustes para terminar el cambio."
   ],
   "da7dbb06eb0521bc": "Actualizado",
-  "1d45e88138b4a837": "Actualización lista para descargar",
+  "b06e5adbce192d3e": "Update ready to build",
   "f44a122983fb1952": "Actualización lista para instalar",
-  "3ac5c5f3a546423a": [
-    "¿Instalar la actualización ",
+  "6e898299910f31eb": [
+    "Install update ",
     [
       "version"
     ],
-    " y reiniciar T3 Code?\n\nSe interrumpirán las tareas en curso. Asegúrate de estar listo antes de continuar."
+    "?\n\nT3 Code switches to the new build, reopening only if it must. Running Claude, Codex, and ACP turns carry over; other turns can resume afterwards. Terminals restart."
   ],
-  "3675d866837f3ca0": "¿Instalar la actualización y reiniciar T3 Code?\n\nSe interrumpirán las tareas en curso. Asegúrate de estar listo antes de continuar.",
+  "e33a052088d1b79f": "Install the update?\n\nT3 Code switches to the new build, reopening only if it must. Running Claude, Codex, and ACP turns carry over; other turns can resume afterwards. Terminals restart.",
   "592fa6b64e637926": "Las actualizaciones automáticas no están disponibles en esta compilación.",
   "21f3082feec7a4a3": "Actualizaciones no disponibles",
   "785d723afe13e35d": "Buscar actualizaciones",
   "f1db4339a19ab6c7": "No se pueden abrir las notas de la versión",
-  "bb8efb117b692fd9": "Actualización descargada",
+  "aa264075d0c61643": "Update built",
   "cfd874b32f0c1855": "Más información",
-  "9592253e7bd2bc04": "Reinicia la app desde el botón de actualización para instalarla.",
+  "4bf041a2252d17b0": "Install it from the update button.",
   "d79fec3060cebf1f": "Reproducir",
   "4bd6d5c945dae995": "Probar",
   "e31ab43e664b6759": "Lint",
@@ -27815,18 +27809,18 @@
   "6d8afa770f773281": "Añadir ruta directa",
   "cc02b788b6488cf4": "Activa el acceso a la red para detectar Tailscale.",
   "0c2a66276421595f": "Inicia Tailscale para configurar el acceso HTTPS mediante MagicDNS.",
-  "7435b85fbb6eabfe": [
-    "Descargando la actualización ",
+  "e95725c15af7939e": [
+    "Building update ",
     [
       "version"
     ]
   ],
-  "ebe3d7c09c1fc470": [
-    "Actualización ",
+  "9889745d29cd08fa": [
+    "Update ",
     [
       "version"
     ],
-    " descargada"
+    " built"
   ],
   "44493efcb69fb407": [
     "Actualización ",
@@ -32026,7 +32020,7 @@
   "922783a6b2755f58": "Falló la instalación.",
   "3ef224a6d1edb064": "No se pudo buscar actualizaciones",
   "3bd99f4244a51051": "Falló la búsqueda de actualizaciones.",
-  "a2574f8f3909bcee": "Descargar",
+  "da0535c420f55bed": "Building…",
   "4785cb44c3a35f8c": "Actualizado",
   "93a0de7f3ff8287b": "Buscar actualizaciones",
   "68898ceffcc969e0": "Actualización disponible.",
@@ -35878,7 +35872,7 @@
     " s"
   ],
   "c277f3ed47d88909": "reiniciando",
-  "5d4ce58a69bafd3b": "descargando",
+  "5415f18e3b0cfeb9": "building",
   "2aed9f73e41e16ca": [
     "descargando ",
     [
@@ -35890,8 +35884,8 @@
   "e821adbeb7085e2f": "Más tarde",
   "d6a3ce01f1a7330f": "Esta app",
   "013b586a2034d312": "Reiniciar para actualizar",
-  "bf51e139bf7b5f36": "No se pudo descargar la actualización",
-  "f2b9f0ec0a0cdd88": "No se pudo iniciar la descarga de la actualización",
+  "33e1166f43672ab4": "Could not build update",
+  "13f54f78dc863b58": "Could not start update build",
   "090e7070ddac5217": "Buscando actualizaciones…",
   "8c7ca771b5379228": "No se pudo actualizar todo",
   "59872434619c8cae": [
@@ -36106,6 +36100,12 @@
   ],
   "f4baf8deafbb227d": "Omitido",
   "f938bb483eb3d189": "se reinicia el último",
+  "c341324f07c06fdf": [
+    "Add to ",
+    [
+      "group"
+    ]
+  ],
   "016a8894ec3445da": "Ungroup threads",
   "3ad0bed813601676": "New thread in task group",
   "59e4961dfcd1bb69": "Open room chat",
@@ -36227,6 +36227,7 @@
     ],
     " actualizados"
   ],
+  "dbd1df6ba1f7b7fa": "Building",
   "ec53e7669c2028c5": [
     "Descargando ",
     [
@@ -36242,6 +36243,7 @@
   ],
   "dc8379827614781d": "actualizando proveedores",
   "702991d004304b1c": "esperando",
+  "5d4ce58a69bafd3b": "descargando",
   "ff69810de5340bfb": "hecho",
   "165a1c9ccc2ccb64": "falló",
   "34a97cfcb55a8a1b": [

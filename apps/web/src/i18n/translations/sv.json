@@ -13616,25 +13616,10 @@
   "98fc8937fe327596": "Trådens titel får inte vara tom",
   "44d341907571bd4f": "Det gick inte att byta namn på tråden",
   "19180f7cff28da58": "Det gick inte att markera tråden som klar",
-  "2713f967f437f01d": "Det gick inte att ta bort tråden",
-  "5e26a7ec14a66804": [
-    "Ta bort tråden ”",
-    [
-      "title"
-    ],
-    "”?"
-  ],
-  "58be89b53188dea6": "Det här rensar konversationshistoriken för den här tråden permanent.",
   "a2443e01cb5501bc": "Det gick inte att markera tråden som ej klar",
   "99b72aeecee88e20": "Det gick inte att väcka tråden",
   "aaaf9d1c347e7d96": "Det gick inte att fästa tråden",
   "00659cc1f70ba570": "Det gick inte att lossa tråden",
-  "c341324f07c06fdf": [
-    "Add to ",
-    [
-      "group"
-    ]
-  ],
   "726c1ca1320813bf": "Failed to move thread",
   "b06495be9eda6e6c": "Det gick inte att ändra ordningen på aktiva trådar",
   "dff11c9fb579760b": "Det gick inte att ändra ordningen på fästa trådar",
@@ -13730,6 +13715,15 @@
   ],
   "0b4cbe90b5ec4cd8": "Tråden arkiverades, men navigeringen misslyckades",
   "bce781677dec6069": "Det gick inte att arkivera tråden",
+  "5e26a7ec14a66804": [
+    "Ta bort tråden ”",
+    [
+      "title"
+    ],
+    "”?"
+  ],
+  "58be89b53188dea6": "Det här rensar konversationshistoriken för den här tråden permanent.",
+  "2713f967f437f01d": "Det gick inte att ta bort tråden",
   "2a75a0477e58f02c": [
     "Projekt: ",
     [
@@ -14654,20 +14648,20 @@
     ],
     " tillämpades inte. Klicka för att försöka igen."
   ],
-  "5bfbd8914c1139f8": [
-    "Nedladdningen av ",
+  "fca1e20a8d3c6484": [
+    "Build failed for ",
     [
       "version"
     ],
-    " misslyckades. Klicka för att försöka igen."
+    ". Click to retry."
   ],
-  "2e6c772c4d4be938": "En uppdatering är redo att laddas ned",
-  "0e1c64e5095b181a": [
-    "Uppdateringen ",
+  "96fd41ad136208ae": "Update available ready to build",
+  "443253e3c3f5b7c7": [
+    "Update ",
     [
       "version"
     ],
-    " är redo att laddas ned"
+    " ready to build"
   ],
   "c45575c537bfaa12": [
     "Laddar ned uppdatering (",
@@ -14676,7 +14670,7 @@
     ],
     " %)"
   ],
-  "2a93fc6963cb16d8": "Laddar ned uppdatering",
+  "dcffa8d7cbc38738": "Building update",
   "0290bf8141e1211f": [
     "Installationen av ",
     [
@@ -14684,13 +14678,13 @@
     ],
     " misslyckades. Klicka för att försöka igen."
   ],
-  "4028a06ca7011326": "Uppdateringen har laddats ned. Klicka för att starta om och installera.",
-  "37c66d57c4c2cc2d": [
-    "Uppdateringen ",
+  "f6ad0c4b0b8c1023": "Update built. Click to install.",
+  "9780657e14871ea7": [
+    "Update ",
     [
       "version"
     ],
-    " har laddats ned. Klicka för att starta om och installera."
+    " built. Click to install."
   ],
   "048f1619c9b7a71d": "Uppdateringen misslyckades",
   "b80079f025b79057": [
@@ -14705,23 +14699,23 @@
     "-versioner. Granska uppdateringsspåret i Inställningar för att slutföra bytet."
   ],
   "da7dbb06eb0521bc": "Uppdaterad",
-  "1d45e88138b4a837": "Uppdatering redo att laddas ned",
+  "b06e5adbce192d3e": "Update ready to build",
   "f44a122983fb1952": "Uppdatering redo att installeras",
-  "3ac5c5f3a546423a": [
-    "Installera uppdateringen ",
+  "6e898299910f31eb": [
+    "Install update ",
     [
       "version"
     ],
-    " och starta om T3 Code?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter."
+    "?\n\nT3 Code switches to the new build, reopening only if it must. Running Claude, Codex, and ACP turns carry over; other turns can resume afterwards. Terminals restart."
   ],
-  "3675d866837f3ca0": "Installera uppdateringen och starta om T3 Code?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter.",
+  "e33a052088d1b79f": "Install the update?\n\nT3 Code switches to the new build, reopening only if it must. Running Claude, Codex, and ACP turns carry over; other turns can resume afterwards. Terminals restart.",
   "592fa6b64e637926": "Automatiska uppdateringar är inte tillgängliga i den här versionen.",
   "21f3082feec7a4a3": "Uppdateringar är inte tillgängliga",
   "785d723afe13e35d": "Sök efter uppdateringar",
   "f1db4339a19ab6c7": "Det gick inte att öppna versionsinformationen",
-  "bb8efb117b692fd9": "Uppdateringen har laddats ned",
+  "aa264075d0c61643": "Update built",
   "cfd874b32f0c1855": "Läs mer",
-  "9592253e7bd2bc04": "Starta om appen från uppdateringsknappen för att installera den.",
+  "4bf041a2252d17b0": "Install it from the update button.",
   "d79fec3060cebf1f": "Spela",
   "4bd6d5c945dae995": "Testa",
   "e31ab43e664b6759": "Linta",
@@ -27764,18 +27758,18 @@
   "6d8afa770f773281": "Lägg till direkt rutt",
   "cc02b788b6488cf4": "Aktivera Nätverksåtkomst för att identifiera Tailscale.",
   "0c2a66276421595f": "Starta Tailscale för att konfigurera HTTPS-åtkomst via MagicDNS.",
-  "7435b85fbb6eabfe": [
-    "Laddar ned uppdateringen ",
+  "e95725c15af7939e": [
+    "Building update ",
     [
       "version"
     ]
   ],
-  "ebe3d7c09c1fc470": [
-    "Uppdateringen ",
+  "9889745d29cd08fa": [
+    "Update ",
     [
       "version"
     ],
-    " har laddats ned"
+    " built"
   ],
   "44493efcb69fb407": [
     "Uppdateringen ",
@@ -31972,7 +31966,7 @@
   "922783a6b2755f58": "Installationen misslyckades.",
   "3ef224a6d1edb064": "Kunde inte söka efter uppdateringar",
   "3bd99f4244a51051": "Sökningen efter uppdateringar misslyckades.",
-  "a2574f8f3909bcee": "Ladda ned",
+  "da0535c420f55bed": "Building…",
   "4785cb44c3a35f8c": "Uppdaterad",
   "93a0de7f3ff8287b": "Sök efter uppdateringar",
   "68898ceffcc969e0": "Uppdatering tillgänglig.",
@@ -35829,7 +35823,7 @@
     " s"
   ],
   "c277f3ed47d88909": "startar om",
-  "5d4ce58a69bafd3b": "laddar ned",
+  "5415f18e3b0cfeb9": "building",
   "2aed9f73e41e16ca": [
     "laddar ned ",
     [
@@ -35841,8 +35835,8 @@
   "e821adbeb7085e2f": "Senare",
   "d6a3ce01f1a7330f": "Den här appen",
   "013b586a2034d312": "Starta om för att uppdatera",
-  "bf51e139bf7b5f36": "Kunde inte ladda ned uppdateringen",
-  "f2b9f0ec0a0cdd88": "Kunde inte starta nedladdningen av uppdateringen",
+  "33e1166f43672ab4": "Could not build update",
+  "13f54f78dc863b58": "Could not start update build",
   "090e7070ddac5217": "Söker efter uppdateringar…",
   "8c7ca771b5379228": "Kunde inte uppdatera allt",
   "59872434619c8cae": [
@@ -36053,6 +36047,12 @@
   ],
   "f4baf8deafbb227d": "Överhoppad",
   "f938bb483eb3d189": "startar om sist",
+  "c341324f07c06fdf": [
+    "Add to ",
+    [
+      "group"
+    ]
+  ],
   "016a8894ec3445da": "Ungroup threads",
   "3ad0bed813601676": "New thread in task group",
   "59e4961dfcd1bb69": "Open room chat",
@@ -36175,6 +36175,7 @@
     ],
     " uppdaterade"
   ],
+  "dbd1df6ba1f7b7fa": "Building",
   "ec53e7669c2028c5": [
     "Laddar ned ",
     [
@@ -36190,6 +36191,7 @@
   ],
   "dc8379827614781d": "uppdaterar leverantörer",
   "702991d004304b1c": "väntar",
+  "5d4ce58a69bafd3b": "laddar ned",
   "ff69810de5340bfb": "klar",
   "165a1c9ccc2ccb64": "misslyckades",
   "34a97cfcb55a8a1b": [

@@ -98,7 +98,7 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
           ? m(msg("A new version of T3 Code is available."))
           : m(msg`T3 Code ${{ version: updateState.availableVersion }} is available.`),
       detail: m(msg`You're running T3 Code ${{ version: updateState.currentVersion }}.`),
-      buttons: [m(msg({ context: "button, downloads an app update" })`Download`), m(msg("Later"))],
+      buttons: [m(msg({ context: "button, builds an app update" })`Build`), m(msg("Later"))],
       defaultId: 0,
       cancelId: 1,
     });
@@ -106,11 +106,11 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
   } else if (updateState.status === "downloading") {
     yield* electronDialog.showMessageBox({
       type: "info",
-      title: m(msg("Update downloading")),
+      title: m(msg("Update building")),
       message:
         updateState.availableVersion === null
-          ? m(msg("A new version of T3 Code is already downloading."))
-          : m(msg`T3 Code ${{ version: updateState.availableVersion }} is already downloading.`),
+          ? m(msg("A new version of T3 Code is already being built."))
+          : m(msg`T3 Code ${{ version: updateState.availableVersion }} is already being built.`),
       buttons: [m(msg("OK"))],
     });
   } else if (updateState.status === "downloaded") {
@@ -122,8 +122,12 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
         version === null
           ? m(msg("A new version of T3 Code is ready to install."))
           : m(msg`T3 Code ${{ version }} is ready to install.`),
-      detail: m(msg("T3 Code will restart to install it. Any running tasks will be interrupted.")),
-      buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
+      detail: m(
+        msg(
+          "T3 Code switches to the new build, reopening only if it must. Running Claude, Codex, and ACP turns carry over; other turns can resume afterwards. Terminals restart.",
+        ),
+      ),
+      buttons: [m(msg({ context: "button, installs an app update" })`Install`), m(msg("Later"))],
       defaultId: 0,
       cancelId: 1,
     });

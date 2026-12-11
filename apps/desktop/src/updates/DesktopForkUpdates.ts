@@ -22,12 +22,14 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import { msg } from "gt-i18n";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopForkDeploy from "../app/DesktopForkDeploy.ts";
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import { m } from "../i18n/messages.ts";
 import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
@@ -467,7 +469,9 @@ export const make = Effect.fn("DesktopForkUpdates.make")(function* (config: Fork
             failure: Option.some({
               context: "download",
               commit,
-              message: `Building ${shortCommit(commit)} failed; see fork-deploy.log.`,
+              message: m(
+                msg`Building ${{ commit: shortCommit(commit) }} failed; see fork-deploy.log.`,
+              ),
             }),
           }));
           return Option.none<ReadyBuild>();

@@ -637,7 +637,7 @@ export function describeUpdateCapsule(
       tone: "default",
       label:
         local.percent === null
-          ? resolve(msg("Downloading"))
+          ? resolve(msg("Building"))
           : resolve(msg`Downloading ${{ percent: Math.floor(local.percent) }}%`),
       action: null,
     };

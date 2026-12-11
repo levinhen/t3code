@@ -160,11 +160,11 @@ export async function downloadLocalUpdate(
     const actionError = shouldToastDesktopUpdateActionResult(result)
       ? getDesktopUpdateActionError(result)
       : null;
-    if (actionError) reportError(m(msg("Could not download update")), actionError);
+    if (actionError) reportError(m(msg("Could not build update")), actionError);
     return result.completed;
   } catch (error) {
     reportError(
-      m(msg("Could not start update download")),
+      m(msg("Could not start update build")),
       thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
     );
     return false;

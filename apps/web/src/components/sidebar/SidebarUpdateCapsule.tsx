@@ -69,7 +69,7 @@ function localStatusLabel(
   if (run.phase === "installing") return resolve(msg("restarting"));
   if (local?.status === "downloading") {
     return local.percent === null
-      ? resolve(msg("downloading"))
+      ? resolve(msg("building"))
       : resolve(msg`downloading ${{ percent: Math.floor(local.percent) }}%`);
   }
   return resolve(msg("restarts after the servers"));

@@ -131,19 +131,17 @@ export function getDesktopUpdateButtonTooltip(
     state.errorContext === "download" &&
     state.availableVersion
   ) {
-    return resolve(
-      msg`Download failed for ${{ version: state.availableVersion }}. Click to retry.`,
-    );
+    return resolve(msg`Build failed for ${{ version: state.availableVersion }}. Click to retry.`);
   }
   if (state.status === "available") {
     return state.availableVersion === null
-      ? resolve(msg("Update available ready to download"))
-      : resolve(msg`Update ${{ version: state.availableVersion }} ready to download`);
+      ? resolve(msg("Update available ready to build"))
+      : resolve(msg`Update ${{ version: state.availableVersion }} ready to build`);
   }
   if (state.status === "downloading") {
     return typeof state.downloadPercent === "number"
       ? resolve(msg`Downloading update (${{ percent: Math.floor(state.downloadPercent) }}%)`)
-      : resolve(msg("Downloading update"));
+      : resolve(msg("Building update"));
   }
   if (state.status === "downloaded") {
     if (state.errorContext === "install" && state.downloadedVersion) {
@@ -153,8 +151,8 @@ export function getDesktopUpdateButtonTooltip(
     }
     const version = state.downloadedVersion ?? state.availableVersion;
     return version === null
-      ? resolve(msg("Update ready downloaded. Click to restart and install."))
-      : resolve(msg`Update ${{ version }} downloaded. Click to restart and install.`);
+      ? resolve(msg("Update built. Click to install."))
+      : resolve(msg`Update ${{ version }} built. Click to install.`);
   }
   if (state.status === "error") {
     if (state.errorContext === "install" && state.downloadedVersion) {
@@ -163,9 +161,7 @@ export function getDesktopUpdateButtonTooltip(
       );
     }
     if (state.downloadedVersion) {
-      return resolve(
-        msg`Update ${{ version: state.downloadedVersion }} downloaded. Click to restart and install.`,
-      );
+      return resolve(msg`Update ${{ version: state.downloadedVersion }} built. Click to install.`);
     }
     if (state.trackMismatch !== undefined) {
       return resolve(
@@ -196,7 +192,7 @@ export function getDesktopUpdateCardTitle(
     state.errorContext === null &&
     state.notAppliedVersion !== getDesktopUpdateDownloadedVersion(state)
   ) {
-    if (state.status === "available") return resolve(msg("Update ready to download"));
+    if (state.status === "available") return resolve(msg("Update ready to build"));
     if (state.status === "downloaded") return resolve(msg("Update ready to install"));
   }
   return getDesktopUpdateButtonTooltip(state, resolve);
@@ -209,13 +205,13 @@ export function getDesktopUpdateInstallConfirmationMessage(
   const version = state.downloadedVersion ?? state.availableVersion;
   return version
     ? resolve(
-        msg`Install update ${{ version }} and restart T3 Code?
+        msg`Install update ${{ version }}?
 
-Any running tasks will be interrupted. Make sure you're ready before continuing.`,
+T3 Code switches to the new build, reopening only if it must. Running Claude, Codex, and ACP turns carry over; other turns can resume afterwards. Terminals restart.`,
       )
     : resolve(
         msg(
-          "Install update and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
+          "Install the update?\n\nT3 Code switches to the new build, reopening only if it must. Running Claude, Codex, and ACP turns carry over; other turns can resume afterwards. Terminals restart.",
         ),
       );
 }
