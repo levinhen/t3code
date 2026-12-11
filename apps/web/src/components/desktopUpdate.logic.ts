@@ -41,6 +41,8 @@ export function getDesktopUpdateReleaseUrl(
   repository: string | undefined = import.meta.env.T3CODE_DESKTOP_UPDATE_REPOSITORY,
 ): string | null {
   const normalizedVersion = version?.trim();
+  // The Fork's git updates are named by commit, which has no release page.
+  if (normalizedVersion && /^[0-9a-f]{7,40}$/u.test(normalizedVersion)) return null;
   if (!normalizedVersion) return null;
   return `${desktopReleaseRepositoryUrl(repository)}/tag/v${encodeURIComponent(normalizedVersion)}`;
 }

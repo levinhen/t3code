@@ -163,6 +163,10 @@ describe("desktop update UI helpers", () => {
       );
     },
   );
+
+  it("links no release page for a Fork update named by its commit", () => {
+    expect(getDesktopUpdateReleaseUrl("fe3061b67a")).toBeNull();
+  });
 });
 
 describe("canCheckForUpdate", () => {

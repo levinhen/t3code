@@ -45,7 +45,7 @@ const STARTUP_DELAY = Duration.seconds(15);
 const POLL_INTERVAL = Duration.hours(1);
 const GIT_TIMEOUT_MS = 2 * 60 * 1_000;
 const INSTALL_RESULT_POLLS = 1_200;
-const RELEASE_NOTE_ITEMS = 30;
+const RELEASE_NOTE_ITEMS = 100;
 // Builds get the user's login PATH but none of the app's own variables (T3CODE_*, ELECTRON_*).
 const COMMAND_ENV_NAMES = [
   "PATH",
@@ -760,18 +760,20 @@ export const make = Effect.fn("DesktopForkUpdates.make")(function* (config: Fork
         runFork(Effect.sleep(STARTUP_DELAY).pipe(Effect.andThen(check("resume")))),
       );
       // Under the build lock, so a deploy that arrives first cannot lose its build to the sweep.
-      yield* buildLock.withPermits(1)(restoreReady).pipe(
-        Effect.catchTags({
-          ForkUpdateError: (error) =>
-            logWarning("could not restore a staged fork update", { message: error.message }),
-        }),
-        Effect.andThen(Effect.sleep(STARTUP_DELAY)),
-        Effect.andThen(check("startup")),
-        Effect.andThen(
-          Effect.forever(Effect.sleep(POLL_INTERVAL).pipe(Effect.andThen(check("poll")))),
-        ),
-        Effect.forkScoped,
-      );
+      yield* buildLock
+        .withPermits(1)(restoreReady)
+        .pipe(
+          Effect.catchTags({
+            ForkUpdateError: (error) =>
+              logWarning("could not restore a staged fork update", { message: error.message }),
+          }),
+          Effect.andThen(Effect.sleep(STARTUP_DELAY)),
+          Effect.andThen(check("startup")),
+          Effect.andThen(
+            Effect.forever(Effect.sleep(POLL_INTERVAL).pipe(Effect.andThen(check("poll")))),
+          ),
+          Effect.forkScoped,
+        );
     }),
     setChannel: Effect.fn("DesktopForkUpdates.setChannel")(function* () {
       return yield* Ref.get(stateRef);
