@@ -26,14 +26,17 @@ const prompt: PendingUserInput = {
   ],
 };
 
-function panel(onToggleOption: (questionId: string, optionValue: string) => void) {
+function panel(
+  onToggleOption: (questionId: string, optionValue: string) => void,
+  customAnswer?: string,
+) {
   return (
     <ComposerPendingUserInputPanel
       pendingUserInputs={[prompt]}
       cwd={undefined}
       threadRef={threadRef}
       respondingRequestIds={[]}
-      answers={{}}
+      answers={customAnswer === undefined ? {} : { question: { customAnswer } }}
       questionIndex={0}
       onToggleOption={onToggleOption}
       onAdvance={vi.fn()}
@@ -175,4 +178,63 @@ it("holding a digit key toggles its option once", async () => {
 
   expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
   expect(consumed).toEqual([true, true, true]);
+});
+
+it.each<{ focus: string; customAnswer: string; ownComposer: boolean; toggles: boolean }>([
+  { focus: "its empty composer", customAnswer: "", ownComposer: true, toggles: true },
+  {
+    focus: "its composer holding an answer",
+    customAnswer: "Ship",
+    ownComposer: true,
+    toggles: false,
+  },
+  { focus: "another composer", customAnswer: "", ownComposer: false, toggles: false },
+])(
+  "digit shortcut with focus in $focus toggles an option: $toggles",
+  async ({ customAnswer, ownComposer, toggles }) => {
+    const onToggleOption = vi.fn();
+    const card = panel(onToggleOption, customAnswer);
+    await using screen = await render(
+      <>
+        <form data-chat-composer-form="true">
+          {ownComposer ? card : null}
+          <div data-testid="composer-editor" contentEditable aria-label="Composer" />
+        </form>
+        {ownComposer ? null : <form data-chat-composer-form="true">{card}</form>}
+      </>,
+    );
+    await expect.element(screen.getByText("Incremental")).toBeVisible();
+    const editor = screen.getByLabelText("Composer").element() as HTMLElement;
+    editor.focus();
+
+    await userEvent.keyboard("1");
+
+    expect(onToggleOption.mock.calls).toEqual(toggles ? [["question", "Incremental"]] : []);
+    expect(editor.textContent).toBe(toggles ? "" : "1");
+  },
+);
+
+it("a digit that picks an IME candidate in the empty composer leaves the options alone", async () => {
+  const onToggleOption = vi.fn();
+  await using screen = await render(
+    <form data-chat-composer-form="true">
+      {panel(onToggleOption, "")}
+      <div data-testid="composer-editor" contentEditable aria-label="Composer" />
+    </form>,
+  );
+  await expect.element(screen.getByText("Incremental")).toBeVisible();
+
+  screen
+    .getByLabelText("Composer")
+    .element()
+    .dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "1",
+        isComposing: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+  expect(onToggleOption).not.toHaveBeenCalled();
 });

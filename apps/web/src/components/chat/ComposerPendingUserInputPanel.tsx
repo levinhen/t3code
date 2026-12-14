@@ -153,6 +153,17 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   };
 
   const selectOptionFromShortcut = useEffectEvent(handleOptionSelection);
+  const cardRef = useRef<HTMLDivElement>(null);
+  // The composer holds a question's typed answer, so while it is empty a digit can only mean an option.
+  const isOwnEmptyComposer = useEffectEvent((target: EventTarget | null) => {
+    if (customAnswerActive || !(target instanceof Element)) return false;
+    const form = cardRef.current?.closest("[data-chat-composer-form]");
+    return (
+      form != null &&
+      form.contains(target) &&
+      target.closest('[data-testid="composer-editor"]') !== null
+    );
+  });
   const backgroundThread = use(BackgroundThreadContext);
   const translation = useUserInputTranslation(threadRef, prompt.questions);
 
@@ -161,8 +172,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     if (!activeQuestion || responseDisabled || isCollapsed || backgroundThread) return;
     const handler = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      // Digits pick IME candidates mid-composition.
+      if (event.isComposing || event.keyCode === 229) return;
       const target = event.target;
-      if (isInSideChatPane(target) || isEditableFocused(target)) return;
+      if (isInSideChatPane(target)) return;
+      if (isEditableFocused(target) && !isOwnEmptyComposer(target)) return;
       if (
         target instanceof HTMLElement &&
         target.closest(
@@ -203,6 +217,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
 
   return (
     <Collapsible
+      ref={cardRef}
       dir={promptDirection}
       open={!isCollapsed}
       onOpenChange={(open) => {
