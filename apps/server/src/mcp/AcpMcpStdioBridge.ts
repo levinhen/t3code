@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { discardResponseBody, responsePayloads } from "@t3tools/shared/mcpResponsePayloads";
 
@@ -30,6 +31,24 @@ export class AcpMcpBridgeError extends Schema.TaggedError<AcpMcpBridgeError>()(
 ) {}
 
 const decodeRpcError = Schema.decodeUnknownOption(JsonRpcError);
+
+// Effect rejects unknown sessions before dispatch with JSON-RPC Invalid Request. An empty
+// 404 can also mean the session ended while a tool was running, so never replay that one.
+const isSessionRejection = Schema.is(
+  Schema.Struct({
+    jsonrpc: Schema.Literal("2.0"),
+    id: Schema.Union([Schema.Number, Schema.String]),
+    error: Schema.Struct({ code: Schema.Literal(-32600) }),
+  }),
+);
+
+const requireOk = Effect.fnUntraced(function* (response: Response) {
+  if (response.ok) return;
+  yield* discardResponseBody(response);
+  return yield* new AcpMcpBridgeError({
+    message: `T3 Code MCP endpoint responded with HTTP ${response.status}.`,
+  });
+});
 
 const isAcpMcpBridgeError = Schema.is(AcpMcpBridgeError);
 
@@ -128,12 +147,7 @@ export const mcpToolSession = (
       catch: bridgeError,
     });
     sessionId = response.headers.get("mcp-session-id") ?? sessionId;
-    if (!response.ok) {
-      yield* discardResponseBody(response);
-      return yield* new AcpMcpBridgeError({
-        message: `T3 Code MCP endpoint responded with HTTP ${response.status}.`,
-      });
-    }
+    yield* requireOk(response);
     const payloads: Array<unknown> = [];
     yield* Stream.runForEach(responsePayloads(response, bridgeError), (payload) => {
       protocolVersion = protocolVersionOf(payload) ?? protocolVersion;
@@ -215,6 +229,8 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
   return Effect.gen(function* () {
     let sessionId: string | null = null;
     let protocolVersion: string | null = null;
+    let handshake: { line: string; id: unknown } | undefined;
+    const reconnect = yield* Semaphore.make(1);
     const running = new Set<Fiber.Fiber<void>>();
 
     const writeMessage = (message: unknown): Effect.Effect<void> =>
@@ -242,38 +258,81 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
         error: { code, message },
       });
 
+    const post = (line: string, session: string | null, version: string | null) =>
+      Effect.tryPromise({
+        try: (signal) =>
+          fetchImplementation(options.endpoint, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              accept: "application/json, text/event-stream",
+              authorization: options.authorization,
+              ...(options.toolExposure === undefined
+                ? {}
+                : { [MCP_TOOL_EXPOSURE_HEADER]: options.toolExposure }),
+              ...(session === null ? {} : { "mcp-session-id": session }),
+              ...(version === null ? {} : { "mcp-protocol-version": version }),
+            },
+            body: line,
+            signal,
+          }),
+        catch: bridgeError,
+      });
+
+    const renew = Effect.fn("AcpMcpStdioBridge.renew")(function* (stale: string) {
+      if (sessionId !== stale || !handshake) return;
+      const initialize = handshake;
+      const response = yield* post(initialize.line, null, null);
+      yield* requireOk(response);
+      const next = response.headers.get("mcp-session-id");
+      const reply = yield* responsePayloads(response, bridgeError).pipe(
+        Stream.filter((entry) => asEnvelope(entry)?.id === initialize.id),
+        Stream.runHead,
+      );
+      const version = protocolVersionOf(Option.getOrUndefined(reply));
+      if (!next || !version || version !== protocolVersion) {
+        return yield* new AcpMcpBridgeError({
+          message: "T3 Code MCP could not restore the session.",
+        });
+      }
+      const initialized = yield* post(
+        JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+        next,
+        version,
+      );
+      yield* requireOk(initialized);
+      yield* discardResponseBody(initialized);
+      sessionId = next;
+    }, reconnect.withPermit);
+
     const forward: (line: string, envelope: JsonRpcEnvelope) => Effect.Effect<void> = Effect.fn(
       "AcpMcpStdioBridge.forward",
     )(
       function* (line: string, envelope: JsonRpcEnvelope) {
-        const response = yield* Effect.tryPromise({
-          try: (signal) =>
-            fetchImplementation(options.endpoint, {
-              method: "POST",
-              headers: {
-                "content-type": "application/json",
-                accept: "application/json, text/event-stream",
-                authorization: options.authorization,
-                ...(options.toolExposure === undefined
-                  ? {}
-                  : { [MCP_TOOL_EXPOSURE_HEADER]: options.toolExposure }),
-                ...(sessionId === null ? {} : { "mcp-session-id": sessionId }),
-                ...(protocolVersion === null ? {} : { "mcp-protocol-version": protocolVersion }),
-              },
-              body: line,
-              signal,
-            }),
-          catch: bridgeError,
-        });
-        sessionId = response.headers.get("mcp-session-id") ?? sessionId;
-        if (!response.ok) {
-          if (envelope.id !== undefined) {
-            yield* respondWithError(
-              envelope.id,
-              `T3 Code MCP endpoint responded with HTTP ${response.status}.`,
-            );
+        const initializing = envelope.method === "initialize";
+        const sent = initializing ? null : sessionId;
+        let response = yield* post(line, sent, initializing ? null : protocolVersion);
+        if (
+          response.status === 404 &&
+          sent &&
+          handshake &&
+          typeof envelope.method === "string" &&
+          envelope.id !== undefined
+        ) {
+          const rejected = yield* Effect.tryPromise({
+            try: () => response.json(),
+            catch: bridgeError,
+          }).pipe(Effect.orElseSucceed(() => undefined));
+          if (isSessionRejection(rejected) && rejected.id === envelope.id) {
+            yield* renew(sent);
+            response = yield* post(line, sessionId, protocolVersion);
           }
-          return yield* discardResponseBody(response);
+        }
+        yield* requireOk(response);
+        if (initializing) {
+          handshake = { line, id: envelope.id };
+          sessionId = response.headers.get("mcp-session-id");
+          protocolVersion = null;
         }
         yield* Stream.runForEach(responsePayloads(response, bridgeError), handleServerPayload);
       },

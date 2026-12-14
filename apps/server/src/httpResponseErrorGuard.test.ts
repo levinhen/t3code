@@ -4,6 +4,9 @@ import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import { FetchHttpClient, HttpBody, HttpClient } from "effect/http";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 
@@ -220,6 +223,74 @@ describe("keepIdleConnections", () => {
 });
 
 describe("rejectRequestsUntilServing", () => {
+  it("drops an MCP call abandoned before the handler takes over", async () => {
+    const server = HttpResponseErrorGuard.rejectRequestsUntilServing(NodeHttp.createServer());
+    const arrived = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    server.once("request", (_request, response) => {
+      response.once("close", () => closed.resolve());
+      arrived.resolve();
+    });
+    const port = await listen(server);
+    const call = NodeHttp.request({
+      host: "127.0.0.1",
+      port,
+      method: "POST",
+      path: "/mcp",
+      headers: { authorization: "Bearer held-agent" },
+    });
+    call.on("error", () => {});
+    call.end('{"jsonrpc":"2.0","id":1,"method":"tools/call"}');
+    await arrived.promise;
+    call.destroy();
+    await closed.promise;
+    const handled: Array<string | undefined> = [];
+    server.on("request", (request, response) => {
+      handled.push(request.url);
+      response.end();
+    });
+    await fetchStatus(port, "/ready");
+    expect(handled).toEqual(["/ready"]);
+  });
+
+  it.effect("delivers the first MCP POST during startup to the serving handler once", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const arrived = Promise.withResolvers<void>();
+        const raw = NodeHttp.createServer();
+        raw.once("request", () => arrived.resolve());
+        const server = yield* NodeHttpServer.make(
+          () =>
+            HttpResponseErrorGuard.rejectRequestsUntilServing(
+              HttpResponseErrorGuard.keepIdleConnections(guardHttpResponseWriteErrors(raw)),
+            ),
+          { host: "127.0.0.1", port: 0 },
+        );
+        const port = (server.address as { readonly port: number }).port;
+        const body = '{"jsonrpc":"2.0","id":2,"method":"tools/call"}';
+        const response = yield* HttpClient.post(`http://127.0.0.1:${port}/mcp`, {
+          headers: { authorization: "Bearer held-agent" },
+          body: HttpBody.text(body, "application/json"),
+        }).pipe(Effect.provide(FetchHttpClient.layer), Effect.forkChild);
+        yield* Effect.promise(() => arrived.promise);
+        const served: string[] = [];
+        yield* server.serve(
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            served.push(yield* request.text.pipe(Effect.orDie));
+            return HttpServerResponse.text(
+              request.headers.authorization === "Bearer held-agent" ? "ok" : "missing",
+            );
+          }),
+        );
+        const result = yield* Fiber.join(response);
+        expect(result.status).toBe(200);
+        expect(yield* result.text).toBe("ok");
+        expect(served).toEqual([body]);
+      }),
+    ),
+  );
+
   it("rejects early HTTP and upgrades, then hands each off to its serving handler", async () => {
     const writeErrors: unknown[] = [];
     let progress: { current: number; total: number } | null = { current: 2, total: 7 };

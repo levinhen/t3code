@@ -2,7 +2,9 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 import type * as NodeStream from "node:stream";
+import * as NodeTimers from "node:timers";
 import type { DatabaseMigrationProgress, ServerStartupStatus } from "@t3tools/contracts";
+import { MCP_HTTP_PATH } from "./httpCors.ts";
 
 export function guardHttpResponseWriteErrors<T extends NodeHttp.Server>(
   server: T,
@@ -46,6 +48,9 @@ export function keepIdleConnections<T extends NodeHttp.Server>(server: T): T {
   return server;
 }
 
+const MAX_PENDING_MCP_REQUESTS = 64;
+const MCP_STARTUP_WAIT_MS = 20_000;
+
 /**
  * NodeHttpServer listens before serve() attaches its handlers, so requests in
  * between would hang. Its own pre-listen fallback stays silent while any other
@@ -55,7 +60,7 @@ export function rejectRequestsUntilServing<T extends NodeHttp.Server>(
   server: T,
   migrationProgress: () => DatabaseMigrationProgress | null = () => null,
 ): T {
-  const rejectRequest = (request: NodeHttp.IncomingMessage, response: NodeHttp.ServerResponse) => {
+  const starting: NodeHttp.RequestListener = (request, response) => {
     const migration = migrationProgress();
     const html = request.headers.accept?.includes("text/html") === true;
     const status: ServerStartupStatus = { status: "starting", migration };
@@ -77,20 +82,50 @@ export function rejectRequestsUntilServing<T extends NodeHttp.Server>(
       })
       .end(body);
   };
+  // Agents held across a restart can send a tool call before serve() attaches. Keep the
+  // original stream unread and let the normal route authenticate it once credentials return.
+  const pending = new Set<(serve: NodeHttp.RequestListener) => void>();
+  const onRequest: NodeHttp.RequestListener = (request, response) => {
+    if (
+      request.method !== "POST" ||
+      request.url?.split("?", 1)[0] !== MCP_HTTP_PATH ||
+      !request.headers.authorization ||
+      request.headers.origin !== undefined ||
+      pending.size >= MAX_PENDING_MCP_REQUESTS
+    ) {
+      return starting(request, response);
+    }
+    const release = () => {
+      NodeTimers.clearTimeout(timer);
+      response.off("close", release);
+      pending.delete(resume);
+    };
+    const resume = (serve: NodeHttp.RequestListener) => {
+      release();
+      if (!response.destroyed && !request.socket.destroyed) serve(request, response);
+    };
+    // @effect-diagnostics-next-line globalTimers:off -- The raw listener runs outside the Effect HTTP runtime.
+    const timer = NodeTimers.setTimeout(() => resume(starting), MCP_STARTUP_WAIT_MS).unref();
+    pending.add(resume);
+    response.once("close", release);
+  };
   const rejectUpgrade = (_request: NodeHttp.IncomingMessage, socket: NodeStream.Duplex) => {
     socket.end(
       "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
     );
   };
-  server.on("request", rejectRequest);
+  server.on("request", onRequest);
   server.on("upgrade", rejectUpgrade);
   // Node emits newListener before adding the handler, making the handoff synchronous.
-  server.on("newListener", function onNewListener(event) {
+  server.on("newListener", function onNewListener(event, listener) {
     if (!server.listening) return;
-    if (event === "request") server.off("request", rejectRequest);
+    if (event === "request") {
+      server.off("request", onRequest);
+      for (const resume of pending) resume(listener);
+    }
     if (event === "upgrade") server.off("upgrade", rejectUpgrade);
     if (
-      !server.listeners("request").includes(rejectRequest) &&
+      !server.listeners("request").includes(onRequest) &&
       !server.listeners("upgrade").includes(rejectUpgrade)
     ) {
       server.off("newListener", onNewListener);

@@ -191,6 +191,127 @@ describe("AcpMcpStdioBridge", () => {
     }),
   );
 
+  it.effect("recovers the first concurrent calls after a restart with one private handshake", () =>
+    Effect.gen(function* () {
+      const initialize = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: { elicitation: {} } },
+      });
+      const initialized = JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" });
+      const calls = [2, 3].map((id) =>
+        JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "probe" } }),
+      );
+      let handshakes = 0;
+      let stale = 0;
+      const bothStale = Promise.withResolvers<void>();
+      const ready: string[] = [];
+      const { input, written, requests, bridge } = makeHarness(async (request) => {
+        const session = request.headers.get("mcp-session-id");
+        const body = await request.text();
+        if (body === initialize) {
+          const id = ++handshakes === 1 ? "old" : "new";
+          const data = { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-06-18" } };
+          return new Response(`data: ${JSON.stringify(data)}\n\n`, {
+            headers: { "content-type": "text/event-stream", "mcp-session-id": id },
+          });
+        }
+        if (body === initialized) {
+          ready.push(session!);
+          return new Response(null, { status: 202 });
+        }
+        const { id } = JSON.parse(body) as { id: number };
+        if (session === "old") {
+          if (++stale === 2) bothStale.resolve();
+          await bothStale.promise;
+          return Response.json(
+            {
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32600, message: "Unknown or expired MCP-Session-Id" },
+            },
+            { status: 404 },
+          );
+        }
+        return Response.json({ jsonrpc: "2.0", id, result: { session, ready: ready.at(-1) } });
+      });
+      input.end([initialize, initialized, ...calls].join("\n"));
+      yield* bridge;
+
+      expect(written).toHaveLength(3);
+      expect(JSON.parse(written[0]!)).toMatchObject({
+        id: 1,
+        result: { protocolVersion: "2025-06-18" },
+      });
+      expect(written.slice(1).map((line) => JSON.parse(line))).toEqual(
+        expect.arrayContaining(
+          [2, 3].map((id) => ({
+            jsonrpc: "2.0",
+            id,
+            result: { session: "new", ready: "new" },
+          })),
+        ),
+      );
+      expect(ready).toEqual(["old", "new"]);
+      expect(requests.filter(({ body }) => body === initialize)).toHaveLength(2);
+      expect(
+        requests
+          .filter(({ headers }) => headers.get("mcp-session-id") === "new")
+          .map(({ body }) => body)
+          .sort(),
+      ).toEqual([initialized, ...calls].sort());
+      for (const { body, headers } of requests) {
+        expect(headers.get("authorization")).toBe("Bearer bridge-test");
+        expect(headers.get("mcp-protocol-version")).toBe(body === initialize ? null : "2025-06-18");
+        if (body === initialize) expect(headers.has("mcp-session-id")).toBe(false);
+      }
+    }),
+  );
+
+  it.effect("retries a rejected request at most once and leaves other failures alone", () =>
+    Effect.gen(function* () {
+      for (const [status, rejected] of [
+        [401, false],
+        [404, false],
+        [404, true],
+        [503, false],
+      ] as const) {
+        let calls = 0;
+        const { input, written, bridge } = makeHarness(async (request) => {
+          const { method, id } = (await request.json()) as { method: string; id: number };
+          if (method === "initialize") {
+            return Response.json(
+              { jsonrpc: "2.0", id, result: { protocolVersion: "2025-06-18" } },
+              { headers: { "mcp-session-id": `session-${calls}` } },
+            );
+          }
+          if (method === "notifications/initialized") return new Response(null, { status: 202 });
+          calls++;
+          if (!rejected) return new Response(null, { status });
+          return Response.json(
+            {
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32600, message: "Unknown or expired MCP-Session-Id" },
+            },
+            { status },
+          );
+        });
+        input.end(
+          '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n{"jsonrpc":"2.0","id":2,"method":"tools/call"}\n',
+        );
+        yield* bridge;
+        expect(calls).toBe(rejected ? 2 : 1);
+        expect(written).toHaveLength(2);
+        expect(JSON.parse(written[1]!)).toMatchObject({
+          id: 2,
+          error: { message: expect.stringContaining(`HTTP ${status}`) },
+        });
+      }
+    }),
+  );
+
   it.effect("emits parse errors for malformed JSON-RPC input", () =>
     Effect.gen(function* () {
       const { input, written, requests, bridge } = makeHarness(
