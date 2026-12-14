@@ -2,6 +2,7 @@ import { AgentFeedbackKind, AgentFeedbackTrace } from "@t3tools/contracts";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import * as Struct from "effect/Struct";
 
 // Code points, as the scrubber caps them, so a valid input stays a valid report after redaction.
@@ -24,11 +25,17 @@ const reportFields = {
 
 export const FeedbackInput = Schema.Struct({
   ...reportFields,
-  turns: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+  turns: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
     .annotate({
       description: "How many recent turns, counting this one, the problem spans.",
     })
-    .pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
+    .pipe(
+      Schema.decode({
+        decode: SchemaGetter.transform((turns) => Math.max(1, turns)),
+        encode: SchemaGetter.passthrough(),
+      }),
+      Schema.withDecodingDefaultKey(Effect.succeed(1)),
+    ),
 });
 
 export const FeedbackTrace = AgentFeedbackTrace;

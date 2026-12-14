@@ -681,6 +681,8 @@ it.effect("a card holds the outline and the conversation, and saves the one the 
       // dropped first to fit.
       yield* Ref.set(items, turnItems);
       const { turns: _omitted, ...omitted } = requested;
+      expect(decodeFeedbackInput({ ...requested, turns: 0 })).toEqual(decodeFeedbackInput(omitted));
+      expect(() => decodeFeedbackInput({ ...requested, turns: -1 })).toThrow();
       // The thread has 6 started turns; the byte cap leaves no room for the oldest one's text.
       const rows = [
         { run: "run:3", report: decodeFeedbackInput(omitted), turns: 5, text: [5] },

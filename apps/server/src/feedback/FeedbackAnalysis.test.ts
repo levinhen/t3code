@@ -25,6 +25,7 @@ import {
   fitReports,
   type PendingReport,
 } from "./FeedbackAnalysis.ts";
+import { summarizeToolFailures } from "./toolFailureSummary.ts";
 
 const projectId = ProjectId.make("project:t3code");
 const model = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
@@ -78,6 +79,68 @@ it("drops traces before reports, and the newest reports before older ones", () =
   expect(prompt).toContain("`t3 feedback list --json`");
   expect(prompt).toContain("do not edit files");
   expect(analysisPrompt(whole.lines.slice(0, 1), false)).toContain("this agent feedback report");
+});
+
+it("groups failures by tool, provider and scrubbed first line, counting each thread once", () => {
+  const failure = {
+    toolName: "t3-code.t3_shared_query",
+    provider: "agy",
+    threadId: "thread:a",
+    output: "Unknown argument 'a' at 12\nprivate details",
+  };
+  const summary = summarizeToolFailures("2026-12-01", [
+    {
+      ...failure,
+      provider: "claude",
+      toolName: "mcp__t3-code__t3_shared_query",
+      output: JSON.stringify({ content: "Error: denied for /home/user/private" }),
+    },
+    {
+      ...failure,
+      provider: "codex",
+      output: JSON.stringify([{ type: "text", text: "Timeout after 2s\r\nprivate" }]),
+    },
+    { ...failure, provider: "codex", output: JSON.stringify({ error: "Timeout after 3s" }) },
+    failure,
+    { ...failure, output: 'Unknown argument "b" at 2' },
+    { ...failure, threadId: "thread:b", output: "Unknown argument `c` at 9" },
+    { ...failure, toolName: "t3-code.t3_shared_action" },
+    { ...failure, provider: "codex" },
+    { ...failure, output: "Missing 4cb05cfd-1ed7-4d98-a6b3-342cc10b2534" },
+    { ...failure, output: "Missing aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" },
+    { ...failure, output: "Can't find 'private value' in thread:source" },
+  ]);
+  const rows = summary.split("\n").filter((line) => line.startsWith("["));
+  expect(rows[0]).toBe('[3,2,"t3_shared_query","agy","Unknown argument … at #"]');
+  expect(rows).toContain('[2,1,"t3_shared_query","codex","Timeout after #s"]');
+  expect(rows).toContain('[1,1,"t3_shared_query","claude","Error: denied for [redacted]"]');
+  expect(rows).toContain('[2,1,"t3_shared_query","agy","Missing [redacted]"]');
+  expect(rows).toHaveLength(7);
+  expect(summary).not.toContain("private");
+  expect(summary).not.toContain("thread:");
+});
+
+it("limits the failure section to the busiest 20 groups and fits whole rows within 3,000 characters", () => {
+  const failures = Array.from({ length: 25 }, (_, i) => ({
+    threadId: "source",
+    provider: "agy",
+    toolName: `t3-code.tool_${i}`,
+    output: null,
+  }));
+  failures.push(failures[24]!);
+  const summary = summarizeToolFailures("2026-12-01", failures);
+  const rows = summary.split("\n").filter((line) => line.startsWith("["));
+  expect(rows).toHaveLength(20);
+  expect(rows[0]).toContain("tool_24");
+  const long = summarizeToolFailures(
+    "2026-12-01",
+    failures.map((row) => ({ ...row, output: "x".repeat(300) })),
+  );
+  expect(long.length).toBeLessThanOrEqual(3_000);
+  expect(long).toContain("tool_24");
+  for (const line of long.split("\n").filter((line) => line.startsWith("["))) {
+    expect(JSON.parse(line)).toHaveLength(5);
+  }
 });
 
 const harness = Effect.gen(function* () {
@@ -144,7 +207,41 @@ it.effect("hands new reports to one analysis thread per interval, and nothing el
   Effect.gen(function* () {
     const { settings, launches, layer } = yield* harness;
     yield* Effect.gen(function* () {
-      // No reports: nothing starts.
+      const sql = yield* SqlClient.SqlClient;
+      const start = "2026-12-01T00:01:00.000Z";
+      yield* TestClock.setTime(Date.parse(start));
+      yield* sql`INSERT INTO orchestration_v2_projection_threads ${sql.insert({
+        thread_id: "thread:source",
+        project_id: projectId,
+        title: "Source",
+        default_provider: "codex",
+        provider_instance_id: "work-codex",
+        runtime_mode: "full-access",
+        interaction_mode: "default",
+        created_at: start,
+        updated_at: start,
+        payload_json: "{}",
+      })}`;
+      const call = (id: string, toolName: string, updatedAt: string) => ({
+        turn_item_id: id,
+        thread_id: "thread:source",
+        ordinal: 0,
+        type: "dynamic_tool",
+        status: "failed",
+        updated_at: updatedAt,
+        payload_json: JSON.stringify({ toolName, output: "Invalid parameters" }),
+      });
+      const since = "2026-12-01T00:00:01.000Z";
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items ${sql.insert([
+        call("before", "t3-code.too_early", "2026-12-01T00:00:00.999Z"),
+        call("first", "t3-code.t3_dispatch", since),
+        call("second", "mcp__t3-code__t3_dispatch", since),
+        call("other", "mcpXXt3-codeXXt3_dispatch", since),
+        { ...call("broken", "t3-code.t3_dispatch", since), payload_json: "{" },
+        { ...call("ok", "t3-code.t3_dispatch", since), status: "completed" },
+        { ...call("shell", "t3-code.t3_dispatch", since), type: "command_execution" },
+      ])}`;
+      // Failures alone never start an analysis.
       yield* checkFeedbackAnalysis();
       expect(yield* Ref.get(launches)).toEqual([]);
 
@@ -161,9 +258,17 @@ it.effect("hands new reports to one analysis thread per interval, and nothing el
       });
       expect(first?.initialMessage?.text).toContain('"id":"r1"');
       expect(first?.initialMessage?.text).toContain('"id":"r2"');
+      expect(first?.initialMessage?.text).toContain(
+        '[2,1,"t3_dispatch","work-codex","Invalid parameters"]',
+      );
+      expect(first?.initialMessage?.text).not.toContain("too_early");
+      expect(first?.initialMessage?.text).not.toContain("mcpXX");
       expect(yield* analyzedBy).toEqual({ r1: "thread:analysis:1", r2: "thread:analysis:1" });
 
       // A new report within the week waits, however often the check runs.
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items ${sql.insert(
+        call("next", "t3-code.t3_shared_query", start),
+      )}`;
       yield* insert("r3");
       yield* TestClock.adjust("6 days");
       yield* checkFeedbackAnalysis();
@@ -175,6 +280,8 @@ it.effect("hands new reports to one analysis thread per interval, and nothing el
       const [, second] = yield* Ref.get(launches);
       expect(second?.initialMessage?.text).toContain('"id":"r3"');
       expect(second?.initialMessage?.text).not.toContain('"id":"r1"');
+      expect(second?.initialMessage?.text).toContain("t3_shared_query");
+      expect(second?.initialMessage?.text).not.toContain("t3_dispatch");
       expect(yield* analyzedBy).toMatchObject({ r3: "thread:analysis:2" });
 
       // Daily makes the next one due a day later.
