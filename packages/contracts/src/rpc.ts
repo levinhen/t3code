@@ -1,4 +1,5 @@
 import {
+  NextStepActivityInput,
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -603,6 +604,7 @@ export const WS_METHODS = {
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
   threadsTranslateTurn: "threads.translateTurn",
+  threadsRecordNextStepActivity: "threads.recordNextStepActivity",
   serverMachineTranslationUsage: "server.machineTranslationUsage",
 
   shellOpenInEditor: "shell.openInEditor",
@@ -2124,6 +2126,12 @@ const WsThreadsTranslateTurnRpc = Rpc.make(WS_METHODS.threadsTranslateTurn, {
   error: Schema.Union([TextGenerationError, EnvironmentAuthorizationError]),
 });
 
+const WsThreadsRecordNextStepActivityRpc = Rpc.make(WS_METHODS.threadsRecordNextStepActivity, {
+  payload: NextStepActivityInput,
+  success: Schema.Void,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsServerMachineTranslationUsageRpc = Rpc.make(WS_METHODS.serverMachineTranslationUsage, {
   payload: Schema.Struct({}),
   success: Schema.Array(MachineTranslatorUsage),
@@ -3141,6 +3149,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
   WsThreadsTranslateTurnRpc,
+  WsThreadsRecordNextStepActivityRpc,
   WsServerMachineTranslationUsageRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,

@@ -105,6 +105,7 @@ import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ProjectNotes from "./project/ProjectNotes.ts";
 import * as AgentLibrary from "./agentLibrary/AgentLibrary.ts";
 import * as TurnTranslation from "./textGeneration/TurnTranslation.ts";
+import * as LocalBehaviorLog from "./telemetry/LocalBehaviorLog.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
@@ -1068,6 +1069,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(ProjectNotes.ProjectNotes)({}),
   Layer.mock(AgentLibrary.AgentLibrary)({}),
   Layer.mock(TurnTranslation.TurnTranslation)({}),
+  Layer.mock(LocalBehaviorLog.LocalBehaviorLog)({}),
   Layer.mock(RoomService.RoomService)({ isMember: () => false }),
   Layer.succeed(BuiltInDrivers.SourceControlDrivers, []),
   Layer.mock(DocumentText.DocumentText)({}),

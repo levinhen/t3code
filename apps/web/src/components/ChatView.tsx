@@ -2235,6 +2235,7 @@ export default function ChatView(props: ChatViewProps) {
   };
   const sendAppMessageStable = useStableCallback(sendAppMessage);
   const queuedRunsControlRef = useRef<QueuedRunsControlHandle>(null);
+  const [nextStepsSlot, setNextStepsSlot] = useState<HTMLDivElement | null>(null);
   const steerNextQueuedMessage = (repeat = false) =>
     routeKind !== "draft" && queuedRunsControlRef.current?.steerNext(repeat) === true;
   const steerNextQueuedMessageStable = useStableCallback(steerNextQueuedMessage);
@@ -3579,15 +3580,19 @@ export default function ChatView(props: ChatViewProps) {
         !serverProjection?.messages.some((committed) => committed.id === message.id),
     );
   const scrollToEndSummary = childInputNow?.waitingLabel ?? null;
+  // The composer draws an agent's next steps here, right under the turn that offered them.
+  const holdsNextStepsSlot = isServerThread && activeThread?.latestRun != null;
   // The end of the timeline holds the thread's present: what it is doing now, its lifecycle
   // status, then guest messages awaiting you. Your queued messages sit above the composer.
   const timelineFooter =
+    !holdsNextStepsSlot &&
     pendingHandoff === null &&
     !hasThreadNow &&
     threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
     missingWorkspace === null ? null : (
       <>
+        {holdsNextStepsSlot ? <div ref={setNextStepsSlot} className="chat-content-lane" /> : null}
         {pendingHandoff === null ? null : (
           <div className="chat-content-lane">
             <HandoffRow
@@ -4170,6 +4175,7 @@ export default function ChatView(props: ChatViewProps) {
                                     ? EMPTY_COMPOSER_BANNER_ITEMS
                                     : composerBannerItems
                                 }
+                                nextStepsSlot={holdsNextStepsSlot ? nextStepsSlot : null}
                                 resumeCompactionTokens={resumeCompactionTokens}
                                 contextUsedTokens={sendContext?.usedTokens ?? null}
                                 contextLimitTokens={sendContext?.limitTokens ?? null}

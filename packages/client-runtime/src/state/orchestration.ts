@@ -2,6 +2,7 @@ import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import {
   ORCHESTRATION_V2_WS_METHODS,
+  WS_METHODS,
   type EnvironmentId,
   type ThreadId,
   type OrchestrationV2ThreadLinkMetadata,
@@ -180,6 +181,11 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
         label: "environment-data:orchestration-v2:prompt-suggestion",
         tag: ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion,
         idleTtlMs: 0,
+      }),
+      // Saved in the server's local behavior log only; nothing leaves that machine.
+      recordNextStepActivity: createEnvironmentRpcCommand(runtime, {
+        label: "environment-data:orchestration-v2:record-next-step-activity",
+        tag: WS_METHODS.threadsRecordNextStepActivity,
       }),
     },
     turnDiff: createEnvironmentRpcQueryAtomFamily(runtime, {

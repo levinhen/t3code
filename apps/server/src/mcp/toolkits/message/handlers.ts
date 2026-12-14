@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 
 import * as ProviderSessionManager from "../../../orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as LocalBehaviorLog from "../../../telemetry/LocalBehaviorLog.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { MessageToolkit } from "./tools.ts";
@@ -52,13 +53,22 @@ const handlers = {
           message: "Call suggest_next_steps during your turn, before your final message.",
         });
       }
-      // Optional so toolkit tests need no session manager; the server always has one.
+      // Optional so toolkit tests need no session manager or log; the server always has both.
       const sessions = yield* Effect.serviceOption(ProviderSessionManager.ProviderSessionManagerV2);
-      if (Option.isSome(sessions)) {
-        yield* sessions.value.offerNextSteps({
+      const offered =
+        Option.isSome(sessions) &&
+        (yield* sessions.value.offerNextSteps({ threadId, runId: shell.activeRunId, steps }));
+      const behaviorLog = yield* Effect.serviceOption(LocalBehaviorLog.LocalBehaviorLog);
+      if (offered && Option.isSome(behaviorLog)) {
+        yield* behaviorLog.value.record({
+          event: "next_steps.offered",
           threadId,
           runId: shell.activeRunId,
-          steps,
+          data: {
+            steps,
+            providerInstanceId: shell.providerInstanceId,
+            model: shell.modelSelection.model,
+          },
         });
       }
       return { message: "Shown once your turn ends. Finish your reply as planned." };

@@ -340,12 +340,15 @@ export interface ProviderSessionManagerV2Shape {
   readonly subscribePromptSuggestion: (
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
-  /** The next steps an agent offered for its run (`suggest_next_steps`); a provider prediction for that run does not replace them. */
+  /**
+   * The next steps an agent offered for its run (`suggest_next_steps`); a provider prediction for
+   * that run does not replace them. False when the setting is off and nothing was offered.
+   */
   readonly offerNextSteps: (input: {
     readonly threadId: ThreadId;
     readonly runId: RunId;
     readonly steps: ReadonlyArray<OrchestrationV2NextStep>;
-  }) => Effect.Effect<void>;
+  }) => Effect.Effect<boolean>;
 }
 
 export class ProviderSessionManagerV2 extends Context.Service<
@@ -4036,7 +4039,7 @@ export const layerWithOptions = (
             Stream.changes,
           ),
         offerNextSteps: Effect.fn("ProviderSessionManagerV2.offerNextSteps")(function* (input) {
-          if (!(yield* nextStepSuggestionsEnabled)) return;
+          if (!(yield* nextStepSuggestionsEnabled)) return false;
           agentSuggestedRunByThread.delete(input.threadId);
           agentSuggestedRunByThread.set(input.threadId, input.runId);
           for (const threadId of agentSuggestedRunByThread.keys()) {
@@ -4057,6 +4060,7 @@ export const layerWithOptions = (
             }
             return next;
           });
+          return true;
         }),
       } satisfies ProviderSessionManagerV2Shape);
     }),

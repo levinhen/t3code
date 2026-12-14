@@ -15,6 +15,7 @@ const FORK_HISTORY = [
   { migration_id: 7, name: "TaskGroupEventIndex" },
   { migration_id: 8, name: "LeanEventIndexes" },
   { migration_id: 9, name: "ThreadFamilyRooms" },
+  { migration_id: 10, name: "BehaviorEvents" },
 ];
 
 // indexDefinitions also asks for the event indexes the fork drops, so one left behind fails this.

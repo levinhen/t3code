@@ -113,3 +113,19 @@ it("keeps ArrowUp in the editor after a recalled prompt changes outside the edit
   expect(load).not.toHaveBeenCalled();
   expect(handled).toBe(false);
 });
+
+it("reports a suggestion Tab filled into an empty composer", () => {
+  const { input, applyPromptReplacement } = setup("", false);
+  const onAcceptPromptSuggestion = vi.fn();
+  const onKey = composerCommandKeyHandler({
+    ...input,
+    promptSuggestion: "跑一下测试",
+    onAcceptPromptSuggestion,
+  });
+
+  expect(onKey("Tab", { ...keyEvent("Tab", false), isComposing: false } as KeyboardEvent)).toBe(
+    true,
+  );
+  expect(applyPromptReplacement).toHaveBeenCalledWith(0, 0, "跑一下测试");
+  expect(onAcceptPromptSuggestion).toHaveBeenCalledOnce();
+});

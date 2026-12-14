@@ -257,6 +257,7 @@ import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ProjectNotes from "./project/ProjectNotes.ts";
 import * as AgentLibrary from "./agentLibrary/AgentLibrary.ts";
 import * as TurnTranslation from "./textGeneration/TurnTranslation.ts";
+import * as LocalBehaviorLog from "./telemetry/LocalBehaviorLog.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
@@ -1533,6 +1534,7 @@ export const layerWsRpc = (
       const projectNotes = yield* ProjectNotes.ProjectNotes;
       const agentLibrary = yield* AgentLibrary.AgentLibrary;
       const turnTranslation = yield* TurnTranslation.TurnTranslation;
+      const behaviorLog = yield* LocalBehaviorLog.LocalBehaviorLog;
       const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
       const threadSearch = yield* ThreadSearch.ThreadSearch;
@@ -3281,6 +3283,7 @@ export const layerWsRpc = (
               ),
             ),
         [WS_METHODS.threadsTranslateTurn]: turnTranslation.translate,
+        [WS_METHODS.threadsRecordNextStepActivity]: behaviorLog.recordNextStepActivity,
         [WS_METHODS.serverMachineTranslationUsage]: () => turnTranslation.usage,
         [WS_METHODS.threadsMoveWorkspace]: (input) =>
           threadWorkspace

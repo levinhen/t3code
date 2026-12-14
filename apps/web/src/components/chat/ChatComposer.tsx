@@ -83,7 +83,7 @@ import {
   useState,
 } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   clampCollapsedComposerCursor,
   type ComposerTrigger,
@@ -341,7 +341,7 @@ import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
-import { nextStepForTab, useNextStepsBannerItems } from "./NextStepsCard";
+import { NextStepsCard, nextStepForTab, tabStepIndex } from "./NextStepsCard";
 import { useFreshSessionArmed } from "./freshSessionArms";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
@@ -457,6 +457,8 @@ export interface ChatComposerProps {
   isPreparingWorktree: boolean;
   canSteer: boolean;
   bannerItems: readonly ComposerBannerStackItem[];
+  /** Where the timeline ends, for the card with an agent's next steps; null leaves it out. */
+  nextStepsSlot?: HTMLElement | null;
   resumeCompactionTokens: number | null;
   contextUsedTokens: number | null;
   contextLimitTokens: number | null;
@@ -2696,7 +2698,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const {
     suggestion: promptSuggestion,
     nextSteps: promptNextSteps,
+    runId: promptNextStepsRunId,
     dismiss: dismissPromptSuggestion,
+    recordNextStep,
   } = usePromptSuggestion(environmentId, activeThread, activeThreadRuns);
   // After /clear the next message starts a fresh session that cannot see what the suggestion refers to.
   const freshSessionArmed = useFreshSessionArmed(scopedThreadKey(routeThreadRef));
@@ -2772,6 +2776,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         submitComposer(event, mode, intent, { fromShortcut: true }),
       promptSuggestion: tabPromptSuggestion,
       dismissPromptSuggestion,
+      onAcceptPromptSuggestion: () => {
+        if (offeredNextSteps !== null) recordNextStep("tab", tabStepIndex(offeredNextSteps));
+      },
     })(key, event, isTaskItem);
   };
 
@@ -2971,29 +2978,36 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       ]
     : [];
-  const nextStepBannerItems = useNextStepsBannerItems({
-    steps:
-      offeredNextSteps !== null &&
-      composerSendState.trimmedPrompt.length === 0 &&
-      holdsNoAttachedContext
-        ? offeredNextSteps
-        : null,
-    environmentId,
-    projectId: activeProjectId,
-    taskGroupId: activeTaskGroupId,
-    onSend: (prompt) => {
-      if (promptRef.current.length > 0) return;
-      if (applyPromptReplacementStable(0, 0, prompt)) submitComposerStable();
-    },
-    onDismiss: dismissPromptSuggestion,
-  });
+  const recordNextStepStable = useStableCallback(recordNextStep);
+  const nextStepsCard =
+    props.nextStepsSlot &&
+    offeredNextSteps !== null &&
+    offeredNextSteps.length > 0 &&
+    composerSendState.trimmedPrompt.length === 0 &&
+    holdsNoAttachedContext
+      ? createPortal(
+          <NextStepsCard
+            key={promptNextStepsRunId}
+            steps={offeredNextSteps}
+            environmentId={environmentId}
+            projectId={activeProjectId}
+            taskGroupId={activeTaskGroupId}
+            onSend={(prompt) => {
+              if (promptRef.current.length > 0) return;
+              if (applyPromptReplacementStable(0, 0, prompt)) submitComposerStable();
+            }}
+            onDismiss={dismissPromptSuggestion}
+            onActivity={recordNextStepStable}
+          />,
+          props.nextStepsSlot,
+        )
+      : null;
   const bannerItems: readonly ComposerBannerStackItem[] =
     runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? [...props.bannerItems, ...replyBannerItems, ...nextStepBannerItems]
+      ? [...props.bannerItems, ...replyBannerItems]
       : [
           ...props.bannerItems,
           ...replyBannerItems,
-          ...nextStepBannerItems,
           {
             id: "managed-runtime-mode",
             variant: "warning",
@@ -4561,6 +4575,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           />
         ) : null}
       </div>
+      {nextStepsCard}
     </form>
   );
 });

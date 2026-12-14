@@ -4512,6 +4512,25 @@ export const OrchestrationV2NextStep = Schema.Struct({
 });
 export type OrchestrationV2NextStep = typeof OrchestrationV2NextStep.Type;
 
+/** What the user did with a run's next-steps card, for their own local behavior log. */
+export const NextStepActivity = Schema.Literals([
+  "shown",
+  "sent",
+  "new_thread",
+  "tab",
+  "dismissed",
+]);
+export type NextStepActivity = typeof NextStepActivity.Type;
+
+export const NextStepActivityInput = Schema.Struct({
+  threadId: ThreadId,
+  runId: RunId,
+  activity: NextStepActivity,
+  /** The step's position on the card, for the activities that pick one. */
+  step: Schema.optionalKey(NonNegativeInt),
+});
+export type NextStepActivityInput = typeof NextStepActivityInput.Type;
+
 /** Unpersisted predicted next prompt for the run that produced it; null when there is none. */
 export const OrchestrationV2PromptSuggestion = Schema.NullOr(
   Schema.Struct({

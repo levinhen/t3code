@@ -51,6 +51,7 @@ import * as ThreadLaunchService from "../../orchestration-v2/ThreadLaunchService
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
+import * as LocalBehaviorLog from "../../telemetry/LocalBehaviorLog.ts";
 import type * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadSearch from "../../orchestration-v2/ThreadSearch.ts";
 import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
@@ -474,6 +475,7 @@ it.effect.each([
   ({ activeRunId, offered }) =>
     Effect.gen(function* () {
       const offers: Array<unknown> = [];
+      const recorded: Array<LocalBehaviorLog.BehaviorEvent> = [];
       const result = yield* Effect.gen(function* () {
         const server = yield* McpServer.McpServer;
         return yield* server
@@ -504,7 +506,12 @@ it.effect.each([
             ),
             Layer.provide(
               Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
-                offerNextSteps: (input) => Effect.sync(() => void offers.push(input)),
+                offerNextSteps: (input) => Effect.sync(() => offers.push(input) > 0),
+              }),
+            ),
+            Layer.provide(
+              Layer.mock(LocalBehaviorLog.LocalBehaviorLog)({
+                record: (event) => Effect.sync(() => void recorded.push(event)),
               }),
             ),
           ),
@@ -522,6 +529,23 @@ it.effect.each([
                   { prompt: "做吧", newThread: false },
                   { prompt: "部署", newThread: true },
                 ],
+              },
+            ]
+          : [],
+      );
+      expect(recorded).toEqual(
+        offered
+          ? [
+              {
+                event: "next_steps.offered",
+                threadId,
+                runId: activeRunId,
+                data: expect.objectContaining({
+                  steps: [
+                    { prompt: "做吧", newThread: false },
+                    { prompt: "部署", newThread: true },
+                  ],
+                }),
               },
             ]
           : [],

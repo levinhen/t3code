@@ -243,6 +243,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.projectsCreateFromThread]: "orchestration",
   [WS_METHODS.threadsMoveWorkspace]: "orchestration",
   [WS_METHODS.threadsTranslateTurn]: "orchestration",
+  [WS_METHODS.threadsRecordNextStepActivity]: "orchestration",
   [WS_METHODS.serverMachineTranslationUsage]: "server",
   [WS_METHODS.shellOpenInEditor]: "workspace",
   [WS_METHODS.filesystemBrowse]: "workspace",
