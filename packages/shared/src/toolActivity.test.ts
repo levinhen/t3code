@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { classifyToolActivity, dynamicToolSurface, mergeToolActivityData } from "./toolActivity.ts";
+import {
+  classifyToolActivity,
+  dynamicToolSurface,
+  dynamicToolTitle,
+  mergeToolActivityData,
+} from "./toolActivity.ts";
 
 describe("toolActivity", () => {
   it("classifies from kind and toolName without sniffing titles", () => {
@@ -44,5 +49,36 @@ describe("toolActivity", () => {
       expect(dynamicToolSurface(name, { code: "await fs.readFile(path);" })).toBeUndefined();
     }
     expect(dynamicToolSurface("github.js", { code: "await sky.click(app);" })).toBeUndefined();
+  });
+
+  it("names the operation a shared-tool call runs, whatever the provider calls the tool", () => {
+    const query = { operation: "ci.log", arguments: { argv: ["oci-1", "-p", "001"] } };
+    for (const name of [
+      "t3-code.t3_shared_query",
+      "mcp__t3-code__t3_shared_query",
+      "Run mcp_t3-code_t3_shared_query",
+      "t3_shared_query",
+    ]) {
+      expect(dynamicToolTitle(name, query)).toBe("Shared query: ci.log");
+    }
+    expect(
+      dynamicToolTitle("mcp__t3-code__t3_shared_action", {
+        operation: "remote.action",
+        arguments: { server: "gongfeng-write", tool: "reply_merge_request_note", params: {} },
+        reason: "reply",
+      }),
+    ).toBe("Shared action: remote.action · gongfeng-write/reply_merge_request_note");
+    expect(
+      dynamicToolTitle("t3-code.t3_shared_query", {
+        operation: "remote.list",
+        arguments: { server: "tapd" },
+      }),
+    ).toBe("Shared query: remote.list · tapd");
+    expect(dynamicToolTitle("t3-code.t3_shared_tools", { query: "工蜂  创建 MR" })).toBe(
+      "Shared tool catalog: 工蜂 创建 MR",
+    );
+    expect(dynamicToolTitle("t3-code.t3_shared_tools", {})).toBe("Shared tool catalog");
+    expect(dynamicToolTitle("t3-code.t3_shared_query", {})).toBe("Shared query");
+    expect(dynamicToolTitle("other.t3_shared_query", { operation: "ci.log" })).toBeUndefined();
   });
 });

@@ -13885,6 +13885,27 @@
   "5ce2e1997e265e92": "Ten link wskazuje pull request, którego T3 Code nie może odczytać.",
   "7e2a2a42f64ae9aa": "Ten link nie ma promptu.",
   "a1c2c8fb58478ef7": "Ten link wskazuje repozytorium, którego T3 Code nie może odczytać.",
+  "3671833b26275c3f": "Shared tool catalog",
+  "ed4c2e7b05794b44": "Shared query",
+  "9bfa22fe4aed9602": "Shared action",
+  "f37160c964ef34a8": [
+    "Shared tool catalog: ",
+    [
+      "detail"
+    ]
+  ],
+  "94458bb5e39612e8": [
+    "Shared query: ",
+    [
+      "detail"
+    ]
+  ],
+  "8eb03479a3a555a1": [
+    "Shared action: ",
+    [
+      "detail"
+    ]
+  ],
   "f6dd82054d2c8b75": [
     "Po zatrzymaniu ",
     [

@@ -33,6 +33,7 @@ import {
   liveAnswerPreview,
   deriveMessagesTimelineRowsWithState,
   isTimelineMinimapTurnVisible,
+  liveWorkEntryLabel,
   resolveAssistantMessageCopyState,
   resolveTimelineMinimapHitStrip,
   type MessagesTimelineRow,
@@ -320,6 +321,36 @@ describe("deriveMessagesTimelineRows", () => {
       toolSurface: "computer",
       toolSource: { key: "computer-use", kind: "computer" },
     });
+  });
+
+  it("labels a shared-tool call with its operation instead of the stored tool title", () => {
+    const fixture = makeStreamingTimelineFixture();
+    const source = fixture.visibleTurnItems.find((row) => row.item.type === "dynamic_tool")!;
+    if (source.item.type !== "dynamic_tool") throw new Error("Expected tool fixture");
+    const item = {
+      ...source.item,
+      type: "dynamic_tool" as const,
+      status: "running" as const,
+      title: "t3 shared query",
+      toolName: "t3-code.t3_shared_query",
+      toolSource: { key: "mcp:t3-code", name: "t3 code", kind: "integration" as const },
+      input: {
+        operation: "remote.query",
+        arguments: { server: "tapd", tool: "tapd_id_get", params: { short_id: 1 } },
+      },
+    };
+    const entries = deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems: [{ ...source, item }],
+      optimisticMessages: [],
+    });
+    const entry = entries.find((row) => row.kind === "work");
+    if (entry?.kind !== "work") throw new Error("Expected work entry");
+    expect(workEntryDisplayLabel(entry.entry, undefined)).toBe(
+      "Shared query: remote.query · tapd/tapd_id_get",
+    );
+    expect(liveWorkEntryLabel(entry.entry, undefined, true)).toBe(
+      "Shared query: remote.query · tapd/tapd_id_get",
+    );
   });
 
   it.each(["waiting", "completed"] as const)(

@@ -1,6 +1,7 @@
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import { sharedLocalToolTitle } from "./sharedLocalToolsCopy.ts";
 import { describeDynamicToolTitle, searchToolLabelParts } from "./toolActivity.ts";
 
 /** @public */
@@ -22,6 +23,8 @@ export function dynamicToolTitle(
       return resolve(msg("Run JavaScript"));
     case "skill":
       return resolve(msg`Skill: ${{ name: title.name }}`);
+    case "shared-local":
+      return sharedLocalToolTitle(title, resolve);
   }
 }
 

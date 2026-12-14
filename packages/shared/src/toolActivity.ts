@@ -1,5 +1,11 @@
 import type { OrchestrationV2Notification, ToolLifecycleItemType } from "@t3tools/contracts";
 
+import {
+  sharedLocalToolCall,
+  sharedLocalToolTitle,
+  type SharedLocalToolCall,
+} from "./sharedLocalTools.ts";
+
 export function truncatedCommandNotificationPrefix(
   notification: Pick<OrchestrationV2Notification, "source" | "summary">,
 ): string | undefined {
@@ -58,7 +64,8 @@ export type DynamicToolTitle =
   | { readonly kind: "title"; readonly title: string }
   | { readonly kind: "computer-use" }
   | { readonly kind: "run-javascript" }
-  | { readonly kind: "skill"; readonly name: string };
+  | { readonly kind: "skill"; readonly name: string }
+  | ({ readonly kind: "shared-local" } & SharedLocalToolCall);
 
 export function describeDynamicToolTitle(
   toolName: string | null | undefined,
@@ -77,6 +84,8 @@ export function describeDynamicToolTitle(
       ? { kind: "computer-use" }
       : { kind: "run-javascript" };
   }
+  const shared = sharedLocalToolCall(toolName, input);
+  if (shared !== undefined) return { kind: "shared-local", ...shared };
   const skill = claudeSkillInvocation(toolName, input);
   return skill === undefined ? undefined : { kind: "skill", name: skill.name };
 }
@@ -98,6 +107,8 @@ export function dynamicToolTitle(
       return "Run JavaScript";
     case "skill":
       return `Skill: ${title.name}`;
+    case "shared-local":
+      return sharedLocalToolTitle(title);
   }
 }
 

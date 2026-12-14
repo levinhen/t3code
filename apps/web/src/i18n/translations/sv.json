@@ -10204,6 +10204,27 @@
   "5ce2e1997e265e92": "Den här länken pekar på en pull request som T3 Code inte kan läsa.",
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
   "a1c2c8fb58478ef7": "Den här länken pekar på ett repo som T3 Code inte kan läsa.",
+  "3671833b26275c3f": "Shared tool catalog",
+  "ed4c2e7b05794b44": "Shared query",
+  "9bfa22fe4aed9602": "Shared action",
+  "f37160c964ef34a8": [
+    "Shared tool catalog: ",
+    [
+      "detail"
+    ]
+  ],
+  "94458bb5e39612e8": [
+    "Shared query: ",
+    [
+      "detail"
+    ]
+  ],
+  "8eb03479a3a555a1": [
+    "Shared action: ",
+    [
+      "detail"
+    ]
+  ],
   "f6dd82054d2c8b75": [
     "När du stoppar skickar ",
     [
