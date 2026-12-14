@@ -50,6 +50,7 @@ import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapter
 import * as ThreadLaunchService from "../../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
+import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
 import type * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadSearch from "../../orchestration-v2/ThreadSearch.ts";
 import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
@@ -463,6 +464,47 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
       ),
     ),
   ),
+);
+
+it.effect.each([
+  { turn: "running", activeRunId: RunId.make("run:mcp-test"), offered: true },
+  { turn: "finished", activeRunId: null, offered: false },
+])(
+  "suggest_reply offers its reply only during the caller's turn: $turn",
+  ({ activeRunId, offered }) =>
+    Effect.gen(function* () {
+      const offers: Array<unknown> = [];
+      const result = yield* Effect.gen(function* () {
+        const server = yield* McpServer.McpServer;
+        return yield* server
+          .callTool({ name: "suggest_reply", arguments: { reply: " 做吧 " } })
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+            Effect.provideService(McpSchema.McpServerClient, client),
+          );
+      }).pipe(
+        Effect.provide(
+          McpHttpServer.layerMessageToolkit.pipe(
+            Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+            Layer.provideMerge(McpProviderSessions.layer),
+            Layer.provide(
+              Layer.mock(ThreadManagement.ThreadManagementService)({
+                getThreadShell: (id) =>
+                  Effect.succeed(McpToolAccessTestkit.liveThreadShell(id, { activeRunId })),
+              }),
+            ),
+            Layer.provide(
+              Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+                offerReplySuggestion: (input) => Effect.sync(() => void offers.push(input)),
+              }),
+            ),
+          ),
+        ),
+      );
+
+      expect(result.isError === true).toBe(!offered);
+      expect(offers).toEqual(offered ? [{ threadId, runId: activeRunId, text: "做吧" }] : []);
+    }),
 );
 
 it.effect("records only failed calls of tools that hand off no work", () => {

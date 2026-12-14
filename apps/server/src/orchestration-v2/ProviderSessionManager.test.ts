@@ -3766,6 +3766,67 @@ it.effect(
     }),
 );
 
+it.effect.each([
+  { enabled: true, served: ["做吧", "next run"] },
+  { enabled: false, served: ["add tests", "next run"] },
+])(
+  "ProviderSessionManagerV2 serves an agent's suggested reply over the provider's prediction for its run: $enabled",
+  ({ enabled, served }) =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-provider-session-manager-reply-suggestion");
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+        const queue = (yield* Ref.get(state)).eventQueues.get(String(providerSessionId));
+        const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
+        const nextRunId = idAllocator.derive.run({ threadId, ordinal: 2 });
+        const predict = (text: string, run: typeof runId) =>
+          Queue.offer(queue!, {
+            type: "prompt_suggestion.updated",
+            driver: CODEX_DRIVER,
+            threadId,
+            runId: run,
+            text,
+          });
+        const received = yield* Queue.unbounded<OrchestrationV2PromptSuggestion>();
+        yield* manager.subscribePromptSuggestion(threadId).pipe(
+          Stream.runForEach((suggestion) => Queue.offer(received, suggestion)),
+          Effect.forkScoped,
+        );
+        assert.isNull(yield* Queue.take(received));
+
+        yield* manager.offerReplySuggestion({ threadId, runId, text: "做吧" });
+        yield* predict("add tests", runId);
+        yield* predict("next run", nextRunId);
+
+        const texts = [(yield* Queue.take(received))?.text, (yield* Queue.take(received))?.text];
+        assert.deepEqual(texts, served);
+      });
+
+      yield* effect.pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 1_000,
+            serverSettingsLayer: ServerSettings.layerTest({ replySuggestionsEnabled: enabled }),
+          }),
+        ),
+      );
+    }),
+);
+
 const openSessionWithBackgroundCommand = (fixtureName: string) =>
   Effect.gen(function* () {
     const eventSink = yield* EventSink.EventSinkV2;

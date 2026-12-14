@@ -339,6 +339,12 @@ export interface ProviderSessionManagerV2Shape {
   readonly subscribePromptSuggestion: (
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
+  /** The reply an agent expects for its run (`suggest_reply`); a provider prediction for that run does not replace it. */
+  readonly offerReplySuggestion: (input: {
+    readonly threadId: ThreadId;
+    readonly runId: RunId;
+    readonly text: string;
+  }) => Effect.Effect<void>;
 }
 
 export class ProviderSessionManagerV2 extends Context.Service<
@@ -534,6 +540,13 @@ export const layerWithOptions = (
       const promptSuggestionStore = yield* SubscriptionRef.make<
         ReadonlyMap<ThreadId, NonNullable<OrchestrationV2PromptSuggestion>>
       >(new Map());
+      const agentSuggestedRunByThread = new Map<ThreadId, RunId>();
+      const replySuggestionsEnabled = Option.isNone(serverSettings)
+        ? Effect.succeed(false)
+        : serverSettings.value.getSettings.pipe(
+            Effect.map((settings) => settings.replySuggestionsEnabled),
+            Effect.orElseSucceed(() => false),
+          );
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -3209,6 +3222,9 @@ export const layerWithOptions = (
             }
             if (nativeEvent.type === "prompt_suggestion.updated") {
               return SubscriptionRef.update(promptSuggestionStore, (current) => {
+                if (agentSuggestedRunByThread.get(nativeEvent.threadId) === nativeEvent.runId) {
+                  return current;
+                }
                 const next = new Map(current);
                 next.delete(nativeEvent.threadId);
                 next.set(nativeEvent.threadId, {
@@ -4018,6 +4034,27 @@ export const layerWithOptions = (
             ),
             Stream.changes,
           ),
+        offerReplySuggestion: Effect.fn("ProviderSessionManagerV2.offerReplySuggestion")(
+          function* (input) {
+            if (!(yield* replySuggestionsEnabled)) return;
+            agentSuggestedRunByThread.delete(input.threadId);
+            agentSuggestedRunByThread.set(input.threadId, input.runId);
+            for (const threadId of agentSuggestedRunByThread.keys()) {
+              if (agentSuggestedRunByThread.size <= MAX_PROMPT_SUGGESTIONS) break;
+              agentSuggestedRunByThread.delete(threadId);
+            }
+            yield* SubscriptionRef.update(promptSuggestionStore, (current) => {
+              const next = new Map(current);
+              next.delete(input.threadId);
+              next.set(input.threadId, { runId: input.runId, text: input.text });
+              for (const threadId of next.keys()) {
+                if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
+                next.delete(threadId);
+              }
+              return next;
+            });
+          },
+        ),
       } satisfies ProviderSessionManagerV2Shape);
     }),
   );

@@ -863,6 +863,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("composer rich text tiptap bold italic markdown styled wysiwyg")],
   },
   {
+    id: "reply-suggestions",
+    title: msg("Suggested replies"),
+    to: "/settings/chat",
+    scope: "environment",
+    searchTerms: [msg("quick reply go ahead confirm agent question tab suggestion")],
+  },
+  {
     id: "composer-effects",
     title: msg("Composer effects"),
     to: "/settings/chat",

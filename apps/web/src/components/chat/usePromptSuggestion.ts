@@ -65,8 +65,12 @@ export function usePromptSuggestion(
   thread: Thread | undefined,
   runs: ReadonlyArray<OrchestrationV2Run>,
 ): { readonly suggestion: string | null; readonly dismiss: () => void } {
-  // Older servers decode the missing setting as false, so true also proves the method exists.
-  const enabled = useServerConfigs().get(environmentId)?.settings.promptSuggestionsEnabled === true;
+  // A server too old for the method decodes promptSuggestionsEnabled as false but
+  // replySuggestionsEnabled as true; its failed subscription leaves `data` null.
+  const serverSettings = useServerConfigs().get(environmentId)?.settings;
+  const enabled =
+    serverSettings?.promptSuggestionsEnabled === true ||
+    serverSettings?.replySuggestionsEnabled === true;
   // Suggestions target keyboard and mouse setups, so skip devices with no mouse or trackpad at all.
   const hasFinePointer = useMediaQuery("(any-pointer: fine)");
   const { data } = useEnvironmentQuery(

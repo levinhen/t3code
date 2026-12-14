@@ -1369,6 +1369,7 @@ export function ChatSettingsPanel() {
             />
           }
         />
+        <ReplySuggestionsRow />
         <SettingsRow
           {...setting("send-shortcut")}
           description={gt`Choose when Enter sends a prompt or inserts a new line`}
@@ -1985,6 +1986,31 @@ function ScopedCompactIdleThreadsRow() {
             ))}
           </SelectPopup>
         </Select>
+      }
+    />
+  );
+}
+
+function ReplySuggestionsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("reply-suggestions")}
+      settingKeys={["replySuggestionsEnabled"]}
+      description={gt`When an agent ends a turn asking whether to go ahead, it can offer the reply it expects. It shows in the empty composer, and Tab uses it.`}
+      control={
+        <ScopedSwitch
+          settingKeys={["replySuggestionsEnabled"]}
+          checked={settings.replySuggestionsEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ replySuggestionsEnabled: Boolean(checked) })
+          }
+          aria-label={gt`Suggested replies`}
+        />
       }
     />
   );
