@@ -1790,7 +1790,7 @@ describe("extractMcpToolCallIdentity", () => {
           rawInput: {
             server: "t3-code",
             tool: "tool_call",
-            arguments: { name: "t3_thread_read", arguments: { threadId: "thread-1" } },
+            arguments: { name: "t3_thread_read", arguments: '{"threadId":"thread-1"}' },
           },
           _meta: { is_mcp_tool_call: true },
         }),

@@ -111,6 +111,8 @@ describe("T3 device instructions", () => {
     });
     assert.include(withProxy, "including `t3_dispatch`");
     assert.include(withProxy, "tool_call({ name, arguments })");
+    assert.include(withProxy, "each `tasks` item as a JSON string");
+    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "as a JSON string");
     assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
   });
 });

@@ -2733,10 +2733,25 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         (yield* proxying.call("tool_call", { name: "schedule_task", arguments: {} })).result
           ?.structuredContent,
       ).toEqual({ ok: true });
+      const fromJson = yield* proxying.call("tool_call", {
+        name: "preview_open",
+        arguments: JSON.stringify({ url: "https://example.com" }),
+      });
+      expect(fromJson.result?.structuredContent).toEqual({ ok: true });
+      const misplaced = yield* proxying.call("tool_call", { operation: "ci.list", arguments: {} });
+      expect(misplaced.error?.message).toContain('name:"t3_shared_query"');
+      expect(misplaced.error?.message).toContain("arguments:{operation, arguments}");
+      expect((yield* proxying.call("tool_call", {})).error?.message).toBe("name is required.");
+      for (const args of ["{", "[]", "null", "true", "42", '"{}"', null, [], false]) {
+        const invalid = yield* proxying.call("tool_call", {
+          name: "preview_open",
+          arguments: args,
+        });
+        expect(invalid.error?.message).toBe("arguments must be a JSON object.");
+      }
       // Core tools such as t3_dispatch also work through tool_call if the agent evicts them.
       expect(
-        (yield* proxying.call("tool_call", { name: "t3_dispatch", arguments: {} })).result
-          ?.structuredContent,
+        (yield* proxying.call("tool_call", { name: "t3_dispatch" })).result?.structuredContent,
       ).toEqual({ ok: true });
       const imageCall = yield* proxying.call("tool_call", {
         name: "device_screenshot",
@@ -2752,12 +2767,14 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         arguments: {},
       });
       expect(blockedDisabled.error?.message).toContain("Tool 'disabled_secret' not found");
-      const badArgs = yield* proxying.call("tool_call", {
-        name: "preview_open",
-        arguments: { url: 123 },
-      });
-      expect(badArgs.result?.isError).toBe(true);
-      expect(badArgs.result?.content?.[0]?.text).toContain("Expected inputSchema:");
+      for (const args of [{ url: 123 }, JSON.stringify({ url: 123 })]) {
+        const badArgs = yield* proxying.call("tool_call", {
+          name: "preview_open",
+          arguments: args,
+        });
+        expect(badArgs.result?.isError).toBe(true);
+        expect(badArgs.result?.content?.[0]?.text).toContain("Expected inputSchema:");
+      }
       expect(yield* other.listed).toEqual([
         "device_close",
         "device_list",

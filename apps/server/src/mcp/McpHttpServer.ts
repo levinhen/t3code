@@ -72,6 +72,7 @@ import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
   MCP_TOOL_EXPOSURE_HEADER,
+  parseMcpToolCallArguments,
   parseMcpToolExposureMode,
 } from "@t3tools/provider-core/server/mcpSession";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
@@ -1852,24 +1853,22 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
             }),
           );
         }
-        const record =
-          typeof payload === "object" && payload !== null && !Array.isArray(payload)
-            ? (payload as Record<string, unknown>)
-            : undefined;
+        const record = Predicate.isObject(payload) ? payload : undefined;
         const name = typeof record?.name === "string" ? record.name.trim() : "";
         if (name.length === 0) {
-          return Effect.fail(new McpSchema.InvalidParams({ message: "name is required." }));
+          const message =
+            record?.operation !== undefined
+              ? 'tool_call requires a name. For a read-only shared operation use tool_call({name:"t3_shared_query", arguments:{operation, arguments}}).'
+              : "name is required.";
+          return Effect.fail(new McpSchema.InvalidParams({ message }));
         }
         if (name === McpToolExposure.TOOL_CALL || name === McpToolExposure.TOOL_SEARCH) {
           return Effect.fail(
             new McpSchema.InvalidParams({ message: `Cannot invoke '${name}' via tool_call.` }),
           );
         }
-        const rawArgs = record?.arguments;
-        if (
-          rawArgs !== undefined &&
-          (typeof rawArgs !== "object" || rawArgs === null || Array.isArray(rawArgs))
-        ) {
+        const args = parseMcpToolCallArguments(record?.arguments);
+        if (args === undefined) {
           return Effect.fail(
             new McpSchema.InvalidParams({ message: "arguments must be a JSON object." }),
           );
@@ -1892,7 +1891,7 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
         return server
           .callTool({
             name,
-            arguments: (rawArgs as Record<string, unknown> | undefined) ?? {},
+            arguments: args,
           })
           .pipe(
             Effect.provideService(McpSchema.McpServerClient, client),

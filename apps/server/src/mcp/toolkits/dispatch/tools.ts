@@ -100,11 +100,12 @@ export const DispatchItem = Schema.Struct({
 export type DispatchItem = typeof DispatchItem.Type;
 
 export const DispatchInput = Schema.Struct({
-  // Some providers send a nested object as JSON text.
-  tasks: Schema.Array(Schema.Union([DispatchItem, Schema.fromJsonString(DispatchItem)])).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(20),
-  ),
+  tasks: Schema.Array(
+    Schema.Union([DispatchItem, Schema.fromJsonString(DispatchItem)]).annotate({
+      message:
+        "Expected a task object. Retry with the same clientRequestId and encode each item as a JSON string inside the tasks array.",
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
   // Room for the `#<index>` each item's own key adds.
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId.check(Schema.isMaxLength(252))),
 });

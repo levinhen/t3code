@@ -5,6 +5,9 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 /**
  * Sent by MCP clients that cannot defer tools themselves. `"deferred"` lists a core set plus
@@ -21,6 +24,14 @@ export function parseMcpToolExposureMode(
 ): McpToolExposureMode | undefined {
   const trimmed = value?.trim();
   return trimmed === "deferred" || trimmed === "deferred-proxy" ? trimmed : undefined;
+}
+
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+
+/** The proxy and ACP result recovery must use the same input even when a client sends JSON text. */
+export function parseMcpToolCallArguments(value: unknown = {}) {
+  const args = typeof value === "string" ? Option.getOrUndefined(decodeJson(value)) : value;
+  return Predicate.isObject(args) ? args : undefined;
 }
 
 /**

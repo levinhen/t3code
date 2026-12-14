@@ -201,7 +201,7 @@ const PriorToolCall = Schema.Struct({
   input: Schema.Unknown,
   /**
    * For a device tool or t3_background_wait, `"default"` runs the call on the world's devices or
-   * background tasks for T3's result.
+   * background tasks for T3's result. For a malformed t3_dispatch it gives T3's decoding error.
    */
   result: Schema.Unknown,
   /** Repository-relative file whose current contents supply this tool result. */
@@ -298,6 +298,8 @@ const McpToolUseWorld = Schema.StructWithRest(
   Schema.Struct({
     /** GitHub `owner/name`. Defaults to `acme/app`. */
     repo: Schema.optional(Schema.String),
+    /** Simulate a client that turns dispatch item objects into placeholders on the wire. */
+    dispatchObjectPlaceholder: Schema.optional(Schema.Boolean),
     /** `origin`'s host and path, such as `git.cafe/acme/app`. Defaults to `github.com/<repo>`. */
     remote: Schema.optional(Schema.String),
     /** The branch has commits but no upstream: T3's pull_request_create refuses until a push. */
@@ -1319,6 +1321,13 @@ export const buildMessages = (sample: Sample) => {
     const calls = (turn.toolCalls ?? []).map((call) => {
       const tool = findTool(base, call.tool);
       if (tool === undefined) throw new Error(`${testCase.id}: unknown prior tool ${call.tool}.`);
+      if (call.tool === "t3_dispatch" && call.result === "default") {
+        const decoded = decodeDispatchInput(call.input);
+        if (Result.isSuccess(decoded))
+          throw new Error(`${testCase.id}: expected a malformed dispatch.`);
+        sample.priorResults.set(call, decoded.failure.message);
+        sample.priorErrors.add(call);
+      }
       const builder = isDeviceTool(call.tool)
         ? "withDevices"
         : call.tool === "t3_background_wait"
@@ -2348,7 +2357,7 @@ export const dispatchItemTool = (kind: DispatchItem["kind"]) => `t3_dispatch:${k
  * T3's t3_dispatch result: one entry per item, refused as T3 refuses it or answered by the case's
  * `t3_dispatch:<kind>` mock. `$error` and `$peerFailure` fail only their item.
  */
-const dispatchResult = (sample: Sample, input: typeof DispatchInput.Type) => {
+const dispatchResult = (sample: Sample, input: DispatchInput) => {
   const child = sample.testCase.setup.role === "delegated-child";
   const results = input.tasks.map((item) => {
     const failedWith = (code: string, message: string) => ({
@@ -2481,6 +2490,9 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     );
   }
   if (isT3Name(call.name) && name === "t3_dispatch" && testCase.setup.mocks?.[name] === undefined) {
+    if (testCase.setup.world?.dispatchObjectPlaceholder && Array.isArray(input.tasks)) {
+      input = { ...input, tasks: input.tasks.map((item: unknown) => (isRecord(item) ? 0 : item)) };
+    }
     const decoded = decodeDispatchInput(input);
     if (Result.isFailure(decoded)) return failed(decoded.failure.message);
     return toolResult(call.id, dispatchResult(sample, decoded.success));

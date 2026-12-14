@@ -6,6 +6,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpSchemaV1 from "effect-acp/schema-v1";
+import { parseMcpToolCallArguments } from "@t3tools/provider-core/server/mcpSession";
 import {
   deriveToolActivityPresentation,
   mergeToolActivityData,
@@ -1170,11 +1171,10 @@ function unwrapT3ToolCallProxy(
   ) {
     return identity;
   }
-  const delegatedInput = isRecord(innerRaw?.arguments) ? innerRaw.arguments : {};
   return {
     server: "t3-code",
     tool: delegated,
-    input: delegatedInput,
+    input: parseMcpToolCallArguments(innerRaw?.arguments) ?? {},
   };
 }
 

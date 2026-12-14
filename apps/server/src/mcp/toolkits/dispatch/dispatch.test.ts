@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import * as TaskGroupStore from "../../../orchestration-v2/TaskGroupStore.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -21,7 +22,7 @@ import {
   runDispatch,
   type SubParams,
 } from "./dispatch.ts";
-import type { DispatchInput, DispatchItem, DispatchResult } from "./tools.ts";
+import { DispatchInput, type DispatchItem, type DispatchResult } from "./tools.ts";
 
 const HERE = EnvironmentId.make("environment-here");
 const scope: McpInvocationContext.McpInvocationScope = {
@@ -143,6 +144,20 @@ const errorOf = (result: DispatchResult["results"][number]) =>
   "error" in result ? result.error : undefined;
 
 describe("t3_dispatch", () => {
+  it("guides a retry when a client replaces a task object with a placeholder", () => {
+    const decode = Schema.decodeUnknownSync(Schema.toCodecJson(DispatchInput));
+    const review = sub("Review the diff.", { target: { model: "reviewer" } });
+    for (const placeholder of [0, null, true]) {
+      expect(() => decode({ tasks: [review, placeholder] })).toThrow(
+        /JSON string.*\n.*\["tasks"\]\[1\]/,
+      );
+    }
+    expect(() => decode({ tasks: ["PLACEHOLDER"] })).toThrow(/JSON string/);
+    expect(() => decode({ tasks: ['{"kind":"unknown"}'] })).toThrow(/\["kind"\]/);
+    const docs = main("Docs");
+    expect(decode({ tasks: [JSON.stringify(review), docs] })).toEqual({ tasks: [review, docs] });
+  });
+
   it.effect("runs each item as its kind, in order, with only that kind's fields", () =>
     Effect.gen(function* () {
       const { ports, subs, mains } = fakes();

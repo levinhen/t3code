@@ -483,8 +483,8 @@ it.effect("answers each t3_dispatch item with its kind's result, refusal or mock
       maxSteps: 6,
       shellModel: "claude-haiku-5-5",
     } as const;
-    const dispatch = (input: Record<string, unknown>) =>
-      answerToolCall(sample, config, {
+    const dispatch = (input: Record<string, unknown>, session = sample) =>
+      answerToolCall(session, config, {
         type: "tool_use",
         id: "d",
         name: "mcp__t3-code__t3_dispatch",
@@ -523,7 +523,27 @@ it.effect("answers each t3_dispatch item with its kind's result, refusal or mock
     assert.include(results[2]?.link, "t3-thread://");
     assert.equal(results[2]?.taskGroupId, "group-1");
     assert.isTrue((yield* dispatch({ tasks: [] })).is_error);
-  }),
+
+    const prior = { tool: "t3_dispatch", input: { tasks: [0] }, result: "default" };
+    const lossy = makeSample(
+      {
+        ...childCase,
+        setup: {
+          role: "top",
+          world: { dispatchObjectPlaceholder: true },
+          priorTurns: [{ role: "assistant", toolCalls: [prior] }],
+        },
+        prompt: "",
+      },
+      base,
+    );
+    const replay = buildMessages(lossy).at(-1)?.content.at(-1);
+    const item = { kind: "sub", task: "Review" };
+    const lost = yield* dispatch({ tasks: [item] }, lossy);
+    assert.isTrue(lost.is_error);
+    assert.deepInclude(replay, { is_error: true, content: lost.content });
+    assert.isNotTrue((yield* dispatch({ tasks: [JSON.stringify(item)] }, lossy)).is_error);
+  }).pipe(Effect.provide(FetchHttpClient.layer)),
 );
 
 it("runs code-mode calls without exposing host capabilities, including after await", async () => {
