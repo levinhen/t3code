@@ -1,4 +1,9 @@
-import type { EnvironmentId, OrchestrationV2Run, RunId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  OrchestrationV2NextStep,
+  OrchestrationV2Run,
+  RunId,
+} from "@t3tools/contracts";
 import { useSyncExternalStore } from "react";
 
 import type { Thread } from "../../types";
@@ -64,13 +69,18 @@ export function usePromptSuggestion(
   environmentId: EnvironmentId,
   thread: Thread | undefined,
   runs: ReadonlyArray<OrchestrationV2Run>,
-): { readonly suggestion: string | null; readonly dismiss: () => void } {
+): {
+  readonly suggestion: string | null;
+  /** Steps an agent offered for the run, shown on a card; `suggestion` is then the first one. */
+  readonly nextSteps: ReadonlyArray<OrchestrationV2NextStep> | null;
+  readonly dismiss: () => void;
+} {
   // A server too old for the method decodes promptSuggestionsEnabled as false but
-  // replySuggestionsEnabled as true; its failed subscription leaves `data` null.
+  // nextStepSuggestionsEnabled as true; its failed subscription leaves `data` null.
   const serverSettings = useServerConfigs().get(environmentId)?.settings;
   const enabled =
     serverSettings?.promptSuggestionsEnabled === true ||
-    serverSettings?.replySuggestionsEnabled === true;
+    serverSettings?.nextStepSuggestionsEnabled === true;
   // Suggestions target keyboard and mouse setups, so skip devices with no mouse or trackpad at all.
   const hasFinePointer = useMediaQuery("(any-pointer: fine)");
   const { data } = useEnvironmentQuery(
@@ -84,9 +94,11 @@ export function usePromptSuggestion(
   );
   const dismissed = useSyncExternalStore(subscribeDismissed, readDismissed);
   const offered = offeredPromptSuggestion(data, thread?.latestRun, runs);
+  const shown =
+    offered && !dismissed.has(dismissKey(environmentId, offered.runId)) ? offered : null;
   return {
-    suggestion:
-      offered && !dismissed.has(dismissKey(environmentId, offered.runId)) ? offered.text : null,
+    suggestion: shown?.text ?? null,
+    nextSteps: shown?.nextSteps ?? null,
     dismiss: () => {
       if (offered === null) return;
       dismissedKeys = new Set(dismissedKeys).add(dismissKey(environmentId, offered.runId));

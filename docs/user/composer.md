@@ -99,9 +99,9 @@ Enable **Settings → Labs → Suggest next prompt** (web and desktop) to show a
 - Each suggestion uses one cached request against your plan's usage. Claude skips suggestions on the first turn and near usage limits.
 - Codex requires CLI version 0.165+ (update in **Settings → Providers**). Open Claude threads pick up the setting after restarting.
 
-## Suggested replies
+## Suggested next steps
 
-When an agent ends a turn asking whether to go ahead with one next step, it can suggest the reply it expects, such as "Go ahead". The reply shows in the empty composer the same way as a suggested next prompt: press `Tab` to accept it or `Escape` to dismiss it. This works with every provider. Turn it off in **Settings → Chat → Suggested replies**.
+When a turn ends with a clear next step, such as going ahead with what the agent proposed, the agent can offer up to three steps on a card above the empty composer. Click a step to send it. A step marked **New thread** opens a new thread with the step in its composer instead. `Tab` fills in the first step so you can edit it first, and `Escape` dismisses the card. This works with every provider. Turn it off in **Settings → Chat → Suggested next steps**.
 
 ## Edit an earlier prompt
 

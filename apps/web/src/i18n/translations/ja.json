@@ -15474,6 +15474,22 @@
   "893bb44a7b9c9094": "更新",
   "9c1ae7fa9c9b2d0d": "以前のステップは表示されていません。",
   "19074843c7d134dc": "トランスクリプトはまだありません。",
+  "aeb981d8559be27f": "Next step",
+  "fb2d5977fa6e2ee3": "Next steps",
+  "fd2945f89fe0f330": "Dismiss suggested next steps",
+  "00a269537268119c": "Suggested next steps",
+  "5efa72afd597c46b": [
+    "Start in a new thread: ",
+    [
+      "prompt"
+    ]
+  ],
+  "f6d87f29ca67670b": [
+    "Send: ",
+    [
+      "prompt"
+    ]
+  ],
   "fa0f26ad5ff3153c": "開く",
   "e305f798ec528d2f": [
     [
@@ -29072,8 +29088,7 @@
   "04f0afcb696860e0": "自動で開くパネルをデフォルトにリセット",
   "d0f59e3bd18a620a": "200,000 トークンを超えるアイドル状態の Claude スレッドを圧縮するタイミングです。戻ってきた後、プロンプトキャッシュの有効期限の直前、またはしない、から選びます。Claude プロバイダーごとに上書きできます。",
   "c4187917b1a58a7f": "「アイドル状態のスレッドを圧縮」をデフォルトにリセット",
-  "a413822738fab7d6": "When an agent ends a turn asking whether to go ahead, it can offer the reply it expects. It shows in the empty composer, and Tab uses it.",
-  "a02a92c1ef18d378": "Suggested replies",
+  "e11e3e6a9023a722": "When a turn ends with a clear next step, such as going ahead with what the agent proposed, the agent can offer it on a card above the composer. Click a step to send it, or press Tab to fill in the first.",
   "3e4f6104fbcf48a5": "Task groups get room chat, on from the start for new groups: their threads ask and answer each other under a notice they all read, and you see all of their work in one place. Turning this off stops new rooms; rooms already on keep working.",
   "5c60c66007e91321": "Rooms",
   "e4ca6af30278cfd4": "新しいプロジェクト",
@@ -31917,7 +31932,7 @@
   "3e887183b5762f70": "自動 開く 差分 プルリクエスト PR 右パネル エージェント 完了 proactive",
   "4a474a930795b92a": "コマンドメニュー ドル $ スラッシュ / command menu",
   "6f260bda07e34519": "入力欄 リッチテキスト Tiptap 太字 斜体 Markdown スタイル WYSIWYG rich text",
-  "4095a9401f34de6f": "quick reply go ahead confirm agent question tab suggestion",
+  "9a3ff731a36924b0": "quick reply go ahead confirm next step card agent question tab suggestion",
   "29dbda1a5dd10be0": "animation glow shader ripple click motion typing delete send finished turn visual feedback",
   "6aa85bf2d9d5f5e1": "Enter Return Command Ctrl 複数行 プロンプト 改行 入力欄 shortcut",
   "f4746c09bca05263": "キュー 軌道修正 実行中 ターン 送信 デフォルト 動作 入力欄 queue steer",

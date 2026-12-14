@@ -4505,9 +4505,20 @@ export const OrchestrationV2SubscribePromptSuggestionInput = Schema.Struct({
   threadId: ThreadId,
 });
 
+/** A next step an agent offered with `suggest_next_steps`; `newThread` starts it in a new thread. */
+export const OrchestrationV2NextStep = Schema.Struct({
+  prompt: Schema.String,
+  newThread: Schema.Boolean,
+});
+export type OrchestrationV2NextStep = typeof OrchestrationV2NextStep.Type;
+
 /** Unpersisted predicted next prompt for the run that produced it; null when there is none. */
 export const OrchestrationV2PromptSuggestion = Schema.NullOr(
-  Schema.Struct({ runId: RunId, text: Schema.String }),
+  Schema.Struct({
+    runId: RunId,
+    text: Schema.String,
+    nextSteps: Schema.optionalKey(Schema.Array(OrchestrationV2NextStep)),
+  }),
 );
 export type OrchestrationV2PromptSuggestion = typeof OrchestrationV2PromptSuggestion.Type;
 

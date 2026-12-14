@@ -1369,7 +1369,7 @@ export function ChatSettingsPanel() {
             />
           }
         />
-        <ReplySuggestionsRow />
+        <NextStepSuggestionsRow />
         <SettingsRow
           {...setting("send-shortcut")}
           description={gt`Choose when Enter sends a prompt or inserts a new line`}
@@ -1991,7 +1991,7 @@ function ScopedCompactIdleThreadsRow() {
   );
 }
 
-function ReplySuggestionsRow() {
+function NextStepSuggestionsRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -1999,17 +1999,17 @@ function ReplySuggestionsRow() {
   return (
     <SettingsRow
       serverScoped
-      {...searchableSetting("reply-suggestions")}
-      settingKeys={["replySuggestionsEnabled"]}
-      description={gt`When an agent ends a turn asking whether to go ahead, it can offer the reply it expects. It shows in the empty composer, and Tab uses it.`}
+      {...searchableSetting("next-step-suggestions")}
+      settingKeys={["nextStepSuggestionsEnabled"]}
+      description={gt`When a turn ends with a clear next step, such as going ahead with what the agent proposed, the agent can offer it on a card above the composer. Click a step to send it, or press Tab to fill in the first.`}
       control={
         <ScopedSwitch
-          settingKeys={["replySuggestionsEnabled"]}
-          checked={settings.replySuggestionsEnabled}
+          settingKeys={["nextStepSuggestionsEnabled"]}
+          checked={settings.nextStepSuggestionsEnabled}
           onCheckedChange={(checked) =>
-            updateSettings({ replySuggestionsEnabled: Boolean(checked) })
+            updateSettings({ nextStepSuggestionsEnabled: Boolean(checked) })
           }
-          aria-label={gt`Suggested replies`}
+          aria-label={gt`Suggested next steps`}
         />
       }
     />

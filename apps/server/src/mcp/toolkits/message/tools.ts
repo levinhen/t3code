@@ -37,20 +37,32 @@ const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
   // Claude Code defers MCP tools behind ToolSearch; Anthropic says to declare this from the first request.
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
-export const SUGGEST_REPLY_MAX_LENGTH = 200;
+export const SUGGEST_NEXT_STEP_MAX_LENGTH = 200;
 
-// Shown in the caller's empty composer once its run completes; only the caller's thread sees it.
-const SuggestReplyTool = Tool.make("suggest_reply", {
+// Shown on the caller's composer once its run completes; only the caller's thread sees them.
+const SuggestNextStepsTool = Tool.make("suggest_next_steps", {
   description:
-    "When you end your turn waiting on the user's go-ahead for one next step, such as a change you proposed, offer the reply you expect. T3 Code shows it in their empty composer after your turn, where Tab accepts it. Call it just before your final message, which still asks the question. Not for open questions or a choice between several options.",
+    "When you end your turn and the user's next step is clear, such as going ahead with what you proposed or an obvious follow-up, offer it. T3 Code shows the steps on a card after your turn, where one click sends a step. Call it just before your final message, which still says what you propose. Skip it when the next step needs the user's own words.",
   parameters: Schema.Struct({
-    reply: Schema.String.check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(SUGGEST_REPLY_MAX_LENGTH),
-    ).annotate({
-      description:
-        "What the user would send, in their language, such as 做吧 or Go ahead. A slash command such as /compact works too.",
-    }),
+    steps: Schema.Array(
+      Schema.Struct({
+        prompt: Schema.String.check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(SUGGEST_NEXT_STEP_MAX_LENGTH),
+        ).annotate({
+          description:
+            "What the user would send, short and in their language, such as 做吧 or 跑一下测试. A slash command such as /compact works too.",
+        }),
+        newThread: Schema.optionalKey(
+          Schema.Boolean.annotate({
+            description:
+              "True for separate work better done in a new thread; the user gets a new thread with this prompt in its composer.",
+          }),
+        ),
+      }),
+    )
+      .check(Schema.isMinLength(1), Schema.isMaxLength(3))
+      .annotate({ description: "One to three steps, the most likely first." }),
   }),
   success: Schema.Struct({ message: Schema.String }),
   failure: OrchestratorMcpFailure,
@@ -60,7 +72,7 @@ const SuggestReplyTool = Tool.make("suggest_reply", {
     ThreadManagementService.ThreadManagementService,
   ],
 })
-  .annotate(Tool.Title, "Suggest the user's reply")
+  .annotate(Tool.Title, "Suggest the user's next steps")
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -68,4 +80,4 @@ const SuggestReplyTool = Tool.make("suggest_reply", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
-export const MessageToolkit = Toolkit.make(SendToUserTool, SuggestReplyTool);
+export const MessageToolkit = Toolkit.make(SendToUserTool, SuggestNextStepsTool);

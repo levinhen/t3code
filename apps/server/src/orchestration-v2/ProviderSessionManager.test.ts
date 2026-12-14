@@ -3770,7 +3770,7 @@ it.effect.each([
   { enabled: true, served: ["做吧", "next run"] },
   { enabled: false, served: ["add tests", "next run"] },
 ])(
-  "ProviderSessionManagerV2 serves an agent's suggested reply over the provider's prediction for its run: $enabled",
+  "ProviderSessionManagerV2 serves an agent's next steps over the provider's prediction for its run: $enabled",
   ({ enabled, served }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
@@ -3779,7 +3779,7 @@ it.effect.each([
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
         const now = yield* DateTime.now;
-        const threadId = ThreadId.make("thread-provider-session-manager-reply-suggestion");
+        const threadId = ThreadId.make("thread-provider-session-manager-next-steps");
         const providerSessionId = yield* idAllocator.allocate.providerSession({
           providerInstanceId: modelSelection.instanceId,
           threadId,
@@ -3806,7 +3806,11 @@ it.effect.each([
         );
         assert.isNull(yield* Queue.take(received));
 
-        yield* manager.offerReplySuggestion({ threadId, runId, text: "做吧" });
+        yield* manager.offerNextSteps({
+          threadId,
+          runId,
+          steps: [{ prompt: "做吧", newThread: false }],
+        });
         yield* predict("add tests", runId);
         yield* predict("next run", nextRunId);
 
@@ -3820,7 +3824,7 @@ it.effect.each([
           layerTest({
             state,
             idleTimeoutMs: 1_000,
-            serverSettingsLayer: ServerSettings.layerTest({ replySuggestionsEnabled: enabled }),
+            serverSettingsLayer: ServerSettings.layerTest({ nextStepSuggestionsEnabled: enabled }),
           }),
         ),
       );

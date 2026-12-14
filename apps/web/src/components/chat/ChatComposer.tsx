@@ -340,6 +340,7 @@ import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
+import { nextStepForTab, useNextStepsBannerItems } from "./NextStepsCard";
 import { useFreshSessionArmed } from "./freshSessionArms";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
@@ -2685,11 +2686,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const expandMobileComposerStable = useStableCallback(expandMobileComposer);
 
   // Escape dismisses the suggestion so Tab moves focus again.
-  const { suggestion: promptSuggestion, dismiss: dismissPromptSuggestion } = usePromptSuggestion(
-    environmentId,
-    activeThread,
-    activeThreadRuns,
-  );
+  const {
+    suggestion: promptSuggestion,
+    nextSteps: promptNextSteps,
+    dismiss: dismissPromptSuggestion,
+  } = usePromptSuggestion(environmentId, activeThread, activeThreadRuns);
   // After /clear the next message starts a fresh session that cannot see what the suggestion refers to.
   const freshSessionArmed = useFreshSessionArmed(scopedThreadKey(routeThreadRef));
   // Offered only where the default placeholder would show, so it never hides a pending question.
@@ -2705,6 +2706,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !showProviderUnavailable
       ? promptSuggestion
       : null;
+  // An agent's next steps show on their own card, so the placeholder keeps its usual text.
+  const offeredNextSteps = offeredPromptSuggestion === null ? null : promptNextSteps;
+  const placeholderPromptSuggestion = offeredNextSteps === null ? offeredPromptSuggestion : null;
+  const tabPromptSuggestion =
+    offeredNextSteps === null ? offeredPromptSuggestion : nextStepForTab(offeredNextSteps);
 
   const canRecallPromptHistory = useStableCallback(
     (targetKey: string, edge: "start" | "end") =>
@@ -2757,7 +2763,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       applyPromptReplacement,
       submitComposer: (event, mode, intent) =>
         submitComposer(event, mode, intent, { fromShortcut: true }),
-      promptSuggestion: offeredPromptSuggestion,
+      promptSuggestion: tabPromptSuggestion,
       dismissPromptSuggestion,
     })(key, event, isTaskItem);
   };
@@ -2958,12 +2964,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       ]
     : [];
+  const nextStepBannerItems = useNextStepsBannerItems({
+    steps:
+      offeredNextSteps !== null &&
+      composerSendState.trimmedPrompt.length === 0 &&
+      holdsNoAttachedContext
+        ? offeredNextSteps
+        : null,
+    environmentId,
+    projectId: activeProjectId,
+    taskGroupId: activeTaskGroupId,
+    onSend: (prompt) => {
+      if (promptRef.current.length > 0) return;
+      if (applyPromptReplacementStable(0, 0, prompt)) submitComposerStable();
+    },
+    onDismiss: dismissPromptSuggestion,
+  });
   const bannerItems: readonly ComposerBannerStackItem[] =
     runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? [...props.bannerItems, ...replyBannerItems]
+      ? [...props.bannerItems, ...replyBannerItems, ...nextStepBannerItems]
       : [
           ...props.bannerItems,
           ...replyBannerItems,
+          ...nextStepBannerItems,
           {
             id: "managed-runtime-mode",
             variant: "warning",
@@ -4294,10 +4317,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? gt`Choose a project above to start a thread`
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
-                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                              : (placeholderPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
                     }
                     placeholderSuffix={
-                      offeredPromptSuggestion !== null ? (
+                      placeholderPromptSuggestion !== null ? (
                         // The placeholder ignores pointer events so clicks reach the editor; only this hint opts back in.
                         <button
                           type="button"
@@ -4307,7 +4330,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           onPointerDown={(event) => event.preventDefault()}
                           onClick={() => {
                             const accepted = promptSuggestionToAccept(
-                              offeredPromptSuggestion,
+                              placeholderPromptSuggestion,
                               promptRef.current,
                             );
                             if (accepted !== null) applyPromptReplacementStable(0, 0, accepted);

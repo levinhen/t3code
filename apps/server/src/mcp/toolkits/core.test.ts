@@ -470,14 +470,23 @@ it.effect.each([
   { turn: "running", activeRunId: RunId.make("run:mcp-test"), offered: true },
   { turn: "finished", activeRunId: null, offered: false },
 ])(
-  "suggest_reply offers its reply only during the caller's turn: $turn",
+  "suggest_next_steps offers its steps only during the caller's turn: $turn",
   ({ activeRunId, offered }) =>
     Effect.gen(function* () {
       const offers: Array<unknown> = [];
       const result = yield* Effect.gen(function* () {
         const server = yield* McpServer.McpServer;
         return yield* server
-          .callTool({ name: "suggest_reply", arguments: { reply: " 做吧 " } })
+          .callTool({
+            name: "suggest_next_steps",
+            arguments: {
+              steps: [
+                { prompt: " 做吧 " },
+                { prompt: "做吧" },
+                { prompt: "部署", newThread: true },
+              ],
+            },
+          })
           .pipe(
             Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
             Effect.provideService(McpSchema.McpServerClient, client),
@@ -495,7 +504,7 @@ it.effect.each([
             ),
             Layer.provide(
               Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
-                offerReplySuggestion: (input) => Effect.sync(() => void offers.push(input)),
+                offerNextSteps: (input) => Effect.sync(() => void offers.push(input)),
               }),
             ),
           ),
@@ -503,7 +512,20 @@ it.effect.each([
       );
 
       expect(result.isError === true).toBe(!offered);
-      expect(offers).toEqual(offered ? [{ threadId, runId: activeRunId, text: "做吧" }] : []);
+      expect(offers).toEqual(
+        offered
+          ? [
+              {
+                threadId,
+                runId: activeRunId,
+                steps: [
+                  { prompt: "做吧", newThread: false },
+                  { prompt: "部署", newThread: true },
+                ],
+              },
+            ]
+          : [],
+      );
     }),
 );
 

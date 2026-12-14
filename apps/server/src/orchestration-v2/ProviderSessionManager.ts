@@ -8,6 +8,7 @@ import {
   type OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
   OrchestrationV2ProviderSession,
+  type OrchestrationV2NextStep,
   type OrchestrationV2PromptSuggestion,
   type OrchestrationV2RestartCancelledBackgroundWork as Work,
   type OrchestrationV2ProviderThread,
@@ -339,11 +340,11 @@ export interface ProviderSessionManagerV2Shape {
   readonly subscribePromptSuggestion: (
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
-  /** The reply an agent expects for its run (`suggest_reply`); a provider prediction for that run does not replace it. */
-  readonly offerReplySuggestion: (input: {
+  /** The next steps an agent offered for its run (`suggest_next_steps`); a provider prediction for that run does not replace them. */
+  readonly offerNextSteps: (input: {
     readonly threadId: ThreadId;
     readonly runId: RunId;
-    readonly text: string;
+    readonly steps: ReadonlyArray<OrchestrationV2NextStep>;
   }) => Effect.Effect<void>;
 }
 
@@ -541,10 +542,10 @@ export const layerWithOptions = (
         ReadonlyMap<ThreadId, NonNullable<OrchestrationV2PromptSuggestion>>
       >(new Map());
       const agentSuggestedRunByThread = new Map<ThreadId, RunId>();
-      const replySuggestionsEnabled = Option.isNone(serverSettings)
+      const nextStepSuggestionsEnabled = Option.isNone(serverSettings)
         ? Effect.succeed(false)
         : serverSettings.value.getSettings.pipe(
-            Effect.map((settings) => settings.replySuggestionsEnabled),
+            Effect.map((settings) => settings.nextStepSuggestionsEnabled),
             Effect.orElseSucceed(() => false),
           );
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -4034,27 +4035,29 @@ export const layerWithOptions = (
             ),
             Stream.changes,
           ),
-        offerReplySuggestion: Effect.fn("ProviderSessionManagerV2.offerReplySuggestion")(
-          function* (input) {
-            if (!(yield* replySuggestionsEnabled)) return;
-            agentSuggestedRunByThread.delete(input.threadId);
-            agentSuggestedRunByThread.set(input.threadId, input.runId);
-            for (const threadId of agentSuggestedRunByThread.keys()) {
-              if (agentSuggestedRunByThread.size <= MAX_PROMPT_SUGGESTIONS) break;
-              agentSuggestedRunByThread.delete(threadId);
-            }
-            yield* SubscriptionRef.update(promptSuggestionStore, (current) => {
-              const next = new Map(current);
-              next.delete(input.threadId);
-              next.set(input.threadId, { runId: input.runId, text: input.text });
-              for (const threadId of next.keys()) {
-                if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
-                next.delete(threadId);
-              }
-              return next;
+        offerNextSteps: Effect.fn("ProviderSessionManagerV2.offerNextSteps")(function* (input) {
+          if (!(yield* nextStepSuggestionsEnabled)) return;
+          agentSuggestedRunByThread.delete(input.threadId);
+          agentSuggestedRunByThread.set(input.threadId, input.runId);
+          for (const threadId of agentSuggestedRunByThread.keys()) {
+            if (agentSuggestedRunByThread.size <= MAX_PROMPT_SUGGESTIONS) break;
+            agentSuggestedRunByThread.delete(threadId);
+          }
+          yield* SubscriptionRef.update(promptSuggestionStore, (current) => {
+            const next = new Map(current);
+            next.delete(input.threadId);
+            next.set(input.threadId, {
+              runId: input.runId,
+              text: input.steps[0]?.prompt ?? "",
+              nextSteps: input.steps,
             });
-          },
-        ),
+            for (const threadId of next.keys()) {
+              if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
+              next.delete(threadId);
+            }
+            return next;
+          });
+        }),
       } satisfies ProviderSessionManagerV2Shape);
     }),
   );

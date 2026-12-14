@@ -150,7 +150,7 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
 
 // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
 it.effect(
-  "only t3_background_wait, search_secrets, send_to_user, and suggest_reply ask Claude Code to load them up front",
+  "only t3_background_wait, search_secrets, send_to_user, and suggest_next_steps ask Claude Code to load them up front",
   () =>
     Effect.gen(function* () {
       const mcp = yield* McpServer.McpServer;
@@ -161,7 +161,7 @@ it.effect(
         ["t3_background_wait", { "anthropic/alwaysLoad": true }],
         ["search_secrets", { "anthropic/alwaysLoad": true }],
         ["send_to_user", { "anthropic/alwaysLoad": true }],
-        ["suggest_reply", { "anthropic/alwaysLoad": true }],
+        ["suggest_next_steps", { "anthropic/alwaysLoad": true }],
       ]);
     }).pipe(Effect.provide(layerAdvertisedTools)),
 );

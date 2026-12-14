@@ -15,18 +15,24 @@ const handlers = {
       message: "Shown to the user. Don't repeat it.",
     }),
   ),
-  suggest_reply: McpToolAccess.actsAsCaller((input) =>
+  suggest_next_steps: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext.pipe(
         Effect.flatMap((context) =>
-          McpInvocationContext.requireThreadScope(context, "suggest_reply"),
+          McpInvocationContext.requireThreadScope(context, "suggest_next_steps"),
         ),
       );
-      const text = input.reply.trim();
-      if (text === "") {
+      const seen = new Set<string>();
+      const steps = input.steps.flatMap((step) => {
+        const prompt = step.prompt.trim();
+        if (prompt === "" || seen.has(prompt)) return [];
+        seen.add(prompt);
+        return [{ prompt, newThread: step.newThread === true }];
+      });
+      if (steps.length === 0) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: "`reply` is empty.",
+          message: "Every step's `prompt` is empty.",
         });
       }
       const threads = yield* ThreadManagementService.ThreadManagementService;
@@ -43,19 +49,19 @@ const handlers = {
       if (shell?.activeRunId == null) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: "Call suggest_reply during your turn, before your final message.",
+          message: "Call suggest_next_steps during your turn, before your final message.",
         });
       }
       // Optional so toolkit tests need no session manager; the server always has one.
       const sessions = yield* Effect.serviceOption(ProviderSessionManager.ProviderSessionManagerV2);
       if (Option.isSome(sessions)) {
-        yield* sessions.value.offerReplySuggestion({
+        yield* sessions.value.offerNextSteps({
           threadId,
           runId: shell.activeRunId,
-          text,
+          steps,
         });
       }
-      return { message: "Offered once your turn ends. Finish your reply as planned." };
+      return { message: "Shown once your turn ends. Finish your reply as planned." };
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof MessageToolkit.tools>;
