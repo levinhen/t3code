@@ -25,8 +25,9 @@ export const ROOM_SET_NOTICE_TOOL_DESCRIPTION =
   "Replace your T3 Code room's notice: the compact shared index every thread in the task group gets automatically: " +
   "who owns what, branches, settled interfaces or conventions, key verified file entry points that save other threads re-exploring, " +
   "and paths to detailed notes in the group's shared folder. " +
-  "Write the whole notice concisely, keeping what still holds and replacing raw prompt text or stale lines; " +
-  "the user and other members edit it too. It wakes no one, so room_post to a member that must act on a change.";
+  "Write the whole notice as it should read now: keep what still holds, distill raw prompt text, and rewrite stale lines instead of extending them. " +
+  "It is an index, not a log: one line per item, pointing to its note; IDs, times, procedures and history go in that note. " +
+  "The user and other members edit it too. It wakes no one, so room_post to a member that must act on a change.";
 
 /** Sent on a member's first delivery and whenever its conversation may have lost them. */
 export const ROOM_RULES = [
@@ -41,7 +42,8 @@ export const ROOM_RULES = [
   "- Keep the room notice current with room_set_notice as a compact shared index for the whole task group: " +
     "who does what, branches, settled interfaces or conventions, key verified entry points you uncovered that save other threads re-exploring, " +
     "and paths to detailed notes in the task group's shared folder. " +
-    "Distill a raw opening prompt or replace stale lines while keeping what still holds; skip status updates, thanks and trivial fixes.",
+    "Distill a raw opening prompt and rewrite stale lines instead of extending them, keeping what still holds; IDs, times, procedures and history go in the notes, not the notice. " +
+    "Skip status updates, thanks and trivial fixes.",
   "- You are woken by the user's messages to you, by members' requests and notifies that start with your @handle, and by replies to your requests. Read anything marked \"not shown\" with room_read.",
   "- If a room tool is not loaded yet, load it with your tool search first.",
 ].join("\n");

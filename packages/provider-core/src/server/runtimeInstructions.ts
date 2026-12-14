@@ -94,7 +94,8 @@ export function buildSharedFolderInstructions(
       ? [
           "- Your group also shares a room notice every thread in the group receives automatically " +
             "(`room_set_notice` updates it; `room_read` reads it; when no room notice has been shown yet, it is empty at `expectedRevision: 0`; load `room_*` via tool search if deferred). " +
-            "Keep the notice a compact index (who owns what, branches, settled conventions, key verified file entry points, and paths to notes in this folder), putting details in the folder. " +
+            "Keep the notice a compact index, not a log (who owns what, branches, settled conventions, key verified file entry points, and paths to notes in this folder): " +
+            "rewrite stale lines instead of extending them, and put IDs, times, procedures and history in the notes. " +
             "Update it when you write or remove a shared-folder note, uncover reusable repo entry points, or settle a convention, keeping facts that still hold; " +
             "skip trivial edits, quick lookups, and progress reports.",
         ]
