@@ -8,7 +8,18 @@ import * as GitHub from "@t3tools/source-control-github/shared/definition";
 import * as GitLab from "@t3tools/source-control-gitlab/shared/definition";
 import * as TanStackSource from "@t3tools/source-control-tanstack-source/shared/definition";
 
-export { canonicalizePullRequestUrl as canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-gitcafe/shared/definition";
+export function canonicalizePullRequestUrl(value: string): string {
+  const parsed = builtInSourceControlDefinitions.parseChangeRequestUrl(value);
+  if (parsed?.definition.kind === GitCafe.definition.kind) {
+    return GitCafe.canonicalizePullRequestUrl(value);
+  }
+  if (parsed?.definition.kind === GitLab.definition.kind) {
+    return GitLab.canonicalizePullRequestUrl(value);
+  }
+  return value;
+}
+
+export { canonicalizePullRequestUrl as canonicalizeGitCafePullRequestUrl };
 
 /**
  * GitHub comes first as the client default for unknown hosts. GitCafe, TanStack Source and Origin

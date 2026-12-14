@@ -118,6 +118,29 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
         "https://gitlab.com/team/apps/web/-/merge_requests/42",
       ),
     ).toBe("https://gitlab.com/team/apps/web/-/merge_requests/42");
+    const legacy = "https://git.woa.com/org/team/repo/merge_requests/19/diffs";
+    expect(parse(legacy)).toEqual({
+      host: "git.woa.com",
+      repository: "org/team/repo",
+      number: 19,
+    });
+    expect(kindOf(legacy)).toBe("gitlab");
+    const nestedLegacy = "https://git.woa.com/acme/team/pull/123/merge_requests/7";
+    expect(parse(nestedLegacy)).toEqual({
+      host: "git.woa.com",
+      repository: "acme/team/pull/123",
+      number: 7,
+    });
+    expect(kindOf(nestedLegacy)).toBe("gitlab");
+  });
+
+  it("does not misclassify other forges' URL shapes as legacy GitLab", () => {
+    expect(kindOf("https://github.com/acme/merge_requests/pull/42")).toBe("github");
+    expect(kindOf("https://gitee.com/acme/repo/pulls/42")).toBe("forgejo");
+    expect(kindOf("https://bitbucket.org/acme/repo/pull-requests/42")).toBe("bitbucket");
+    expect(kindOf("https://dev.azure.com/org/proj/merge_requests/1/_git/repo/pullrequest/42")).toBe(
+      "azure-devops",
+    );
   });
 
   it("reads Bitbucket and both Azure DevOps URL forms", () => {
@@ -241,6 +264,15 @@ describe("sourceControlClients.isSameChangeRequest", () => {
         "https://github.internal/team/repo/pull/42",
       ),
     ).toBe(false);
+  });
+
+  it("treats legacy GitLab URLs without /-/ as the same merge request as /-/ URLs", () => {
+    expect(
+      sourceControlClients.isSameChangeRequest(
+        "https://git.woa.com/group/sub/repo/merge_requests/42/diffs",
+        "https://git.woa.com/Group/Sub/Repo/-/merge_requests/42",
+      ),
+    ).toBe(true);
   });
 });
 

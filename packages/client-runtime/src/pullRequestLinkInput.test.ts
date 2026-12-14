@@ -56,6 +56,30 @@ describe("resolveLinkPullRequestInput", () => {
     ).toEqual({ link: { host, repository: "acme/web", number: 42, url } });
   });
 
+  it("canonicalizes legacy GitLab merge request URLs without /-/", () => {
+    for (const reference of [
+      "https://git.woa.com/org/team/repo/merge_requests/42",
+      "https://git.woa.com/Org/Team/Repo/merge_requests/42/diffs",
+      "https://git.woa.com/org/team/repo/-/merge_requests/42",
+    ]) {
+      expect(
+        resolveLinkPullRequestInput({
+          reference,
+          project: null,
+          hasProject: (candidate) => candidate.host === "git.woa.com",
+        }),
+        reference,
+      ).toEqual({
+        link: {
+          host: "git.woa.com",
+          repository: "org/team/repo",
+          number: 42,
+          url: "https://git.woa.com/org/team/repo/-/merge_requests/42",
+        },
+      });
+    }
+  });
+
   it("validates the full Azure repository when resolving a browser URL", () => {
     const hasProject = (reference: { host: string; repository: string }) =>
       reference.host === "dev.azure.com" && reference.repository === "org-a/project/_git/web";
@@ -174,6 +198,8 @@ describe("parsePullRequestReference", () => {
   it.each([
     "https://code.example.com/group/project/-/merge_requests/42",
     "http://git.internal/group/sub/project/-/merge_requests/7",
+    "https://git.woa.com/group/project/merge_requests/42",
+    "https://git.woa.com/group/sub/project/merge_requests/7/diffs",
   ])("accepts self-hosted GitLab merge request URL %s", (url) => {
     expect(parsePullRequestReference(url)).toBe(url);
   });

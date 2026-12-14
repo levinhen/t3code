@@ -4,7 +4,7 @@ import {
 } from "@t3tools/source-control-core/shared/definition";
 import { describe, expect, it } from "vite-plus/test";
 
-import { definition } from "./definition.ts";
+import { canonicalizePullRequestUrl, definition, parsePullRequestUrl } from "./definition.ts";
 
 const parse = (url: string) => definition.parseChangeRequestUrl(new URL(url));
 
@@ -21,6 +21,51 @@ describe("GitLab change request URLs", () => {
       repository: "team/project",
       number: 9,
     });
+  });
+
+  it("reads legacy merge request URLs without /-/ across nested groups and suffixes", () => {
+    expect(parse("https://git.woa.com/group/repo/merge_requests/42")).toEqual({
+      host: "git.woa.com",
+      repository: "group/repo",
+      number: 42,
+      repositoryUrl: "https://git.woa.com/group/repo",
+    });
+    expect(parse("https://git.woa.com/org/team/sub/repo/merge_requests/9/diffs")).toEqual({
+      host: "git.woa.com",
+      repository: "org/team/sub/repo",
+      number: 9,
+      repositoryUrl: "https://git.woa.com/org/team/sub/repo",
+    });
+    expect(parse("https://git.woa.com/my-group/-my-repo/merge_requests/3")).toEqual({
+      host: "git.woa.com",
+      repository: "my-group/-my-repo",
+      number: 3,
+      repositoryUrl: "https://git.woa.com/my-group/-my-repo",
+    });
+  });
+
+  it("canonicalizes both /-/ and legacy merge request URLs to the same /-/ form", () => {
+    for (const url of [
+      "https://git.woa.com/Group/Sub/Repo/merge_requests/42",
+      "https://git.woa.com/group/sub/repo/-/merge_requests/42",
+      "https://git.woa.com/Group/Sub/Repo/merge_requests/42/diffs?tab=diffs#note_1",
+      "https://git.woa.com/group/sub/repo/-/merge_requests/42/commits",
+    ]) {
+      expect(canonicalizePullRequestUrl(url), url).toBe(
+        "https://git.woa.com/group/sub/repo/-/merge_requests/42",
+      );
+      expect(parsePullRequestUrl(url), url).toMatchObject({
+        host: "git.woa.com",
+        repository: "group/sub/repo",
+        number: 42,
+      });
+    }
+    expect(canonicalizePullRequestUrl("http://git.internal:8080/Team/App/merge_requests/5")).toBe(
+      "http://git.internal:8080/team/app/-/merge_requests/5",
+    );
+    expect(canonicalizePullRequestUrl("https://github.com/owner/repo/pull/42")).toBe(
+      "https://github.com/owner/repo/pull/42",
+    );
   });
 
   it("keeps pull-like segments inside nested repository paths", () => {
@@ -41,7 +86,13 @@ describe("GitLab change request URLs", () => {
       "https://gitlab.com?x=/g/p/-/merge_requests/5",
       "https://gitlab.com#/g/p/-/merge_requests/5",
       "https://gitlab.com/t3code/-/merge_requests/12",
+      "https://git.woa.com/t3code/merge_requests/12",
+      "https://git.woa.com/-/t3code/merge_requests/12",
+      "https://gitlab.com/a/b/-/tree/main/merge_requests/12",
       "https://gitlab.com/g//-/merge_requests/5",
+      "https://git.woa.com/g//merge_requests/5",
+      "https://git.woa.com/g/p?x=/merge_requests/5",
+      "https://git.woa.com/g/p#/merge_requests/5",
     ]) {
       expect(definition.isChangeRequestReference(url), url).toBe(false);
       expect(parse(url), url).toBeNull();
@@ -50,6 +101,9 @@ describe("GitLab change request URLs", () => {
       "https://code.acme.test/a/b/c/-/merge_requests/7?tab=diffs",
       "http://git.internal/a/b/c/-/merge_requests/7#note_1",
       "https://code.acme.test/a/b/c/-/merge_requests/7/diffs",
+      "https://git.woa.com/a/b/c/merge_requests/7?tab=diffs",
+      "http://git.internal/a/b/c/merge_requests/7#note_1",
+      "https://git.woa.com/a/b/c/merge_requests/7/diffs",
     ]) {
       expect(definition.isChangeRequestReference(url), url).toBe(true);
       expect(parse(url), url).toMatchObject({ repository: "a/b/c", number: 7 });

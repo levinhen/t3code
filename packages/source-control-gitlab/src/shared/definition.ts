@@ -17,10 +17,11 @@ import { gitLabReferenceAutolinks } from "./referenceAutolinks.ts";
 
 const CHECKOUT_COMMAND = /^glab\s+mr\s+checkout\s+(.+)$/i;
 const CHANGE_REQUEST_REFERENCE =
-  /^https?:\/\/[^/?#\s]+\/[^/?#\s]+(?:\/[^/?#\s]+)+\/-\/merge_requests\/(\d+)(?:[/?#].*)?$/i;
+  /^https?:\/\/[^/?#\s]+\/(?!-\/)[^/?#\s]+(?:\/(?!-\/)[^/?#\s]+)+\/(?:-\/)?merge_requests\/(\d+)(?:[/?#].*)?$/i;
 
 // Self-managed GitLab runs on any hostname and nests projects in groups.
-const CHANGE_REQUEST_PATH = /^\/([^/]+(?:\/[^/]+)+)\/-\/merge_requests\/(\d+)(?:\/|$)/u;
+const CHANGE_REQUEST_PATH =
+  /^\/(?!-\/)([^/]+(?:\/(?!-\/)[^/]+)+)\/(?:-\/)?merge_requests\/(\d+)(?:\/|$)/u;
 const COMMIT_PATH = /^\/([^/]+(?:\/[^/]+)+)\/-\/commit\/([0-9a-f]+)\/?$/iu;
 // An incident is an issue that GitLab also serves at `/-/issues/incident/<iid>`. No project is
 // below `/groups/`: a work item there is the group's own, such as an epic.
@@ -135,3 +136,16 @@ export const definition = defineSourceControl({
     return isChangeRequestOnProjectHost(projectChangeRequestHost(identity, KIND), identity, link);
   },
 });
+
+export function parsePullRequestUrl(value: string) {
+  try {
+    return definition.parseChangeRequestUrl(new URL(value));
+  } catch {
+    return null;
+  }
+}
+
+export function canonicalizePullRequestUrl(value: string): string {
+  const link = parsePullRequestUrl(value);
+  return link === null ? value : definition.changeRequestUrl({ ...link, remoteUrl: value });
+}

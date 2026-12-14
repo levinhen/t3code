@@ -397,6 +397,80 @@ describe("pull request toolkit handlers", () => {
     }),
   );
 
+  it.effect("accepts and canonicalizes legacy GitLab merge request URLs without /-/", () =>
+    Effect.gen(function* () {
+      const canonical = "https://git.woa.com/org/team/repo/-/merge_requests/42";
+      for (const supplied of [
+        "https://git.woa.com/org/team/repo/merge_requests/42",
+        "https://git.woa.com/Org/Team/Repo/merge_requests/42/diffs",
+        canonical,
+      ]) {
+        const harness = yield* makeHarness();
+        const result = yield* harness.call("link_pull_request", { url: supplied });
+        expect(result).toEqual({
+          host: "git.woa.com",
+          repository: "org/team/repo",
+          number: 42,
+          url: canonical,
+          alreadyLinked: false,
+        });
+        expect(yield* Ref.get(harness.commands)).toMatchObject([
+          {
+            type: "thread.pull-request.link",
+            host: "git.woa.com",
+            repository: "org/team/repo",
+            number: 42,
+            url: canonical,
+          },
+        ]);
+      }
+
+      const dedupHarness = yield* makeHarness();
+      const batch = yield* dedupHarness.call("link_pull_requests", {
+        urls: [
+          "https://git.woa.com/org/team/repo/merge_requests/42/diffs",
+          "https://git.woa.com/org/team/repo/-/merge_requests/42",
+        ],
+      });
+      expect(batch).toEqual({
+        linked: [{ host: "git.woa.com", repository: "org/team/repo", numbers: [42] }],
+        alreadyLinked: [],
+        linkedCount: 1,
+      });
+      expect(yield* Ref.get(dedupHarness.commands)).toMatchObject([
+        {
+          type: "thread.pull-request.link",
+          host: "git.woa.com",
+          repository: "org/team/repo",
+          number: 42,
+          url: canonical,
+        },
+      ]);
+
+      const existingHarness = yield* makeHarness({
+        thread: makeThread([
+          {
+            ...makeLink(42),
+            host: "git.woa.com",
+            repository: "org/team/repo",
+            url: canonical,
+          },
+        ]),
+      });
+      const existing = yield* existingHarness.call("link_pull_request", {
+        url: "https://git.woa.com/org/team/repo/merge_requests/42",
+      });
+      expect(existing).toEqual({
+        host: "git.woa.com",
+        repository: "org/team/repo",
+        number: 42,
+        url: canonical,
+        alreadyLinked: true,
+      });
+      expect(yield* Ref.get(existingHarness.commands)).toEqual([]);
+    }),
+  );
+
   it.effect("links a URL but not a bare number when the project's host is unknown", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness({
