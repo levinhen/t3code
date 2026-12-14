@@ -4516,6 +4516,7 @@ export type OrchestrationV2NextStep = typeof OrchestrationV2NextStep.Type;
 export const NextStepActivity = Schema.Literals([
   "shown",
   "sent",
+  "edit",
   "new_thread",
   "tab",
   "dismissed",

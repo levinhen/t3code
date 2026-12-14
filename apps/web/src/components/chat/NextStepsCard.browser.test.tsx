@@ -11,7 +11,7 @@ import { page } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { render } from "../../../test/render";
-import { NextStepsCard, nextStepForTab } from "./NextStepsCard";
+import { NextStepsCard, filledStepIndex, tabStepIndex } from "./NextStepsCard";
 
 const newThread = vi.fn(async () => null);
 vi.mock(import("~/hooks/useHandleNewThread"), async (original) => ({
@@ -25,17 +25,23 @@ const taskGroupId = TaskGroupId.make("task-group-next-steps");
 
 function Card(props: {
   readonly steps: ReadonlyArray<OrchestrationV2NextStep>;
+  readonly draft?: string;
   readonly onSend?: (prompt: string) => void;
+  readonly onEdit?: (prompt: string) => void;
   readonly onDismiss?: () => void;
   readonly onActivity?: (activity: string, step?: number) => void;
 }) {
+  const draft = props.draft ?? "";
   return (
     <NextStepsCard
       steps={props.steps}
+      filledIndex={filledStepIndex(props.steps, draft)}
+      tabIndex={tabStepIndex(props.steps, draft)}
       environmentId={environmentId}
       projectId={projectId}
       taskGroupId={taskGroupId}
       onSend={props.onSend ?? vi.fn()}
+      onEdit={props.onEdit ?? vi.fn()}
       onDismiss={props.onDismiss ?? vi.fn()}
       onActivity={props.onActivity ?? vi.fn()}
     />
@@ -83,15 +89,53 @@ it("dismisses from its close button", async () => {
   expect(onDismiss).toHaveBeenCalledOnce();
 });
 
-it("puts the Tab hint on the first step that continues the thread", async () => {
+it("puts a step in the composer from its edit button or an Option-click", async () => {
+  const onSend = vi.fn();
+  const onEdit = vi.fn();
+  const onActivity = vi.fn();
+  await using _screen = await render(
+    <Card
+      steps={[
+        { prompt: "做吧", newThread: false },
+        { prompt: "跑一下测试", newThread: false },
+      ]}
+      onSend={onSend}
+      onEdit={onEdit}
+      onActivity={onActivity}
+    />,
+  );
+
+  await page.getByRole("button", { name: "Edit before sending: 跑一下测试" }).click();
+  await page.getByRole("button", { name: "Send: 做吧" }).click({ modifiers: ["Alt"] });
+  expect(onEdit.mock.calls).toEqual([["跑一下测试"], ["做吧"]]);
+  expect(onSend).not.toHaveBeenCalled();
+  expect(onActivity.mock.calls).toEqual([["shown"], ["edit", 1], ["edit", 0]]);
+});
+
+it("moves the Tab hint to the next step while the draft holds one unedited", async () => {
   const steps = [
     { prompt: "单独排查", newThread: true },
     { prompt: "跑一下测试", newThread: false },
+    { prompt: "部署", newThread: false },
   ];
-  await using screen = await render(<Card steps={steps} />);
+  await using screen = await render(<Card steps={steps} draft="跑一下测试" />);
 
-  const rows = screen.container.querySelectorAll("[data-next-step]");
-  expect([...rows].map((row) => row.textContent?.includes("Tab"))).toEqual([false, true]);
-  expect(nextStepForTab(steps)).toBe("跑一下测试");
-  expect(nextStepForTab([{ prompt: "单独排查", newThread: true }])).toBeNull();
+  const rows = [...screen.container.querySelectorAll("[data-next-step]")];
+  expect(rows.map((row) => row.textContent?.includes("Tab"))).toEqual([false, false, true]);
+  expect(rows.map((row) => row.hasAttribute("data-filled"))).toEqual([false, true, false]);
+});
+
+it("cycles Tab through the steps that continue the thread", () => {
+  const steps = [
+    { prompt: "单独排查", newThread: true },
+    { prompt: "跑一下测试", newThread: false },
+    { prompt: "部署", newThread: false },
+  ];
+  expect(tabStepIndex(steps, "")).toBe(1);
+  expect(tabStepIndex(steps, "跑一下测试")).toBe(2);
+  expect(tabStepIndex(steps, "部署")).toBe(1);
+  expect(tabStepIndex(steps, "部署一下")).toBe(-1);
+  expect(tabStepIndex(steps, "单独排查")).toBe(-1);
+  expect(tabStepIndex([{ prompt: "单独排查", newThread: true }], "")).toBe(-1);
+  expect(tabStepIndex([{ prompt: "做吧", newThread: false }], "做吧")).toBe(-1);
 });

@@ -15552,10 +15552,10 @@
   "893bb44a7b9c9094": "새로 고침",
   "9c1ae7fa9c9b2d0d": "이전 단계는 표시되지 않습니다.",
   "19074843c7d134dc": "아직 기록이 없습니다.",
+  "00a269537268119c": "Suggested next steps",
   "aeb981d8559be27f": "Next step",
   "fb2d5977fa6e2ee3": "Next steps",
   "fd2945f89fe0f330": "Dismiss suggested next steps",
-  "00a269537268119c": "Suggested next steps",
   "5efa72afd597c46b": [
     "Start in a new thread: ",
     [
@@ -15564,6 +15564,18 @@
   ],
   "f6d87f29ca67670b": [
     "Send: ",
+    [
+      "prompt"
+    ]
+  ],
+  "3be65e64650c9ada": [
+    "Edit in a new thread: ",
+    [
+      "prompt"
+    ]
+  ],
+  "f1c20abd434d6dcd": [
+    "Edit before sending: ",
     [
       "prompt"
     ]

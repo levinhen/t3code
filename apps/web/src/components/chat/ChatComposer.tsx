@@ -341,7 +341,7 @@ import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
-import { NextStepsCard, nextStepForTab, tabStepIndex } from "./NextStepsCard";
+import { NextStepsCard, filledStepIndex, tabStepIndex } from "./NextStepsCard";
 import { useFreshSessionArmed } from "./freshSessionArms";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
@@ -2720,8 +2720,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // An agent's next steps show on their own card, so the placeholder keeps its usual text.
   const offeredNextSteps = offeredPromptSuggestion === null ? null : promptNextSteps;
   const placeholderPromptSuggestion = offeredNextSteps === null ? offeredPromptSuggestion : null;
-  const tabPromptSuggestion =
-    offeredNextSteps === null ? offeredPromptSuggestion : nextStepForTab(offeredNextSteps);
+  // Tab fills the first step, then cycles through them while the draft still holds one unedited.
+  const nextStepTab = (draft: string) => {
+    if (offeredNextSteps === null) return null;
+    const index = tabStepIndex(offeredNextSteps, draft);
+    return index === -1 ? null : { index, prompt: offeredNextSteps[index]!.prompt };
+  };
 
   const canRecallPromptHistory = useStableCallback(
     (targetKey: string, edge: "start" | "end") =>
@@ -2740,6 +2744,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       cancelHeldSend();
       return true;
     }
+    const tabStep = nextStepTab(promptRef.current);
     return composerCommandKeyHandler({
       keybindings,
       getShortcutContext,
@@ -2774,10 +2779,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       applyPromptReplacement,
       submitComposer: (event, mode, intent) =>
         submitComposer(event, mode, intent, { fromShortcut: true }),
-      promptSuggestion: tabPromptSuggestion,
+      promptSuggestion:
+        offeredNextSteps === null ? offeredPromptSuggestion : (tabStep?.prompt ?? null),
+      promptSuggestionReplacesDraft: tabStep !== null && promptRef.current.length > 0,
       dismissPromptSuggestion,
       onAcceptPromptSuggestion: () => {
-        if (offeredNextSteps !== null) recordNextStep("tab", tabStepIndex(offeredNextSteps));
+        if (tabStep !== null) recordNextStep("tab", tabStep.index);
       },
     })(key, event, isTaskItem);
   };
@@ -2979,22 +2986,42 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ]
     : [];
   const recordNextStepStable = useStableCallback(recordNextStep);
+  // The card stays while the draft is empty or still holds a step unedited; typing hides it.
+  const filledNextStep =
+    offeredNextSteps === null
+      ? -1
+      : filledStepIndex(offeredNextSteps, composerSendState.trimmedPrompt);
+  // A step replaces a draft only when the draft is one of the steps, never the user's own text.
+  const replaceDraftWithStep = (prompt: string) => {
+    const draft = promptRef.current;
+    if (
+      draft.length > 0 &&
+      (offeredNextSteps === null || filledStepIndex(offeredNextSteps, draft.trim()) === -1)
+    ) {
+      return false;
+    }
+    return applyPromptReplacementStable(0, draft.length, prompt);
+  };
   const nextStepsCard =
     props.nextStepsSlot &&
     offeredNextSteps !== null &&
     offeredNextSteps.length > 0 &&
-    composerSendState.trimmedPrompt.length === 0 &&
+    (composerSendState.trimmedPrompt.length === 0 || filledNextStep !== -1) &&
     holdsNoAttachedContext
       ? createPortal(
           <NextStepsCard
             key={promptNextStepsRunId}
             steps={offeredNextSteps}
+            filledIndex={filledNextStep}
+            tabIndex={tabStepIndex(offeredNextSteps, composerSendState.trimmedPrompt)}
             environmentId={environmentId}
             projectId={activeProjectId}
             taskGroupId={activeTaskGroupId}
             onSend={(prompt) => {
-              if (promptRef.current.length > 0) return;
-              if (applyPromptReplacementStable(0, 0, prompt)) submitComposerStable();
+              if (replaceDraftWithStep(prompt)) submitComposerStable();
+            }}
+            onEdit={(prompt) => {
+              if (replaceDraftWithStep(prompt)) composerEditorRef.current?.focusAtEnd();
             }}
             onDismiss={dismissPromptSuggestion}
             onActivity={recordNextStepStable}

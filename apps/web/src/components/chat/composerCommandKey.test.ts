@@ -129,3 +129,17 @@ it("reports a suggestion Tab filled into an empty composer", () => {
   expect(applyPromptReplacement).toHaveBeenCalledWith(0, 0, "跑一下测试");
   expect(onAcceptPromptSuggestion).toHaveBeenCalledOnce();
 });
+
+it("lets Tab replace a draft that still holds the previous suggestion", () => {
+  const { input, applyPromptReplacement } = setup("跑一下测试", false);
+  const onKey = composerCommandKeyHandler({
+    ...input,
+    promptSuggestion: "部署",
+    promptSuggestionReplacesDraft: true,
+  });
+
+  expect(onKey("Tab", { ...keyEvent("Tab", false), isComposing: false } as KeyboardEvent)).toBe(
+    true,
+  );
+  expect(applyPromptReplacement).toHaveBeenCalledWith(0, "跑一下测试".length, "部署");
+});

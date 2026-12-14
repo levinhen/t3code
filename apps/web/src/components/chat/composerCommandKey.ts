@@ -89,6 +89,8 @@ export function composerCommandKeyHandler(input: {
   ) => void;
   /** Predicted next prompt that Tab fills into an empty composer; Escape dismisses it. */
   readonly promptSuggestion: string | null;
+  /** Tab replaces the whole draft, which still holds an earlier suggestion unedited. */
+  readonly promptSuggestionReplacesDraft?: boolean;
   readonly dismissPromptSuggestion: () => void;
   readonly onAcceptPromptSuggestion?: () => void;
 }) {
@@ -126,6 +128,7 @@ export function composerCommandKeyHandler(input: {
     applyPromptReplacement,
     submitComposer,
     promptSuggestion,
+    promptSuggestionReplacesDraft = false,
     dismissPromptSuggestion,
     onAcceptPromptSuggestion,
   } = input;
@@ -279,7 +282,9 @@ export function composerCommandKeyHandler(input: {
         return true;
       }
     }
-    const acceptedSuggestion = promptSuggestionToAccept(promptSuggestion, promptRef.current);
+    const acceptedSuggestion = promptSuggestionReplacesDraft
+      ? promptSuggestion
+      : promptSuggestionToAccept(promptSuggestion, promptRef.current);
     if (
       key === "Tab" &&
       acceptedSuggestion !== null &&
@@ -292,7 +297,8 @@ export function composerCommandKeyHandler(input: {
       event.keyCode !== 229
     ) {
       // The typing guard must see this draft, so an approval that lands next is not answered with it.
-      const accepted = applyPromptReplacement(0, 0, acceptedSuggestion);
+      const replacedEnd = promptSuggestionReplacesDraft ? promptRef.current.length : 0;
+      const accepted = applyPromptReplacement(0, replacedEnd, acceptedSuggestion);
       if (accepted) onAcceptPromptSuggestion?.();
       return accepted;
     }
