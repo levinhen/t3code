@@ -2,6 +2,7 @@ import type {
   RoomTimelineEntry,
   RoomTimelineMessage,
 } from "@t3tools/client-runtime/state/room-timeline";
+import { roomSystemGroupText } from "@t3tools/client-runtime/state/room-presentation";
 import type { RoomViewState } from "@t3tools/client-runtime/state/rooms";
 import type {
   EnvironmentId,
@@ -10,7 +11,8 @@ import type {
   RoomMessage,
   ThreadId,
 } from "@t3tools/contracts";
-import { T } from "gt-react";
+import { T, useMessages } from "gt-react";
+import { type ReactNode, useState } from "react";
 
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -18,6 +20,40 @@ import { RoomMessageRow } from "./RoomMessageRow";
 import { RoomRunBlock } from "./RoomRunBlock";
 import type { RoomSpeaker } from "./room.logic";
 import { RoomSpeakerGroup } from "./RoomSpeaker";
+
+type SystemGroupEntry = Extract<RoomTimelineEntry, { readonly type: "system-group" }>;
+
+/**
+ * Joins, leaves and notice changes in a row as one line that opens to show each above it, so the
+ * toggle stays put in a timeline that grows from the bottom.
+ */
+function RoomSystemGroup(props: {
+  readonly entry: SystemGroupEntry;
+  readonly renderMessage: (entry: RoomTimelineMessage) => ReactNode;
+}) {
+  const m = useMessages();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col gap-3" data-testid="room-system-group">
+      {open ? props.entry.messages.map(props.renderMessage) : null}
+      <div className="flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground">
+        <span>
+          {roomSystemGroupText(
+            props.entry.messages.map((item) => item.message),
+            m,
+          )}
+        </span>
+        <Button size="xs" variant="link" onClick={() => setOpen((current) => !current)}>
+          {open ? (
+            <T context="collapse room events folded into one line">Hide</T>
+          ) : (
+            <T context="expand room events folded into one line">Show</T>
+          )}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /**
  * The room's messages with its members' runs between them, as a chat: the user's messages on the
@@ -72,6 +108,7 @@ export function RoomTimeline(props: {
       replyTarget={entry.message.replyTo === null ? undefined : bySeq.get(entry.message.replyTo)}
       recipients={entry.recipients}
       speakerOf={speakerOfHandle}
+      speakerOfThread={(threadId, handle) => props.speakerOf(threadId, handle, null)}
       notice={props.room.notice.text}
       onRestoreNotice={props.onRestoreNotice}
       waitingLabelOf={props.waitingLabelOf}
@@ -109,6 +146,9 @@ export function RoomTimeline(props: {
           </p>
         ) : null}
         {props.entries.map((entry) => {
+          if (entry.type === "system-group") {
+            return <RoomSystemGroup key={entry.key} entry={entry} renderMessage={renderMessage} />;
+          }
           if (entry.type === "run") {
             return (
               <RoomRunBlock

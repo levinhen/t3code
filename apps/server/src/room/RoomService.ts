@@ -7,7 +7,7 @@ import {
   isProviderNativeSubagentThread,
   type OrchestrationV2ThreadShell,
   ROOM_MESSAGE_MAX_CHARS,
-  ROOM_NOTICE_MAX_CHARS,
+  ROOM_NOTICE_MAX_BYTES,
   ROOM_PAGE_MESSAGES,
   ROOM_WIRE_TEXT_MAX_BYTES,
   type RoomControlInput,
@@ -23,6 +23,7 @@ import {
   type RoomMessage,
   type RoomMessageId,
   type RoomNotice,
+  roomNoticeBytes,
   type RoomPostInput,
   type RoomPostKind,
   type RoomPostResult,
@@ -923,11 +924,12 @@ const make = Effect.gen(function* () {
     readonly editor: RoomStore.RoomNoticeEditor;
   }) {
     const { roomId } = input;
-    if (input.text.length > ROOM_NOTICE_MAX_CHARS) {
+    const bytes = roomNoticeBytes(input.text);
+    if (bytes > ROOM_NOTICE_MAX_BYTES) {
       return yield* new RoomError({
         roomId,
         reason: "invalid",
-        problem: `The room notice holds at most ${ROOM_NOTICE_MAX_CHARS} characters; this one has ${input.text.length}.`,
+        problem: `The room notice holds at most ${ROOM_NOTICE_MAX_BYTES} bytes of UTF-8 (about 1,300 CJK characters); this one has ${bytes}. Keep it a compact index: move details into notes in the task group's shared folder and link them.`,
       });
     }
     const outcome = yield* store

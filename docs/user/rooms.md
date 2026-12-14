@@ -81,7 +81,12 @@ key files and notes in the group's shared folder, so threads don't explore the s
 Your first room message starts it when it is empty. Edit it with **Edit**, or **Add notice** in the
 header; members keep it current as they uncover reusable entry points, save shared-folder notes, or
 settle decisions. Changing it wakes no one. Each change shows in the timeline with who made it;
-**Show** on that line brings up that version, and **Restore this version** puts it back.
+**Show** on that line brings up that version, and **Restore this version** puts it back. Changes
+and members joining or leaving in a row fold into one line until you open it.
+
+The notice holds up to 4,000 bytes (about 1,300 Chinese characters), so every thread can take all
+of it in. Longer write-ups belong in notes in the shared folder, linked from the notice; a member
+that tries to save more is told to move the details there.
 
 ## Private thread families
 

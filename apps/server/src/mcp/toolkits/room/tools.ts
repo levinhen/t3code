@@ -1,7 +1,7 @@
 import {
   OrchestratorMcpFailure,
   ROOM_MESSAGE_MAX_CHARS,
-  ROOM_NOTICE_MAX_CHARS,
+  ROOM_NOTICE_MAX_BYTES,
 } from "@t3tools/contracts";
 import {
   ROOM_POST_TOOL_DESCRIPTION,
@@ -107,7 +107,7 @@ const RoomSetNoticeTool = Tool.make(ROOM_SET_NOTICE_TOOL_NAME, {
   ...shared,
   description: ROOM_SET_NOTICE_TOOL_DESCRIPTION,
   parameters: Schema.Struct({
-    text: Schema.String.check(Schema.isMaxLength(ROOM_NOTICE_MAX_CHARS)).annotate({
+    text: Schema.String.check(Schema.isMaxLength(ROOM_NOTICE_MAX_BYTES)).annotate({
       description: "The whole new notice. Empty clears it.",
     }),
     expectedRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({

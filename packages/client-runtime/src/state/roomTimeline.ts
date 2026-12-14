@@ -2,6 +2,7 @@ import {
   type OrchestrationV2Run,
   type RoomDelivery,
   type RoomMessage,
+  type RoomSystemKind,
   type RoomWake,
   type RunId,
   type ThreadId,
@@ -200,7 +201,58 @@ export type RoomTimelineEntry =
       readonly forRoom: boolean;
       /** Room messages this run posted: they stay with it instead of their own place in time. */
       readonly posts: ReadonlyArray<RoomTimelineMessage>;
+    }
+  | {
+      /** Two or more joins, leaves and notice changes in a row, shown as one line. */
+      readonly type: "system-group";
+      readonly key: string;
+      readonly at: number;
+      readonly messages: ReadonlyArray<RoomTimelineMessage>;
     };
+
+const FOLDED_SYSTEM_KINDS: ReadonlySet<RoomSystemKind> = new Set([
+  "member-joined",
+  "member-left",
+  "notice-changed",
+]);
+
+const isFoldedSystemLine = (entry: RoomTimelineEntry): entry is RoomTimelineMessage =>
+  entry.type === "message" &&
+  entry.message.systemKind !== undefined &&
+  FOLDED_SYSTEM_KINDS.has(entry.message.systemKind);
+
+function foldSystemLines(
+  entries: ReadonlyArray<RoomTimelineEntry>,
+): ReadonlyArray<RoomTimelineEntry> {
+  const folded: Array<RoomTimelineEntry> = [];
+  let pending: Array<RoomTimelineMessage> = [];
+  const flush = () => {
+    const first = pending[0];
+    if (first !== undefined) {
+      folded.push(
+        pending.length === 1
+          ? first
+          : {
+              type: "system-group",
+              key: `system:${first.message.seq}`,
+              at: first.at,
+              messages: pending,
+            },
+      );
+    }
+    pending = [];
+  };
+  for (const entry of entries) {
+    if (isFoldedSystemLine(entry)) {
+      pending.push(entry);
+      continue;
+    }
+    flush();
+    folded.push(entry);
+  }
+  flush();
+  return folded;
+}
 
 const runStartedAt = (run: OrchestrationV2Run) =>
   DateTime.toEpochMillis(run.workStartedAt ?? run.startedAt ?? run.requestedAt);
@@ -208,7 +260,8 @@ const runStartedAt = (run: OrchestrationV2Run) =>
 /**
  * The room's timeline: its messages by seq, and each member's runs as blocks placed where they
  * started. Messages hold their seq order even when clocks disagree; runs slot in between. A run
- * carries the messages it posted, so another member's run never splits one member's turn.
+ * carries the messages it posted, so another member's run never splits one member's turn. Joins,
+ * leaves and notice changes in a row fold into one entry, so they don't bury the conversation.
  */
 export function buildRoomTimeline(input: {
   readonly room: RoomViewState;
@@ -269,7 +322,7 @@ export function buildRoomTimeline(input: {
     timeline.push(message);
   }
   timeline.push(...sortedRuns.slice(next));
-  return timeline;
+  return foldSystemLines(timeline);
 }
 
 export type RoomMemberStatus =

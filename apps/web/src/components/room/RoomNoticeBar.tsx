@@ -1,5 +1,5 @@
-import { ROOM_NOTICE_MAX_CHARS, type RoomNotice } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { ROOM_NOTICE_MAX_BYTES, type RoomNotice, roomNoticeBytes } from "@t3tools/contracts";
+import { T, useGT, Var } from "gt-react";
 import { MegaphoneIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -63,8 +63,10 @@ export function RoomNoticeBar(props: {
   }
 
   const unchanged = draft.text.trim() === notice.text;
+  const bytes = roomNoticeBytes(draft.text);
+  const tooLong = bytes > ROOM_NOTICE_MAX_BYTES;
   const save = async () => {
-    if (saving || unchanged) return;
+    if (saving || unchanged || tooLong) return;
     setSaving(true);
     // A change saved meanwhile is named below the editor, so saving replaces it knowingly.
     const saved = await props.onSave(draft.text, notice.revision);
@@ -83,7 +85,7 @@ export function RoomNoticeBar(props: {
         <Textarea
           autoFocus
           value={draft.text}
-          maxLength={ROOM_NOTICE_MAX_CHARS}
+          aria-invalid={tooLong || undefined}
           aria-label={gt`Room notice`}
           placeholder={gt`Compact shared index: who does what, branches, key files, shared-folder notes.`}
           onChange={(event) => props.onDraftChange({ ...draft, text: event.target.value })}
@@ -97,7 +99,14 @@ export function RoomNoticeBar(props: {
         />
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-            {notice.revision === draft.revision ? (
+            {tooLong ? (
+              <span className="text-destructive">
+                <T>
+                  Too long for every thread to get whole. Move details into notes in the shared
+                  folder and link them here.
+                </T>
+              </span>
+            ) : notice.revision === draft.revision ? (
               <T>
                 Threads in the task group get the notice on their next turn. Saving wakes no one.
               </T>
@@ -109,10 +118,20 @@ export function RoomNoticeBar(props: {
               </span>
             )}
           </p>
+          <span
+            className={cn(
+              "shrink-0 text-xs tabular-nums",
+              tooLong ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            <T>
+              <Var>{bytes}</Var> / <Var>{ROOM_NOTICE_MAX_BYTES}</Var> bytes
+            </T>
+          </span>
           <Button size="xs" variant="ghost" type="button" onClick={() => props.onDraftChange(null)}>
             <T>Cancel</T>
           </Button>
-          <Button size="xs" type="submit" disabled={saving || unchanged}>
+          <Button size="xs" type="submit" disabled={saving || unchanged || tooLong}>
             <T>Save</T>
           </Button>
         </div>

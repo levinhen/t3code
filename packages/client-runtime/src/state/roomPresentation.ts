@@ -77,15 +77,27 @@ export function roomEffortSuffix(
   return EFFORT_ABBREVIATIONS[effort] ?? effort;
 }
 
+/**
+ * How a system line names a member: by handle, and by its thread when the line records one. The
+ * room's lines use the label the timeline gives it; a member the reader cannot place stays `@handle`.
+ */
+export type RoomMemberNamer = (handle: string, threadId: string | undefined) => string;
+
+const handleOnly: RoomMemberNamer = (handle) => `@${handle}`;
+
 /** A system message in the reader's language; `text` is the server's English fallback. */
-export function roomSystemText(message: RoomMessage, resolve: M = mFallback): string {
+export function roomSystemText(
+  message: RoomMessage,
+  resolve: M = mFallback,
+  nameOf: RoomMemberNamer = handleOnly,
+): string {
   const args = message.systemArgs ?? {};
-  const handle = args.handle ?? "";
+  const name = nameOf(args.handle ?? "", args.threadId);
   switch (message.systemKind) {
     case "member-joined":
-      return resolve(msg`@${{ handle }} joined the room.`);
+      return resolve(msg`${{ name }} joined the room.`);
     case "member-left":
-      return resolve(msg`@${{ handle }} left the room.`);
+      return resolve(msg`${{ name }} left the room.`);
     case "paused":
       return resolve(msg("You paused the room."));
     case "resumed":
@@ -104,10 +116,13 @@ export function roomSystemText(message: RoomMessage, resolve: M = mFallback): st
         )} Continue to let them go on.`,
       );
     }
-    case "wake-blocked":
+    case "wake-blocked": {
+      const sender = nameOf(args.sender ?? "", undefined);
+      const target = nameOf(args.target ?? "", args.threadId);
       return resolve(
-        msg`@${{ sender: args.sender ?? "" }} has fewer permissions than @${{ target: args.target ?? "" }}, so its #${{ seq: args.seq ?? "" }} waits for you to wake @${{ target: args.target ?? "" }}.`,
+        msg`${{ sender }} has fewer permissions than ${{ target }}, so its #${{ seq: args.seq ?? "" }} waits for you to wake ${{ target }}.`,
       );
+    }
     case "closed":
       return resolve(msg("You closed the room."));
     case "reopened":
@@ -119,15 +134,58 @@ export function roomSystemText(message: RoomMessage, resolve: M = mFallback): st
           ? resolve(msg("You cleared the room notice."))
           : resolve(msg("You updated the room notice."));
       }
-      const editor = args.editor ?? "";
+      const editor = nameOf(args.editor ?? "", args.threadId);
       return cleared
-        ? resolve(msg`@${{ handle: editor }} cleared the room notice.`)
-        : resolve(msg`@${{ handle: editor }} updated the room notice.`);
+        ? resolve(msg`${{ name: editor }} cleared the room notice.`)
+        : resolve(msg`${{ name: editor }} updated the room notice.`);
     }
     case undefined:
       return message.text;
   }
 }
+
+/** One line for system messages folded together, such as "3 members joined · Notice updated 6 times". */
+export function roomSystemGroupText(
+  messages: ReadonlyArray<Pick<RoomMessage, "systemKind">>,
+  resolve: M = mFallback,
+): string {
+  const countOf = (kind: RoomMessage["systemKind"]) =>
+    messages.filter((message) => message.systemKind === kind).length;
+  const joined = countOf("member-joined");
+  const left = countOf("member-left");
+  const notices = countOf("notice-changed");
+  return [
+    joined === 0 ? null : membersJoinedText(joined, resolve),
+    left === 0 ? null : membersLeftText(left, resolve),
+    notices === 0 ? null : noticeChangesText(notices, resolve),
+  ]
+    .filter((text) => text !== null)
+    .join(" · ");
+}
+
+const membersJoinedText = (count: number, resolve: M) =>
+  resolve(
+    msg`${plural(
+      { count },
+      { one: part`${{ count }} member joined`, other: part`${{ count }} members joined` },
+    )}`,
+  );
+
+const membersLeftText = (count: number, resolve: M) =>
+  resolve(
+    msg`${plural(
+      { count },
+      { one: part`${{ count }} member left`, other: part`${{ count }} members left` },
+    )}`,
+  );
+
+const noticeChangesText = (count: number, resolve: M) =>
+  resolve(
+    msg`${plural(
+      { count },
+      { "=1": "Notice updated once", other: part`Notice updated ${{ count }} times` },
+    )}`,
+  );
 
 const REQUEST_STATE_LABEL = {
   waiting: msg({ context: "a room member has not started on a request yet" })`waiting`,

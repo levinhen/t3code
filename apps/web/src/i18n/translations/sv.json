@@ -6987,17 +6987,15 @@
   "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
   "fbd8f6c6e68baa18": "Miljön togs bort.",
   "d08ccb18ce9f350f": "Miljöns HTTP-anslutning är inte klar.",
-  "54e4810f21eea13e": [
-    "@",
+  "388a7b477494246f": [
     [
-      "handle"
+      "name"
     ],
     " joined the room."
   ],
-  "a7da503ff18dee76": [
-    "@",
+  "a0bb38bbc02c506c": [
     [
-      "handle"
+      "name"
     ],
     " left the room."
   ],
@@ -7027,12 +7025,11 @@
     ],
     " Continue to let them go on."
   ],
-  "230a90b799cc10a0": [
-    "@",
+  "61b8b16c55464e97": [
     [
       "sender"
     ],
-    " has fewer permissions than @",
+    " has fewer permissions than ",
     [
       "target"
     ],
@@ -7040,7 +7037,7 @@
     [
       "seq"
     ],
-    " waits for you to wake @",
+    " waits for you to wake ",
     [
       "target"
     ],
@@ -7050,19 +7047,73 @@
   "c61221995aba543a": "You reopened the room.",
   "ee54ab42a8039bd4": "You cleared the room notice.",
   "35dd9b0f5d7da32e": "You updated the room notice.",
-  "3c94a574a2e0d3f6": [
-    "@",
+  "bc9df2dfecafec1b": [
     [
-      "handle"
+      "name"
     ],
     " cleared the room notice."
   ],
-  "ca032812571bd954": [
-    "@",
+  "6b8697bff0e179af": [
     [
-      "handle"
+      "name"
     ],
     " updated the room notice."
+  ],
+  "66b1efc0e9137613": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " member joined"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " members joined"
+        ]
+      }
+    ]
+  ],
+  "0214600598c9438c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " member left"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " members left"
+        ]
+      }
+    ]
+  ],
+  "74c31e9b609aa652": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Notice updated once",
+        "other": [
+          "Notice updated ",
+          [
+            "count"
+          ],
+          " times"
+        ]
+      }
+    ]
   ],
   "c8613c4bc0c5a5c3": "waiting",
   "6b02321e15865bf2": "held by the budget",
@@ -25880,8 +25931,21 @@
   "92a18ee2341611a8": "Room notice",
   "d4dba60ff41c1e5e": "Compact shared index: who does what, branches, key files, shared-folder notes.",
   "f5b66c481aa3e4df": "Redigera",
+  "6d4047bd64dd1cd8": "Too long for every thread to get whole. Move details into notes in the shared folder and link them here.",
   "9893e634e3b54b33": "Threads in the task group get the notice on their next turn. Saving wakes no one.",
   "07439d910b017723": "Someone changed the notice while you edited it. Saving replaces their version.",
+  "e86d819e3d7f297a": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " / ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " bytes"
+  ],
   "64256c074d922fe8": "Room members",
   "d9eca1d1e2fff0e8": "project checkout",
   "4bd0d6ea9765455c": [
@@ -25943,6 +26007,8 @@
       "name"
     ]
   ],
+  "89e909a7c6d3981a": "Hide",
+  "0b5170da48556f5d": "Show",
   "dcc777fc1bee54a4": "Load earlier messages",
   "6dadef1e53007548": "Ask the room something. Your message wakes the members you mention at its start, or every member when it starts with no mention.",
   "2cb8dac3fa962595": "Room",

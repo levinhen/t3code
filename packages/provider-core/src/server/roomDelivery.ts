@@ -50,19 +50,6 @@ export const ROOM_RULES = [
 export const roomNoticeLine = (revision: number, text: string) =>
   `Room notice (revision ${revision}; room_set_notice changes it):\n${text}`;
 
-const noticeEncoder = new TextEncoder();
-const noticeDecoder = new TextDecoder();
-
-/** Leaves room for the `Room notice` prefix and suffix inside Codex's 4,000-byte context entry cap. */
-export const ROOM_NOTICE_CONTEXT_MAX_BYTES = 3_400;
-
-const clipNoticeUtf8 = (text: string, maxBytes: number, cutSuffix: string): string => {
-  const bytes = noticeEncoder.encode(text);
-  if (bytes.byteLength <= maxBytes) return text;
-  const sliced = noticeDecoder.decode(bytes.subarray(0, maxBytes)).replace(/\uFFFD+$/u, "");
-  return `${sliced}${cutSuffix}`;
-};
-
 /**
  * The room notice block sent into a task group thread's turn context. Null before the room has
  * ever had a notice (revision 0), or for non-members when the notice is empty.
@@ -77,13 +64,10 @@ export function formatRoomNoticeContext(
     if (escaped.length === 0) {
       return `Room notice (revision ${notice.revision}; room_set_notice changes it): (empty)`;
     }
-    return roomNoticeLine(
-      notice.revision,
-      clipNoticeUtf8(escaped, ROOM_NOTICE_CONTEXT_MAX_BYTES, " … (cut; room_read for all of it)"),
-    );
+    return roomNoticeLine(notice.revision, escaped);
   }
   if (escaped.length === 0) return null;
-  return `Task group notice:\n${clipNoticeUtf8(escaped, ROOM_NOTICE_CONTEXT_MAX_BYTES, " …")}`;
+  return `Task group notice:\n${escaped}`;
 }
 
 export const ROOM_ONLY_POST_REACHES =

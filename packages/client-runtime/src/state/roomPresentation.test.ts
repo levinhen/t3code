@@ -1,9 +1,10 @@
-import { RoomMessageId, TaskGroupId } from "@t3tools/contracts";
+import { type RoomMessage, RoomMessageId, TaskGroupId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   composerAudience,
   mentionQueryAt,
+  roomSystemGroupText,
   roomTitlePrefix,
   roomSystemText,
   rosterFoldsMember,
@@ -21,25 +22,63 @@ describe("mentionQueryAt", () => {
   });
 });
 
+const systemMessage = (
+  systemKind: RoomMessage["systemKind"],
+  systemArgs: Record<string, string>,
+): RoomMessage => ({
+  id: RoomMessageId.make("m"),
+  roomId: TaskGroupId.make("room"),
+  seq: 4,
+  author: { type: "system" },
+  kind: "system",
+  replyTo: null,
+  mentions: [],
+  text: "",
+  sourceRunId: null,
+  batchSeq: null,
+  systemKind,
+  systemArgs,
+  createdAt: "2026-12-02T00:00:00.000Z",
+});
+
 it("says who changed the room notice", () => {
   const change = (editor: string, text: string) =>
-    roomSystemText({
-      id: RoomMessageId.make("m"),
-      roomId: TaskGroupId.make("room"),
-      seq: 4,
-      author: { type: "system" },
-      kind: "system",
-      replyTo: null,
-      mentions: [],
-      text: "",
-      sourceRunId: null,
-      batchSeq: null,
-      systemKind: "notice-changed",
-      systemArgs: { editor, revision: "2", text },
-      createdAt: "2026-12-02T00:00:00.000Z",
-    });
+    roomSystemText(systemMessage("notice-changed", { editor, revision: "2", text }));
   expect(change("user", "Ship Friday.")).toBe("You updated the room notice.");
   expect(change("codex", "")).toBe("@codex cleared the room notice.");
+});
+
+it("names members in system lines the way the room names them", () => {
+  const names: Record<string, string> = { "thread-lint": "Gemini (梳理 Lint…)" };
+  const nameOf = (handle: string, threadId: string | undefined) =>
+    (threadId === undefined ? undefined : names[threadId]) ?? `@${handle}`;
+  const line = (kind: RoomMessage["systemKind"], args: Record<string, string>) =>
+    roomSystemText(systemMessage(kind, args), undefined, nameOf);
+  expect(line("member-joined", { handle: "gemini-17", threadId: "thread-lint" })).toBe(
+    "Gemini (梳理 Lint…) joined the room.",
+  );
+  expect(
+    line("notice-changed", {
+      editor: "gemini-17",
+      threadId: "thread-lint",
+      revision: "3",
+      text: "x",
+    }),
+  ).toBe("Gemini (梳理 Lint…) updated the room notice.");
+  expect(line("member-left", { handle: "gemini-10", threadId: "thread-gone" })).toBe(
+    "@gemini-10 left the room.",
+  );
+});
+
+it("sums folded system lines by what happened", () => {
+  const kinds = (...list: Array<RoomMessage["systemKind"]>) =>
+    roomSystemGroupText(list.map((systemKind) => ({ systemKind })));
+  expect(kinds("member-joined", "member-joined", "notice-changed")).toBe(
+    "2 members joined · Notice updated once",
+  );
+  expect(kinds("notice-changed", "member-left", "notice-changed", "notice-changed")).toBe(
+    "1 member left · Notice updated 3 times",
+  );
 });
 
 it("says whom a message wakes when it mentions no one", () => {

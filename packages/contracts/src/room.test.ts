@@ -8,6 +8,9 @@ import {
   roomDeliveryIdOfMessage,
   roomDeliveryMessageId,
   roomLeadingMentions,
+  ROOM_NOTICE_MAX_BYTES,
+  roomNoticeBytes,
+  roomNoticeSeed,
   roomRunOwner,
 } from "./room.ts";
 
@@ -61,14 +64,12 @@ describe("roomLeadingMentions", () => {
     expect(text.slice(parsed.bodyStart)).toBe(body);
   });
 
-  it.each([
-    "Thanks to @codex for the review",
-    "**@codex** look",
-    "email me at a@b.dev",
-    "",
-  ])("%j asks no one", (text) => {
-    expect(roomLeadingMentions(text)).toEqual({ mentions: [], bodyStart: 0 });
-  });
+  it.each(["Thanks to @codex for the review", "**@codex** look", "email me at a@b.dev", ""])(
+    "%j asks no one",
+    (text) => {
+      expect(roomLeadingMentions(text)).toEqual({ mentions: [], bodyStart: 0 });
+    },
+  );
 });
 
 describe("roomRunOwner", () => {
@@ -99,4 +100,13 @@ describe("roomRunOwner", () => {
     expect(roomRunOwner(runs, deliveries, RunId.make("r4"))).toBeNull();
     expect(roomRunOwner(runs, deliveries, RunId.make("r5"))).toBeNull();
   });
+});
+
+it("seeds a notice from a first message cut to whole characters within the byte cap", () => {
+  const seed = roomNoticeSeed(`@claude ${"模型切换".repeat(500)}`);
+  expect(seed.startsWith("模型切换")).toBe(true);
+  expect(roomNoticeBytes(seed)).toBeLessThanOrEqual(ROOM_NOTICE_MAX_BYTES);
+  expect(roomNoticeBytes(seed)).toBeGreaterThan(ROOM_NOTICE_MAX_BYTES - 3);
+  expect(seed).not.toContain("\uFFFD");
+  expect(roomNoticeSeed("@codex Ship Friday.")).toBe("Ship Friday.");
 });

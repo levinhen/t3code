@@ -1,11 +1,12 @@
 import { LegendList } from "@legendapp/list/react-native";
+import { roomSystemGroupText } from "@t3tools/client-runtime/state/room-presentation";
 import type {
   RoomTimelineEntry,
   RoomTimelineMessage,
 } from "@t3tools/client-runtime/state/room-timeline";
 import type { EnvironmentId, OrchestrationV2Run, ThreadId } from "@t3tools/contracts";
-import { T, useGT } from "gt-react-native";
-import type { ReactNode } from "react";
+import { T, useGT, useMessages } from "gt-react-native";
+import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -23,6 +24,7 @@ import {
 import { RoomAvatar, RoomSpeakerLine } from "./RoomSpeakerParts";
 
 type RunEntry = Extract<RoomTimelineEntry, { readonly type: "run" }>;
+type SystemGroupEntry = Extract<RoomTimelineEntry, { readonly type: "system-group" }>;
 
 const RUNNING_STATUSES: ReadonlySet<OrchestrationV2Run["status"]> = new Set([
   "running",
@@ -117,6 +119,42 @@ function RunRow(props: {
   );
 }
 
+/** Joins, leaves and notice changes in a row as one line that opens to show each above it. */
+function SystemGroupRow(props: {
+  readonly entry: SystemGroupEntry;
+  readonly context: RoomTimelineContext;
+}) {
+  const m = useMessages();
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  return (
+    <View className="gap-1.5">
+      {open
+        ? props.entry.messages.map((item) => (
+            <RoomSystemRow key={item.key} message={item.message} context={props.context} />
+          ))
+        : null}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setOpen((current) => !current)}
+        className="items-center gap-1 px-4 py-1 active:opacity-60"
+      >
+        <Text className="text-center text-xs text-foreground-muted">
+          {roomSystemGroupText(
+            props.entry.messages.map((item) => item.message),
+            m,
+          )}
+        </Text>
+        <Text className="text-xs text-primary">
+          {open
+            ? gt({ context: "collapse room events folded into one line" })`Hide`
+            : gt({ context: "expand room events folded into one line" })`Show`}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function TimelineRow(props: {
   readonly entry: RoomTimelineEntry;
   readonly context: RoomTimelineContext;
@@ -133,6 +171,9 @@ function TimelineRow(props: {
         context={context}
       />
     );
+  if (entry.type === "system-group") {
+    return <SystemGroupRow entry={entry} context={context} />;
+  }
   if (entry.type === "run") {
     return <RunRow entry={entry} context={context} renderPost={renderMessage} />;
   }
@@ -166,7 +207,7 @@ export function RoomTimeline(props: {
       data={props.entries}
       extraData={props.context}
       keyExtractor={(entry) => entry.key}
-      getItemType={(entry) => (entry.type === "run" ? "run" : entry.message.author.type)}
+      getItemType={(entry) => (entry.type === "message" ? entry.message.author.type : entry.type)}
       renderItem={({ item }) => (
         <View className="py-1.5">
           <TimelineRow entry={item} context={props.context} />

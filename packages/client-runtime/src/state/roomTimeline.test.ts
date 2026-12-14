@@ -15,7 +15,11 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-import { buildRoomTimeline, roomRequestRecipients } from "./roomTimeline.ts";
+import {
+  buildRoomTimeline,
+  roomRequestRecipients,
+  type RoomTimelineEntry,
+} from "./roomTimeline.ts";
 import { reduceRoomStream, type RoomViewState } from "./rooms.ts";
 
 const roomId = TaskGroupId.make("room");
@@ -331,13 +335,7 @@ describe("buildRoomTimeline", () => {
         },
       ],
     });
-    expect(
-      timeline.map((entry) =>
-        entry.type === "message"
-          ? `#${entry.message.seq}`
-          : `${entry.run.id}${entry.forRoom ? "" : " (private)"}${entry.posts.map((post) => ` #${post.message.seq}`).join("")}`,
-      ),
-    ).toEqual(["#2", "r-room #5", "r-private (private)", "#8"]);
+    expect(timeline.map(describeEntry)).toEqual(["#2", "r-room #5", "r-private (private)", "#8"]);
   });
 
   it("keeps a member's posts with its run when another member's run starts in between", () => {
@@ -362,12 +360,49 @@ describe("buildRoomTimeline", () => {
         { threadId: claude, handle: "claude", joinedAt: at(1), runs: [run("r-claude", 4, "b")] },
       ],
     });
-    expect(
-      timeline.map((entry) =>
-        entry.type === "message"
-          ? `#${entry.message.seq}`
-          : `${entry.run.id}${entry.posts.map((post) => ` #${post.message.seq}`).join("")}`,
-      ),
-    ).toEqual(["#2", "r-codex #6", "r-claude #8", "#9"]);
+    expect(timeline.map(describeEntry)).toEqual([
+      "#2",
+      "r-codex (private) #6",
+      "r-claude (private) #8",
+      "#9",
+    ]);
+  });
+
+  it("folds joins, leaves and notice changes in a row into one entry, and leaves a lone one", () => {
+    const system = (seq: number, systemKind: RoomMessage["systemKind"]) =>
+      message(seq, { author: { type: "system" }, kind: "system", systemKind, batchSeq: null });
+    const room = view({
+      messages: [
+        system(1, "member-joined"),
+        system(2, "member-joined"),
+        system(3, "notice-changed"),
+        message(4),
+        system(5, "notice-changed"),
+        message(6),
+        system(7, "member-left"),
+        system(8, "wake-blocked"),
+        system(9, "notice-changed"),
+      ],
+    });
+    expect(buildRoomTimeline({ room, memberRuns: [] }).map(describeEntry)).toEqual([
+      "#1 #2 #3",
+      "#4",
+      "#5",
+      "#6",
+      "#7",
+      "#8",
+      "#9",
+    ]);
   });
 });
+
+function describeEntry(entry: RoomTimelineEntry): string {
+  switch (entry.type) {
+    case "message":
+      return `#${entry.message.seq}`;
+    case "system-group":
+      return entry.messages.map((item) => `#${item.message.seq}`).join(" ");
+    case "run":
+      return `${entry.run.id}${entry.forRoom ? "" : " (private)"}${entry.posts.map((post) => ` #${post.message.seq}`).join("")}`;
+  }
+}

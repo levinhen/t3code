@@ -277,11 +277,22 @@ export const RoomState = Schema.Struct({
 });
 export type RoomState = typeof RoomState.Type;
 
-export const ROOM_NOTICE_MAX_CHARS = 4_000;
+/** Every thread in the task group gets the whole notice, so it is capped in UTF-8 bytes. */
+export const ROOM_NOTICE_MAX_BYTES = 4_000;
+
+const utf8 = new TextEncoder();
+
+export const roomNoticeBytes = (text: string): number => utf8.encode(text).byteLength;
 
 /** The notice a user's message seeds when the room has none: its text after the leading mentions. */
-export const roomNoticeSeed = (text: string): string =>
-  text.slice(roomLeadingMentions(text).bodyStart).trim().slice(0, ROOM_NOTICE_MAX_CHARS);
+export const roomNoticeSeed = (text: string): string => {
+  const body = text.slice(roomLeadingMentions(text).bodyStart).trim();
+  const bytes = utf8.encode(body);
+  if (bytes.byteLength <= ROOM_NOTICE_MAX_BYTES) return body;
+  return new TextDecoder()
+    .decode(bytes.subarray(0, ROOM_NOTICE_MAX_BYTES))
+    .replace(/\uFFFD+$/u, "");
+};
 
 /** The room's notice: what every member is told on each delivery, written by the user or a member. */
 export const RoomNotice = Schema.Struct({
@@ -437,8 +448,11 @@ export type RoomUpdateMemberInput = typeof RoomUpdateMemberInput.Type;
 
 export const RoomSetNoticeInput = Schema.Struct({
   roomId: RoomId,
-  /** Replaces the whole notice; empty clears it. */
-  text: Schema.String.check(Schema.isMaxLength(ROOM_NOTICE_MAX_CHARS)),
+  /**
+   * Replaces the whole notice; empty clears it. A string never has more UTF-16 units than UTF-8
+   * bytes, so this bounds the wire and the server checks the bytes.
+   */
+  text: Schema.String.check(Schema.isMaxLength(ROOM_NOTICE_MAX_BYTES)),
   /** The revision the edit started from; a newer one refuses it, so no change is lost. */
   expectedRevision: NonNegativeInt,
 });

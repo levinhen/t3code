@@ -86,7 +86,10 @@ export function RoomSystemRow(props: {
   return (
     <View className="items-center gap-1.5 px-4 py-1">
       <Text className="text-center text-xs text-foreground-muted">
-        {roomSystemText(message, m)}
+        {roomSystemText(message, m, (handle) => {
+          const speaker = context.speakerOf(handle);
+          return speaker === undefined ? `@${handle}` : roomSpeakerLabel(speaker);
+        })}
       </Text>
       {noticeVersion === null ? null : (
         <Pressable

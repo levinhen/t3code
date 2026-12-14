@@ -8,7 +8,6 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
-import { ROOM_NOTICE_CONTEXT_MAX_BYTES } from "@t3tools/provider-core/server/roomDelivery";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -224,7 +223,7 @@ it.effect("formats editable notice for room members and read-only notice for sub
 );
 
 it.effect(
-  "clips multi-byte UTF-8 notices within the context byte budget and keeps mcp_app keys",
+  "sends a multi-byte notice whole, past the old per-turn byte clip, and keeps mcp_app keys",
   () =>
     Effect.gen(function* () {
       const longChinese = "架构索引：webhook队列与重试入口。".repeat(200);
@@ -275,11 +274,7 @@ it.effect(
       assert.equal(entries.length, 2);
       assert.equal(entries[0]?.key, "mcp_app_item-1");
       assert.equal(entries[1]?.key, "room_notice");
-      assert.include(entries[1]!.text, "… (cut; room_read for all of it)");
-      assert.notInclude(entries[1]!.text, "\uFFFD");
-      assert.isBelow(
-        Buffer.byteLength(entries[1]!.text, "utf8"),
-        ROOM_NOTICE_CONTEXT_MAX_BYTES + 200,
-      );
+      assert.isTrue(entries[1]!.text.endsWith(longChinese));
+      assert.notInclude(entries[1]!.text, "(cut;");
     }),
 );

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   ProviderInstanceId,
   ROOM_MESSAGE_MAX_CHARS,
+  ROOM_NOTICE_MAX_BYTES,
   ROOM_PAGE_MESSAGES,
   ROOM_WIRE_TEXT_MAX_BYTES,
   RoomMessageId,
@@ -65,7 +66,9 @@ it.effect(
       expect(yield* rooms.checkFamilyMember!(child)).toBe(true);
       expect(yield* rooms.checkFamilyMember!(peer)).toBe(false);
       const family = yield* rooms.readAsMember({ threadId: child, scope: "family" });
-      expect(family.members).toContain('@main (task "main", gpt-6.2, shares your checkout, writer)');
+      expect(family.members).toContain(
+        '@main (task "main", gpt-6.2, shares your checkout, writer)',
+      );
       expect(family.members).toHaveLength(2);
       const request = yield* rooms.postAsMember({
         threadId: child,
@@ -848,6 +851,32 @@ describe("the user's messages and the notice", () => {
       expect(stale.reason).toBe("invalid");
     }).pipe(Effect.provide(layerFor(fake)));
   });
+
+  it.effect(
+    "a notice is capped in UTF-8 bytes, so a CJK notice under the length still fails",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Auth refactor");
+      fake.addThread("thread-claude", { taskGroupId: room, model: "claude-opus-5-5" });
+      return Effect.gen(function* () {
+        const { rooms } = yield* services;
+        yield* rooms.open({ roomId: room });
+        const text = "模型切换".repeat(400);
+        expect(text.length).toBeLessThan(ROOM_NOTICE_MAX_BYTES);
+        const failure = yield* Effect.flip(
+          rooms.setNotice({ roomId: room, text, expectedRevision: 0 }),
+        );
+        expect(failure.reason).toBe("invalid");
+        expect(failure.message).toContain("shared folder");
+        const fits = yield* rooms.setNotice({
+          roomId: room,
+          text: text.slice(0, 1_000),
+          expectedRevision: 0,
+        });
+        expect(fits.revision).toBe(1);
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
 });
 
 describe("room reminders", () => {

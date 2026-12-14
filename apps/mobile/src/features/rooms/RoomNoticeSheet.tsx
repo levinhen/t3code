@@ -6,7 +6,8 @@ import {
 import {
   AuthOrchestrationOperateScope,
   EnvironmentId,
-  ROOM_NOTICE_MAX_CHARS,
+  ROOM_NOTICE_MAX_BYTES,
+  roomNoticeBytes,
   TaskGroupId,
 } from "@t3tools/contracts";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -46,9 +47,13 @@ export function RoomNoticeSheet({ route }: StaticScreenProps<RoomParams>) {
   const allowed = canOperate && open && notice !== null;
   const unchanged = draft === null || draft.text.trim() === notice?.text;
   const changedMeanwhile = draft !== null && notice !== null && draft.revision !== notice.revision;
+  const bytes = roomNoticeBytes(value);
+  const tooLong = bytes > ROOM_NOTICE_MAX_BYTES;
 
   const save = async () => {
-    if (!allowed || unchanged || inFlight.current || draft === null || notice === null) return;
+    if (!allowed || unchanged || tooLong || inFlight.current || draft === null || notice === null) {
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -82,7 +87,7 @@ export function RoomNoticeSheet({ route }: StaticScreenProps<RoomParams>) {
           tone="contrast"
           label={busy ? gt`Saving…` : gt`Save`}
           loading={busy}
-          disabled={!allowed || unchanged}
+          disabled={!allowed || unchanged || tooLong}
           onPress={() => void save()}
         />
       }
@@ -94,7 +99,6 @@ export function RoomNoticeSheet({ route }: StaticScreenProps<RoomParams>) {
         accessibilityLabel={gt`Room notice`}
         placeholder={gt`Compact shared index: who does what, branches, key files, shared-folder notes.`}
         placeholderTextColorClassName="accent-foreground-muted"
-        maxLength={ROOM_NOTICE_MAX_CHARS}
         value={value}
         onChangeText={(text) =>
           setDraft((current) => ({ text, revision: current?.revision ?? notice?.revision ?? 0 }))
@@ -104,12 +108,27 @@ export function RoomNoticeSheet({ route }: StaticScreenProps<RoomParams>) {
       />
       <Text
         className={
-          changedMeanwhile ? "text-xs text-warning-foreground" : "text-xs text-foreground-muted"
+          tooLong
+            ? "text-xs text-danger-foreground"
+            : changedMeanwhile
+              ? "text-xs text-warning-foreground"
+              : "text-xs text-foreground-muted"
         }
       >
-        {changedMeanwhile
-          ? gt`Someone changed the notice while you edited it. Saving replaces their version.`
-          : gt`Threads in the task group get the notice on their next turn. Saving wakes no one.`}
+        {tooLong
+          ? gt`Too long for every thread to get whole. Move details into notes in the shared folder and link them here.`
+          : changedMeanwhile
+            ? gt`Someone changed the notice while you edited it. Saving replaces their version.`
+            : gt`Threads in the task group get the notice on their next turn. Saving wakes no one.`}
+      </Text>
+      <Text
+        className={
+          tooLong
+            ? "text-xs tabular-nums text-danger-foreground"
+            : "text-xs tabular-nums text-foreground-muted"
+        }
+      >
+        {gt`${{ used: bytes }} / ${{ max: ROOM_NOTICE_MAX_BYTES }} bytes`}
       </Text>
       {error === null ? null : (
         <Text selectable className="text-sm text-danger-foreground">

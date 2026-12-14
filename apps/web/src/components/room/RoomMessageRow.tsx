@@ -52,6 +52,8 @@ export function RoomMessageRow(props: {
   readonly recipients: ReadonlyArray<RoomRequestRecipient>;
   /** The member a handle names, while it is in the room. */
   readonly speakerOf: (handle: string) => RoomSpeaker | undefined;
+  /** A member by its thread, also one that has left, as system lines name it. */
+  readonly speakerOfThread: (threadId: ThreadId, handle: string) => RoomSpeaker;
   /** The room's notice now, so an earlier version can be put back. */
   readonly notice: string;
   /** Puts an earlier version of the notice back; absent when the user cannot. */
@@ -73,6 +75,10 @@ export function RoomMessageRow(props: {
   };
   if (message.author.type === "system") {
     const args = message.systemArgs ?? {};
+    const memberName = (handle: string, threadId: string | undefined) =>
+      threadId === undefined
+        ? nameOf(handle)
+        : roomSpeakerLabel(props.speakerOfThread(ThreadId.make(threadId), handle));
     const blockedThread = message.systemKind === "wake-blocked" ? args.threadId : undefined;
     const noticeVersion =
       message.systemKind === "notice-changed" && (args.text ?? "").length > 0 ? args.text! : null;
@@ -81,7 +87,7 @@ export function RoomMessageRow(props: {
         className="flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground"
         data-room-seq={message.seq}
       >
-        <span>{roomSystemText(message, m)}</span>
+        <span>{roomSystemText(message, m, memberName)}</span>
         {noticeVersion === null ? null : (
           <Button size="xs" variant="link" onClick={() => setShowNotice((current) => !current)}>
             {showNotice ? <T>Hide</T> : <T context="show a version of the room notice">Show</T>}
@@ -162,11 +168,11 @@ export function RoomMessageRow(props: {
           )}
           {props.replyTarget !== undefined ? (
             <div className="border-s-2 ps-2 text-xs text-muted-foreground">
-              <span className="font-medium">
-                {gt`Reply to #${{ seq: props.replyTarget.seq }}`}
-              </span>{" "}
+              <span className="font-medium">{gt`Reply to #${{ seq: props.replyTarget.seq }}`}</span>{" "}
               <span className="line-clamp-1">
-                {props.replyTarget.text.slice(roomLeadingMentions(props.replyTarget.text).bodyStart)}
+                {props.replyTarget.text.slice(
+                  roomLeadingMentions(props.replyTarget.text).bodyStart,
+                )}
               </span>
             </div>
           ) : null}
