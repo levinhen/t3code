@@ -3,6 +3,7 @@ import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import * as RoomDeliveryWorker from "../room/RoomDeliveryWorker.ts";
 import * as RoomNoticeContext from "../room/RoomNoticeContext.ts";
+import * as ThreadChannelContext from "./ThreadChannelContext.ts";
 import * as RoomService from "../room/RoomService.ts";
 import * as RoomStore from "../room/RoomStore.ts";
 import * as RoomThreads from "../room/RoomThreads.ts";
@@ -97,15 +98,20 @@ const layerTaskGroupFoldersProvided = TaskGroupFolders.layer.pipe(
   Layer.provide(Layer.mergeAll(TaskGroupStore.layer, ProjectionStore.layer, RoomStore.layer)),
 );
 
-const layerModelContextProvided = RoomNoticeContext.layer.pipe(
+const layerModelContextProvided = ThreadChannelContext.layer.pipe(
   Layer.provide(
-    Layer.mergeAll(
-      McpAppModelContext.layer,
-      ProjectionStore.layer,
-      TaskGroupStore.layer,
-      RoomStore.layer,
+    RoomNoticeContext.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          McpAppModelContext.layer,
+          ProjectionStore.layer,
+          TaskGroupStore.layer,
+          RoomStore.layer,
+        ),
+      ),
     ),
   ),
+  Layer.provide(ProjectionStore.layer),
 );
 
 const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(

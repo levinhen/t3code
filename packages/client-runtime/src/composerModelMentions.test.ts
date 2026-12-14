@@ -6,6 +6,7 @@ import {
   leadingComposerModelMentions,
   rankComposerModelMentions,
 } from "./composerModelMentions.ts";
+import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
 
 const models = [
   { id: "traex:gpt", name: "GPT-6.1", driverKind: "codex", providerDisplayName: "Traex" },
@@ -116,4 +117,26 @@ it("addresses only leading model chips, leaving body references and deduplicatin
   ]);
   expect(lead.body).toBe("Please compare model:codex/gpt-5");
   expect(leadingComposerModelMentions("Ask model:codex/gpt-6").targets).toEqual([]);
+});
+
+it("finds leading chips behind the reply reference the composer puts first", () => {
+  const reply = "[Earlier answer](t3-context://v1/response/response_1)";
+  const lead = leadingComposerModelMentions(`${reply} model:codex/gpt-6 Check this`);
+  expect(lead.targets.map((target) => target.source)).toEqual(["model:codex/gpt-6"]);
+  expect(lead.body).toBe(`${reply} Check this`);
+});
+
+it("addresses leading thread chips only for members, and stops at any other chip", () => {
+  const member = "[Codex](t3-context://v1/thread/thread_member)";
+  const other = "[Notes](t3-context://v1/thread/thread_other)";
+  const isMember = (contextId: string) => contextId === "thread_member";
+  const lead = leadingComposerAddressees(`${member} model:claude/opus Now?`, isMember);
+  expect(lead.targets).toMatchObject([
+    { kind: "thread", contextId: "thread_member" },
+    { kind: "model", mention: { source: "model:claude/opus" } },
+  ]);
+  expect(lead.body).toBe("Now?");
+  const reference = leadingComposerAddressees(`${other} ${member} Read this`, isMember);
+  expect(reference.targets).toEqual([]);
+  expect(reference.body).toBe(`${other} ${member} Read this`);
 });

@@ -11,7 +11,9 @@ T3 Code supports running parallel agents—either spawned natively by a provider
 
 ## Direct assignments
 
-In an existing main thread, start a message with one or more model chips (`@opus`, `@codex`, and so on) to create a separate subthread for each selected model. Each gets the same task and attachments, while the main thread shows its usual subagent cards. The selected models' final replies update the cards without waking the main agent. Mentions later in the message are only references.
+In an existing main thread, start a message with one or more model chips (`@opus`, `@codex`, and so on) to start a separate conversation with each selected model. Each gets the same task and attachments, plus the thread's recent conversation. Their answers appear in the thread without waking the main agent. Mentions later in the message are only references.
+
+On web and desktop, select **Reply** under an answer to continue that conversation: the model keeps what it already knows and is told only what was said since. A leading model chip always starts a new conversation, so use one when the next task is unrelated. The main agent sees those answers the next time you message it.
 
 The main thread and its T3-owned children can send each other requests and notifications using `room_post` and read them with `room_read` (`scope: "family"`). `@main` names the main thread; `room_read` lists the other handles. This conversation is private to the thread family, separate from any task group's room. Tasks agents start with `t3_dispatch` keep their normal result delivery.
 

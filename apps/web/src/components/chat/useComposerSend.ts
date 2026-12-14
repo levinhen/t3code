@@ -2,7 +2,7 @@ import * as Equal from "effect/Equal";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
-import { leadingComposerModelMentions } from "@t3tools/shared/composerModelMentions";
+import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
 import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
@@ -111,6 +111,7 @@ import {
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { threadEnvironment } from "../../state/threads";
+import { readThreadShell } from "../../state/entities";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated } from "../../hooks/useSettings";
@@ -1165,7 +1166,16 @@ export function useComposerSend(input: ComposerSendInput) {
     const outgoingMessageText =
       isServerThread &&
       isListedThreadLineage(activeThread.lineage) &&
-      leadingComposerModelMentions(messageTextForSend).targets.length > 0
+      leadingComposerAddressees(messageTextForSend, (contextId) => {
+        // A chip for one of this thread's subthreads continues it; the server checks who started it.
+        const record = composerThreadContextsSnapshot.find(
+          (entry) => entry.contextId === contextId,
+        );
+        const child = record
+          ? readThreadShell(scopeThreadRef(record.environmentId, record.threadId))
+          : null;
+        return child?.lineage.parentThreadId === activeThread.id;
+      }).targets.length > 0
         ? messageTextForSend.trim()
         : formatOutgoingPrompt({
             provider: ctxSelectedProvider,

@@ -823,6 +823,19 @@ export default function ChatView(props: ChatViewProps) {
     }
     return accepted;
   });
+  const addressThreadStable = useStableCallback((childThreadId: ThreadId, title: string) => {
+    const accepted =
+      composerRef.current?.addressThread(scopeThreadRef(environmentId, childThreadId), title) ??
+      false;
+    if (!accepted) {
+      toastManager.add({
+        type: "warning",
+        title: gt`The composer is not ready`,
+        description: gt`Try replying after the connection or pending input is resolved.`,
+      });
+    }
+    return accepted;
+  });
   const [isWorkspaceFileDragActive, setIsWorkspaceFileDragActive] = useState(false);
   const [optimisticBlobPreviews] = useState(createOptimisticBlobPreviews);
   const [heldOptimisticUserMessages, setHeldOptimisticUserMessages] = useState(() =>
@@ -3892,6 +3905,7 @@ export default function ChatView(props: ChatViewProps) {
                   citationHistory={citationHistory}
                   onCiteAssistantText={citeAssistantTextStable}
                   onReplyToResponse={replyToResponseStable}
+                  onAddressThread={addressThreadStable}
                   {...(activeProject && !runsOutsideHostCheckout
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
                     : {})}

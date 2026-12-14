@@ -95,7 +95,8 @@ import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCi
 import { modelSwitchSince } from "./modelSwitch.ts";
 import {
   dispatchUserDirectedSubthreads,
-  userDirectedSubthreads,
+  pendingMessageRun,
+  resolveUserDirectedSubthreads,
 } from "./UserDirectedSubthreads.ts";
 import {
   contextBoundaryOrdinal,
@@ -17256,7 +17257,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 text: guestSend.text,
                 context: { version: 1 as const, records: [], guest: guestSend.guest },
               };
-        const direct = userDirectedSubthreads(dispatched, thread);
+        const direct = yield* resolveUserDirectedSubthreads(dispatched, thread, (threadId) =>
+          projectionStore.getThreadShell(threadId).pipe(mapDispatchError(command)),
+        );
         if (direct !== null) {
           yield* dispatchUserDirectedSubthreads(dispatched, thread, direct, {
             ensureWithinTurnInputLimit,
@@ -17272,6 +17275,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             userTurnItemId: idAllocator.derive.userTurnItem,
             emitEvent: emit(events, dispatched),
             dispatchMessage: (child) => dispatchMessage(child, events, effects),
+            pendingRun: (threadId, messageId) =>
+              Ref.get(events).pipe(
+                Effect.map((pending) => pendingMessageRun(pending, threadId, messageId)),
+              ),
             fail: (cause) =>
               new OrchestratorDispatchError({
                 commandId: dispatched.commandId,

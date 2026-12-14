@@ -17550,6 +17550,13 @@
   "2d951e0612bc14d6": "Copiar enlace",
   "880d3e6e7ff86899": "Dirección de la página que abrió tu navegador",
   "e52585cdfcf317cf": "Terminar de iniciar sesión",
+  "b0c941fe9afdde89": [
+    "Reply to ",
+    [
+      "model"
+    ]
+  ],
+  "cac7ee09ec7c7c1e": "Continue this conversation; a leading @model starts a new one",
   "64e950d19d0040cd": "No se pudo renderizar el diagrama.",
   "d10c9348f818220f": "No se pudo cargar el renderizador de diagramas.",
   "a257fdaf5b8d5def": "Expandir diagrama",

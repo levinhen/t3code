@@ -7,15 +7,20 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ExecutionNode,
+  type OrchestrationV2Run,
   type OrchestrationV2Subagent,
+  type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   ProviderInstanceId,
-  type ThreadId,
+  ThreadId,
   type TurnItemId,
   isListedThreadLineage,
 } from "@t3tools/contracts";
-import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
-import { leadingComposerModelMentions } from "@t3tools/shared/composerModelMentions";
+import {
+  remapComposerContextAttachments,
+  replaceComposerContextReferences,
+} from "@t3tools/shared/composerContextReferences";
+import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import {
   makeSubagentChildThread,
@@ -32,8 +37,58 @@ import type {
 
 type MessageCommand = Extract<OrchestrationV2Command, { type: "message.dispatch" }>;
 
-export function userDirectedSubthreads(command: MessageCommand, thread: OrchestrationV2AppThread) {
-  if (
+type MemberThread = Pick<
+  OrchestrationV2ThreadShell,
+  "id" | "title" | "lineage" | "createdBy" | "modelSelection" | "archivedAt" | "deletedAt"
+>;
+
+// Thread chips the composer attached, by chip id.
+function threadChipIds(command: MessageCommand): ReadonlyMap<string, ThreadId> {
+  const ids = new Map<string, ThreadId>();
+  for (const record of command.context?.records ?? []) {
+    if (typeof record !== "object" || record === null) continue;
+    const { kind, contextId, threadId } = record as Record<string, unknown>;
+    if (kind === "thread" && typeof contextId === "string" && typeof threadId === "string")
+      ids.set(contextId, ThreadId.make(threadId));
+  }
+  return ids;
+}
+
+/**
+ * Like `userDirectedSubthreads`, and a leading chip naming a child the user started this way
+ * sends the message on to that child's conversation instead of starting a new one.
+ */
+export const resolveUserDirectedSubthreads = Effect.fn("UserDirectedSubthreads.resolve")(function* <
+  E,
+>(
+  command: MessageCommand,
+  thread: OrchestrationV2AppThread,
+  readThread: (threadId: ThreadId) => Effect.Effect<MemberThread | null, E>,
+) {
+  if (!mayDirectSubthreads(command, thread)) return null;
+  const chips = threadChipIds(command);
+  const members = new Map<string, MemberThread>();
+  if (chips.size > 0) {
+    const leading = leadingComposerAddressees(command.text, (contextId) => chips.has(contextId));
+    for (const target of leading.targets) {
+      if (target.kind !== "thread") continue;
+      const child = yield* readThread(chips.get(target.contextId)!);
+      if (
+        child !== null &&
+        child.deletedAt === null &&
+        child.archivedAt === null &&
+        child.createdBy === "user" &&
+        child.lineage.relationshipToParent === "subagent" &&
+        child.lineage.parentThreadId === thread.id
+      )
+        members.set(target.contextId, child);
+    }
+  }
+  return directTargets(command, members);
+});
+
+function mayDirectSubthreads(command: MessageCommand, thread: OrchestrationV2AppThread) {
+  return !(
     command.createdBy !== "user" ||
     (command.creationSource !== "web" && command.creationSource !== "mobile") ||
     command.guestMessageId !== undefined ||
@@ -42,28 +97,63 @@ export function userDirectedSubthreads(command: MessageCommand, thread: Orchestr
     command.manualContinuationOfRunId !== undefined ||
     command.idleCompaction !== undefined ||
     !isListedThreadLineage(thread.lineage)
-  )
-    return null;
-  const { targets, body } = leadingComposerModelMentions(command.text);
+  );
+}
+
+function directTargets(command: MessageCommand, members: ReadonlyMap<string, MemberThread>) {
+  const { targets, body } = leadingComposerAddressees(command.text, (contextId) =>
+    members.has(contextId),
+  );
   if (targets.length === 0) return null;
   return {
     body,
     targets: targets.map((target, index) => {
       const commandId = CommandId.make(`${command.commandId}:direct-child:${index}`);
-      const modelSelection: ModelSelection = {
-        instanceId: ProviderInstanceId.make(target.instanceId),
-        model: target.model,
-      };
+      const member = target.kind === "thread" ? members.get(target.contextId)! : null;
+      const modelSelection: ModelSelection =
+        target.kind === "model"
+          ? {
+              instanceId: ProviderInstanceId.make(target.mention.instanceId),
+              model: target.mention.model,
+            }
+          : member!.modelSelection;
       return {
         commandId,
         modelSelection,
-        threadId: derive.delegatedTaskThread({ commandId }),
+        member,
+        threadId: member?.id ?? derive.delegatedTaskThread({ commandId }),
         messageId: derive.delegatedTaskMessage({ commandId }),
         taskId: derive.delegatedTaskNode({ commandId }),
         turnItemId: derive.delegatedTaskTurnItem({ commandId }),
       };
     }),
   };
+}
+
+/** Leading model chips only; `resolveUserDirectedSubthreads` also continues members. */
+export function userDirectedSubthreads(command: MessageCommand, thread: OrchestrationV2AppThread) {
+  return mayDirectSubthreads(command, thread) ? directTargets(command, new Map()) : null;
+}
+
+/** The latest state of the run that `messageId` started, among events not yet written. */
+export function pendingMessageRun(
+  pending: ReadonlyArray<OrchestrationV2DomainEvent>,
+  threadId: ThreadId,
+  messageId: MessageId,
+): OrchestrationV2Run | undefined {
+  const runId = pending.findLast(
+    (event) =>
+      event.type === "message.updated" &&
+      event.threadId === threadId &&
+      event.payload.id === messageId,
+  );
+  if (runId?.type !== "message.updated" || runId.payload.runId == null) return undefined;
+  const run = pending.findLast(
+    (event) =>
+      (event.type === "run.created" || event.type === "run.updated") &&
+      event.payload.id === runId.payload.runId,
+  );
+  return run?.type === "run.created" || run?.type === "run.updated" ? run.payload : undefined;
 }
 
 export const dispatchUserDirectedSubthreads = Effect.fn(
@@ -93,6 +183,11 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
     readonly dispatchMessage: (
       command: MessageCommand,
     ) => Effect.Effect<unknown, OrchestratorV2Error>;
+    /** The run a message dispatched in this command created, from its pending events. */
+    readonly pendingRun: (
+      threadId: ThreadId,
+      messageId: MessageId,
+    ) => Effect.Effect<OrchestrationV2Run | undefined>;
     readonly fail: (cause: string) => OrchestratorV2Error;
   },
 ): Effect.fn.Return<undefined, OrchestratorV2Error> {
@@ -193,23 +288,74 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
     const adapter = yield* deps.providerAdapters
       .get(target.modelSelection.instanceId)
       .pipe(Effect.mapError((cause) => deps.adapterError(target.modelSelection.instanceId, cause)));
-    const title = subagentThreadTitle({
-      parentTitle: parent.title,
-      prompt: direct.body,
-      ordinal: ++count,
-    });
-    const child = makeSubagentChildThread({
-      parentThread: parent,
-      childThreadId: target.threadId,
-      parentNodeId: target.taskId,
-      activeProviderThreadId: null,
-      providerInstanceId: target.modelSelection.instanceId,
-      modelSelection: target.modelSelection,
-      title,
-      now,
+    const title =
+      target.member?.title ??
+      subagentThreadTitle({
+        parentTitle: parent.title,
+        prompt: replaceComposerContextReferences(direct.body, (reference) =>
+          reference.kind === "response" ? "" : reference.label,
+        ),
+        ordinal: ++count,
+      });
+    if (target.member === null) {
+      yield* emitEvent({
+        type: "thread.created",
+        threadId: target.threadId,
+        driver: adapter.driver,
+        providerInstanceId: target.modelSelection.instanceId,
+        occurredAt: now,
+        payload: makeSubagentChildThread({
+          parentThread: parent,
+          childThreadId: target.threadId,
+          parentNodeId: target.taskId,
+          activeProviderThreadId: null,
+          providerInstanceId: target.modelSelection.instanceId,
+          modelSelection: target.modelSelection,
+          title,
+          now,
+          createdBy: "user",
+          creationSource: command.creationSource,
+        }),
+      });
+    }
+    const childAttachments = command.directChildAttachments?.[index] ?? [];
+    const childContext = remapComposerContextAttachments(
+      command.context,
+      command.attachments,
+      childAttachments,
+    );
+    const dispatchChild = deps.dispatchMessage({
+      type: "message.dispatch",
       createdBy: "user",
       creationSource: command.creationSource,
+      commandId: target.commandId,
+      threadId: target.threadId,
+      messageId: target.messageId,
+      text: direct.body,
+      attachments: childAttachments,
+      ...(childContext === undefined ? {} : { context: childContext }),
+      modelSelection: target.modelSelection,
+      // A member that is still working takes the message after its current turn.
+      dispatchMode: { type: target.member === null ? "start_immediately" : "queue_after_active" },
     });
+    // A new child runs once its card exists; a member's card is bound to the run it queues.
+    let continuedRun: OrchestrationV2Run | undefined;
+    if (target.member !== null) {
+      yield* dispatchChild;
+      continuedRun = yield* deps.pendingRun(target.threadId, target.messageId);
+      if (continuedRun === undefined)
+        return yield* deps.fail("The message could not be sent to that subthread.");
+      continuedRun = { ...continuedRun, delegatedTaskId: target.taskId };
+      yield* emitEvent({
+        type: "run.updated",
+        threadId: target.threadId,
+        runId: continuedRun.id,
+        occurredAt: now,
+        payload: continuedRun,
+      });
+    }
+    const status: OrchestrationV2Subagent["status"] =
+      continuedRun?.status === "queued" ? "pending" : "running";
     const task: OrchestrationV2Subagent = {
       id: target.taskId,
       threadId: parent.id,
@@ -220,14 +366,14 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
       driver: adapter.driver,
       providerInstanceId: target.modelSelection.instanceId,
       providerThreadId: null,
-      childThreadId: child.id,
+      childThreadId: target.threadId,
       nativeTaskRef: null,
       prompt: direct.body,
       title,
       model: target.modelSelection.model,
       modelSelection: target.modelSelection,
       completionDelivery: { state: "disposed", observedByRunId: null },
-      status: "running",
+      status,
       result: null,
       startedAt: now,
       completedAt: null,
@@ -240,7 +386,7 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
       parentNodeId: null,
       rootNodeId: task.id,
       kind: "subagent",
-      status: "running",
+      status,
       countsForRun: false,
       providerThreadId: null,
       providerTurnId: null,
@@ -257,14 +403,6 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
       providerInstanceId: task.providerInstanceId,
       occurredAt: now,
     };
-    yield* emitEvent({
-      type: "thread.created",
-      threadId: child.id,
-      driver: adapter.driver,
-      providerInstanceId: task.providerInstanceId,
-      occurredAt: now,
-      payload: child,
-    });
     yield* emitEvent({ ...scope, type: "node.updated", payload: node });
     yield* emitEvent({ ...scope, type: "subagent.updated", payload: task });
     yield* emitEvent({
@@ -283,29 +421,11 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
         origin: task.origin,
         driver: task.driver,
         providerInstanceId: task.providerInstanceId,
-        childThreadId: child.id,
+        childThreadId: target.threadId,
         prompt: direct.body,
         result: null,
       } satisfies OrchestrationV2TurnItem,
     });
-    const childAttachments = command.directChildAttachments?.[index] ?? [];
-    const childContext = remapComposerContextAttachments(
-      command.context,
-      command.attachments,
-      childAttachments,
-    );
-    yield* deps.dispatchMessage({
-      type: "message.dispatch",
-      createdBy: "user",
-      creationSource: command.creationSource,
-      commandId: target.commandId,
-      threadId: child.id,
-      messageId: target.messageId,
-      text: direct.body,
-      attachments: childAttachments,
-      ...(childContext === undefined ? {} : { context: childContext }),
-      modelSelection: target.modelSelection,
-      dispatchMode: { type: "start_immediately" },
-    });
+    if (target.member === null) yield* dispatchChild;
   }
 });

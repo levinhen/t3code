@@ -15278,6 +15278,13 @@
   "2d951e0612bc14d6": "링크 복사",
   "880d3e6e7ff86899": "브라우저가 연 페이지의 주소",
   "e52585cdfcf317cf": "로그인 완료",
+  "b0c941fe9afdde89": [
+    "Reply to ",
+    [
+      "model"
+    ]
+  ],
+  "cac7ee09ec7c7c1e": "Continue this conversation; a leading @model starts a new one",
   "64e950d19d0040cd": "다이어그램을 렌더링할 수 없습니다.",
   "d10c9348f818220f": "다이어그램 렌더러를 불러오지 못했습니다.",
   "a257fdaf5b8d5def": "다이어그램 펼치기",

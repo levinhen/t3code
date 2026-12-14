@@ -69,6 +69,7 @@ import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon"
 import { cn } from "~/lib/utils";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
+import { isMemberAnswerItem, MemberAnswer } from "./MemberAnswer";
 import { Button, InlineButton } from "../ui/button";
 import { T3Wordmark } from "../T3Wordmark";
 
@@ -181,7 +182,8 @@ export function V2LifecycleRow(props: {
     );
   }
   if (item.type === "subagent") {
-    return (
+    const member = isMemberAnswerItem(item);
+    const link = (
       <SubagentTimelineLink
         parentRef={scopeThreadRef(props.environmentId, item.threadId)}
         subagentId={item.subagentId}
@@ -197,7 +199,15 @@ export function V2LifecycleRow(props: {
         threadId={item.childThreadId}
         remote={item.remoteChild}
         onOpenThread={props.onOpenThread}
+        hideResult={member}
       />
+    );
+    return member ? (
+      <MemberAnswer item={item} environmentId={props.environmentId}>
+        {link}
+      </MemberAnswer>
+    ) : (
+      link
     );
   }
   return null;
@@ -454,6 +464,8 @@ function SubagentTimelineLink(props: {
   readonly threadId: ThreadId | null;
   /** The thread in a linked environment that runs this task, when it runs there. */
   readonly remote?: OrchestrationV2RemoteTaskChild | undefined;
+  /** The answer shows in full below the row, so the row keeps to its status. */
+  readonly hideResult?: boolean;
   readonly onOpenThread: (
     threadId: ThreadId,
     environmentId?: EnvironmentId,
@@ -487,7 +499,7 @@ function SubagentTimelineLink(props: {
   const liveStatus = agent?.status ?? props.status;
   const status = props.event ? props.event.status : liveStatus;
   const statusLabel = props.event?.label ?? m(subagentStatusVisual(liveStatus).label);
-  const result = (agent?.result ?? props.result)?.trim();
+  const result = props.hideResult ? undefined : (agent?.result ?? props.result)?.trim();
   const progress = (agent?.progress ?? props.progress)?.trim();
   const settled = SETTLED_SUBAGENT_STATUSES.has(status ?? liveStatus);
   const rawDetail = settled ? result || progress : progress || result;

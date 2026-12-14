@@ -17,7 +17,7 @@ import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { isProviderSignOutPrompt } from "./CommandPolicy.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
-import { userDirectedSubthreads } from "./UserDirectedSubthreads.ts";
+import { resolveUserDirectedSubthreads } from "./UserDirectedSubthreads.ts";
 import { copyRoomAttachments } from "../room/RoomThreads.ts";
 
 // These failures precede commitCommand; generic dispatch errors can follow commits and remain ambiguous.
@@ -258,7 +258,11 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
     !(yield* threads.hasReceipt(command.commandId))
       ? yield* Effect.gen(function* () {
           const { thread } = yield* threads.getThreadRecords(command.threadId, []);
-          const direct = userDirectedSubthreads(command, thread);
+          const direct = yield* resolveUserDirectedSubthreads(
+            command,
+            thread,
+            threads.getThreadShell,
+          );
           if (direct === null || direct.targets.length > 8) return undefined;
           const copies = yield* Effect.forEach(direct.targets, (target) =>
             copyRoomAttachments({

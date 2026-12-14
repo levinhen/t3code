@@ -378,6 +378,8 @@ export interface ChatComposerHandle {
     sourceAnchor: AssistantCitationSourceAnchor,
   ) => boolean;
   replyToResponse: (response: ResponseContextRecord) => boolean;
+  /** Leads the message with that thread's chip; a subthread the user started gets it. */
+  addressThread: (threadRef: ScopedThreadRef, title: string) => boolean;
   openModelPicker: () => void;
   stepReasoningEffort: (direction: 1 | -1) => void;
   toggleModelPicker: () => void;
@@ -3624,6 +3626,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (pendingUserInputs.length > 0 || projectSelectionRequired) return false;
         setComposerDraftReplyTo(composerDraftTarget, response);
         focusComposer();
+        return true;
+      },
+      addressThread: (threadRef, title) => {
+        if (pendingUserInputs.length > 0 || projectSelectionRequired) return false;
+        const record = threadContextRecord(threadRef, title);
+        const reference = `${formatInlineContextReference(threadContextReference(record))} `;
+        if (promptRef.current.startsWith(reference)) {
+          focusComposer();
+          return true;
+        }
+        if (!applyPromptReplacement(0, 0, reference)) return false;
+        addComposerDraftThreadContexts(attachmentDraftTarget, [record], { appendReference: false });
         return true;
       },
       openModelPicker: openModelPickerStable,

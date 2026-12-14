@@ -22104,6 +22104,13 @@
   "2d951e0612bc14d6": "Kopiuj link",
   "880d3e6e7ff86899": "Adres strony, którą otworzyła przeglądarka",
   "e52585cdfcf317cf": "Dokończ logowanie",
+  "b0c941fe9afdde89": [
+    "Reply to ",
+    [
+      "model"
+    ]
+  ],
+  "cac7ee09ec7c7c1e": "Continue this conversation; a leading @model starts a new one",
   "64e950d19d0040cd": "Nie udało się wyrenderować diagramu.",
   "d10c9348f818220f": "Nie udało się wczytać modułu renderowania diagramów.",
   "a257fdaf5b8d5def": "Rozwiń diagram",

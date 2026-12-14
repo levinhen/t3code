@@ -17492,6 +17492,13 @@
   "2d951e0612bc14d6": "Link kopieren",
   "880d3e6e7ff86899": "Adresse der Seite, die dein Browser geöffnet hat",
   "e52585cdfcf317cf": "Anmeldung abschließen",
+  "b0c941fe9afdde89": [
+    "Reply to ",
+    [
+      "model"
+    ]
+  ],
+  "cac7ee09ec7c7c1e": "Continue this conversation; a leading @model starts a new one",
   "64e950d19d0040cd": "Das Diagramm konnte nicht gerendert werden.",
   "d10c9348f818220f": "Der Diagramm-Renderer konnte nicht geladen werden.",
   "a257fdaf5b8d5def": "Diagramm vergrößern",

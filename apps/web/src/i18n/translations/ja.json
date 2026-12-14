@@ -15199,6 +15199,13 @@
   "2d951e0612bc14d6": "リンクをコピー",
   "880d3e6e7ff86899": "ブラウザーが開いたページのアドレス",
   "e52585cdfcf317cf": "サインインを完了",
+  "b0c941fe9afdde89": [
+    "Reply to ",
+    [
+      "model"
+    ]
+  ],
+  "cac7ee09ec7c7c1e": "Continue this conversation; a leading @model starts a new one",
   "64e950d19d0040cd": "図をレンダリングできませんでした。",
   "d10c9348f818220f": "図のレンダラーを読み込めませんでした。",
   "a257fdaf5b8d5def": "図を拡大",

@@ -2309,6 +2309,7 @@ export function deriveMessagesTimelineRows(
       const previous = nextRows.at(-1);
       if (
         timelineEntry.projectedItem.item.type === "subagent" &&
+        timelineEntry.projectedItem.item.runId !== null &&
         previous?.kind === "event" &&
         previous.projectedItem.item.type === "subagent" &&
         previous.projectedItem.item.runId === timelineEntry.projectedItem.item.runId &&

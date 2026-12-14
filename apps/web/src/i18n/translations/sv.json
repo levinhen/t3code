@@ -17512,6 +17512,13 @@
   "2d951e0612bc14d6": "Kopiera länk",
   "880d3e6e7ff86899": "Adressen till sidan som webbläsaren öppnade",
   "e52585cdfcf317cf": "Slutför inloggningen",
+  "b0c941fe9afdde89": [
+    "Reply to ",
+    [
+      "model"
+    ]
+  ],
+  "cac7ee09ec7c7c1e": "Continue this conversation; a leading @model starts a new one",
   "64e950d19d0040cd": "Diagrammet kunde inte renderas.",
   "d10c9348f818220f": "Diagramrenderaren kunde inte läsas in.",
   "a257fdaf5b8d5def": "Expandera diagram",

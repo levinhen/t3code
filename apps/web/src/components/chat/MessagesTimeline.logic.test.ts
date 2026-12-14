@@ -4377,6 +4377,18 @@ describe("linked timeline resources", () => {
     expect(rows[1]).toMatchObject({ subagents: [{ item: { id: "a" } }, { item: { id: "b" } }] });
   });
 
+  it("keeps each answer to a user's direct @ as its own row", () => {
+    const rows = deriveMessagesTimelineRows({
+      ...common,
+      timelineEntries: [
+        event("a", "subagent", null as never),
+        event("b", "subagent", null as never),
+      ],
+      expandedRunIds: new Set(),
+    });
+    expect(rows.map((row) => row.id)).toEqual(["a", "b"]);
+  });
+
   it.each([
     { status: "completed", envelope: "direct", role: "general" },
     { status: "completed", envelope: "structured", role: "general" },

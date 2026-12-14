@@ -57,19 +57,56 @@ export function collectComposerModelMentions(
   return occurrences;
 }
 
-/** Only the leading model chips address new child threads; later chips remain references. */
-export function leadingComposerModelMentions(text: string) {
-  const targets: ComposerModelMentionOccurrence[] = [];
+// A composer context chip as the editor serializes it: `[label](t3-context://v1/<kind>/<id>)`.
+const LEADING_CONTEXT_LINK =
+  /^\[[^[\]\n]{0,512}\]\(t3-context:\/\/v1\/([a-z][a-z0-9-]{0,39})\/([a-z0-9_-]{1,128})\)/iu;
+
+export type ComposerAddressee =
+  | { readonly kind: "model"; readonly mention: ComposerModelMentionOccurrence }
+  | { readonly kind: "thread"; readonly contextId: string };
+
+/**
+ * Leading model chips address new child threads and leading thread chips that `isMember`
+ * accepts address that member's thread; later chips remain references. A reply's reference,
+ * which the composer puts first, is skipped and stays in the body.
+ */
+export function leadingComposerAddressees(
+  text: string,
+  isMember: (contextId: string) => boolean = () => false,
+) {
+  const mentions = collectComposerModelMentions(text);
+  const targets: ComposerAddressee[] = [];
   const seen = new Set<string>();
+  let kept = "";
   let cursor = 0;
-  for (const mention of collectComposerModelMentions(text)) {
-    if (text.slice(cursor, mention.start).trim() !== "") break;
-    if (mention.end < text.length && !/\s/u.test(text[mention.end]!)) break;
-    if (!seen.has(mention.source)) {
-      targets.push(mention);
+  for (;;) {
+    const at = cursor + (/^\s*/u.exec(text.slice(cursor))?.[0].length ?? 0);
+    const link = LEADING_CONTEXT_LINK.exec(text.slice(at));
+    const mention = link === null ? mentions.find((entry) => entry.start === at) : undefined;
+    const end = link !== null ? at + link[0].length : mention?.end;
+    if (end === undefined || (end < text.length && !/\s/u.test(text[end]!))) break;
+    if (link !== null) {
+      const [source, kind, contextId] = link as unknown as [string, string, string];
+      if (kind === "response") kept += `${source} `;
+      else if (kind !== "thread" || !isMember(contextId)) break;
+      else if (!seen.has(`thread:${contextId}`)) {
+        targets.push({ kind: "thread", contextId });
+        seen.add(`thread:${contextId}`);
+      }
+    } else if (mention !== undefined && !seen.has(mention.source)) {
+      targets.push({ kind: "model", mention });
       seen.add(mention.source);
     }
-    cursor = mention.end;
+    cursor = end;
   }
-  return { targets, body: text.slice(cursor).trim() };
+  return { targets, body: `${kept}${text.slice(cursor).trim()}`.trim() };
+}
+
+/** Only the leading model chips address new child threads; later chips remain references. */
+export function leadingComposerModelMentions(text: string) {
+  const { targets, body } = leadingComposerAddressees(text);
+  return {
+    targets: targets.flatMap((target) => (target.kind === "model" ? [target.mention] : [])),
+    body,
+  };
 }
