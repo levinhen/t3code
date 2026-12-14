@@ -929,7 +929,7 @@ const make = Effect.gen(function* () {
       return yield* new RoomError({
         roomId,
         reason: "invalid",
-        problem: `The room notice holds at most ${ROOM_NOTICE_MAX_BYTES} bytes of UTF-8 (about 1,300 CJK characters); this one has ${bytes}. Keep it a compact index: move details into notes in the task group's shared folder and link them.`,
+        problem: `The room notice holds at most ${ROOM_NOTICE_MAX_BYTES} bytes of UTF-8 (about 2,600 CJK characters); this one has ${bytes}. Keep it a compact index: move details into notes in the task group's shared folder and link them.`,
       });
     }
     const outcome = yield* store

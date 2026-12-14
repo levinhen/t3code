@@ -103,7 +103,7 @@ describe("roomRunOwner", () => {
 });
 
 it("seeds a notice from a first message cut to whole characters within the byte cap", () => {
-  const seed = roomNoticeSeed(`@claude ${"模型切换".repeat(500)}`);
+  const seed = roomNoticeSeed(`@claude ${"模型切换".repeat(1_000)}`);
   expect(seed.startsWith("模型切换")).toBe(true);
   expect(roomNoticeBytes(seed)).toBeLessThanOrEqual(ROOM_NOTICE_MAX_BYTES);
   expect(roomNoticeBytes(seed)).toBeGreaterThan(ROOM_NOTICE_MAX_BYTES - 3);

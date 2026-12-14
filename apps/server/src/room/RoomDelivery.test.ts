@@ -861,7 +861,7 @@ describe("the user's messages and the notice", () => {
       return Effect.gen(function* () {
         const { rooms } = yield* services;
         yield* rooms.open({ roomId: room });
-        const text = "模型切换".repeat(400);
+        const text = "模型切换".repeat(800);
         expect(text.length).toBeLessThan(ROOM_NOTICE_MAX_BYTES);
         const failure = yield* Effect.flip(
           rooms.setNotice({ roomId: room, text, expectedRevision: 0 }),

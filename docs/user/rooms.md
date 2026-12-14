@@ -84,7 +84,7 @@ settle decisions. Changing it wakes no one. Each change shows in the timeline wi
 **Show** on that line brings up that version, and **Restore this version** puts it back. Changes
 and members joining or leaving in a row fold into one line until you open it.
 
-The notice holds up to 4,000 bytes (about 1,300 Chinese characters), so every thread can take all
+The notice holds up to 8,000 bytes (about 2,600 Chinese characters), so every thread can take all
 of it in. Longer write-ups belong in notes in the shared folder, linked from the notice; a member
 that tries to save more is told to move the details there.
 
