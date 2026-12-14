@@ -332,7 +332,7 @@ const McpToolUseWorld = Schema.StructWithRest(
      * T3 marks each one failed on every call and lists none of its devices.
      */
     deviceDiscoveryFailures: Schema.optional(Schema.Record(Schema.String, DeviceOperationError)),
-    /** false: agent device access is off. T3 denies every device call and drops its device text. */
+    /** false: T3 hides the device tools and their instructions. */
     deviceAgentAccess: Schema.optional(Schema.Boolean),
     /** false: agent browser access is off. T3 denies every preview call and drops its browser text. */
     browserAgentAccess: Schema.optional(Schema.Boolean),
@@ -600,6 +600,7 @@ const hiddenWhileLinksOff = enabledWhen(McpInvocationContext.hiddenWhileLinksOff
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
+const hiddenWithoutDeviceAccess = enabledWhen(McpInvocationContext.hiddenWithoutDeviceAccess);
 // No thread lists these: t3_dispatch replaced them for agents.
 const replacedByDispatch = new Set([...REPLACED_BY_DISPATCH].map((name) => `${T3_PREFIX}${name}`));
 // T3 lists room tools only to a thread that is a member of an open room.
@@ -622,6 +623,7 @@ const forgeToolNames = new Set(
 const forArm = (value: string, arm: Arm | undefined) =>
   arm === "raw" ? value.replace(`\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`, "") : value;
 const visibleT3Tools = (options: {
+  readonly deviceAccess?: boolean;
   readonly subagent?: boolean;
   readonly links?: boolean;
   readonly forge?: boolean;
@@ -637,6 +639,7 @@ const visibleT3Tools = (options: {
       (options.links === true || !hiddenWhileLinksOff.has(tool.name)) &&
       ((options.agentFeedback ?? "off") !== "off" || !hiddenWhileFeedbackOff.has(tool.name)) &&
       (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
+      (options.deviceAccess !== false || !hiddenWithoutDeviceAccess.has(tool.name)) &&
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   );
 

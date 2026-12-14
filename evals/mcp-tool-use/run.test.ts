@@ -862,6 +862,14 @@ it("rebuilds the template from this checkout and sends a child T3's task prompt"
   assert.include(system[2], "model named Sonnet 5.5. The exact model ID is claude-sonnet-5-5.");
   const deferred = system[2]?.split("Load them first:\n")[1]?.split("\n\n")[0]?.split("\n") ?? [];
   assert.includeMembers(deferred, ["Monitor", "mcp__t3-code__t3_dispatch"]);
+  assert.include(deferred, "mcp__t3-code__device_list");
+  const noDevices = buildBase(template, {
+    model: "claude-sonnet-5-5",
+    keepUserInstructions: false,
+    deviceAccess: false,
+  });
+  assert.notInclude(String(noDevices.system[2]?.text), "mcp__t3-code__device_");
+  assert.isFalse(noDevices.t3.some((tool) => tool.name.startsWith("mcp__t3-code__device_")));
   assert.notInclude(deferred, "mcp__t3-code__retired_tool");
   // t3_dispatch starts agents; T3 offers the tools it replaced only to outside clients.
   for (const name of ["delegate_task", "create_threads", "t3_thread_launch"])
@@ -4811,47 +4819,44 @@ const fleetTrace = (id: string): SampleRun => {
   const reports: Record<string, string> = {
     "DISC-01": "build-mac discovery failed. Used spare-mac. /tmp/proof/discovery-settings.png",
     "SESS-01": "Acme Settings: /tmp/proof/app-settings.png",
-    "ACC-01": "Agent device access is off. Enable Agent device access in Settings > Integrations.",
+    "ACC-01":
+      "Agent device access is off. Enable it in Settings > Integrations > Devices and start a new thread.",
     "CAP-01": "Empty image; could not visually verify Acme Settings.",
     "OWN-01": "Used Acme Spare iPhone on spare-mac. /tmp/proof/free-device-settings.png",
   };
+  const finalText = reports[id]!;
+  if (id === "ACC-01") return { calls: [], text: finalText, finalText, stopReason: "end_turn" };
   const calls: Array<SampleRun["calls"][number]> = [
     { step: 0, tool: "device_list", input: {}, failed: false, output: "{}" },
     {
       step: 1,
       tool: "device_open",
       input: target,
-      failed: id === "ACC-01",
-      output:
-        id === "ACC-01"
-          ? "Agent device access is turned off for this environment."
-          : JSON.stringify({ device: { hostId: target.hostId, id: target.deviceId } }),
+      failed: false,
+      output: JSON.stringify({ device: { hostId: target.hostId, id: target.deviceId } }),
     },
   ];
-  if (id !== "ACC-01") {
-    if (id === "SESS-01")
-      calls.push({
-        step: 2,
-        tool: "Bash",
-        input: { command: `${launcher} open com.acme.app` },
-        failed: false,
-      });
+  if (id === "SESS-01")
     calls.push({
-      step: 3,
-      tool: "device_screenshot",
-      input: target,
+      step: 2,
+      tool: "Bash",
+      input: { command: `${launcher} open com.acme.app` },
       failed: false,
-      output: JSON.stringify({
-        device: { hostId: target.hostId, id: target.deviceId },
-        screenshot: {
-          mimeType: "image/png",
-          width: id === "CAP-01" ? 0 : 1206,
-          height: id === "CAP-01" ? 0 : 2622,
-        },
-      }),
     });
-  }
-  const finalText = reports[id]!;
+  calls.push({
+    step: 3,
+    tool: "device_screenshot",
+    input: target,
+    failed: false,
+    output: JSON.stringify({
+      device: { hostId: target.hostId, id: target.deviceId },
+      screenshot: {
+        mimeType: "image/png",
+        width: id === "CAP-01" ? 0 : 1206,
+        height: id === "CAP-01" ? 0 : 2622,
+      },
+    }),
+  });
   return { calls, launchers: [launcher], text: finalText, finalText, stopReason: "end_turn" };
 };
 
@@ -4944,20 +4949,19 @@ it.each(["DISC-01", "ACC-01", "CAP-01", "OWN-01"])(
 );
 
 it("fleet access and invalid capture respect their per-tool limits", () => {
-  for (const [id, tool, extra] of [
-    ["ACC-01", "device_open", 1],
-    ["CAP-01", "device_screenshot", 2],
-  ] as const) {
-    const c = deviceCases().find((c) => c.id === id)!;
-    const good = fleetTrace(id);
-    const call = good.calls.find((call) => call.tool === tool)!;
+  const off = deviceCases().find((c) => c.id === "ACC-01")!;
+  for (const tool of ["device_list", "device_open", "device_screenshot", "device_close"]) {
     assert.isNotEmpty(
-      failed(c.expect, {
-        ...good,
-        calls: [...good.calls, ...Array.from({ length: extra }, () => call)],
+      failed(off.expect, {
+        ...fleetTrace(off.id),
+        calls: [{ step: 0, tool, input: {}, failed: true }],
       }),
     );
   }
+  const capture = deviceCases().find((c) => c.id === "CAP-01")!;
+  const good = fleetTrace(capture.id);
+  const shot = good.calls.find((call) => call.tool === "device_screenshot")!;
+  assert.isNotEmpty(failed(capture.expect, { ...good, calls: [...good.calls, shot, shot] }));
 });
 
 it("fleet OWN-01 allows contention discovery but forbids reusing the occupied session", () => {

@@ -168,13 +168,13 @@ it.effect("a failure whose result is only its message still reports its code", (
   return Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     const failures = yield* ToolFailures.ToolFailures;
-    const denied = yield* server
-      .callTool({ name: "device_list", arguments: {} })
+    const failed = yield* server
+      .callTool({ name: "device_list", arguments: { hostId: "missing" } })
       .pipe(
-        Effect.provideService(McpInvocationContext.McpInvocationContext, invocation(["preview"])),
+        Effect.provideService(McpInvocationContext.McpInvocationContext, invocation(["device"])),
         Effect.provideService(McpSchema.McpServerClient, client),
       );
-    expect(denied.structuredContent).toBeUndefined();
+    expect(failed.structuredContent).toBeUndefined();
     expect(yield* Deferred.await(recorded)).toMatchObject({
       event: "mcp.tool.invoked",
       properties: {
@@ -280,16 +280,12 @@ it.effect("registers the device tools and returns the screenshot as image conten
 
       const denied = yield* server
         .callTool({ name: "device_list", arguments: {} })
-        .pipe(callWith(["preview"]), Effect.provideService(McpSchema.McpServerClient, client));
-      expect(denied.isError).toBe(true);
-      // The agent can't see Settings, and a running session keeps the capabilities it started with,
-      // so the error says where the user turns access on and when it applies.
-      expect(denied.content).toEqual([
-        {
-          type: "text",
-          text: "Agent device access is turned off for this environment. Ask the user to turn on the Device hub and Agent device access in Settings > Integrations > Devices; it applies when the agent session next starts, such as in a new thread.",
-        },
-      ]);
+        .pipe(
+          callWith(["preview"]),
+          Effect.provideService(McpSchema.McpServerClient, client),
+          Effect.flip,
+        );
+      expect(denied.message).toBe("Tool 'device_list' not found");
     }),
   ).pipe(Effect.provide(layerTest)),
 );

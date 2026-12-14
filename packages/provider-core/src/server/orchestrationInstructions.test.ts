@@ -110,6 +110,7 @@ describe("T3 device instructions", () => {
       state: { ...state, toolExposure: "deferred-proxy" },
     });
     assert.include(withProxy, "including `t3_dispatch`");
+    assert.notInclude(withProxy, "device_");
     assert.include(withProxy, "tool_call({ name, arguments })");
     assert.include(withProxy, "each `tasks` item as a JSON string");
     assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "as a JSON string");

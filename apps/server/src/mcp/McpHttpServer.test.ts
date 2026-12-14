@@ -2452,7 +2452,10 @@ it.effect(
 it.effect("lists optional tools to a deferring client only after tool_search loads them", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const scopeFor = (token: string): McpInvocationContext.McpThreadInvocationScope => ({
+      const scopeFor = (
+        token: string,
+        device = true,
+      ): McpInvocationContext.McpThreadInvocationScope => ({
         environmentId,
         requestNamespace: token,
         thread: {
@@ -2461,13 +2464,14 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           providerInstanceId: ProviderInstanceId.make("copilot"),
         },
         client: undefined,
-        capabilities: new Set(["orchestration", "device"]),
+        capabilities: new Set(device ? ["orchestration", "device"] : ["orchestration"]),
         issuedAt: 1,
       });
       const scopes = new Map([
         ["deferringToken", scopeFor("deferringToken")],
         ["proxyToken", scopeFor("proxyToken")],
         ["otherToken", scopeFor("otherToken")],
+        ["noDeviceToken", scopeFor("noDeviceToken", false)],
       ]);
       const tool = (name: string, description: string) =>
         Tool.make(name, {
@@ -2645,6 +2649,16 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       const deferring = yield* session("deferringToken", "deferred");
       const proxying = yield* session("proxyToken", "deferred-proxy");
       const other = yield* session("otherToken");
+      const noDevice = yield* session("noDeviceToken");
+      expect(yield* noDevice.listed).toEqual(
+        (yield* other.listed).filter((name) => !name.startsWith("device_")),
+      );
+      for (const mode of ["deferred", "deferred-proxy"] as const) {
+        const restricted = yield* session("noDeviceToken", mode);
+        expect(
+          (yield* restricted.call("tool_search", { query: "device_" })).result?.structuredContent,
+        ).toEqual({ tools: [] });
+      }
       expect(yield* deferring.listed).toEqual(["t3_dispatch", "tool_search"]);
       expect(yield* proxying.listed).toEqual(["t3_dispatch", "tool_call", "tool_search"]);
       expect(yield* other.listed).toEqual([

@@ -23,7 +23,7 @@ Restart the environment server after installing SDK tools or changing `PATH` / `
 
 ## Agents and devices
 
-Enable **Settings → Devices → Agents can use devices** so agents can drive devices through `agent-device` (restart existing agent sessions after enabling). First iOS tap builds a small test runner once per server (~2 minutes).
+Turn on **Device hub** and **Agent device access** in **Settings → Integrations → Devices**, then start a new thread. Agents only see the `device_*` tools if access was on when their session started. The first iOS tap builds a small test runner once per server (~2 minutes).
 
 When an agent opens a device, it floats over chat by default (disable **Settings → Browser → Auto-show floating preview** to open in the right panel instead). On mobile, tap the device button above the composer to watch and interact.
 
