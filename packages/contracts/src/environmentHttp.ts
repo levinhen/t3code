@@ -775,49 +775,50 @@ const EnvironmentOrchestrationThreadHistoryErrors = [
   EnvironmentInternalError,
 ] as const;
 
-class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
-  .add(
-    HttpApiEndpoint.get("shellSnapshot", "/api/orchestration/shell", {
-      headers: OrchestrationProtocolHeaders,
-      query: EnvironmentOrchestrationShellSnapshotQuery,
-      success: [OrchestrationV2ShellHttpSnapshot, OrchestrationV2ShellResumable],
-      error: EnvironmentOrchestrationSnapshotErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.get("threadSnapshot", "/api/orchestration/threads/:threadId", {
-      headers: OrchestrationProtocolHeaders,
-      params: EnvironmentOrchestrationThreadSnapshotParams,
-      success: OrchestrationV2ThreadDetailSnapshot,
-      error: EnvironmentOrchestrationThreadSnapshotErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.get("threadTranscript", "/api/orchestration/threads/:threadId/transcript", {
-      headers: OrchestrationProtocolHeaders,
-      params: EnvironmentOrchestrationThreadSnapshotParams,
-      success: OrchestrationV2ThreadTranscript,
-      error: [EnvironmentRequestInvalidError, ...EnvironmentOrchestrationThreadSnapshotErrors],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.get("threadBoundedSnapshot", "/api/orchestration/threads/:threadId/bounded", {
-      headers: OrchestrationProtocolHeaders,
-      params: EnvironmentOrchestrationThreadSnapshotParams,
-      query: EnvironmentOrchestrationThreadBoundedSnapshotQuery,
-      success: OrchestrationV2ThreadBoundedSnapshot,
-      error: EnvironmentOrchestrationThreadSnapshotErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.get("threadHistoryPage", "/api/orchestration/threads/:threadId/history", {
-      headers: OrchestrationProtocolHeaders,
-      params: EnvironmentOrchestrationThreadSnapshotParams,
-      query: EnvironmentOrchestrationThreadHistoryQuery,
-      success: OrchestrationV2ThreadHistoryPage,
-      error: EnvironmentOrchestrationThreadHistoryErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  ) {}
+const makeOrchestrationGroup = () =>
+  HttpApiGroup.make("orchestration")
+    .add(
+      HttpApiEndpoint.get("shellSnapshot", "/api/orchestration/shell", {
+        headers: OrchestrationProtocolHeaders,
+        query: EnvironmentOrchestrationShellSnapshotQuery,
+        success: [OrchestrationV2ShellHttpSnapshot, OrchestrationV2ShellResumable],
+        error: EnvironmentOrchestrationSnapshotErrors,
+      }).middleware(EnvironmentAuthenticatedAuth),
+    )
+    .add(
+      HttpApiEndpoint.get("threadSnapshot", "/api/orchestration/threads/:threadId", {
+        headers: OrchestrationProtocolHeaders,
+        params: EnvironmentOrchestrationThreadSnapshotParams,
+        success: OrchestrationV2ThreadDetailSnapshot,
+        error: EnvironmentOrchestrationThreadSnapshotErrors,
+      }).middleware(EnvironmentAuthenticatedAuth),
+    )
+    .add(
+      HttpApiEndpoint.get("threadTranscript", "/api/orchestration/threads/:threadId/transcript", {
+        headers: OrchestrationProtocolHeaders,
+        params: EnvironmentOrchestrationThreadSnapshotParams,
+        success: OrchestrationV2ThreadTranscript,
+        error: [EnvironmentRequestInvalidError, ...EnvironmentOrchestrationThreadSnapshotErrors],
+      }).middleware(EnvironmentAuthenticatedAuth),
+    )
+    .add(
+      HttpApiEndpoint.get("threadBoundedSnapshot", "/api/orchestration/threads/:threadId/bounded", {
+        headers: OrchestrationProtocolHeaders,
+        params: EnvironmentOrchestrationThreadSnapshotParams,
+        query: EnvironmentOrchestrationThreadBoundedSnapshotQuery,
+        success: OrchestrationV2ThreadBoundedSnapshot,
+        error: EnvironmentOrchestrationThreadSnapshotErrors,
+      }).middleware(EnvironmentAuthenticatedAuth),
+    )
+    .add(
+      HttpApiEndpoint.get("threadHistoryPage", "/api/orchestration/threads/:threadId/history", {
+        headers: OrchestrationProtocolHeaders,
+        params: EnvironmentOrchestrationThreadSnapshotParams,
+        query: EnvironmentOrchestrationThreadHistoryQuery,
+        success: OrchestrationV2ThreadHistoryPage,
+        error: EnvironmentOrchestrationThreadHistoryErrors,
+      }).middleware(EnvironmentAuthenticatedAuth),
+    );
 
 class EnvironmentProjectsHttpApi extends HttpApiGroup.make("projects")
   .add(
@@ -1105,14 +1106,20 @@ class EnvironmentWebhooksHttpApi extends HttpApiGroup.make("webhooks")
   .add(HttpApiEndpoint.get("webhookGet", WEBHOOK_PATH, webhookEndpoint))
   .annotate(HttpApi.RedactedNames, { params: ["token"] }) {}
 
-export class EnvironmentHttpApi extends HttpApi.make("environment")
+// Desktop only connects and authenticates. Building the orchestration group here would tie
+// the running Electron shell to every server snapshot schema, even across backend-only updates.
+export const EnvironmentConnectionHttpApi = HttpApi.make("environment")
   .add(EnvironmentMetadataHttpApi)
-  .add(EnvironmentAuthHttpApi)
-  .add(EnvironmentMcpOAuthHttpApi)
-  .add(EnvironmentOrchestrationHttpApi)
-  .add(EnvironmentPullRequestsHttpApi)
-  .add(EnvironmentProjectsHttpApi)
-  .add(EnvironmentVoiceHttpApi)
-  .add(EnvironmentConnectHttpApi)
-  .add(EnvironmentWebhooksHttpApi)
-  .add(EnvironmentPeerLinkHttpApi) {}
+  .add(EnvironmentAuthHttpApi);
+
+const makeEnvironmentHttpApi = () =>
+  EnvironmentConnectionHttpApi.add(EnvironmentMcpOAuthHttpApi)
+    .add(makeOrchestrationGroup())
+    .add(EnvironmentPullRequestsHttpApi)
+    .add(EnvironmentProjectsHttpApi)
+    .add(EnvironmentVoiceHttpApi)
+    .add(EnvironmentConnectHttpApi)
+    .add(EnvironmentWebhooksHttpApi)
+    .add(EnvironmentPeerLinkHttpApi);
+
+export class EnvironmentHttpApi extends /* @__PURE__ */ makeEnvironmentHttpApi() {}

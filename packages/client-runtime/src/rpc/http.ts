@@ -2,6 +2,7 @@ import { MarkedText, markedTextEnglish, translatableMessage } from "../errors/tr
 import { msg } from "gt-i18n";
 import {
   EnvironmentHttpApi,
+  EnvironmentConnectionHttpApi,
   EnvironmentHttpCommonError,
   type EnvironmentAuthInvalidError,
   type EnvironmentConnectApprovalPendingError,
@@ -18,7 +19,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient, HttpClientError } from "effect/http";
+import type * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
+import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 
 const isEnvironmentHttpCommonError = Schema.is(EnvironmentHttpCommonError);
 
@@ -112,19 +115,35 @@ export const makeEnvironmentHttpApiClient = (httpBaseUrl: string) =>
     baseUrl: remoteApiBaseUrl(httpBaseUrl),
   });
 
-export const makeEnvironmentHttpApiGroupClient = <
-  Group extends keyof typeof EnvironmentHttpApi.groups,
+const groupClient = <
+  Groups extends HttpApiGroup.Constraint,
+  Group extends HttpApiGroup.Identifier<Groups>,
 >(
+  api: HttpApi.HttpApi<string, Groups>,
   httpBaseUrl: string,
   group: Group,
 ) =>
   Effect.flatMap(HttpClient.HttpClient, (httpClient) =>
-    HttpApiClient.group(EnvironmentHttpApi, {
+    HttpApiClient.group(api, {
       httpClient,
       group,
       baseUrl: remoteApiBaseUrl(httpBaseUrl),
     }),
   );
+
+export const makeConnectionHttpApiGroupClient = <
+  Group extends keyof typeof EnvironmentConnectionHttpApi.groups,
+>(
+  httpBaseUrl: string,
+  group: Group,
+) => groupClient(EnvironmentConnectionHttpApi, httpBaseUrl, group);
+
+export const makeEnvironmentHttpApiGroupClient = <
+  Group extends keyof typeof EnvironmentHttpApi.groups,
+>(
+  httpBaseUrl: string,
+  group: Group,
+) => groupClient(EnvironmentHttpApi, httpBaseUrl, group);
 
 export const makeEnvironmentHttpApiUrlBuilder = (httpBaseUrl: string) =>
   HttpApiClient.urlBuilder(EnvironmentHttpApi, {

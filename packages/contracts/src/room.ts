@@ -280,7 +280,7 @@ export type RoomState = typeof RoomState.Type;
 /** Every thread in the task group gets the whole notice, so it is capped in UTF-8 bytes. */
 export const ROOM_NOTICE_MAX_BYTES = 8_000;
 
-const utf8 = new TextEncoder();
+const utf8 = /* @__PURE__ */ new TextEncoder();
 
 export const roomNoticeBytes = (text: string): number => utf8.encode(text).byteLength;
 

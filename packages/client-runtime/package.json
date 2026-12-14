@@ -2,6 +2,9 @@
   "name": "@t3tools/client-runtime",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "./src/highlightingExtensions.ts"
+  ],
   "exports": {
     "./pull-request-diff-fold": {
       "types": "./src/pullRequestDiffFold.ts",
