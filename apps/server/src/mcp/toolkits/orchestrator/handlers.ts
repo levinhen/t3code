@@ -1,5 +1,6 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
+import { forkCapabilityShortList } from "./forkCapabilityShortList.ts";
 import * as Effect from "effect/Effect";
 
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
@@ -18,7 +19,7 @@ export const handlers = {
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      return yield* service.capabilities(scope, input);
+      return forkCapabilityShortList(yield* service.capabilities(scope, input), input);
     }),
   ),
   delegate_task: McpToolAccess.actsAsCaller((input) =>
