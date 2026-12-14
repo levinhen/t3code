@@ -95,6 +95,7 @@ import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
 import * as ThreadHandlers from "./toolkits/thread/handlers.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
+import * as HandedOverCalls from "./handedOverCalls.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as OrchestratorHandlers from "./toolkits/orchestrator/handlers.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
@@ -2029,8 +2030,16 @@ export const layerMilestoneEvents = Layer.effectDiscard(
   Layer.provide(layerWebhookTransport),
 );
 
+export const layerHandedOverCalls = McpServer.middleware()(HandedOverCalls.middleware, {
+  global: true,
+});
+
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerSharedLocalTools, layerToolSearch, layerMilestoneEvents).pipe(
-    Layer.provide(ToolFailures.layer),
-  ),
+  Layer.mergeAll(
+    layerTools,
+    layerSharedLocalTools,
+    layerToolSearch,
+    layerMilestoneEvents,
+    layerHandedOverCalls,
+  ).pipe(Layer.provide(ToolFailures.layer)),
 );

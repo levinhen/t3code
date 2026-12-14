@@ -73,8 +73,6 @@ interface CredentialRecord {
   readonly lastAlive: AliveMark;
   /** Set when a request finds the token idle; only `touch` clears it, whatever the clocks do. */
   readonly expired: boolean;
-  /** Imported from a hot swap: an adopted agent still holds it and cannot be given a new one. */
-  readonly handedOver: boolean;
 }
 
 interface RegistryState {
@@ -143,13 +141,23 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
   const issue: McpSessionRegistryShape["issue"] = Effect.fn("McpSessionRegistry.issue")(
     function* (request) {
       const issuedAlive = yield* currentAliveMark;
-      const providerSessionId = yield* random.uuidV4();
+      // An adopted agent still holds its handed-over token and may be given this one mid-run
+      // (Claude's mcp_set_servers), so both name its session: preview tabs and request ids key on it.
+      const handedOver = Array.from((yield* SynchronizedRef.get(state)).records.values())
+        .filter(
+          ({ scope }) =>
+            scope.handedOver === true &&
+            scope.thread.threadId === request.threadId &&
+            scope.thread.providerInstanceId === request.providerInstanceId,
+        )
+        .toSorted((left, right) => right.scope.issuedAt - left.scope.issuedAt)[0]?.scope;
+      const providerSessionId = handedOver?.thread.providerSessionId ?? (yield* random.uuidV4());
       const rawToken = yield* random.randomBytes(32).pipe(Effect.map(tokenFromBytes), Effect.orDie);
       const tokenHash = yield* hashToken(rawToken);
       const browserToolsAvailable = request.browserToolsAvailable ?? true;
       const scope: McpInvocationContext.McpThreadInvocationScope = {
         environmentId,
-        requestNamespace: providerSessionId,
+        requestNamespace: handedOver?.requestNamespace ?? providerSessionId,
         thread: {
           threadId: ThreadId.make(request.threadId),
           providerSessionId,
@@ -168,13 +176,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
       };
       yield* SynchronizedRef.update(state, ({ records }) => {
         const next = new Map(records);
-        next.set(tokenHash, {
-          tokenHash,
-          scope,
-          lastAlive: issuedAlive,
-          expired: false,
-          handedOver: false,
-        });
+        next.set(tokenHash, { tokenHash, scope, lastAlive: issuedAlive, expired: false });
         return { records: next };
       });
       return {
@@ -245,12 +247,12 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
       yield* revokeWhere(
         (record) =>
           record.scope.thread.threadId === threadId &&
-          !(options?.keepHandedOver === true && record.handedOver),
+          !(options?.keepHandedOver === true && record.scope.handedOver === true),
       );
     }),
     revokeHandedOver: Effect.fn("McpSessionRegistry.revokeHandedOver")(function* (threadId) {
       yield* revokeWhere(
-        (record) => record.scope.thread.threadId === threadId && record.handedOver,
+        (record) => record.scope.thread.threadId === threadId && record.scope.handedOver === true,
       );
     }),
     revokeAll: SynchronizedRef.set(state, { records: new Map() }),
@@ -283,13 +285,13 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
               environmentId,
               requestNamespace: credential.requestNamespace,
               thread: credential.thread,
+              handedOver: true,
               client: undefined,
               capabilities: new Set(credential.capabilities),
               issuedAt: credential.issuedAt,
             },
             lastAlive: alive,
             expired: false,
-            handedOver: true,
           });
         }
         return { records: next };

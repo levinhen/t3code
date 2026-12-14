@@ -63,6 +63,36 @@ it.effect("stores only a token hash, resolves the bearer token, and revokes by t
   }),
 );
 
+it.effect("a token re-issued to an agent kept across a hot swap names the same session", () =>
+  Effect.gen(function* () {
+    const previous = yield* makeRegistry(() => 1_000);
+    const registry = yield* makeRegistry(() => 1_000);
+    const threadId = ThreadId.make("thread-hot-swap");
+    const providerInstanceId = ProviderInstanceId.make("claude");
+    const token = (issued: McpSessionRegistry.McpIssuedCredential) =>
+      issued.config.authorizationHeader.replace(/^Bearer\s+/, "");
+    const held = yield* previous.issue({ threadId, providerInstanceId });
+    yield* registry.importFromHandoff(yield* previous.exportForHandoff);
+
+    yield* registry.revokeThread(threadId, { keepHandedOver: true });
+    const reissued = yield* registry.issue({ threadId, providerInstanceId });
+    const other = yield* registry.issue({
+      threadId: ThreadId.make("thread-other"),
+      providerInstanceId,
+    });
+
+    // Preview tabs and request ids key on the session, and the agent may call with either token.
+    const heldScope = yield* registry.resolve(token(held));
+    const reissuedScope = yield* registry.resolve(token(reissued));
+    expect(reissued.config.providerSessionId).toBe(held.config.providerSessionId);
+    expect(reissuedScope?.thread).toEqual(heldScope?.thread);
+    expect(reissuedScope?.requestNamespace).toBe(heldScope?.requestNamespace);
+    expect(other.config.providerSessionId).not.toBe(held.config.providerSessionId);
+    expect(heldScope?.handedOver).toBe(true);
+    expect(reissuedScope?.handedOver).toBeUndefined();
+  }),
+);
+
 it.effect("always grants pull-requests and gates browser and device access independently", () =>
   Effect.gen(function* () {
     const registry = yield* makeRegistry(() => 1_000);

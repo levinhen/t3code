@@ -77,6 +77,12 @@ the agent, the continuation starts cold as before.
 - After a hold, the old server must not reach the agent. Its writes are dropped, its requests fail
   at once, and `process.kill` is intercepted for held process groups. A new way to signal agents
   that bypasses `process.kill` would kill handed-over agents.
+- Held agents keep the T3 MCP token they launched with ([hotSwap.ts](../../apps/server/src/providerKeeper/hotSwap.ts)
+  hands the credentials over), and the next server may give an adopted Claude CLI a new one mid-turn.
+  A token issued for such a thread names the handed-over provider session, because preview tab
+  ownership and MCP request ids key on it. A held agent can also call before its continued run
+  exists, so [handedOverCalls.ts](../../apps/server/src/mcp/handedOverCalls.ts) holds those tool
+  calls briefly instead of letting live-caller checks refuse them.
 - A turn waiting on an approval, question, or other agent-initiated control request is not held. That
   request belongs to the old server's connection, so the turn takes the cold path.
 - The hold hands the next server only the agent output this server had not read, so this server must
