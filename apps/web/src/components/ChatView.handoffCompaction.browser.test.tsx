@@ -125,6 +125,43 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
   expect(messages()).toEqual([sent]);
 });
 
+it("sends a leading @model on a cold Claude thread without compacting the thread", async () => {
+  const thread = coldClaudeThread("thread-claude-mention");
+  using _environment = installFakeEnvironment([thread], {
+    acceptCommands: true,
+    providers: [CLAUDE_PROVIDER, CODEX_PROVIDER],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByText(`Answer 2 for ${thread.id}.`)).toBeVisible();
+  const compactAndSend = page.getByRole("button", { name: "Compact and send" });
+  await expect.element(compactAndSend).toBeVisible();
+
+  const text = `model:${CODEX_PROVIDER.instanceId}/gpt-5.4 review this`;
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await userEvent.type(editor, text);
+  await expect.element(compactAndSend).not.toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
+
+  const messages = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "message.dispatch" ? [command.text] : [],
+    );
+  await vi.waitFor(() => expect(messages()).toContain(text));
+  expect(messages()).toEqual([text]);
+});
+
 it("drops the compact offer on a cold Claude thread while /clear is armed", async () => {
   // At phone width, dismissing the fresh-session notice collapses the composer and hides the chip.
   const viewport = { width: window.innerWidth, height: window.innerHeight };

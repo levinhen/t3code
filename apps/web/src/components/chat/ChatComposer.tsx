@@ -214,6 +214,7 @@ import {
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
+import { addressesSubthreads } from "./useComposerSend";
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
@@ -818,6 +819,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerReviewComments = composerDraft.reviewComments;
   const composerThreadContexts = attachmentDraft.threadContexts;
   const composerEnvironmentContexts = composerDraft.environmentContexts;
+  const resumeCompactionTokens =
+    props.resumeCompactionTokens !== null &&
+    activeThread !== undefined &&
+    addressesSubthreads(activeThread, prompt, composerThreadContexts)
+      ? null
+      : props.resumeCompactionTokens;
   const {
     pendingSnapShotAnimations,
     pendingSnapShotIds,
@@ -1437,7 +1444,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ? gt`Sending when ready`
     : showResumeAction
       ? gt`Resume thread`
-      : props.resumeCompactionTokens !== null && !props.keepFullHistory
+      : resumeCompactionTokens !== null && !props.keepFullHistory
         ? gt`Open composer to compact and send`
         : gt`Send message`;
   const showMobilePendingAnswerActions =
@@ -4144,7 +4151,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onClick={(event) => {
                       event.stopPropagation();
                       if (showResumeAction) onResume();
-                      else if (props.resumeCompactionTokens !== null && !props.keepFullHistory)
+                      else if (resumeCompactionTokens !== null && !props.keepFullHistory)
                         expandMobileComposer();
                       else submitComposer();
                     }}
@@ -4473,7 +4480,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onResume={onResume}
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                     onInterrupt={handleInterruptPrimaryActionStable}
-                    compactBeforeSendTokens={props.resumeCompactionTokens}
+                    compactBeforeSendTokens={resumeCompactionTokens}
                     contextUsedTokens={props.contextUsedTokens}
                     contextLimitTokens={props.contextLimitTokens}
                     hideCompactToggle={dictationTakesFooter}

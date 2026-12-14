@@ -210,6 +210,28 @@ function withReplyReference(prompt: string, replyTo: ResponseContextRecord | nul
     : prompt;
 }
 
+/**
+ * Leading @models, and leading chips for this thread's subthreads, send the message to those
+ * subthreads; the thread's own agent does not run.
+ */
+export function addressesSubthreads(
+  thread: EnvironmentThreadShell,
+  text: string,
+  threadContexts: ReadonlyArray<ThreadContextRecord>,
+) {
+  return (
+    isListedThreadLineage(thread.lineage) &&
+    leadingComposerAddressees(text, (contextId) => {
+      // The server checks who started the chip's thread.
+      const record = threadContexts.find((entry) => entry.contextId === contextId);
+      const child = record
+        ? readThreadShell(scopeThreadRef(record.environmentId, record.threadId))
+        : null;
+      return child?.lineage.parentThreadId === thread.id;
+    }).targets.length > 0
+  );
+}
+
 function draftHasNonPromptContent(target: ComposerThreadTarget) {
   const draft = useComposerDraftStore.getState().getComposerDraft(target);
   return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
@@ -1033,6 +1055,9 @@ export function useComposerSend(input: ComposerSendInput) {
       environmentContexts: composerEnvironmentContextsSnapshot,
       messageText: messageTextForSend,
     } = sendSnapshot;
+    const sendsToSubthreads =
+      isServerThread &&
+      addressesSubthreads(activeThread, messageTextForSend, composerThreadContextsSnapshot);
     // Until Git status loads the folder counts as a repository, which would refuse a plain
     // folder's worktree send for want of a base branch, so ask once before deciding.
     let projectIsGitRepo = knownIsGitRepo ?? true;
@@ -1084,7 +1109,7 @@ export function useComposerSend(input: ComposerSendInput) {
       projectIsGitRepo,
       plainProjectBaseBranch: readWorktreeBaseBranch(activeProject),
       isScratchProject: activeProjectIsScratch,
-      resumeCompactionTokens,
+      resumeCompactionTokens: sendsToSubthreads ? null : resumeCompactionTokens,
       keepFullHistory,
       phase,
       dispatchMode,
@@ -1163,27 +1188,15 @@ export function useComposerSend(input: ComposerSendInput) {
     );
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
-    const outgoingMessageText =
-      isServerThread &&
-      isListedThreadLineage(activeThread.lineage) &&
-      leadingComposerAddressees(messageTextForSend, (contextId) => {
-        // A chip for one of this thread's subthreads continues it; the server checks who started it.
-        const record = composerThreadContextsSnapshot.find(
-          (entry) => entry.contextId === contextId,
-        );
-        const child = record
-          ? readThreadShell(scopeThreadRef(record.environmentId, record.threadId))
-          : null;
-        return child?.lineage.parentThreadId === activeThread.id;
-      }).targets.length > 0
-        ? messageTextForSend.trim()
-        : formatOutgoingPrompt({
-            provider: ctxSelectedProvider,
-            model: ctxSelectedModel,
-            models: ctxSelectedProviderModels,
-            effort: ctxSelectedPromptEffort,
-            text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
-          });
+    const outgoingMessageText = sendsToSubthreads
+      ? messageTextForSend.trim()
+      : formatOutgoingPrompt({
+          provider: ctxSelectedProvider,
+          model: ctxSelectedModel,
+          models: ctxSelectedProviderModels,
+          effort: ctxSelectedPromptEffort,
+          text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+        });
     if (
       isCurrentRouteThread() &&
       composerRef.current?.validateProviderInput(outgoingMessageText) === false
