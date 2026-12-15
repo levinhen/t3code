@@ -155,6 +155,21 @@ describe("makeCodexHandoffShim", () => {
     ).toEqual([{ id: 3, result: { turn: { id: "turn-2" } } }]);
   });
 
+  it("sends a successor's resume to Codex for a thread Codex unloaded before the swap", () => {
+    const shim = runningTurn();
+    shim.fromClient(line({ id: 4, method: "thread/resume", params: { threadId: "native-2" } }));
+    shim.fromAgent(line({ id: 4, result: { thread: { id: "native-2" }, model: "m" } }));
+    shim.fromAgent(line({ method: "thread/closed", params: { threadId: "native-2" } }));
+    const next = adopt(shim);
+    const resumed = next.fromClient(
+      line({ id: 3, method: "thread/resume", params: { threadId: "native-2" } }),
+    );
+    expect(resumed.toClient).toEqual([]);
+    expect(parsed(resumed.toAgent)).toEqual([
+      { id: 5, method: "thread/resume", params: { threadId: "native-2" } },
+    ]);
+  });
+
   it("drops answers to requests the old server sent", () => {
     const shim = runningTurn();
     shim.fromClient(line({ id: 9, method: "config/read", params: {} }));

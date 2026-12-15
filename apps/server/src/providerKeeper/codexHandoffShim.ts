@@ -204,8 +204,12 @@ export const makeCodexHandoffShim = (
         return;
       }
       case "thread/closed":
-        // Unloading a thread ends its terminals without completing their items.
+        // Unloading a thread ends its terminals without completing their items, and a
+        // successor's resume has to reach Codex to load the thread again.
         forgetCommands((command) => command.threadId === threadId);
+        if (threadId !== undefined && threads.get(threadId)?.loaded !== undefined) {
+          updateThread(threadId, { loaded: undefined });
+        }
         return;
       case "thread/status/changed":
       case "thread/name/updated": {
