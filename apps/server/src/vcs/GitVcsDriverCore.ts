@@ -2342,8 +2342,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   const refreshStatusRemoteCacheEntry = Effect.fn("refreshStatusRemoteCacheEntry")(function* (
     cacheKey: StatusRemoteRefreshCacheKey,
   ) {
-    return yield* fetchRemoteForStatus(cacheKey.gitCommonDir, cacheKey.remoteName).pipe(
-      Effect.as(true as const),
+    const interval = yield* automaticFetchInterval;
+    yield* fetchRemoteForStatus(cacheKey.gitCommonDir, cacheKey.remoteName);
+    // Opening a thread, every worktree's poll, and a focus refresh share one fetch per repository
+    // per fetch interval. It goes stale a little early so the next poll does not just miss it.
+    return Duration.max(
+      STATUS_UPSTREAM_REFRESH_INTERVAL,
+      Duration.subtract(interval, STATUS_UPSTREAM_REFRESH_INTERVAL),
     );
   });
 
@@ -2352,7 +2357,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     // Cache/back off failed fetches while status uses old refs; repeated mounts must not cause subprocess storms.
     timeToLive: (exit, cacheKey) =>
       Exit.isSuccess(exit)
-        ? STATUS_UPSTREAM_REFRESH_INTERVAL
+        ? exit.value
         : statusUpstreamRefreshFailureCooldown(
             statusRemoteRefreshFailures.get(statusRemoteRefreshFailureKey(cacheKey))?.count ?? 1,
           ),

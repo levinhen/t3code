@@ -3009,6 +3009,54 @@ it.effect("does not fetch for status when the automatic fetch interval is zero",
   ).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("fetches a repository once per fetch interval across its worktrees' status reads", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const delegate = yield* ChildProcessSpawner.ChildProcessSpawner;
+      let fetches = 0;
+      const spawner = ChildProcessSpawner.make((command) => {
+        if (
+          ChildProcess.isStandardCommand(command) &&
+          command.args.includes("fetch") &&
+          command.args.includes("--dry-run")
+        ) {
+          fetches += 1;
+        }
+        return delegate.spawn(command);
+      });
+      const driver = yield* makeGitVcsDriverCore().pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provideService(VcsAutomaticFetchInterval, Effect.succeed(Duration.minutes(2))),
+      );
+      const cwd = yield* makeTmpDir();
+      const remote = yield* makeTmpDir("git-vcs-driver-remote-");
+      const worktree = `${yield* makeTmpDir()}/feature`;
+      const { initialBranch } = yield* initRepoWithCommit(cwd);
+      yield* git(remote, ["init", "--bare"]);
+      yield* git(cwd, ["remote", "add", "origin", remote]);
+      yield* git(cwd, ["push", "--set-upstream", "origin", initialBranch]);
+      yield* git(cwd, ["worktree", "add", "-b", "feature", worktree]);
+      yield* git(worktree, ["push", "--set-upstream", "origin", "feature"]);
+
+      // Threads opening on two worktrees of the repository at once share one fetch.
+      yield* Effect.all([driver.statusDetailsRemote(cwd), driver.statusDetailsRemote(worktree)], {
+        concurrency: "unbounded",
+      });
+      assert.equal(fetches, 1);
+
+      // Polls and thread opens later in the same interval reuse it.
+      yield* TestClock.adjust("100 seconds");
+      yield* driver.statusDetailsRemote(worktree);
+      yield* driver.statusDetailsRemote(cwd);
+      assert.equal(fetches, 1);
+
+      yield* TestClock.adjust("10 seconds");
+      yield* driver.statusDetailsRemote(worktree);
+      assert.equal(fetches, 2);
+    }),
+  ).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("lets a worktree checkout that is still working run past five minutes", () =>
   Effect.gen(function* () {
     const checkoutStarted = yield* Deferred.make<void>();
