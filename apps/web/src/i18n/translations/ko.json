@@ -10063,6 +10063,7 @@
   "6e63446be265174c": "이슈 열기",
   "c239ef746faef305": "다른 앱에서 T3 Code 사용(MCP)",
   "c4a57796810f295b": "워크플로 열기",
+  "89c5937d397f44de": "Open status",
   "cb786d50180baabf": "사용량 열기",
   "43bf8f748f083289": "다음 작업 영역으로 포커스 이동",
   "b67bb846c01caafa": "이전 작업 영역으로 포커스 이동",
@@ -32292,6 +32293,7 @@
   "2fbd421139ce3c29": "뒤로",
   "c4828c33d09ed09c": "앞으로",
   "18600b36873c0a35": "T3 Code 홈",
+  "2b83edfddc5ad7b8": "Status",
   "b1b6544a2908aef6": "이슈",
   "883cb1fd1467ce6f": "사용량",
   "aba2fe3ecdb4e1ed": [
@@ -33323,6 +33325,103 @@
     "을(를) 다시 설치하세요."
   ],
   "9e415f0ae5ad30e1": "제공자 업데이트가 중단되었습니다",
+  "cafe19d928e8b874": "Needs you",
+  "2ce9690a1c23a660": "In progress",
+  "0ca9ff57aa5549fd": "Just finished",
+  "ec87aff3e9d74764": "Idle",
+  "d7d74ac6a9f96f6a": "중지",
+  "48d13bc9ce37be5e": "Thread actions",
+  "0d2a85d48239cedd": "Unknown thread",
+  "5b15cc4a666cd28c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "56041187b33197e4": [
+    [
+      "title"
+    ],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "836e3e9f9b385956": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Stop ",
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          "Stop ",
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "7df416fb397adae1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Loading ",
+          [
+            "count"
+          ],
+          " finished sub…"
+        ],
+        "other": [
+          "Loading ",
+          [
+            "count"
+          ],
+          " finished subs…"
+        ]
+      }
+    ]
+  ],
+  "2475acdf5490c3f7": "Status",
+  "9aed628787e44f64": "Nothing here",
   "aed147971ae54e39": "복사하지 못했습니다",
   "6f1987ad33d55517": [
     [
@@ -33989,7 +34088,6 @@
   "381cb077d77f652c": "취소됨",
   "44d2da5f43eb82da": "실행 목록으로 돌아가기",
   "653d4c0672c71cf7": "실행 취소",
-  "d7d74ac6a9f96f6a": "중지",
   "3ef72248aecef948": [
     [
       "duration"

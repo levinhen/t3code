@@ -11776,6 +11776,7 @@
   "6e63446be265174c": "Ouvrir les tickets",
   "c239ef746faef305": "Utiliser T3 Code dans une autre app (MCP)",
   "c4a57796810f295b": "Ouvrir les workflows",
+  "89c5937d397f44de": "Open status",
   "cb786d50180baabf": "Ouvrir l’utilisation",
   "43bf8f748f083289": "Activer la zone de travail suivante",
   "b67bb846c01caafa": "Activer la zone de travail précédente",
@@ -35372,6 +35373,7 @@
   "2fbd421139ce3c29": "Revenir en arrière",
   "c4828c33d09ed09c": "Avancer",
   "18600b36873c0a35": "Accueil T3 Code",
+  "2b83edfddc5ad7b8": "Status",
   "b1b6544a2908aef6": "Tickets",
   "883cb1fd1467ce6f": "Utilisation",
   "aba2fe3ecdb4e1ed": [
@@ -36563,6 +36565,103 @@
     " depuis le bouton de mise à jour."
   ],
   "9e415f0ae5ad30e1": "Mise à jour du fournisseur interrompue",
+  "cafe19d928e8b874": "Needs you",
+  "2ce9690a1c23a660": "In progress",
+  "0ca9ff57aa5549fd": "Just finished",
+  "ec87aff3e9d74764": "Idle",
+  "d7d74ac6a9f96f6a": "Arrêter",
+  "48d13bc9ce37be5e": "Thread actions",
+  "0d2a85d48239cedd": "Unknown thread",
+  "5b15cc4a666cd28c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "56041187b33197e4": [
+    [
+      "title"
+    ],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "836e3e9f9b385956": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Stop ",
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          "Stop ",
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "7df416fb397adae1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Loading ",
+          [
+            "count"
+          ],
+          " finished sub…"
+        ],
+        "other": [
+          "Loading ",
+          [
+            "count"
+          ],
+          " finished subs…"
+        ]
+      }
+    ]
+  ],
+  "2475acdf5490c3f7": "Status",
+  "9aed628787e44f64": "Nothing here",
   "aed147971ae54e39": "Échec de la copie",
   "6f1987ad33d55517": [
     "Saturation et luminosité de ",
@@ -37279,7 +37378,6 @@
   "381cb077d77f652c": "Annulée",
   "44d2da5f43eb82da": "Retour à la liste des exécutions",
   "653d4c0672c71cf7": "Annuler l’exécution",
-  "d7d74ac6a9f96f6a": "Arrêter",
   "3ef72248aecef948": [
     "a duré ",
     [

@@ -1,0 +1,243 @@
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+import type { IdleSubagentChildren } from "@t3tools/client-runtime/state/threads";
+import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import { makeThreadFixture, type ThreadFixtureOverrides } from "../../test-fixtures";
+import type { SidebarThreadSummary } from "../../types";
+import { buildStatusBoard, resolveStatusColumn, type StatusBoard } from "./statusBoard.logic";
+
+const env = EnvironmentId.make("local");
+const projectId = ProjectId.make("project-1");
+const codex = ProviderInstanceId.make("codex");
+const NOW = "2026-03-09T12:00:00.000Z";
+const NONE: ReadonlySet<string> = new Set();
+const NO_IDLE: ReadonlyMap<string, IdleSubagentChildren> = new Map();
+
+const runtime = (status: "running" | "idle" | "failed") => ({
+  status,
+  activeRunId: null,
+  providerInstanceId: codex,
+  providerName: "codex",
+  lastError: null,
+  updatedAt: "2026-03-09T10:00:00.000Z",
+});
+const run = (status: "completed" | "failed", completedAt: string) => ({
+  runId: RunId.make(`run-${completedAt}`),
+  status,
+  requestedAt: completedAt,
+  startedAt: completedAt,
+  completedAt,
+  assistantMessageId: null,
+});
+
+function thread(id: string, overrides: ThreadFixtureOverrides = {}) {
+  return makeThreadFixture({ environmentId: env, projectId, id: ThreadId.make(id), ...overrides });
+}
+function sub(id: string, parent: string, overrides: ThreadFixtureOverrides = {}) {
+  return thread(id, {
+    lineage: {
+      rootThreadId: ThreadId.make(parent),
+      parentThreadId: ThreadId.make(parent),
+      relationshipToParent: "subagent",
+    },
+    ...overrides,
+  });
+}
+const key = (id: string) => scopedThreadKey(scopeThreadRef(env, ThreadId.make(id)));
+
+function board(
+  threads: ReadonlyArray<SidebarThreadSummary>,
+  options: {
+    idleSubagents?: ReadonlyMap<string, IdleSubagentChildren>;
+    hiddenThreadKeys?: ReadonlySet<string>;
+  } = {},
+) {
+  return buildStatusBoard({
+    threads,
+    delegatedUnderParent: NONE,
+    idleSubagents: options.idleSubagents ?? NO_IDLE,
+    hiddenThreadKeys: options.hiddenThreadKeys ?? NONE,
+    now: NOW,
+  });
+}
+/** Each column as card keys, with a sub group's members after its key. */
+function shape(result: StatusBoard) {
+  const describeCards = (column: keyof StatusBoard) =>
+    result[column].map((card) =>
+      card.kind === "thread"
+        ? card.thread.id
+        : `${card.key} [${card.threads.map((each) => each.id).join(",")}${
+            card.unloadedCount > 0 ? ` +${card.unloadedCount}` : ""
+          }]`,
+    );
+  return {
+    attention: describeCards("attention"),
+    working: describeCards("working"),
+    done: describeCards("done"),
+    idle: describeCards("idle"),
+  };
+}
+
+describe("resolveStatusColumn", () => {
+  it("reads requests, failures and plans as waiting on the user", () => {
+    expect(resolveStatusColumn(thread("a", { hasPendingApprovals: true }))).toBe("attention");
+    expect(resolveStatusColumn(thread("b", { hasPendingUserInput: true }))).toBe("attention");
+    expect(
+      resolveStatusColumn(
+        thread("c", {
+          runtime: runtime("failed"),
+          latestRun: run("failed", "2026-03-09T11:00:00.000Z"),
+          lastVisitedAt: "2026-03-09T10:00:00.000Z",
+        }),
+      ),
+    ).toBe("attention");
+    expect(
+      resolveStatusColumn(
+        thread("d", {
+          interactionMode: "plan",
+          hasActionableProposedPlan: true,
+          latestRun: run("completed", "2026-03-09T11:00:00.000Z"),
+        }),
+      ),
+    ).toBe("attention");
+  });
+
+  it("splits finished threads by whether the user has seen the result", () => {
+    const finished = { latestRun: run("completed", "2026-03-09T11:00:00.000Z") };
+    expect(
+      resolveStatusColumn(thread("a", { ...finished, lastVisitedAt: "2026-03-09T10:00:00.000Z" })),
+    ).toBe("done");
+    expect(
+      resolveStatusColumn(thread("b", { ...finished, lastVisitedAt: "2026-03-09T11:30:00.000Z" })),
+    ).toBe("idle");
+    // A seen failure is over.
+    expect(
+      resolveStatusColumn(
+        thread("c", {
+          runtime: runtime("failed"),
+          latestRun: run("failed", "2026-03-09T11:00:00.000Z"),
+          lastVisitedAt: "2026-03-09T11:30:00.000Z",
+        }),
+      ),
+    ).toBe("idle");
+  });
+
+  it("keeps a thread blocked on its own subs at work", () => {
+    expect(resolveStatusColumn(thread("a", { runtime: runtime("running") }))).toBe("working");
+    expect(
+      resolveStatusColumn(thread("b", { runtime: runtime("running"), blockedOnThreadWait: true })),
+    ).toBe("working");
+  });
+});
+
+describe("buildStatusBoard", () => {
+  it("merges a parent's subs once per column", () => {
+    const parent = thread("parent", {
+      runtime: runtime("running"),
+      blockedOnThreadWait: true,
+      pendingSubagentRequest: "approval",
+    });
+    const result = board([
+      parent,
+      sub("sub-a", "parent", { runtime: runtime("running") }),
+      sub("sub-b", "parent", { runtime: runtime("running") }),
+      sub("sub-c", "parent", { hasPendingApprovals: true }),
+      sub("sub-d", "parent"),
+      sub("sub-e", "parent"),
+    ]);
+    expect(shape(result)).toEqual({
+      // The sub asks; its parent, which repeats the request, stays at work.
+      attention: ["sub-c"],
+      working: ["parent", `working:${key("parent")} [sub-a,sub-b]`],
+      done: [],
+      idle: [`idle:${key("parent")} [sub-d,sub-e]`],
+    });
+    const lone = result.attention[0];
+    expect(lone?.kind === "thread" ? lone.parent?.id : null).toBe("parent");
+  });
+
+  it("keeps a parent's request when no shown sub carries it", () => {
+    const parent = thread("parent", { pendingSubagentRequest: "user_input" });
+    expect(shape(board([parent])).attention).toEqual(["parent"]);
+  });
+
+  it("leaves out parked threads and their subs, but never a request", () => {
+    const later = "2026-03-10T09:00:00.000Z";
+    const result = board([
+      thread("settled", { settledOverride: "settled", settledAt: "2026-03-09T11:00:00.000Z" }),
+      thread("snoozed", { snoozedUntil: later, snoozedAt: "2026-03-09T11:00:00.000Z" }),
+      sub("settled-sub", "settled", { runtime: runtime("running") }),
+      sub("asking-sub", "settled", { hasPendingUserInput: true }),
+      thread("archived", { archivedAt: "2026-03-09T11:00:00.000Z", runtime: runtime("running") }),
+      thread("active"),
+      // A finished sub settles itself but stays listed under its open parent.
+      sub("settled-under-active", "active", {
+        settledOverride: "settled",
+        settledAt: "2026-03-09T11:00:00.000Z",
+      }),
+    ]);
+    expect(shape(result)).toEqual({
+      attention: ["asking-sub"],
+      working: [],
+      done: [],
+      idle: ["active", "settled-under-active"],
+    });
+  });
+
+  it("counts finished subs the shell left out under their parent", () => {
+    const idleSubagents = new Map([
+      [
+        key("parent"),
+        {
+          threadKeys: [key("loaded"), key("gone-1"), key("gone-2")],
+          failedThreadKeys: new Set([key("gone-2")]),
+          providerInstanceIds: [codex],
+        },
+      ],
+      [
+        key("settled"),
+        {
+          threadKeys: [key("gone-3")],
+          failedThreadKeys: new Set<string>(),
+          providerInstanceIds: [],
+        },
+      ],
+    ]);
+    const result = board(
+      [
+        thread("parent"),
+        sub("loaded", "parent"),
+        thread("settled", { settledOverride: "settled", settledAt: "2026-03-09T11:00:00.000Z" }),
+      ],
+      { idleSubagents },
+    );
+    expect(shape(result).idle).toEqual(["parent", `idle:${key("parent")} [loaded +2]`]);
+    const group = result.idle[1];
+    expect(group?.kind === "subs" ? group.unloadedFailedCount : null).toBe(1);
+  });
+
+  it("leaves out side chats, workflow steps and hidden threads", () => {
+    const result = board(
+      [
+        thread("parent"),
+        thread("side", {
+          lineage: {
+            rootThreadId: ThreadId.make("parent"),
+            parentThreadId: ThreadId.make("parent"),
+            relationshipToParent: "fork",
+            sideChat: true,
+          },
+        }),
+        thread("hidden"),
+      ],
+      {
+        hiddenThreadKeys: new Set([
+          threadKey({ environmentId: env, threadId: ThreadId.make("hidden") }),
+        ]),
+      },
+    );
+    expect(shape(result).idle).toEqual(["parent"]);
+  });
+});

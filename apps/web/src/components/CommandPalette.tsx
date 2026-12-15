@@ -84,6 +84,7 @@ import {
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  SquareKanbanIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -1918,6 +1919,17 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:status",
+    searchTerms: ["status", "board", "running", "working", "waiting", "subs", "agents", "kanban"],
+    title: gt`Open status`,
+    icon: <SquareKanbanIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/status" });
+    },
+  });
 
   actionItems.push({
     kind: "action",
