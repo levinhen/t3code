@@ -7,7 +7,7 @@ import type {
   TaskGroupId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { CornerDownLeftIcon, LightbulbIcon, PencilIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { CornerDownRightIcon, LightbulbIcon, PencilIcon, SquarePenIcon, XIcon } from "lucide-react";
 import { useEffect } from "react";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
@@ -78,7 +78,7 @@ export function NextStepsCard(props: {
     <section
       aria-label={gt`Suggested next steps`}
       data-next-steps-card
-      className="mt-1 mb-3 flex min-w-0 flex-col gap-0.5 rounded-xl border border-border/60 bg-card p-1.5"
+      className="mt-1 mb-3 flex min-w-0 flex-col gap-1 rounded-xl border border-border/60 bg-card p-1.5 motion-safe:animate-step-in"
     >
       <div className="flex items-center gap-1.5 ps-2 text-xs text-muted-foreground">
         <LightbulbIcon className="size-3.5 shrink-0 text-icon-muted" aria-hidden />
@@ -95,18 +95,19 @@ export function NextStepsCard(props: {
           <XIcon />
         </Button>
       </div>
-      <ul role="list" className="flex min-w-0 flex-col">
+      <ul role="list" className="flex min-w-0 flex-col gap-0.5">
         {steps.map((step, index) => (
-          // The server drops repeated prompts.
+          // The server drops repeated prompts. The h-5 slots match the text's line box, so icons
+          // and hints stay on the first line of a two-line step.
           <li
             key={step.prompt}
             data-next-step={index}
             data-filled={index === props.filledIndex ? "" : undefined}
-            className="flex min-w-0 items-center rounded-md text-foreground/85 hover:bg-accent hover:text-foreground data-filled:bg-accent data-filled:text-foreground"
+            className="group/step flex min-w-0 items-start rounded-md text-foreground/80 transition-colors duration-150 hover:bg-accent hover:text-foreground data-filled:bg-accent data-filled:text-foreground"
           >
             <button
               type="button"
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-1.5 ps-2 pe-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default disabled:opacity-60"
+              className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md py-1.5 ps-2 pe-1 text-left text-sm outline-none focus-visible:ring-1 focus-visible:ring-primary/25 focus-visible:ring-inset disabled:cursor-default disabled:opacity-60"
               aria-label={
                 step.newThread
                   ? gt`Start in a new thread: ${{ prompt: step.prompt }}`
@@ -117,31 +118,42 @@ export function NextStepsCard(props: {
               onPointerDown={(event) => event.preventDefault()}
               onClick={(event) => pick(step, index, event.altKey)}
             >
-              <span aria-hidden className="flex size-3.5 shrink-0 text-icon-muted">
-                {step.newThread ? <SquarePenIcon /> : <CornerDownLeftIcon />}
+              <span
+                aria-hidden
+                className="flex h-5 shrink-0 items-center text-icon-muted transition-colors group-hover/step:text-foreground/70 group-data-filled/step:text-foreground/70 [&_svg]:size-3.5"
+              >
+                {step.newThread ? <SquarePenIcon /> : <CornerDownRightIcon />}
               </span>
               <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{step.prompt}</span>
               {step.newThread ? (
-                <span className="shrink-0 text-xs text-muted-foreground">{gt`New thread`}</span>
+                <span className="flex h-5 shrink-0 items-center text-xs text-muted-foreground">
+                  {gt`New thread`}
+                </span>
               ) : null}
-              {index === props.tabIndex ? <Kbd variant="outline">⇥ Tab</Kbd> : null}
+              {index === props.tabIndex ? (
+                <span className="flex h-5 shrink-0 items-center">
+                  <Kbd>Tab</Kbd>
+                </span>
+              ) : null}
             </button>
-            <Button
-              type="button"
-              size="icon-micro"
-              variant="ghost-muted"
-              className="me-1 shrink-0"
-              aria-label={
-                step.newThread
-                  ? gt`Edit in a new thread: ${{ prompt: step.prompt }}`
-                  : gt`Edit before sending: ${{ prompt: step.prompt }}`
-              }
-              disabled={step.newThread && projectId === null}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => pick(step, index, true)}
-            >
-              <PencilIcon />
-            </Button>
+            {/* Shown on hover so three pencils don't crowd the card; touch screens always show it. */}
+            <span className="me-1 mt-1.5 flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/step:opacity-100 group-data-filled/step:opacity-100 pointer-coarse:opacity-100">
+              <Button
+                type="button"
+                size="icon-micro"
+                variant="ghost-muted"
+                aria-label={
+                  step.newThread
+                    ? gt`Edit in a new thread: ${{ prompt: step.prompt }}`
+                    : gt`Edit before sending: ${{ prompt: step.prompt }}`
+                }
+                disabled={step.newThread && projectId === null}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => pick(step, index, true)}
+              >
+                <PencilIcon />
+              </Button>
+            </span>
           </li>
         ))}
       </ul>
