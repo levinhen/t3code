@@ -256,7 +256,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                   (props.triggerKind === "skill"
                     ? gt`No skills found. Try / to browse provider commands.`
                     : props.triggerKind === "path"
-                      ? gt`No matching files or folders.`
+                      ? gt`No matching threads, models or projects.`
                       : gt`No matching command.`))}
             </p>
           </div>
@@ -393,7 +393,7 @@ export function composerSuggestionOptionId(listId: string, itemId: string): stri
 }
 
 const LISTBOX_LABEL_BY_TRIGGER: Record<ComposerTriggerKind, string> = {
-  path: msg("Files and folders"),
+  path: msg("Mentions"),
   "pull-request": msg("Pull requests"),
   "slash-command": msg("Commands"),
   skill: msg("Skills"),

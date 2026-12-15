@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ComposerContextId } from "@t3tools/contracts";
 import type {
   ComposerContextClipboardFragment,
@@ -15,11 +16,16 @@ import {
   replaceComposerContextReferences,
   threadLinkContextReferences,
 } from "@t3tools/shared/composerContextReferences";
+import { findThreadById, linkPastedThreadIds } from "@t3tools/shared/pastedThreadIds";
 
 import { restorePastedMarkdownLinks } from "~/markdown-clipboard";
-import { readThreadShell } from "~/state/entities";
+import { readThreadShell, readThreadShells } from "~/state/entities";
 
 const threadTitle = (ref: ScopedThreadRef) => readThreadShell(ref)?.title;
+const threadById = (id: string) => {
+  const shell = findThreadById(readThreadShells(), id);
+  return shell ? scopeThreadRef(shell.environmentId, shell.id) : undefined;
+};
 
 // Matches ProseMirror's default clipboard parser, which a custom handlePaste bypasses. A leading
 // BOM is not content, and kept it would stop a first-line fence from opening a code block.
@@ -37,7 +43,7 @@ export function readPastedComposerClipboard(
   const plain = readPastedPlainText(clipboardData);
   if (plainTextOnly || !plain) return { text: plain, context: null };
   const html = clipboardData.getData("text/html");
-  const text = restorePastedMarkdownLinks(plain, html);
+  const text = linkPastedThreadIds(restorePastedMarkdownLinks(plain, html), threadById);
   const copied =
     decodeComposerContextFragment(clipboardData.getData(COMPOSER_CONTEXT_CLIPBOARD_MIME)) ??
     decodeComposerContextClipboardHtml(html);

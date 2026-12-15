@@ -22,6 +22,7 @@ import {
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import * as Option from "effect/Option";
+import { findThreadById, linkPastedThreadIds } from "@t3tools/shared/pastedThreadIds";
 import { appAtomRegistry } from "../state/atom-registry";
 import { assetEnvironment } from "../state/assets";
 import { environmentSession } from "../state/session";
@@ -106,7 +107,13 @@ export async function importComposerContextClipboard(
     decodeComposerContextFragment(input.fragment) ?? decodeComposerContextClipboardHtml(input.html);
   // A thread link becomes a chip only where this agent can read its machine; others stay links.
   const threads = threadLinkContextReferences(
-    input.text,
+    linkPastedThreadIds(input.text, (id) => {
+      const shell = findThreadById(
+        appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+        id,
+      );
+      return shell ? { environmentId: shell.environmentId, threadId: shell.id } : undefined;
+    }),
     copied?.records ?? [],
     (ref) => appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref))?.title,
     (record) =>

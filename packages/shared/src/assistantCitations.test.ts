@@ -203,6 +203,16 @@ describe("assistant citation references", () => {
     expect(prompt).toContain(marker);
   });
 
+  it("tells the agent a quote from another thread is not its own", () => {
+    const prompt = `Fix ${serializeAssistantCitation(citation)}`;
+    expect(expandAssistantCitationsForProvider(prompt, "thread:one")).not.toContain(
+      "another T3 thread",
+    );
+    expect(expandAssistantCitationsForProvider(prompt, "thread:two")).toContain(
+      "quotes another agent in another T3 thread, not you",
+    );
+  });
+
   it("keeps each user comment bound to its quote in provider JSON", () => {
     const first = {
       ...citation,

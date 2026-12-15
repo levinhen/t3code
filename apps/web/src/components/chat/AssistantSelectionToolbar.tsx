@@ -5,7 +5,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { QuoteIcon } from "lucide-react";
+import { ForwardIcon, QuoteIcon, SquarePenIcon } from "lucide-react";
 import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -19,7 +19,9 @@ import {
   type SelectionActionPoint,
 } from "~/lib/selectionActions";
 import { Button } from "../ui/button";
+import { Group, GroupSeparator } from "../ui/group";
 import { BackgroundThreadContext } from "./backgroundThread";
+import { useQuoteElsewhere } from "./QuoteElsewhere";
 
 export function AssistantSelectionToolbar({
   viewport,
@@ -35,10 +37,11 @@ export function AssistantSelectionToolbar({
     position: SelectionActionPoint;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
-  const toolbarRef = useRef<HTMLButtonElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const backgroundThread = use(BackgroundThreadContext);
   const gt = useGT();
+  const quoteElsewhere = useQuoteElsewhere();
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar DOM node and clamps its position inside the window before paint
   useLayoutEffect(() => {
@@ -163,10 +166,11 @@ export function AssistantSelectionToolbar({
       ) {
         return;
       }
-      if (toolbar.disabled) return;
+      const first = toolbar.querySelector<HTMLButtonElement>("button:not(:disabled)");
+      if (!first) return;
       event.preventDefault();
       event.stopPropagation();
-      toolbar.focus({ preventScroll: true });
+      first.focus({ preventScroll: true });
     };
     // Tab belongs to the foreground chat; a background timeline only follows its selection.
     if (!backgroundThread) document.addEventListener("keydown", focusActions, true);
@@ -191,18 +195,21 @@ export function AssistantSelectionToolbar({
     dismiss();
     return true;
   };
+  const sendElsewhere = (target: "new-thread" | "thread") => {
+    if (tooLong) return;
+    const payload = { kind: "citation" as const, citation: selection.citation };
+    if (target === "new-thread") void quoteElsewhere.toNewThread(payload);
+    else quoteElsewhere.pickThread(payload);
+    window.getSelection()?.removeAllRanges();
+    dismiss();
+  };
   return createPortal(
-    <Button
+    <Group
       ref={toolbarRef}
-      type="button"
-      size="xs"
-      variant="glass"
-      disabled={tooLong}
-      aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
+      aria-label={gt`Quote the selection`}
       className="fixed z-50 max-w-[calc(100vw-1rem)]"
       style={{ left: selection.position.x, top: selection.position.y }}
       onPointerDown={(event) => event.preventDefault()}
-      onClick={cite}
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === "Escape" && !event.nativeEvent.isComposing) {
@@ -211,11 +218,48 @@ export function AssistantSelectionToolbar({
         }
       }}
     >
-      <QuoteIcon aria-hidden="true" className="size-3.5" />
-      {tooLong
-        ? gt`Shorten selection`
-        : gt({ context: "verb, button that quotes the selected text" })`Cite`}
-    </Button>,
+      <Button
+        type="button"
+        size="xs"
+        variant="glass"
+        disabled={tooLong}
+        aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
+        onClick={cite}
+      >
+        <QuoteIcon aria-hidden="true" className="size-3.5" />
+        {tooLong
+          ? gt`Shorten selection`
+          : gt({ context: "verb, button that quotes the selected text" })`Cite`}
+      </Button>
+      {tooLong ? null : (
+        <>
+          <GroupSeparator />
+          <Button
+            type="button"
+            size="xs"
+            variant="glass"
+            aria-label={gt`Quote the selection in a new thread`}
+            onClick={() => sendElsewhere("new-thread")}
+          >
+            <SquarePenIcon aria-hidden="true" className="size-3.5" />
+            {gt`New thread`}
+          </Button>
+          <GroupSeparator />
+          <Button
+            type="button"
+            size="xs"
+            variant="glass"
+            aria-label={gt`Quote the selection in another thread`}
+            onClick={() => sendElsewhere("thread")}
+          >
+            <ForwardIcon aria-hidden="true" className="size-3.5" />
+            {gt({
+              context: "button that quotes the selection in a thread the user picks next",
+            })`Quote in…`}
+          </Button>
+        </>
+      )}
+    </Group>,
     document.body,
   );
 }

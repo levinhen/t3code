@@ -364,7 +364,7 @@ export function useComposerCommandMenu({
   })();
   const pathSearch = useComposerPathSearch({
     environmentId,
-    cwd: trigger?.kind === "path" ? projectCwd : null,
+    cwd: null,
     query: trigger?.kind === "path" ? trigger.query : null,
   });
   // Mounts older settled threads matching the mention, here and on linked machines, which shells

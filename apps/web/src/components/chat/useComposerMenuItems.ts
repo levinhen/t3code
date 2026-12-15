@@ -146,7 +146,7 @@ export function useComposerMenuItems({
   const workspaceEntries = useComposerPathSearch(
     {
       environmentId,
-      cwd: isPathTrigger ? gitCwd : null,
+      cwd: null,
       query: isPathTrigger ? pathTriggerQuery : null,
     },
     messages,
@@ -456,7 +456,7 @@ export function useComposerMenuItems({
         : gt`No pull requests found in this repository.`;
     }
     return composerTriggerKind === "path"
-      ? gt`No matching files or folders.`
+      ? gt`No matching threads, models or projects.`
       : gt`No matching command.`;
   })();
 

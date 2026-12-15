@@ -1383,6 +1383,7 @@ export const layer: Layer.Layer<
         projectComposerContextForProvider({
           text: providerMessage.text,
           records: providerMessage.context?.records ?? [],
+          threadId: projection.thread.id,
         }),
       );
       const slashCommand = isSlashCommandMessage(providerMessage);

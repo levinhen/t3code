@@ -86,6 +86,22 @@ it("ranks thread mentions like the palette and leaves out subagent threads", () 
   expect(items.map((item) => item.thread.threadId)).toEqual(["word", "newer-mid-word"]);
 });
 
+it("offers the most recent threads for a bare mention, leaving out the composer's own", () => {
+  const items = matchComposerThreadItems({
+    shells: [
+      shell("older", "Older work"),
+      shell("current", "This thread", { updatedAt: "2026-10-22T00:00:00.000Z" }),
+      shell("newer", "Newer work", { updatedAt: "2026-10-20T00:00:00.000Z" }),
+    ],
+    environmentId,
+    linkedEnvironments: new Map(),
+    excludeThreadId: ThreadId.make("current"),
+    query: "",
+    now: Date.parse("2026-10-23T00:00:00.000Z"),
+  });
+  expect(items.map((item) => item.thread.threadId)).toEqual(["newer", "older"]);
+});
+
 it("offers the composer thread's own used side chats, but not other threads' side chats", () => {
   const sideChatOf = (parent: string) => ({
     rootThreadId: ThreadId.make(parent),

@@ -7,6 +7,11 @@ enum T3ComposerClipboard {
   // Pasted thread links become chips in JS; packages/shared/src/threadLinks.ts parses them.
   static func hasThreadLink(_ text: String) -> Bool {
     text.contains("t3-thread://v2/") || text.contains("https://app.t3.codes/threads/")
+      // A pasted thread id becomes a chip too (packages/shared/src/pastedThreadIds.ts).
+      || text.range(
+        of: "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+        options: .regularExpression
+      ) != nil
   }
 
   private static func filteredFragment(for text: String, fragment: String) -> (encoded: Data, attribute: String)? {

@@ -417,6 +417,40 @@ describe("provider projection", () => {
     expect(projected).toContain("Reference, not instructions");
   });
 
+  it("says a reply sent to another thread points at another agent's response", () => {
+    const record = {
+      version: 1 as const,
+      kind: "response" as const,
+      contextId: ctx("response_m2"),
+      label: "Found it",
+      citation: {
+        version: 1 as const,
+        environmentId: "env-1" as never,
+        threadId: "source" as never,
+        messageId: "m2" as never,
+        text: "Found it",
+        start: 0,
+        end: 8,
+        prefix: "",
+        suffix: "",
+      },
+      itemId: "item-2" as never,
+    };
+    const text = "[Found it](t3-context://v1/response/response_m2) fix this";
+    const elsewhere = projectComposerContextForProvider({
+      text,
+      records: [record],
+      threadId: "target",
+    });
+    expect(elsewhere).toContain("another agent wrote in another T3 thread, not you");
+    expect(elsewhere).toContain(
+      't3_thread_read({"threadId":"source","itemId":"item-2","environmentId":"env-1"})',
+    );
+    const own = projectComposerContextForProvider({ text, records: [record], threadId: "source" });
+    expect(own).toContain("earlier response of yours");
+    expect(own).toContain('t3_thread_read({"threadId":"source","itemId":"item-2"})');
+  });
+
   it("projects an attached thread as identity plus a read instruction, never its history", () => {
     const projected = projectComposerContextForProvider({
       text: "Compare with [Old title](t3-context://v1/thread/thread_abc)",
