@@ -153,22 +153,33 @@ const matchesTerm = (token: string, terms: ReadonlyArray<string>) =>
       (HAN.test(token) && (term.includes(token) || token.includes(term))),
   );
 
+const specificParts = (parts: ReadonlyArray<string>) => {
+  const specific = parts.filter((part) => !GENERIC_WORDS.has(part));
+  return specific.length > 0 ? specific : parts;
+};
+
 /**
  * Entries that match the most words that name the secret (not "api" or "token"), best first.
- * A query of only such words matches on them instead.
+ * A query of only such words matches on them instead. A variable name such as TRACE_APP_CODE
+ * asks for one secret, so only its words count and all of them must match: a near miss like
+ * TRACE_APP_SECRET would block asking the user for the missing one.
  */
 export function rankSecretVaultEntries(
   entries: ReadonlyArray<SecretVaultEntry>,
   query: string,
 ): ReadonlyArray<SecretVaultEntry> {
-  const tokens = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u))].filter(
-    (token) => token !== "",
-  );
-  const specific = tokens.filter((token) => !GENERIC_WORDS.has(token));
-  const required = specific.length > 0 ? specific : tokens;
+  const words = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}_]+/u))]
+    .map((word) => word.split("_").filter((part) => part !== ""))
+    .filter((parts) => parts.length > 0);
+  const tokens = [...new Set(words.flat())];
+  const names = words.filter((parts) => parts.length > 1);
+  const required =
+    names.length > 0 ? names.map(specificParts) : specificParts(tokens).map((token) => [token]);
   const scored = entries.flatMap((entry) => {
     const terms = termsOf(entry);
-    const matched = required.filter((token) => matchesTerm(token, terms)).length;
+    const matched = required.filter((parts) =>
+      parts.every((token) => matchesTerm(token, terms)),
+    ).length;
     if (matched === 0) return [];
     const bonus = tokens.filter((token) => terms.includes(token)).length;
     return [{ entry, matched, bonus }];

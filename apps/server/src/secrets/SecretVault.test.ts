@@ -245,6 +245,22 @@ it("search matches the words that name a secret, not the kind of secret", () => 
   assert.deepEqual(keys("cloud"), ["CLOUDFLARE_API_TOKEN"]);
 });
 
+it("a variable name finds only that secret, so a missing one is asked for", () => {
+  const entries = [
+    entry("TRACE_APP_SECRET", ["trace", "tianjige", "天机阁", "bk-app-secret"]),
+    entry("GITHUB_WORK", ["github", "work"], "2026-11-03T00:00:00Z"),
+    entry("GITHUB_PERSONAL", ["github", "personal"], "2026-11-02T00:00:00Z"),
+  ];
+  const keys = (query: string) =>
+    SecretVault.rankSecretVaultEntries(entries, query).map((match) => match.key);
+  assert.deepEqual(keys("TRACE_APP_CODE"), []);
+  assert.deepEqual(keys("天机阁 TRACE_APP_CODE"), []);
+  assert.deepEqual(keys("TRACE_APP_SECRET"), ["TRACE_APP_SECRET"]);
+  assert.deepEqual(keys("TRACE_APP"), ["TRACE_APP_SECRET"]);
+  assert.deepEqual(keys("天机阁"), ["TRACE_APP_SECRET"]);
+  assert.deepEqual(keys("GITHUB_TOKEN for work"), ["GITHUB_WORK", "GITHUB_PERSONAL"]);
+});
+
 it("a searched-for secret starts with the query's words as tags", () => {
   assert.deepEqual(SecretVault.suggestSecretTags("the Staging QA password for acme"), [
     "staging",
