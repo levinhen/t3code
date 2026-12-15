@@ -11281,6 +11281,7 @@
   "3e8600bbd366d3b6": "Link kopieren",
   "fac006738a9bb6b1": "Link teilen",
   "a4551afb9f8ca5db": "Zitieren",
+  "792b482bff071375": "Quote in…",
   "121f65863c7ba81c": "Kopieren",
   "7e1af7e45a4afe12": "Code kopieren",
   "d10c9348f818220f": "Der Diagramm-Renderer konnte nicht geladen werden.",
@@ -19338,6 +19339,13 @@
   ],
   "3c7d6219554ab7dc": "Zu viele Anhänge.",
   "ae12c2b2be63ee1b": "Oder gib eine eigene Antwort ein",
+  "38a21c63de1daf72": "Zitat konnte nicht hinzugefügt werden",
+  "ec3d4812e6db0664": "Durch dieses Zitat würde die Nachricht zu lang zum Senden. Kürze den Entwurf oder wähle weniger Text aus.",
+  "6c0593cc1e187bae": "Quote in thread",
+  "919f686a21fca87d": "Search threads or projects",
+  "b4b6897aca3f6382": "Search to find older threads.",
+  "8c74d91708e9271c": "Send this response to another thread",
+  "1aa240d0d57cf62c": "Thread…",
   "68cefbce5ffdea09": [
     [
       "host"
@@ -19589,8 +19597,6 @@
   "b502327429c3d723": "Feedback zur Genehmigung",
   "95954cda3130bded": "Sende Feedback zur Genehmigung ohne Anhänge oder zusätzlichen Kontext.",
   "3dc87739c7bec663": "Nachricht konnte nicht bearbeitet werden",
-  "38a21c63de1daf72": "Zitat konnte nicht hinzugefügt werden",
-  "ec3d4812e6db0664": "Durch dieses Zitat würde die Nachricht zu lang zum Senden. Kürze den Entwurf oder wähle weniger Text aus.",
   "2d70e3b344c65591": "Die Unterhaltung konnte nicht angezeigt werden",
   "84f4cf2931251360": "Sende Feedback, um diese Anfrage abzulehnen",
   "071b8c1c6ac06f60": "Sende eine Nachricht, um abzulehnen und den Agenten umzulenken",

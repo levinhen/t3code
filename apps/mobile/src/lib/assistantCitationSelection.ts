@@ -1,5 +1,8 @@
 import { markdownMathRanges } from "@t3tools/shared/markdownMath";
-import { createAssistantTextSelector } from "@t3tools/shared/assistantCitations";
+import {
+  createAssistantTextSelector,
+  splitsSurrogatePair,
+} from "@t3tools/shared/assistantCitations";
 import {
   splitCodexArtifactTemplateMarkdown,
   renderCodexInlineDirectivesAsMarkdown,
@@ -117,4 +120,18 @@ export function collectMobileAssistantTextSelectors(markdown: string, path: stri
     const selector = createAssistantTextSelector(fullText, start, start + quote.length);
     return selector ? [{ selector: { ...selector, text }, index, count: matches.length }] : [];
   });
+}
+
+const RESPONSE_OPENING_LENGTH = 300;
+
+/** How a whole reply starts, as the reader sees it, for pointing at the reply itself. */
+export function mobileAssistantMessageOpening(markdown: string) {
+  const text = citationSegments(markdown)
+    .map((segment) => segment.text)
+    .filter((segment) => segment.trim().length > 0)
+    .join("\n");
+  const start = text.length - text.trimStart().length;
+  let end = Math.min(text.trimEnd().length, start + RESPONSE_OPENING_LENGTH);
+  if (splitsSurrogatePair(text, end)) end -= 1;
+  return createAssistantTextSelector(text, start, end);
 }

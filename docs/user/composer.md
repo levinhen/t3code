@@ -83,7 +83,7 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 ## Quote an assistant response
 
 - **Web and desktop**: Select text in an assistant message or an expanded proposed plan and click **Cite** to quote it here, **New thread** to start a thread in the same project and task group with the quote in its composer, or **Quote in…** to add it to another thread's composer. To hand a whole response to another thread, use the forward button under it. Click the pencil on the chip to add or edit a comment; click the chip to jump back to the source.
-- **Mobile**: Long-press an assistant response or proposed plan, select text, and tap **Cite**. Tap a quote chip to edit its comment, remove it, or jump to the source.
+- **Mobile**: Long-press an assistant response or proposed plan, select text, and tap **Cite**, **New thread**, or **Quote in…**. To hand a whole response to another thread, use the forward button in its action row. Tap a quote chip to edit its comment, remove it, or jump to the source.
 
 Quoted text and comments count toward the message length limit and are preserved across copy/paste and [stashed prompts](#prompt-stash).
 

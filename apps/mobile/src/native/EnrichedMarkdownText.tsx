@@ -463,12 +463,28 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           flavor="github"
           selectable
           contextMenuItems={
-            props.onCiteText
+            props.onCiteText || props.onQuoteTextElsewhere
               ? [
                   {
                     text: gt({ context: "verb, quote selected text" })`Cite`,
                     icon: "quote.bubble",
+                    visible: props.onCiteText !== undefined,
                     onPress: ({ text }) => props.onCiteText?.(text),
+                  },
+                  {
+                    text: gt`New thread`,
+                    icon: "square.and.pencil",
+                    visible: props.onQuoteTextElsewhere !== undefined,
+                    onPress: ({ text }) => props.onQuoteTextElsewhere?.(text, "new-thread"),
+                  },
+                  {
+                    text: gt({
+                      context:
+                        "menu item that quotes the selection in a thread the user picks next",
+                    })`Quote in…`,
+                    icon: "arrow.uturn.forward",
+                    visible: props.onQuoteTextElsewhere !== undefined,
+                    onPress: ({ text }) => props.onQuoteTextElsewhere?.(text, "thread"),
                   },
                 ]
               : undefined

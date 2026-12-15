@@ -1,5 +1,8 @@
 import { expect, it } from "vite-plus/test";
-import { collectMobileAssistantTextSelectors } from "./assistantCitationSelection";
+import {
+  collectMobileAssistantTextSelectors,
+  mobileAssistantMessageOpening,
+} from "./assistantCitationSelection";
 import {
   findAssistantCitationText,
   serializeAssistantCitation,
@@ -105,4 +108,14 @@ it("uses the web math representation around a selected passage", () => {
     "after",
   );
   expect(display?.selector.prefix).toBe("Before \\[ x \\] ");
+});
+
+it("reads a reply's opening as rendered, folds included, capped without splitting an emoji", () => {
+  const opening = mobileAssistantMessageOpening(
+    "\n\n**Done.** The `fix` is in.\n\n<details><summary>More</summary>\n\nHidden detail\n\n</details>",
+  );
+  expect(opening).toMatchObject({ text: "Done. The fix is in.\nHidden detail", start: 0 });
+  expect(mobileAssistantMessageOpening("word ".repeat(100))?.text).toHaveLength(300);
+  expect(mobileAssistantMessageOpening(`${"a".repeat(299)}😀b`)?.text).toBe("a".repeat(299));
+  expect(mobileAssistantMessageOpening("  \n\n")).toBeNull();
 });

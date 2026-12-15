@@ -9,6 +9,12 @@ import { Sheet } from "../../components/ui/Sheet";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { collectMobileAssistantTextSelectors } from "../../lib/assistantCitationSelection";
+import type { QuoteElsewhereTarget } from "../../lib/assistantQuote";
+import {
+  AssistantQuoteElsewhereButton,
+  QuoteElsewhereContext,
+  QuoteInThreadList,
+} from "./QuoteElsewhere";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { ASSISTANT_CITATION_MAX_TEXT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
@@ -135,6 +141,7 @@ import { useDeviceType } from "../../native/native-layout-metrics";
 import { isDuoDevice } from "../../lib/device-type";
 import {
   memo,
+  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -1368,6 +1375,8 @@ function ArtifactTemplateCard(props: {
   );
 }
 
+type AssistantQuoteTarget = "composer" | QuoteElsewhereTarget;
+
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
@@ -1389,21 +1398,57 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
       linkedThreadEnvironmentIds(props.markdown, props.environmentId),
     ),
   );
+  const quoteElsewhere = use(QuoteElsewhereContext);
   const [quoteSelection, setQuoteSelection] = useState<{
     markdown: string;
     selectors: ReturnType<typeof collectMobileAssistantTextSelectors>;
+    target: AssistantQuoteTarget;
+    /** Set once a passage is chosen for "Quote in…": this sheet then lists threads. */
+    citation?: AssistantCitation;
   } | null>(null);
   if (quoteSelection !== null && quoteSelection.markdown !== liveMarkdown) setQuoteSelection(null);
   const quoteChoices = quoteSelection?.selectors ?? [];
-  const cite = ({ selector }: (typeof quoteChoices)[number]) => {
-    if (!props.citationSource || !props.onCiteAssistantText) return;
-    setQuoteSelection(null);
-    props.onCiteAssistantText({
+  const cite = (
+    { selector }: (typeof quoteChoices)[number],
+    target: AssistantQuoteTarget,
+    fromSheet = false,
+  ) => {
+    if (!props.citationSource) return;
+    const citation: AssistantCitation = {
       version: 1,
       environmentId: props.environmentId,
       ...props.citationSource,
       ...selector,
-    });
+    };
+    // A second sheet presented over this one as it closes would race its dismissal.
+    if (target === "thread" && fromSheet && quoteSelection) {
+      setQuoteSelection({ ...quoteSelection, citation });
+      return;
+    }
+    setQuoteSelection(null);
+    if (target === "composer") props.onCiteAssistantText?.(citation);
+    else if (target === "new-thread") quoteElsewhere?.toNewThread({ kind: "citation", citation });
+    else quoteElsewhere?.pickThread({ kind: "citation", citation });
+  };
+  const quoteText = (text: string, path: string, target: AssistantQuoteTarget) => {
+    if (!text.trim()) return;
+    if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
+      Dialog.alert(
+        gt`Quote is too long`,
+        gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString() }} characters to cite.`,
+      );
+      return;
+    }
+    const selectors = collectMobileAssistantTextSelectors(liveMarkdown, path, text);
+    if (selectors.length === 0) {
+      Dialog.alert(
+        gt`Unable to locate quote`,
+        gt`Select more surrounding text to cite its source accurately.`,
+      );
+      return;
+    }
+    if (selectors.length === 1) cite(selectors[0]!, target);
+    else setQuoteSelection({ markdown: liveMarkdown, selectors, target });
   };
   const models = useModelMentions(props.environmentId, props.markdown);
   const threadIcons = useThreadChipIcons(props.environmentId, liveMarkdown);
@@ -1425,28 +1470,10 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
         markdown={liveMarkdown}
         onCiteText={
           props.onCiteAssistantText && props.citationSource
-            ? (text, path) => {
-                if (!text.trim()) return;
-                if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
-                  Dialog.alert(
-                    gt`Quote is too long`,
-                    gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString() }} characters to cite.`,
-                  );
-                  return;
-                }
-                const selectors = collectMobileAssistantTextSelectors(liveMarkdown, path, text);
-                if (selectors.length === 0) {
-                  Dialog.alert(
-                    gt`Unable to locate quote`,
-                    gt`Select more surrounding text to cite its source accurately.`,
-                  );
-                  return;
-                }
-                if (selectors.length === 1) cite(selectors[0]!);
-                else setQuoteSelection({ markdown: liveMarkdown, selectors });
-              }
+            ? (text, path) => quoteText(text, path, "composer")
             : undefined
         }
+        onQuoteTextElsewhere={quoteElsewhere && props.citationSource ? quoteText : undefined}
         markdownStyles={props.markdownStyles}
         linkHandlers={linkHandlers}
         onUseArtifactTemplate={props.onUseArtifactTemplate}
@@ -1454,25 +1481,43 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
         skills={props.skills}
         models={models}
       />
-      {quoteChoices.length > 0 && props.onCiteAssistantText ? (
-        <Sheet title={gt`Choose quote source`} onClose={() => setQuoteSelection(null)}>
-          <ScrollView
-            contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={{ padding: 20 }}
-          >
-            <ListSection
-              title={gt`This text appears more than once. Choose the passage you selected.`}
+      {quoteSelection !== null &&
+      quoteChoices.length > 0 &&
+      (quoteSelection.target === "composer" ? props.onCiteAssistantText : quoteElsewhere) ? (
+        <Sheet
+          title={quoteSelection.citation ? gt`Quote in thread` : gt`Choose quote source`}
+          onClose={() => setQuoteSelection(null)}
+        >
+          {quoteSelection.citation && quoteElsewhere ? (
+            <QuoteInThreadList
+              source={quoteSelection.citation}
+              onSelect={(environmentId, threadId) => {
+                const { citation } = quoteSelection;
+                setQuoteSelection(null);
+                if (citation) {
+                  quoteElsewhere.toThread({ kind: "citation", citation }, environmentId, threadId);
+                }
+              }}
+            />
+          ) : (
+            <ScrollView
+              contentInsetAdjustmentBehavior="automatic"
+              contentContainerStyle={{ padding: 20 }}
             >
-              {quoteChoices.map((choice) => (
-                <ListActionRow
-                  key={choice.selector.start}
-                  label={gt`Occurrence ${{ index: choice.index + 1 }} of ${{ count: choice.count }}`}
-                  description={`${choice.selector.prefix}${choice.selector.text}${choice.selector.suffix}`}
-                  onPress={() => cite(choice)}
-                />
-              ))}
-            </ListSection>
-          </ScrollView>
+              <ListSection
+                title={gt`This text appears more than once. Choose the passage you selected.`}
+              >
+                {quoteChoices.map((choice) => (
+                  <ListActionRow
+                    key={choice.selector.start}
+                    label={gt`Occurrence ${{ index: choice.index + 1 }} of ${{ count: choice.count }}`}
+                    description={`${choice.selector.prefix}${choice.selector.text}${choice.selector.suffix}`}
+                    onPress={() => cite(choice, quoteSelection.target, true)}
+                  />
+                ))}
+              </ListSection>
+            </ScrollView>
+          )}
         </Sheet>
       ) : null}
     </>
@@ -1484,6 +1529,11 @@ function AssistantMarkdownBlocks(props: {
   readonly markdown: string;
   readonly citationPath?: string;
   readonly onCiteText?: (text: string, path: string) => void;
+  readonly onQuoteTextElsewhere?: (
+    text: string,
+    path: string,
+    target: QuoteElsewhereTarget,
+  ) => void;
   /** The reply's reference definitions, passed down by the enclosing fold. */
   readonly definitions?: ReadonlyArray<string> | undefined;
   readonly markdownStyles: MarkdownStyleSet;
@@ -1552,6 +1602,16 @@ function AssistantMarkdownBlocks(props: {
                   props.onCiteText?.(
                     text,
                     `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`,
+                  )
+              : undefined
+          }
+          onQuoteTextElsewhere={
+            props.onQuoteTextElsewhere
+              ? (text, target) =>
+                  props.onQuoteTextElsewhere?.(
+                    text,
+                    `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`,
+                    target,
                   )
               : undefined
           }
@@ -2839,6 +2899,18 @@ function renderFeedEntry(
                 iconSize={props.replyActionSize.icon}
                 projectedItem={message.projectedItem}
                 sourceTitle={props.threadTitle}
+              />
+            ) : null}
+            {message.projectedItem ? (
+              <AssistantQuoteElsewhereButton
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                messageId={message.id}
+                itemId={message.projectedItem.sourceItemId}
+                markdown={renderedText}
+                iconColor={iconSubtleColor}
+                buttonSize={props.replyActionSize.button}
+                iconSize={props.replyActionSize.icon}
               />
             ) : null}
             <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
