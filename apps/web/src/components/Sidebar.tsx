@@ -139,7 +139,11 @@ import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerSettleAndAdvance } from "../settleAndAdvance";
-import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
+import {
+  openTaskGroupIdOf,
+  resolveThreadActionProjectRef,
+  startNewThreadFromContext,
+} from "../lib/chatThreadActions";
 import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
@@ -167,7 +171,7 @@ import {
   runThreadAutoTranslateMenuAction,
   threadAutoTranslateMenuState,
 } from "../state/turnTranslation";
-import type { EnvironmentTaskGroupShell } from "../state/taskGroups";
+import { readTaskGroups, type EnvironmentTaskGroupShell } from "../state/taskGroups";
 import {
   taskGroupExpansionKey,
   taskGroupSettledExpansionKey,
@@ -3218,12 +3222,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "new-thread-on-branch": {
             if (isMobile) setOpenMobile(false);
+            const taskGroupId = openTaskGroupIdOf(thread, readTaskGroups());
             const result = await settlePromise(() =>
               handleNewThread(scopeProjectRef(thread.environmentId, thread.projectId), {
                 branch: thread.branch,
                 worktreePath: thread.worktreePath,
                 envMode: thread.worktreePath ? "worktree" : "local",
                 startFromOrigin: false,
+                ...(taskGroupId === null ? {} : { taskGroupId }),
               }),
             );
             if (result._tag === "Failure") {
@@ -3496,7 +3502,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     });
     if (scopedProjectRef) {
       if (isMobile) setOpenMobile(false);
-      void handleNewThread(scopedProjectRef);
+      const viewed = newThreadContext.activeThread ?? newThreadContext.activeDraftThread;
+      const taskGroupId =
+        viewed?.environmentId === scopedProjectRef.environmentId &&
+        viewed.projectId === scopedProjectRef.projectId
+          ? openTaskGroupIdOf(viewed, readTaskGroups())
+          : null;
+      void handleNewThread(scopedProjectRef, taskGroupId === null ? undefined : { taskGroupId });
       return;
     }
     if (
@@ -3513,6 +3525,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         activeThread: newThreadContext.activeThread ?? undefined,
         defaultProjectRef: newThreadContext.defaultProjectRef,
         handleNewThread,
+        taskGroups: readTaskGroups(),
       }).then((started) => {
         if (!started) openCommandPalette({ open: "new-thread-in" });
       });

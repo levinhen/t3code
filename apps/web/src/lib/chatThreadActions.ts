@@ -1,6 +1,7 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId, ScopedProjectRef } from "@t3tools/contracts";
+import type { EnvironmentTaskGroupShell } from "@t3tools/client-runtime/state/task-groups";
+import type { EnvironmentId, ProjectId, ScopedProjectRef, TaskGroupId } from "@t3tools/contracts";
 import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDraftStore";
 
 type ComposerModelSelectionState = Pick<
@@ -11,7 +12,10 @@ type ComposerModelSelectionState = Pick<
 interface ThreadContextLike {
   environmentId: EnvironmentId;
   projectId: ProjectId;
+  taskGroupId?: TaskGroupId | null | undefined;
 }
+
+type TaskGroupLike = Pick<EnvironmentTaskGroupShell, "environmentId" | "id" | "archivedAt">;
 
 interface NewThreadHandler {
   (
@@ -21,6 +25,7 @@ interface NewThreadHandler {
       worktreePath?: string | null;
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
+      taskGroupId?: TaskGroupId;
     },
   ): Promise<unknown>;
 }
@@ -30,6 +35,7 @@ export interface ChatThreadActionContext {
   readonly activeThread: ThreadContextLike | undefined;
   readonly defaultProjectRef: ScopedProjectRef | null;
   readonly handleNewThread: NewThreadHandler;
+  readonly taskGroups: ReadonlyArray<TaskGroupLike>;
 }
 
 export function resolveNewDraftStartFromOrigin(input: {
@@ -70,7 +76,10 @@ export function draftModelSelectionApplies(
 }
 
 export function resolveThreadActionProjectRef(
-  context: ChatThreadActionContext,
+  context: Pick<
+    ChatThreadActionContext,
+    "activeDraftThread" | "activeThread" | "defaultProjectRef"
+  >,
 ): ScopedProjectRef | null {
   if (context.activeThread) {
     return scopeProjectRef(context.activeThread.environmentId, context.activeThread.projectId);
@@ -84,6 +93,29 @@ export function resolveThreadActionProjectRef(
   return context.defaultProjectRef;
 }
 
+/**
+ * The task group a thread started from this one joins: its own while that group is open.
+ * The server takes any id, so a group this client cannot see is not carried either.
+ */
+export function openTaskGroupIdOf(
+  thread: ThreadContextLike | null | undefined,
+  taskGroups: ReadonlyArray<TaskGroupLike>,
+): TaskGroupId | null {
+  const taskGroupId = thread?.taskGroupId ?? null;
+  if (!thread || taskGroupId === null) return null;
+  const group = taskGroups.find(
+    (candidate) => candidate.environmentId === thread.environmentId && candidate.id === taskGroupId,
+  );
+  return group !== undefined && group.archivedAt === null ? taskGroupId : null;
+}
+
+/** The viewed thread's open task group; a sent thread's own group wins over its old draft's. */
+export function resolveThreadActionTaskGroupId(
+  context: Pick<ChatThreadActionContext, "activeDraftThread" | "activeThread" | "taskGroups">,
+): TaskGroupId | null {
+  return openTaskGroupIdOf(context.activeThread ?? context.activeDraftThread, context.taskGroups);
+}
+
 export async function startNewThreadFromContext(
   context: ChatThreadActionContext,
 ): Promise<boolean> {
@@ -92,6 +124,7 @@ export async function startNewThreadFromContext(
     return false;
   }
 
-  await context.handleNewThread(projectRef);
+  const taskGroupId = resolveThreadActionTaskGroupId(context);
+  await context.handleNewThread(projectRef, taskGroupId === null ? undefined : { taskGroupId });
   return true;
 }

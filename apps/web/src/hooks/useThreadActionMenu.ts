@@ -31,6 +31,8 @@ import {
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
+import { openTaskGroupIdOf } from "../lib/chatThreadActions";
+import { readTaskGroups } from "../state/taskGroups";
 import { m } from "../i18n/messages";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -262,12 +264,14 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "new-thread-on-branch": {
+          const taskGroupId = openTaskGroupIdOf(thread, readTaskGroups());
           const result = await settlePromise(() =>
             handleNewThread(scopeProjectRef(threadRef.environmentId, thread.projectId), {
               branch: thread.branch,
               worktreePath: thread.worktreePath,
               envMode: thread.worktreePath ? "worktree" : "local",
               startFromOrigin: false,
+              ...(taskGroupId === null ? {} : { taskGroupId }),
             }),
           );
           if (result._tag === "Failure") {

@@ -45,6 +45,8 @@ import {
   resolveSelectableModelSelection,
   serverConfigForCwd,
 } from "../../lib/modelOptions";
+import { useTaskGroups } from "../../state/taskGroups";
+import { resolveNewTaskGroupChoice, useNewTaskGroupChoice } from "./new-task-group-choice";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useAtomValue } from "@effect/atom-react";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -487,11 +489,27 @@ export function NewTaskFlowProvider(
     selectedProjectDraft.modelSelection ?? null,
     selectedProject?.id ?? null,
   );
-  const projectDefaultModelSelection = resolveDefaultableModelSelection(
-    selectedEnvironmentServerConfig,
-    projectSettings.settings.defaultModelSelection,
-    selectedProject?.id ?? null,
+  const taskGroupChoice = resolveNewTaskGroupChoice(
+    useNewTaskGroupChoice(selectedProjectDraftKey),
+    selectedProject?.environmentId ?? null,
+    useTaskGroups(),
   );
+  const draftTaskGroupId = taskGroupChoice.kind === "existing" ? taskGroupChoice.taskGroupId : null;
+  // The group's default model wins over its project's, as on web.
+  const projectDefaultModelSelection =
+    (draftTaskGroupId === null
+      ? null
+      : resolveDefaultableModelSelection(
+          selectedEnvironmentServerConfig,
+          selectedEnvironmentServerConfig?.settings.taskGroupDefaultModels[draftTaskGroupId] ??
+            null,
+          selectedProject?.id ?? null,
+        )) ??
+    resolveDefaultableModelSelection(
+      selectedEnvironmentServerConfig,
+      projectSettings.settings.defaultModelSelection,
+      selectedProject?.id ?? null,
+    );
   const modelOptions = buildModelOptions(
     selectedEnvironmentServerConfig,
     draftModelSelection ?? projectDefaultModelSelection,
@@ -537,13 +555,17 @@ export function NewTaskFlowProvider(
   ) => {
     const serverConfig = projectDefaults.serverConfig;
     if (!selectedProject || !serverConfig) return;
-    const key = scopedProjectKey(selectedProject.environmentId, selectedProject.id);
+    const key =
+      draftTaskGroupId === null
+        ? scopedProjectKey(selectedProject.environmentId, selectedProject.id)
+        : `${selectedProject.environmentId}:group:${draftTaskGroupId}`;
     const pending = pendingDefaultModelByScope.get(key);
     const patch = planDefaultModelSelectionPatch({
       settings: serverConfig.settings,
       providers: serverConfig.providers,
       projectId: selectedProject.id,
       project: selectedProject,
+      taskGroupId: draftTaskGroupId,
       selection,
       managedPolicy: serverConfig.managedPolicy ?? null,
       canWriteSettings: readEnvironmentScope(selectedProject.environmentId, AuthSettingsWriteScope),
@@ -552,7 +574,9 @@ export function NewTaskFlowProvider(
     });
     if (patch === null) return;
     const nextSelection =
-      patch.projectSettingsOverrides?.[selectedProject.id]?.defaultModelSelection ?? null;
+      (draftTaskGroupId === null
+        ? patch.projectSettingsOverrides?.[selectedProject.id]?.defaultModelSelection
+        : patch.taskGroupDefaultModels?.[draftTaskGroupId]) ?? null;
     if (nextSelection !== null) {
       pendingDefaultModelByScope.set(key, {
         count: (pending?.count ?? 0) + 1,
@@ -574,7 +598,7 @@ export function NewTaskFlowProvider(
     const saved = selectedEnvironmentServerConfig
       ? resolveSavedDefaultModelOptions(
           selectedEnvironmentServerConfig.settings,
-          { projectId: selectedProject?.id ?? null },
+          { projectId: selectedProject?.id ?? null, taskGroupId: draftTaskGroupId },
           selection,
         )
       : undefined;

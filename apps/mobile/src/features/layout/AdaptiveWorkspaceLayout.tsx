@@ -98,6 +98,8 @@ import {
 import { HomeListOptionsProvider } from "../home/home-list-options";
 import { buildHomeProjectScopes, resolveHomeProjectFilterScope } from "../home/homeThreadList";
 import { newTaskDestination, newTaskFilteredProject } from "../threads/new-task-project-selection";
+import { setNewTaskGroupChoice } from "../threads/new-task-group-choice";
+import { createNewTaskDraft } from "../../state/use-composer-drafts";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import { PaneContext } from "../../components/ui/Pane";
 import { WORKSPACE_PANE_TIMING } from "./workspace-pane-animation";
@@ -612,14 +614,15 @@ function AdaptiveWorkspaceLayoutContent(
     const environmentId = first(params?.environmentId);
     const threadId = first(params?.threadId);
     // The full index, not the sidebar list: subagent and archived threads are current threads too.
-    const projectId =
+    const currentThread =
       environmentId && threadId
         ? appAtomRegistry
             .get(
               environmentThreadShells.environmentThreadIndexAtom(EnvironmentId.make(environmentId)),
             )
-            .get(ThreadId.make(threadId))?.projectId
+            .get(ThreadId.make(threadId))
         : undefined;
+    const projectId = currentThread?.projectId;
     const preferences = appAtomRegistry.get(mobilePreferencesAtom);
     const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
     // Resolve the thread list's filter as useHomeListOptions does: a removed connection's filter reads as all.
@@ -658,6 +661,22 @@ function AdaptiveWorkspaceLayoutContent(
     // Without a project the draft would only push the picker over itself a frame later; open it directly.
     if (destination.draft.projectId === undefined) {
       navigation.dispatch(CommonActions.navigate("NewTaskProject"));
+      return;
+    }
+    // A task started from a grouped thread stays in its group; the picker drops a completed one.
+    const taskGroupId = currentThread?.taskGroupId;
+    if (
+      taskGroupId &&
+      environmentId !== undefined &&
+      destination.draft.environmentId === environmentId &&
+      destination.draft.projectId === projectId
+    ) {
+      const draftId = createNewTaskDraft({
+        environmentId: EnvironmentId.make(environmentId),
+        projectId: currentThread.projectId,
+      });
+      setNewTaskGroupChoice(draftId, { kind: "existing", taskGroupId });
+      handleSelectThreadRoute({ draft: { ...destination.draft, draftId } });
       return;
     }
     handleSelectThreadRoute(destination);

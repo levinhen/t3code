@@ -132,6 +132,7 @@ import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { threadEnvironment } from "../state/threads";
+import { readTaskGroups } from "../state/taskGroups";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -162,6 +163,7 @@ import {
 } from "../state/entities";
 import { isShownUnderParent, visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import {
+  openTaskGroupIdOf,
   resolveThreadActionProjectRef,
   startNewThreadFromContext,
   threadHasStarted,
@@ -704,7 +706,6 @@ function OpenCommandPaletteDialog(props: {
     activeDraftThread,
     activeThread: activeThread ?? undefined,
     defaultProjectRef,
-    handleNewThread,
   });
   const projectPickerEntries = buildSidebarProjectPickerEntries({
     groups: pickableProjectGroups(projectGroups),
@@ -1498,6 +1499,7 @@ function OpenCommandPaletteDialog(props: {
             activeThread: activeThread ?? undefined,
             defaultProjectRef,
             handleNewThread,
+            taskGroups: readTaskGroups(),
           });
         },
       });
@@ -1514,11 +1516,13 @@ function OpenCommandPaletteDialog(props: {
         description: branch ?? formatWorktreePathForDisplay(activeWorktreePath),
         icon: <FolderGit2Icon className={ITEM_ICON_CLASS} />,
         run: async () => {
+          const taskGroupId = openTaskGroupIdOf(activeThread, readTaskGroups());
           await handleNewThread(scopeProjectRef(environmentId, projectId), {
             branch,
             worktreePath: activeWorktreePath,
             envMode: "worktree",
             startFromOrigin: false,
+            ...(taskGroupId === null ? {} : { taskGroupId }),
           });
         },
       });
