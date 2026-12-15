@@ -757,6 +757,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "project-defaults",
   },
   {
+    id: "auto-compact-after",
+    title: msg("Auto-compact after"),
+    to: "/settings/providers",
+    scope: "environment-defaults",
+    searchTerms: [msg("context compaction compact tokens limit threshold window claude codex")],
+  },
+  {
     id: "compact-idle-threads",
     title: msg("Compact idle threads"),
     to: "/settings/providers",

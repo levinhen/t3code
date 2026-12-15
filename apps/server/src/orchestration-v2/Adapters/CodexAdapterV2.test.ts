@@ -50,6 +50,7 @@ import { toolOutputImages } from "@t3tools/shared/toolOutput";
 import { resolveAttachmentPathById } from "../../attachmentStore.ts";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -125,6 +126,44 @@ describe("CodexAdapterV2 context usage", () => {
       reasoningOutputTokens: 1_000,
       updatedAt: "2026-08-29T00:00:00.000Z",
     });
+  });
+
+  it("reports an auto-compact limit below the model's window as the threshold", () => {
+    const tokenUsage = {
+      total: {
+        totalTokens: 50_000,
+        inputTokens: 45_000,
+        cachedInputTokens: 0,
+        outputTokens: 5_000,
+        reasoningOutputTokens: 0,
+      },
+      last: {
+        totalTokens: 50_000,
+        inputTokens: 45_000,
+        cachedInputTokens: 0,
+        outputTokens: 5_000,
+        reasoningOutputTokens: 0,
+      },
+      modelContextWindow: 400_000,
+    };
+    const at = "2026-08-29T00:00:00.000Z";
+    assert.equal(
+      CodexAdapterV2.codexProviderTurnTokenUsage(tokenUsage, at, 300_000).autoCompactThreshold,
+      300_000,
+    );
+    // Codex compacts at 90% of a smaller window, which the window already stands for.
+    assert.notProperty(
+      CodexAdapterV2.codexProviderTurnTokenUsage(
+        { ...tokenUsage, modelContextWindow: 258_000 },
+        at,
+        300_000,
+      ),
+      "autoCompactThreshold",
+    );
+    assert.notProperty(
+      CodexAdapterV2.codexProviderTurnTokenUsage(tokenUsage, at),
+      "autoCompactThreshold",
+    );
   });
 });
 
@@ -5940,6 +5979,56 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             McpProviderSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("passes the environment's auto-compact limit in thread/start config", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scenario = "codex-auto-compact-limit";
+        const nativeThreadId = `native-${scenario}`;
+        const preamble = codexReplayPreamble({
+          nativeThreadId,
+          nativeTurnId: `turn-${scenario}`,
+          prompt: "work",
+        }).map((entry) =>
+          entry.type === "expect_outbound" && entry.label === "thread/start"
+            ? {
+                ...entry,
+                frame: {
+                  id: 2,
+                  method: "thread/start",
+                  params: {
+                    config: {
+                      ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                      model_auto_compact_token_limit: 250_000,
+                    },
+                  },
+                },
+              }
+            : entry,
+        );
+        const requests = new Map<string, unknown>();
+        yield* makeCodexReplayHarness(
+          makeCodexReplayTranscript({ scenario, entries: preamble }),
+          undefined,
+          (method, params) => Effect.sync(() => requests.set(method, params)),
+        );
+        const threadStart = requests.get("thread/start") as {
+          readonly config?: Record<string, unknown>;
+        };
+        assert.equal(threadStart.config?.["model_auto_compact_token_limit"], 250_000);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+            ServerSettings.ServerSettingsService.layerTest({ autoCompactWindow: "250000" }),
           ),
         ),
       ),

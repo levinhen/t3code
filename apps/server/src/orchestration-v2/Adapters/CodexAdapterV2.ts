@@ -48,6 +48,7 @@ import {
   parseGoalCommand,
   ProviderDriverKind,
   ProviderMcpSignInError,
+  resolveAutoCompactWindow,
   ProviderSetupError,
   type ServerProviderCompatibilityAdvisory,
   type ServerProviderModel,
@@ -128,6 +129,7 @@ import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachme
 import * as PortScanner from "../../preview/PortScanner.ts";
 import { getCodexServiceTierOptionValue } from "../../codexModelOptions.ts";
 import { ServerConfig } from "../../config.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
 import {
@@ -322,10 +324,16 @@ export function canReuseCodexContextUsage(previous: ModelSelection, next: ModelS
 export function codexProviderTurnTokenUsage(
   tokenUsage: CodexSchema.V2ThreadTokenUsageUpdatedNotification["tokenUsage"],
   updatedAt: string,
+  autoCompactTokenLimit?: number,
 ) {
+  const maxTokens = tokenUsage.modelContextWindow ?? null;
   return {
     usedTokens: Math.max(0, tokenUsage.last.totalTokens),
-    maxTokens: tokenUsage.modelContextWindow ?? null,
+    maxTokens,
+    ...(autoCompactTokenLimit !== undefined &&
+    (maxTokens === null || autoCompactTokenLimit < maxTokens)
+      ? { autoCompactThreshold: autoCompactTokenLimit }
+      : {}),
     inputTokens: Math.max(0, tokenUsage.last.inputTokens),
     cachedInputTokens: Math.max(0, tokenUsage.last.cachedInputTokens),
     outputTokens: Math.max(0, tokenUsage.last.outputTokens),
@@ -1772,6 +1780,7 @@ function codexThreadRuntimeParams(input: {
   readonly modelSelection?: { readonly model: string };
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly reasoningEffort?: string | undefined;
+  readonly autoCompactTokenLimit: number | undefined;
 }): {
   readonly cwd?: string;
   readonly model?: string;
@@ -1795,6 +1804,10 @@ function codexThreadRuntimeParams(input: {
       ...(input.reasoningEffort === undefined
         ? {}
         : { model_reasoning_effort: input.reasoningEffort }),
+      // Codex caps this at 90% of the model's window, so a larger limit is safe.
+      ...(input.autoCompactTokenLimit === undefined
+        ? {}
+        : { model_auto_compact_token_limit: input.autoCompactTokenLimit }),
       // One app-server serves many threads, so the id goes in per-thread shell config, not its env.
       ...(input.threadId === null
         ? {}
@@ -2277,6 +2290,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
     threadId === null ? Effect.undefined : mcpSessions.read(threadId);
   const { clientFactory, digest, fileSystem, idAllocator, serverConfig } = adapterOptions;
   const continuationRequests = adapterOptions.continuationRequests;
+  const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const autoCompactTokenLimit: Effect.Effect<number | undefined> = Option.isSome(serverSettings)
+    ? serverSettings.value.getSettings.pipe(
+        Effect.map((settings) => {
+          const window = resolveAutoCompactWindow(undefined, settings);
+          return window === "" ? undefined : Number(window);
+        }),
+        Effect.orElseSucceed(() => undefined),
+      )
+    : Effect.undefined;
   // Codex restarts a thread's MCP servers on each resume, and an idle thread or app-server
   // is released after minutes, so a server that keeps failing would repeat its notice.
   const shownMcpStartupFailures = new Map<string, Map<string, string>>();
@@ -5681,6 +5704,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 tokenUsage: codexProviderTurnTokenUsage(
                   payload.tokenUsage,
                   DateTime.formatIso(now),
+                  yield* autoCompactTokenLimit,
                 ),
               },
             });
@@ -8430,6 +8454,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   mcpSession,
                   stdioMcpServers,
                   reasoningEffort: codexReasoningEffort(models, turnInput.modelSelection),
+                  autoCompactTokenLimit: yield* autoCompactTokenLimit,
                 }),
               }).pipe(withAppServerDeadline("thread/resume"));
             }
@@ -8689,14 +8714,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               Effect.all([
                 readMcpSession(providerThread.appThreadId),
                 readStdioMcpServers(undefined),
+                autoCompactTokenLimit,
               ]).pipe(
-                Effect.flatMap(([mcpSession, stdioMcpServers]) =>
+                Effect.flatMap(([mcpSession, stdioMcpServers, compactLimit]) =>
                   resumeNativeThread(threadId, stdioMcpServers, {
                     excludeTurns: true,
                     ...codexThreadRuntimeParams({
                       threadId: providerThread.appThreadId,
                       mcpSession,
                       stdioMcpServers,
+                      autoCompactTokenLimit: compactLimit,
                     }),
                   }),
                 ),
@@ -8871,9 +8898,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   mcpSessions.read(threadInput.threadId),
                   readStdioMcpServers(threadInput.runtimePolicy.cwd),
                   adapterOptions.models ?? Effect.succeed([]),
+                  autoCompactTokenLimit,
                 ]),
               ),
-              Effect.flatMap(([mcpSession, stdioMcpServers, models]) =>
+              Effect.flatMap(([mcpSession, stdioMcpServers, models, compactLimit]) =>
                 client
                   .request("thread/start", {
                     ...codexThreadRuntimeParams({
@@ -8883,6 +8911,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                       modelSelection: threadInput.modelSelection,
                       runtimePolicy: threadInput.runtimePolicy,
                       reasoningEffort: codexReasoningEffort(models, threadInput.modelSelection),
+                      autoCompactTokenLimit: compactLimit,
                     }),
                     threadSource: IdAllocator.isDelegatedTaskThread(threadInput.threadId)
                       ? "subagent"
@@ -8931,6 +8960,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   threadId: appThreadId,
                   mcpSession: yield* readMcpSession(appThreadId),
                   stdioMcpServers,
+                  autoCompactTokenLimit: yield* autoCompactTokenLimit,
                   ...(threadInput.modelSelection === undefined
                     ? {}
                     : {
@@ -10075,6 +10105,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     threadId: threadInput.providerThread.appThreadId,
                     mcpSession: yield* readMcpSession(threadInput.providerThread.appThreadId),
                     stdioMcpServers,
+                    autoCompactTokenLimit: yield* autoCompactTokenLimit,
                   }),
                 });
               }
@@ -10128,6 +10159,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   threadId: threadInput.targetThreadId,
                   mcpSession: yield* mcpSessions.read(threadInput.targetThreadId),
                   stdioMcpServers,
+                  autoCompactTokenLimit: yield* autoCompactTokenLimit,
                   ...(threadInput.modelSelection === undefined
                     ? {}
                     : {

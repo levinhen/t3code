@@ -12,6 +12,7 @@ import {
   IDLE_COMPACTION_MODES,
   type IdleCompactionMode,
   globalIdleCompaction,
+  isAutoCompactWindow,
   ProviderDriverKind,
   type ProviderInstanceId,
   type SidebarProjectGroupingMode,
@@ -1913,6 +1914,54 @@ export function DiffsSettingsPanel() {
         <PullRequestLinksOpenInAppSetting />
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+/** The Providers panel can render without a settings scope, as its tests do; this row needs one. */
+export function AutoCompactWindowRow() {
+  return useOptionalSettingsScope() === null ? null : <ScopedAutoCompactWindowRow />;
+}
+
+function ScopedAutoCompactWindowRow() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["autoCompactWindow"]}
+      {...setting("auto-compact-after")}
+      description={gt`Compact a thread once its context passes this many tokens, from 100,000 to 1,000,000. Applies to Claude, Codex, and Antigravity, and a provider's own setting overrides it. Leave empty to use each provider's default.`}
+      resetAction={
+        settings.autoCompactWindow !== DEFAULT_UNIFIED_SETTINGS.autoCompactWindow ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset auto-compact after to default`}
+            onClick={() =>
+              updateSettings({ autoCompactWindow: DEFAULT_UNIFIED_SETTINGS.autoCompactWindow })
+            }
+          />
+        ) : null
+      }
+      control={
+        <DraftInput
+          size="sm"
+          className="w-full sm:w-56"
+          inputMode="numeric"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={gt`Provider default`}
+          aria-label={gt`Auto-compact after`}
+          value={settings.autoCompactWindow}
+          normalizeDraft={(_previous, next) => next.replace(/\D/g, "")}
+          onCommit={(next) => {
+            // Out of range: the field shows the saved value again.
+            if (isAutoCompactWindow(next)) updateSettings({ autoCompactWindow: next });
+          }}
+        />
+      }
+    />
   );
 }
 

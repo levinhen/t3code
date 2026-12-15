@@ -1700,6 +1700,8 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
     readonly initialToolCalls?: ReadonlyArray<EffectAcpSchema.SessionUpdate>;
     readonly autoCompact?: {
       readonly window: string;
+      /** The environment-wide Auto-compact after, used when `window` is empty. */
+      readonly environmentDefault?: string;
       readonly advertise: boolean;
       readonly reject?: boolean;
       readonly initialMessage?: string;
@@ -1876,6 +1878,13 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
           fileSystem: yield* FileSystem.FileSystem,
           path,
           host: yield* ProviderHost.ProviderHost,
+          ...(options.autoCompact?.environmentDefault === undefined
+            ? {}
+            : {
+                environmentSettings: Effect.succeed({
+                  autoCompactWindow: options.autoCompact.environmentDefault,
+                }),
+              }),
         });
   const adapter =
     baseFlavor === undefined
@@ -2120,6 +2129,29 @@ describe("AntigravityAdapterV2 automatic compaction", () => {
       yield* usage(200000);
       assert.lengthOf(opened.prompts, 3);
       assert.equal(opened.cancels(), 0);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("steers at the environment default when the instance sets no threshold", () =>
+    Effect.gen(function* () {
+      const opened = yield* openSessionWithRunningCommand(
+        {},
+        undefined,
+        { agentVersion: "1.5.21", holdsFirstPrompt: true },
+        {
+          initialToolCalls: [],
+          autoCompact: { window: "", environmentDefault: "100000", advertise: true },
+        },
+      );
+      yield* opened.startTurn(1, false);
+      assert.equal(yield* Queue.take(opened.promptStarts), 1);
+      yield* opened.send({ ...opened.usage, used: 99999 });
+      yield* opened.send({ ...opened.usage, used: 100000 });
+      assert.equal(yield* Queue.take(opened.promptStarts), 2);
+      const command = opened.prompts[1]!.prompt[0];
+      assert.isTrue(command?.type === "text" && command.text.startsWith("/compact "));
+      yield* opened.releaseSteer;
+      yield* opened.throughTerminal;
     }).pipe(Effect.provide(layerSession)),
   );
 

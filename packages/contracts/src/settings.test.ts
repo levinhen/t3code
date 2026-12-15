@@ -18,6 +18,7 @@ import {
   idleCompactionPatch,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   requiredScopesForProjectMutation,
+  resolveAutoCompactWindow,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -263,6 +264,18 @@ describe("provider auto-compact window", () => {
     for (const value of ["99999", "1000001", "300k", "1e5", "0100000", 300000]) {
       expect(() => decode({ autoCompactWindow: value })).toThrow();
     }
+  });
+});
+
+describe("resolveAutoCompactWindow", () => {
+  it("uses the instance's window, then the environment default of 300,000", () => {
+    const settings = decodeServerSettings({});
+    expect(settings.autoCompactWindow).toBe("300000");
+    expect(resolveAutoCompactWindow("150000", settings)).toBe("150000");
+    expect(resolveAutoCompactWindow("", settings)).toBe("300000");
+    expect(resolveAutoCompactWindow(undefined, settings)).toBe("300000");
+    expect(resolveAutoCompactWindow("", decodeServerSettings({ autoCompactWindow: "" }))).toBe("");
+    expect(() => decodeServerSettings({ autoCompactWindow: "99999" })).toThrow();
   });
 });
 

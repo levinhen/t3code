@@ -810,6 +810,9 @@ export const CodexSettings = makeProviderSettingsSchema(
 export type CodexSettings = typeof CodexSettings.Type;
 
 const AUTO_COMPACT_WINDOW_PATTERN = /^(?:|[1-9]\d{5}|1000000)$/;
+/** Empty, or a whole number of tokens from 100,000 to 1,000,000. */
+export const isAutoCompactWindow = (value: string) => AUTO_COMPACT_WINDOW_PATTERN.test(value);
+export const DEFAULT_AUTO_COMPACT_WINDOW = "300000";
 
 export const IDLE_COMPACTION_MODES = [
   { value: "onReturn", label: "When you return" },
@@ -873,7 +876,7 @@ export const ClaudeSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Auto-compact after",
         description:
-          "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
+          "Compact after 100,000 to 1,000,000 tokens. Leave empty to use the default in Providers > Advanced.",
         providerSettingsForm: {
           placeholder: "e.g. 300000",
           clearWhenEmpty: "omit",
@@ -986,7 +989,7 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Auto-compact after",
         description:
-          "Compact after 100,000 to 1,000,000 tokens and continue the active task. Leave empty to disable.",
+          "Compact after 100,000 to 1,000,000 tokens and continue the active task. Leave empty to use the default in Providers > Advanced.",
         providerSettingsForm: {
           placeholder: "e.g. 300000",
           clearWhenEmpty: "omit",
@@ -1575,6 +1578,10 @@ export const ServerSettings = Schema.Struct({
   sidebarAutoSettleAfterDays: Schema.NullOr(SidebarAutoSettleAfterDays).pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS)),
   ),
+  /** Instances that leave their own `autoCompactWindow` empty use this; empty leaves it to each provider. */
+  autoCompactWindow: TrimmedString.check(Schema.isPattern(AUTO_COMPACT_WINDOW_PATTERN)).pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_AUTO_COMPACT_WINDOW)),
+  ),
   compactIdleThreads: LegacyCompactIdleThreads.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
@@ -1858,6 +1865,12 @@ export const idleCompactionPatch = (settings: IdleCompactionSettings, mode: Idle
       ? { compactIdleThreads: mode }
       : { compactIdleThreads: mode === "beforeCacheExpires" };
 
+/** The tokens to compact after: the instance's own setting, else the environment default. */
+export const resolveAutoCompactWindow = (
+  instanceWindow: string | undefined,
+  settings: Pick<ServerSettings, "autoCompactWindow"> | undefined,
+): string => (instanceWindow ? instanceWindow : (settings?.autoCompactWindow ?? ""));
+
 export const resolveIdleCompaction = (
   settings: Pick<ServerSettings, "providerInstances" | "compactIdleThreads" | "idleCompaction">,
   instanceId: ProviderInstanceId,
@@ -2065,6 +2078,9 @@ export const ServerSettingsPatch = Schema.Struct({
   simlockDeviceHosts: Schema.optionalKey(SimlockDeviceHostConfigs),
   simlockDeviceHostsEnabled: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleAfterDays: Schema.optionalKey(Schema.NullOr(SidebarAutoSettleAfterDays)),
+  autoCompactWindow: Schema.optionalKey(
+    TrimmedString.check(Schema.isPattern(AUTO_COMPACT_WINDOW_PATTERN)),
+  ),
   compactIdleThreads: Schema.optionalKey(LegacyCompactIdleThreads),
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),

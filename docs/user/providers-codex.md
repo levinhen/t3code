@@ -46,6 +46,7 @@ To switch accounts mid-thread, pick another compatible Codex instance sharing th
 - **App access approvals**: Respond to external app access requests directly in chat (one-time, session, or permanent depending on the tool).
 - **MCP OAuth sign-in**: Click **Sign in** on the thread notice, approve in your browser, and paste the final redirect URL into **Finish sign-in** (requires provider management permission).
 - **Daybreak**: Models with cyber access programs show a **Cyber Access** option (`Standard` or `Daybreak`, initialized from `daybreak = true` in `config.toml`).
+- **Auto-compaction**: Codex compacts once the context passes **Settings → Providers → Advanced → Auto-compact after** (300,000 tokens by default), or 90% of the model's context window if that comes first. Clear the setting to use `model_auto_compact_token_limit` from `config.toml`.
 - **Usage limits**: Limit stops display the exhausted window, reset time, and (on workspace plans) whether credits or spend limits need adjustment.
 - **Feedback to OpenAI**: Send `/feedback <description>` in an existing Codex thread to upload conversation and Codex logs to OpenAI.
 

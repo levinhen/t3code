@@ -647,7 +647,11 @@ export interface AcpAdapterV2Flavor {
   readonly supportsCompaction?: boolean;
   /** Sends `/compact` as a prompt, only to sessions whose advertised commands include `compact`. */
   readonly compactViaAdvertisedCommand?: boolean;
-  readonly autoCompact?: { readonly threshold: number; readonly prompt: string };
+  /** `threshold` is read at each usage update; undefined turns automatic compaction off. */
+  readonly autoCompact?: {
+    readonly threshold: Effect.Effect<number | undefined>;
+    readonly prompt: string;
+  };
   /**
    * Native steering: `send` queues a message into the running turn and returns the
    * agent's id for it, which `injectedSteerId` reads from the update that delivers it.
@@ -7313,7 +7317,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             );
             if (stateEvent === undefined) return;
             if (stateEvent._tag === "UsageUpdated") {
-              const autoCompact = flavor.autoCompact;
+              const threshold =
+                flavor.autoCompact === undefined ? undefined : yield* flavor.autoCompact.threshold;
+              const autoCompact =
+                flavor.autoCompact === undefined || threshold === undefined
+                  ? undefined
+                  : { threshold, prompt: flavor.autoCompact.prompt };
               const canAutoCompact =
                 autoCompact !== undefined &&
                 steersWithPrompt &&

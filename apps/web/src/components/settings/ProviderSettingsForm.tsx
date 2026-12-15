@@ -152,13 +152,15 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     msg("Additional CLI arguments passed on session start."),
   ],
   [
-    "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
-    msg("Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default."),
+    "Compact after 100,000 to 1,000,000 tokens. Leave empty to use the default in Providers > Advanced.",
+    msg(
+      "Compact after 100,000 to 1,000,000 tokens. Leave empty to use the default in Providers > Advanced.",
+    ),
   ],
   [
-    "Compact after 100,000 to 1,000,000 tokens and continue the active task. Leave empty to disable.",
+    "Compact after 100,000 to 1,000,000 tokens and continue the active task. Leave empty to use the default in Providers > Advanced.",
     msg(
-      "Compact after 100,000 to 1,000,000 tokens and continue the active task. Leave empty to disable.",
+      "Compact after 100,000 to 1,000,000 tokens and continue the active task. Leave empty to use the default in Providers > Advanced.",
     ),
   ],
   [

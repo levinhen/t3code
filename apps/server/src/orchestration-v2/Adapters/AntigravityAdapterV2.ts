@@ -2,14 +2,17 @@ import {
   ANTIGRAVITY_DEFAULT_MODEL,
   ProviderDriverKind,
   ProviderInstanceId,
+  resolveAutoCompactWindow,
   type OrchestrationV2ProviderCapabilities,
   type ProviderSetupError,
+  type ServerSettings as ServerSettingsValue,
 } from "@t3tools/contracts";
 import type { SelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Exit from "effect/Exit";
@@ -20,6 +23,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 import type { AntigravityAuth } from "../../provider/AntigravityAuth.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import { ANTIGRAVITY_LONG_RUNNING_COMMAND_INSTRUCTIONS } from "../../provider/acp/antigravityLongRunningCommands.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
@@ -155,6 +159,10 @@ interface AntigravityFlavorServices {
   readonly fileSystem: FileSystem.FileSystem;
   readonly path: Path.Path;
   readonly host: ProviderHost.ProviderHost["Service"];
+  /** Supplies the environment's auto-compact default when the instance sets none. */
+  readonly environmentSettings?: Effect.Effect<
+    Pick<ServerSettingsValue, "autoCompactWindow"> | undefined
+  >;
 }
 
 export function makeAntigravityAcpAdapterFlavor(
@@ -355,15 +363,16 @@ export function makeAntigravityAcpAdapterFlavor(
     extractSubagentUpdate: extractAntigravitySubagentUpdate,
     supportsImagePrompts: true,
     compactViaAdvertisedCommand: true,
-    ...(options.autoCompactWindow
-      ? {
-          autoCompact: {
-            threshold: Number(options.autoCompactWindow),
-            prompt:
-              "/compact Context reached the configured limit. Preserve key decisions, file paths, and active task state, then continue where you left off.",
-          },
-        }
-      : {}),
+    autoCompact: {
+      threshold: (options.environmentSettings ?? Effect.undefined).pipe(
+        Effect.map((settings) => {
+          const window = resolveAutoCompactWindow(options.autoCompactWindow, settings);
+          return window === "" ? undefined : Number(window);
+        }),
+      ),
+      prompt:
+        "/compact Context reached the configured limit. Preserve key decisions, file paths, and active task state, then continue where you left off.",
+    },
     requiresSignIn: isAntigravitySignInRequiredError,
     checksVersionAtHandshake: true,
     // Antigravity can leave a prompt open without updates; long tools and approvals pause this.
@@ -414,11 +423,19 @@ export function makeAntigravityAcpAdapterFlavor(
 export const makeAntigravityAdapterV2 = Effect.fn("makeAntigravityAdapterV2")(function* (
   options: AntigravityAdapterV2Options,
 ) {
+  const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   const services: AntigravityFlavorServices = {
     random: yield* SecureRandom.SecureRandom,
     fileSystem: yield* FileSystem.FileSystem,
     path: yield* Path.Path,
     host: yield* ProviderHost.ProviderHost,
+    ...(Option.isSome(serverSettings)
+      ? {
+          environmentSettings: serverSettings.value.getSettings.pipe(
+            Effect.orElseSucceed(() => undefined),
+          ),
+        }
+      : {}),
   };
   return yield* makeAcpAdapterV2({
     instanceId: options.instanceId,

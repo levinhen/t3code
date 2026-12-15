@@ -148,6 +148,7 @@ import {
   type RunId,
   type ResolvedMcpServer,
   type ThreadId,
+  resolveAutoCompactWindow as resolveConfiguredAutoCompactWindow,
   resolveIdleCompaction,
   isDelegatedAppThread,
 } from "@t3tools/contracts";
@@ -6500,6 +6501,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  // Read per session: the environment default changes without recreating the instance.
+  const configuredAutoCompactWindow = Option.isSome(serverSettings)
+    ? serverSettings.value.getSettings.pipe(
+        Effect.map((settings) =>
+          resolveConfiguredAutoCompactWindow(adapterOptions.settings.autoCompactWindow, settings),
+        ),
+        Effect.orElseSucceed(() => adapterOptions.settings.autoCompactWindow),
+      )
+    : Effect.succeed(adapterOptions.settings.autoCompactWindow);
   const { attachmentsDir, fileSystem, path, random, idAllocator, queryRunner } = adapterOptions;
   const loadModelCatalog = (
     adapterOptions.modelCatalog ?? Effect.succeed(BUNDLED_CLAUDE_MODEL_CATALOG)
@@ -6648,8 +6658,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       }
     }
     if (autoCompactEnabled === false) return "";
-    if (adapterOptions.settings.autoCompactWindow !== "")
-      return adapterOptions.settings.autoCompactWindow;
+    const configured = yield* configuredAutoCompactWindow;
+    if (configured !== "") return configured;
     const validWindow = (value: unknown) => {
       const selected = Option.getOrUndefined(decodeClaudeCompactWindow(value));
       return typeof selected === "number" && selected >= 100_000 && selected <= 1_000_000
@@ -14687,7 +14697,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
             attachmentsDir,
-            settings: adapterOptions.settings,
+            settings: {
+              ...adapterOptions.settings,
+              autoCompactWindow: yield* configuredAutoCompactWindow,
+            },
             // Delegated threads have no one typing, so they never ask for suggestions.
             promptSuggestions:
               !isDelegatedAppThread(turnInput.appThread) && (yield* promptSuggestionsEnabled),

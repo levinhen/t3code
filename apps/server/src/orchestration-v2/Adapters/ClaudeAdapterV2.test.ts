@@ -69,6 +69,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
@@ -12652,10 +12653,32 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       environment: { DISABLE_AUTO_COMPACT: "1" },
       threshold: undefined,
     },
+    // The environment default beats Claude's own settings, and the instance beats both.
+    {
+      autoCompactWindow: "",
+      environmentDefault: "300000",
+      model: "claude-opus-5-5",
+      userSettings: '{"autoCompactWindow":500000}',
+      threshold: 267_000,
+    },
+    {
+      autoCompactWindow: "400000",
+      environmentDefault: "300000",
+      model: "claude-opus-5-5",
+      threshold: 367_000,
+    },
+    {
+      autoCompactWindow: "",
+      environmentDefault: "",
+      model: "claude-opus-5-5",
+      userSettings: '{"autoCompactWindow":500000}',
+      threshold: 467_000,
+    },
   ])(
     "ignores stale snapshots after compaction and reports threshold $autoCompactWindow for $model",
     ({
       autoCompactWindow,
+      environmentDefault,
       model,
       threshold,
       userSettings,
@@ -12740,6 +12763,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             McpProviderSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
+            ...(environmentDefault === undefined
+              ? []
+              : [
+                  ServerSettings.ServerSettingsService.layerTest({
+                    autoCompactWindow: environmentDefault,
+                  }),
+                ]),
           ),
         ),
       ),

@@ -34,13 +34,13 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 - **Subagents**: Batched subagent activity is inspectable read-only via **Subagent work** (**Work** on mobile).
 - Antigravity creates empty `.gemini/skills` and `.agents/skills` directories in workspaces on start (untracked by Git).
 
-Set **Auto-compact after** in Antigravity's web or desktop provider settings to
-an integer from `100000` to `1000000`. T3 Code asks Antigravity to compact when
-its reported context usage reaches that threshold during a running turn, and
-asks it to continue the task afterward. This requires a runtime that offers
-`/compact` and supports steering running turns. Leave the setting empty to
-disable T3 Code's automatic compaction. A compaction that does not reduce usage
-below the threshold will not be repeated until usage falls below it.
+T3 Code asks Antigravity to compact when its reported context usage reaches
+**Settings → Providers → Advanced → Auto-compact after** (300,000 tokens by
+default) during a running turn, and asks it to continue the task afterward.
+The Antigravity instance's own **Auto-compact after** overrides it; clear both
+to turn this off. This requires a runtime that offers `/compact` and supports
+steering running turns. A compaction that does not reduce usage below the
+threshold will not be repeated until usage falls below it.
 
 ### Skills and attachments
 
