@@ -15,6 +15,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
@@ -910,6 +911,8 @@ const STAGE_STATUS = { applied: "done", skipped: "skipped", failed: "warning" } 
  * script could; an existing snapshot is only files that command wrote, so it is copied anyway.
  */
 export const startForLaunch = Effect.fn("WorktreePrewarm.startForLaunch")(function* (input: {
+  /** Read when the caller's service is built: launches run in their requester's context. */
+  readonly service: Option.Option<WorktreePrewarm["Service"]>;
   readonly tracker: WorktreeSetupTracker.WorktreeSetupTracker["Service"];
   readonly threadId: Parameters<WorktreeSetupTracker.WorktreeSetupTracker["Service"]["stage"]>[0];
   readonly project: PrewarmProject;
@@ -918,7 +921,7 @@ export const startForLaunch = Effect.fn("WorktreePrewarm.startForLaunch")(functi
   readonly projectCommands: ProjectCommandsNow;
 }) {
   const none = { present: false, whenNoScript: Effect.void, join: Effect.void } as const;
-  const service = yield* Effect.serviceOption(WorktreePrewarm);
+  const { service } = input;
   if (service._tag === "None" || input.worktreePath === null) return none;
   const { tracker, threadId } = input;
   const commands =

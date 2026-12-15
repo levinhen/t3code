@@ -312,6 +312,7 @@ const make = Effect.gen(function* () {
   const git = yield* GitWorkflow.GitWorkflowService;
   const checkpointStore = yield* CheckpointStore.CheckpointStore;
   const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
+  const worktreePrewarm = yield* Effect.serviceOption(WorktreePrewarm.WorktreePrewarm);
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const textGeneration = yield* TextGeneration.TextGeneration;
@@ -1130,6 +1131,7 @@ const make = Effect.gen(function* () {
       }
       yield* setupTracker.stageStatus(threadId, "setup-script", "running");
       const prewarm = yield* WorktreePrewarm.startForLaunch({
+        service: worktreePrewarm,
         tracker: setupTracker,
         threadId,
         project,

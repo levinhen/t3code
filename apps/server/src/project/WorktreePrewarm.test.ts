@@ -6,15 +6,17 @@ import * as NodePath from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { ProjectId, type ProjectScript } from "@t3tools/contracts";
+import { ProjectId, type ProjectScript, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as WorktreePrewarm from "./WorktreePrewarm.ts";
+import * as WorktreeSetupTracker from "./WorktreeSetupTracker.ts";
 
 const layer = WorktreePrewarm.layer.pipe(
   Layer.provideMerge(GitVcsDriver.layer),
@@ -206,6 +208,43 @@ describe("WorktreePrewarm", () => {
       );
       assert.isNull(read(NodePath.join(first, "gen", "old.pb.go")));
       assert.deepStrictEqual((yield* prewarm.check({ project, worktreePath: first }))?.extra, []);
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  );
+
+  it.effect("fills a launch's worktree in the setup-script stage", () =>
+    Effect.gen(function* () {
+      const { project, worktree } = yield* setup;
+      // Taken where ThreadLaunchService is built; a launch runs in its requester's context.
+      const service = yield* WorktreePrewarm.WorktreePrewarm;
+      const tracker = yield* WorktreeSetupTracker.make;
+      const threadId = ThreadId.make("thread-prewarm");
+      yield* tracker.begin({
+        threadId,
+        branch: null,
+        baseRef: null,
+        stages: ["setup-script", "agent"],
+        fiber: null,
+      });
+      yield* tracker.stageStatus(threadId, "setup-script", "running");
+      const target = worktree();
+      const launched = yield* WorktreePrewarm.startForLaunch({
+        service: Option.some(service),
+        tracker,
+        threadId,
+        project,
+        worktreePath: target,
+        fresh: true,
+        projectCommands: "permitted",
+      });
+      assert.isTrue(launched.present);
+      yield* launched.whenNoScript;
+      yield* launched.join;
+      assert.strictEqual(read(NodePath.join(target, "gen", "a.pb.go")), "message A {}\n// 1\n");
+      const stage = (yield* tracker.get(threadId))?.stages.find(
+        (entry) => entry.id === "setup-script",
+      );
+      assert.strictEqual(stage?.status, "done");
+      assert.include(stage?.detail ?? "", "copied 2 generated files");
     }).pipe(Effect.provide(layer), Effect.scoped),
   );
 });
