@@ -91,7 +91,8 @@ the agent, the continuation starts cold as before.
   before reconciliation closes the runs.
 - A continuation that joins a held turn marks its notice `keptRunning`. The agent's next text then
   continues the reply the earlier run left cut, and clients show the two as one message after the
-  restart notices (`joinKeptRunningReplies`), so a table or list is not split in two.
+  restart notice (`joinKeptRunningReplies`), so a table or list is not split in two. Clients also
+  hide the earlier run's "server shut down" notice there, since nothing was cancelled for the user.
 - Claude Code CLIs are adopted by Claude session id with explicit launch compatibility checks
   (ignoring `--session-id` vs `--resume` while refusing forks, rollbacks, or model/permission/tool
   changes). The CLI accepts repeated `initialize` (replacing hooks) and `mcp_set_servers` mid-turn;

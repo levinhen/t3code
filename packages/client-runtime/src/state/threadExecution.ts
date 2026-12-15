@@ -665,7 +665,7 @@ export function withoutUsageLimitNoticeRows<
  * Joins a reply that an update split. A restart continuation that joined the turn the agent kept
  * running leaves the earlier run's reply cut mid-text, and the agent's next text opens a message
  * in the continuation. Shown apart, Markdown such as a table breaks, so the joined reply takes the
- * later message's place, after the restart notices.
+ * later message's place, after the restart notice.
  */
 export function joinKeptRunningReplies(
   rows: OrchestrationV2ThreadProjection["visibleTurnItems"],
@@ -676,6 +676,9 @@ export function joinKeptRunningReplies(
   const joined: Array<OrchestrationV2ThreadProjection["visibleTurnItems"][number]> = [];
   for (const row of rows) {
     const { item } = row;
+    if (item.type === "notification" && item.keptRunning === true) {
+      dropShutdownNotice(joined, row);
+    }
     const index = item.type === "assistant_message" ? cutReplyIndex(joined, row) : -1;
     const earlier = joined[index]?.item;
     if (item.type !== "assistant_message" || earlier?.type !== "assistant_message") {
@@ -696,6 +699,26 @@ export function joinKeptRunningReplies(
   return joined;
 }
 
+/**
+ * The agent kept running, so the earlier run's "server shut down" notice is noise. Recovery appends
+ * it after that run's last row.
+ */
+function dropShutdownNotice(
+  rows: Array<OrchestrationV2ThreadProjection["visibleTurnItems"][number]>,
+  continuation: OrchestrationV2ThreadProjection["visibleTurnItems"][number],
+): void {
+  let index = rows.length - 1;
+  while (index >= 0 && rows[index]!.item.type === "checkpoint") index -= 1;
+  const notice = rows[index];
+  if (
+    notice?.item.type === "system_notice" &&
+    notice.item.runId !== continuation.item.runId &&
+    notice.sourceThreadId === continuation.sourceThreadId
+  ) {
+    rows.splice(index, 1);
+  }
+}
+
 /** Where the reply that `row` goes on with sits in `rows`, or -1 when `row` starts its own. */
 function cutReplyIndex(
   rows: OrchestrationV2ThreadProjection["visibleTurnItems"],
@@ -712,7 +735,6 @@ function cutReplyIndex(
   ) {
     return -1;
   }
-  // The earlier run ends with the notice that the server shut down under it.
   index -= 1;
   while (
     index >= 0 &&

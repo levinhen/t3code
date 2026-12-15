@@ -1092,7 +1092,7 @@ describe("joinKeptRunningReplies", () => {
       item.type === "assistant_message" ? `${item.id}: ${item.text}` : item.id,
     );
 
-  it("joins a reply an update cut mid-table, after the restart notices", () => {
+  it("joins a reply an update cut mid-table, after the restart notice", () => {
     const rows = [
       reply("before", "run:1", "| Model | Tokens |\n| :--- | ---: |\n| Opus | 10.", "cancelled"),
       shutDown("run:1"),
@@ -1101,7 +1101,6 @@ describe("joinKeptRunningReplies", () => {
     ];
 
     expect(shown(joinKeptRunningReplies(rows))).toEqual([
-      "run:1:server-recovery",
       "run:2:continuation",
       "after: | Model | Tokens |\n| :--- | ---: |\n| Opus | 10.80M |\n",
     ]);
@@ -1119,15 +1118,13 @@ describe("joinKeptRunningReplies", () => {
     ];
 
     expect(shown(joinKeptRunningReplies(rows))).toEqual([
-      "run:1:server-recovery",
       "run:2:continuation",
-      "run:2:server-recovery",
       "run:3:continuation",
       "third: | a |\n| - |\n| 1 |\n| 2 |\n",
     ]);
   });
 
-  it("leaves replies apart when the continuation prompted the agent again", () => {
+  it("keeps replies apart and the shutdown notice when the continuation prompted the agent again", () => {
     const rows = [
       reply("before", "run:1", "Partial", "cancelled"),
       shutDown("run:1"),
@@ -1147,6 +1144,26 @@ describe("joinKeptRunningReplies", () => {
       reply("after", "run:2", "It passed."),
     ];
 
-    expect(shown(joinKeptRunningReplies(rows))).toEqual(shown(rows));
+    expect(shown(joinKeptRunningReplies(rows))).toEqual([
+      "before: Checking the build.",
+      "run:2:continuation",
+      "thinking",
+      "after: It passed.",
+    ]);
+  });
+
+  it("drops only the shutdown notice, keeping the earlier run's other notices", () => {
+    const rows = [
+      reply("before", "run:1", "Running the tests.", "cancelled"),
+      row("raced", "run:1", { type: "system_notice", message: "Checkpoint raced" }),
+      shutDown("run:1"),
+      continued("run:2", true),
+    ];
+
+    expect(shown(joinKeptRunningReplies(rows))).toEqual([
+      "before: Running the tests.",
+      "raced",
+      "run:2:continuation",
+    ]);
   });
 });
