@@ -4,8 +4,9 @@
 # even if the agent turn that asked dies. Otherwise this script builds in a worktree beside this
 # one, so edits other sessions have not committed stay out of the build, and installs with that
 # worktree's scripts/fork-desktop-install.sh. One build runs at a time, and a commit the installed
-# build already contains is skipped. `build <commit> <dir>`, which the app runs, builds a commit
-# into <dir> without installing it.
+# build already contains is skipped. A deployed commit on main is then pushed to origin/main,
+# fast-forward only. `build <commit> <dir>`, which the app runs, builds a commit into <dir>
+# without installing it.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,6 +26,21 @@ take_lock() {
     done
   fi
   trap 'rm -f "$lock"' EXIT
+}
+
+push_deployed() {
+  # $1 commit
+  local short
+  short="$(git -C "$repo" rev-parse --short "$1")"
+  if ! git -C "$repo" merge-base --is-ancestor "$1" refs/heads/main; then
+    echo "Did not push $short: it is not on main."
+  elif git -C "$repo" merge-base --is-ancestor "$1" refs/remotes/origin/main 2>/dev/null; then
+    echo "origin/main already contains $short."
+  elif git -C "$repo" push --quiet origin "$1:refs/heads/main"; then
+    echo "Pushed $short to origin/main."
+  else
+    echo "Deployed $short but could not push it to origin/main." >&2
+  fi
 }
 
 prepare_worktree() {
@@ -80,6 +96,7 @@ deploy_through_app() {
   for _ in $(seq 240); do
     if kill -0 "$(app_file_field pid)" 2>/dev/null; then
       echo "$app_name $(app_file_field version) is running."
+      push_deployed "$1"
       exit 0
     fi
     sleep 0.5
@@ -104,6 +121,7 @@ case "$installed" in
   *)
     if git -C "$repo" merge-base --is-ancestor "$commit" "$installed" 2>/dev/null; then
       echo "The installed build ($installed) already contains $commit."
+      push_deployed "$commit"
       exit 0
     fi
     ;;
@@ -115,3 +133,4 @@ deploy_through_app "$commit" || true
 take_lock
 prepare_worktree "$commit"
 bash "$worktree/scripts/fork-desktop-install.sh"
+push_deployed "$commit"
