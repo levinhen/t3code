@@ -31,7 +31,7 @@ Approval cards show exact payloads (expected/actual/workaround, turn outline wit
 
 ### Analyze reports
 
-To have an agent review new local reports, choose a project under **Analyze reports in** and a cadence (**Weekly**, default, or **Daily**). When new reports exist and the interval has elapsed, the server starts a read-only analysis thread in that project using its default model to identify root causes and prioritized fixes. The model also sees counts of failed T3 tool calls across threads, grouped by tool, provider, and a scrubbed first line of the error. This includes failures agents never reported. Each report is analyzed once. Inspect reports and their analysis threads with `t3 feedback list [--json]`.
+To have an agent review new local reports, choose your T3 Code source checkout under **Run the analysis in** and a cadence (**Weekly**, default, or **Daily**). Reports from every project are analyzed; the project you choose is only where the agent runs, because it reads T3 Code's source. When new reports exist and the interval has elapsed, the server starts a read-only analysis thread in that project using its default model to identify root causes and prioritized fixes. The model also sees counts of failed T3 tool calls across threads, grouped by tool, provider, and a scrubbed first line of the error. This includes failures agents never reported. Each report is analyzed once. Inspect reports and their analysis threads with `t3 feedback list [--json]`.
 
 ## Mobile app diagnostics
 

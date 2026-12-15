@@ -112,9 +112,9 @@ function AgentFeedbackAnalysisRows(props: { readonly environmentId: EnvironmentI
   return (
     <>
       <SettingsRow
-        title={gt`Analyze reports in`}
+        title={gt`Run the analysis in`}
         className="px-0 py-2 sm:px-0"
-        description={gt`New reports wait on this machine. When there are any, an agent in this project reads them and replies with an analysis in a new thread. Checking for reports starts no agent.`}
+        description={gt`Reports from every project are analyzed. When there are new ones, an agent in this project reads them against T3 Code's source and replies in a new thread, so pick the project that holds T3 Code's source. Checking for reports starts no agent.`}
         control={
           <Select
             value={analysisProjectId ?? NO_ANALYSIS_PROJECT}
