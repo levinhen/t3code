@@ -33,6 +33,24 @@ export const ProjectScriptIcon = Schema.Literals([
 ]);
 export type ProjectScriptIcon = typeof ProjectScriptIcon.Type;
 
+export const PROJECT_SCRIPT_PREWARM_PATTERNS_MAX = 64;
+
+/**
+ * Git-ignored files the script generates, carried into new worktrees from a clean template
+ * checkout instead of running the script in each. `inputs` are the tracked files whose contents
+ * decide the outputs; empty means the whole tree. Patterns are Git pathspecs in glob syntax.
+ */
+export const ProjectScriptPrewarm = Schema.Struct({
+  outputs: Schema.Array(TrimmedNonEmptyString).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(PROJECT_SCRIPT_PREWARM_PATTERNS_MAX),
+  ),
+  inputs: Schema.Array(TrimmedNonEmptyString).check(
+    Schema.isMaxLength(PROJECT_SCRIPT_PREWARM_PATTERNS_MAX),
+  ),
+});
+export type ProjectScriptPrewarm = typeof ProjectScriptPrewarm.Type;
+
 export const ProjectScript = Schema.Struct({
   id: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
@@ -44,6 +62,7 @@ export const ProjectScript = Schema.Struct({
   async: Schema.optional(Schema.Boolean),
   previewUrl: Schema.optional(TrimmedNonEmptyString),
   autoOpenPreview: Schema.optional(Schema.Boolean),
+  prewarm: Schema.optional(ProjectScriptPrewarm),
 });
 export type ProjectScript = typeof ProjectScript.Type;
 

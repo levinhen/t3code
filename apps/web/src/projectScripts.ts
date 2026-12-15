@@ -4,6 +4,7 @@ import {
   type KeybindingCommand,
   type ProjectId,
   type ProjectScript,
+  type ProjectScriptPrewarm,
   type ServerSettings,
 } from "@t3tools/contracts";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
@@ -20,6 +21,7 @@ export interface ProjectScriptInput {
   readonly stopOnSettle?: boolean;
   readonly previewUrl: Exclude<ProjectScript["previewUrl"], undefined> | null;
   readonly autoOpenPreview: boolean;
+  readonly prewarm?: ProjectScriptPrewarm | null;
 }
 
 export function buildProjectScript(id: string, input: ProjectScriptInput): ProjectScript {
@@ -29,7 +31,7 @@ export function buildProjectScript(id: string, input: ProjectScriptInput): Proje
     command: input.command,
     icon: input.icon,
     runOnWorktreeCreate: input.runOnWorktreeCreate,
-    ...(input.runOnWorktreeCreate && input.waitForSetup ? { async: false } : {}),
+    ...((input.runOnWorktreeCreate || input.prewarm) && input.waitForSetup ? { async: false } : {}),
     ...(input.runOnSettle ? { runOnSettle: true } : {}),
     ...(input.stopOnSettle ? { stopOnSettle: true } : {}),
     ...(input.previewUrl === null
@@ -38,6 +40,7 @@ export function buildProjectScript(id: string, input: ProjectScriptInput): Proje
           previewUrl: input.previewUrl,
           autoOpenPreview: input.autoOpenPreview,
         }),
+    ...(input.prewarm ? { prewarm: input.prewarm } : {}),
   };
 }
 
@@ -47,9 +50,11 @@ export function releaseClaimedRoles(
 ): ProjectScript {
   const releaseSetup = saved.runOnWorktreeCreate && script.runOnWorktreeCreate;
   const releaseSettle = saved.runOnSettle && script.runOnSettle === true;
-  if (!releaseSetup && !releaseSettle) return script;
+  const releasePrewarm = Boolean(saved.prewarm) && script.prewarm !== undefined;
+  if (!releaseSetup && !releaseSettle && !releasePrewarm) return script;
+  const { prewarm: _released, ...rest } = script;
   return {
-    ...script,
+    ...(releasePrewarm ? rest : script),
     ...(releaseSetup ? { runOnWorktreeCreate: false } : {}),
     ...(releaseSettle ? { runOnSettle: false } : {}),
   };

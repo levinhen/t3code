@@ -53,7 +53,12 @@ export function projectScriptRuntimeEnv(
 }
 
 export function setupProjectScript(scripts: readonly ProjectScript[]): ProjectScript | null {
-  return scripts.find((script) => script.runOnWorktreeCreate) ?? null;
+  return scripts.find((script) => script.runOnWorktreeCreate && !script.prewarm) ?? null;
+}
+
+/** Runs in a template checkout; new worktrees get its outputs instead of running it. */
+export function prewarmProjectScript(scripts: readonly ProjectScript[]): ProjectScript | null {
+  return scripts.find((script) => script.prewarm !== undefined) ?? null;
 }
 
 export function settleProjectScript(scripts: readonly ProjectScript[]): ProjectScript | null {

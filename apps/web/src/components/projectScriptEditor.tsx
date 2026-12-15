@@ -5,6 +5,7 @@ import {
   type EnvironmentId,
   type ProjectScript,
   type ProjectScriptIcon,
+  type ProjectScriptPrewarm,
   type ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import {
@@ -92,6 +93,7 @@ export interface NewProjectScriptInput {
   keybinding?: string | null;
   previewUrl: string | null;
   autoOpenPreview: boolean;
+  prewarm?: ProjectScriptPrewarm | null;
 }
 
 export type ProjectScriptActionResult = AtomCommandResult<void, unknown>;
@@ -145,9 +147,16 @@ export function editorRequestForScript(
       keybinding: keybindingValueForCommand(keybindings, commandForProjectScript(script.id)),
       previewUrl: script.previewUrl ?? null,
       autoOpenPreview: script.autoOpenPreview ?? false,
+      prewarm: script.prewarm ?? null,
     },
   };
 }
+
+const patternLines = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 
 export function ProjectScriptEditorDialog({
   environmentId,
@@ -304,6 +313,14 @@ function ProjectScriptEditorForm({
   const [keybinding, setKeybinding] = useState(request.initial.keybinding ?? "");
   const [previewUrl, setPreviewUrl] = useState(request.initial.previewUrl ?? "");
   const [autoOpenPreview, setAutoOpenPreview] = useState(request.initial.autoOpenPreview);
+  const [prewarmOn, setPrewarmOn] = useState(Boolean(request.initial.prewarm));
+  const [prewarmOutputs, setPrewarmOutputs] = useState(
+    request.initial.prewarm?.outputs.join("\n") ?? "",
+  );
+  const [prewarmInputs, setPrewarmInputs] = useState(
+    request.initial.prewarm?.inputs.join("\n") ?? "",
+  );
+  const runsForNewWorktrees = runOnWorktreeCreate || prewarmOn;
   const [isSaving, setIsSaving] = useState(false);
   const createdScriptIdRef = useRef(request.createdScriptId ?? null);
   const pendingSubmissionRef = useRef<object | null>(null);
@@ -369,6 +386,11 @@ function ProjectScriptEditorForm({
       setValidationError(gt`Command is required.`);
       return;
     }
+    const outputs = patternLines(prewarmOutputs);
+    if (prewarmOn && outputs.length === 0) {
+      setValidationError(gt`List at least one generated file pattern.`);
+      return;
+    }
 
     setValidationError(null);
     const createdScriptId = createdScriptIdRef.current;
@@ -391,7 +413,7 @@ function ProjectScriptEditorForm({
         command: trimmedCommand,
         icon,
         runOnWorktreeCreate,
-        waitForSetup: runOnWorktreeCreate && waitForSetup,
+        waitForSetup: runsForNewWorktrees && waitForSetup,
         runOnSettle,
         stopOnSettle,
         ...((request.scriptId === null && canChangeKeybinding) || changesKeybinding
@@ -399,6 +421,7 @@ function ProjectScriptEditorForm({
           : {}),
         previewUrl: trimmedPreviewUrl.length > 0 ? trimmedPreviewUrl : null,
         autoOpenPreview: trimmedPreviewUrl.length > 0 ? autoOpenPreview : false,
+        prewarm: prewarmOn ? { outputs, inputs: patternLines(prewarmInputs) } : null,
       } satisfies NewProjectScriptInput;
     } catch (error) {
       setValidationError(thrownErrorMessage(error, m) ?? gt`Failed to save action.`);
@@ -561,9 +584,58 @@ function ProjectScriptEditorForm({
                 onCheckedChange={(checked) => setRunOnWorktreeCreate(Boolean(checked))}
               />
             </label>
+            <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
+              <span>
+                <T>Prewarm new worktrees from a template checkout</T>
+              </span>
+              <Switch
+                checked={prewarmOn}
+                onCheckedChange={(checked) => setPrewarmOn(Boolean(checked))}
+              />
+            </label>
+            {prewarmOn ? (
+              <div className="space-y-3 rounded-md border border-border/70 px-3 py-3 dark:border-transparent dark:bg-white/[0.035]">
+                <p className="text-xs text-muted-foreground">
+                  <T>
+                    T3 runs this command in a clean checkout it keeps for this repository and copies
+                    the Git-ignored files it writes into each new worktree. It runs again only when
+                    the input files change.
+                  </T>
+                </p>
+                <div className="space-y-1.5">
+                  <Label htmlFor="script-prewarm-outputs">
+                    <T>Generated files</T>
+                  </Label>
+                  <Textarea
+                    id="script-prewarm-outputs"
+                    placeholder={"**/*.pb.go\n**/*.trpc.go"}
+                    value={prewarmOutputs}
+                    onChange={(event) => setPrewarmOutputs(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="script-prewarm-inputs">
+                    <T>Input files</T>
+                  </Label>
+                  <Textarea
+                    id="script-prewarm-inputs"
+                    // oxlint-disable-next-line t3code/no-untranslated-copy -- example glob patterns
+                    placeholder={"**/*.proto\n**/BUILD.bazel\ngo.mod"}
+                    value={prewarmInputs}
+                    onChange={(event) => setPrewarmInputs(event.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    <T>
+                      One glob per line. Include the generator's own files, such as build rules,
+                      dependency lists and scripts. Leave empty to run again for every commit.
+                    </T>
+                  </p>
+                </div>
+              </div>
+            ) : null}
             <label
               className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
-                runOnWorktreeCreate ? "" : "opacity-60"
+                runsForNewWorktrees ? "" : "opacity-60"
               }`}
             >
               <span>
@@ -571,7 +643,7 @@ function ProjectScriptEditorForm({
               </span>
               <Switch
                 checked={waitForSetup}
-                disabled={!runOnWorktreeCreate}
+                disabled={!runsForNewWorktrees}
                 onCheckedChange={(checked) => setWaitForSetup(Boolean(checked))}
               />
             </label>

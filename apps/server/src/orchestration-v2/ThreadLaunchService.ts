@@ -58,6 +58,7 @@ import type * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { parseGitCloneProgressLine } from "../project/gitCloneProgress.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
+import * as WorktreePrewarm from "../project/WorktreePrewarm.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -1128,6 +1129,14 @@ const make = Effect.gen(function* () {
           .pipe(Effect.mapError(mapError(input, "update-thread", threadId)));
       }
       yield* setupTracker.stageStatus(threadId, "setup-script", "running");
+      const prewarm = yield* WorktreePrewarm.startForLaunch({
+        tracker: setupTracker,
+        threadId,
+        project,
+        worktreePath: tracked ? worktreePath : null,
+        fresh: reused === undefined,
+        projectCommands: projectCommandsNow,
+      });
       // The saved setup script is the project's code too.
       const setup =
         worktreePath === null || (yield* projectCommandsNow) === "agent-below-full-access"
@@ -1202,7 +1211,9 @@ const make = Effect.gen(function* () {
           yield* setupTracker.stageStatus(threadId, "setup-script", "done");
         }
       } else {
-        yield* setupTracker.stageStatus(threadId, "setup-script", "skipped");
+        yield* prewarm.present
+          ? prewarm.whenNoScript
+          : setupTracker.stageStatus(threadId, "setup-script", "skipped");
       }
       // The agent must start on the branch name the thread will show.
       if (branchRename !== null) yield* Fiber.join(branchRename);
@@ -1224,6 +1235,7 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.uninterruptible);
       yield* setupTracker.stageStatus(threadId, "agent", "done");
       yield* awaitAsyncSetup;
+      yield* prewarm.join;
       yield* setupTracker.finish(threadId, "done");
     }).pipe(
       Effect.onError((cause) =>
