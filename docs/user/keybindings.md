@@ -25,6 +25,8 @@ Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Chat �
 
 Double-tap left `mod` in a chat to swap the composer between the project's (or task group's) default model and the global default. Neither default changes. Turn it off with **Swap default models** at the top of **Settings → Keybindings**; it can't be rebound.
 
+Press `Esc` twice quickly in a chat to stop the running turn. `Esc` pressed in a menu, dialog, editor, or the terminal doesn't count. Turn it off with **Double Esc to stop** at the top of **Settings → Keybindings**; it can't be rebound.
+
 In the model picker, use `Left`/`Shift+Tab` to move to the provider list, `Right` to return to search or move into effort levels, and `Up`/`Down`/`Enter` to select.
 
 The workspace menu (`mod+shift+x`) includes the current checkout, a new worktree, and the project's five most recently used worktrees (`mod+shift+l` reuses the most recent one directly).
@@ -84,7 +86,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 
 ## Commands with special behavior
 
-- `thread.stop`: Interrupts the running turn (unbound by default).
+- `thread.stop`: Interrupts the running turn (unbound by default; pressing `Esc` twice also stops it).
 - `thread.regenerateTitle`: Regenerates the focused thread's title (unbound by default).
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.

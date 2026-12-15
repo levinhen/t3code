@@ -27,6 +27,7 @@ import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
 import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
 import { useComposerSelection } from "./chat/useComposerSelection";
 import { useDefaultModelSwap } from "./chat/useDefaultModelSwap";
+import { useDoubleEscapeStop } from "./chat/useDoubleEscapeStop";
 import { useComposerFocus } from "./chat/useComposerFocus";
 import { useProjectCloneBanner } from "./chat/useProjectCloneBanner";
 import { useAttachmentPreviewHandoff } from "./chat/useAttachmentPreviewHandoff";
@@ -3343,6 +3344,21 @@ export default function ChatView(props: ChatViewProps) {
         persistAsDefault: false,
       });
     },
+  });
+  useDoubleEscapeStop({
+    enabled: activeThreadId !== null && !backgroundThread && !embedded,
+    canStop: () => canInterruptRunningThread,
+    ownedElsewhere: (target) => {
+      const context = getShortcutContext(target);
+      return (
+        isThreadFindActive ||
+        context.terminalFocus ||
+        context.previewFocus ||
+        context.modelPickerOpen ||
+        (context.editableFocus && !context.composerFocus)
+      );
+    },
+    stop: () => void onInterruptStable(),
   });
   const { onResume, isResuming } = useComposerResume({
     environmentId,

@@ -1116,6 +1116,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/keybindings",
     searchTerms: [msg("double tap command control model switch toggle default global project")],
   },
+  {
+    id: "double-escape-stop",
+    title: msg("Double Esc to stop"),
+    to: "/settings/keybindings",
+    searchTerms: [msg("escape esc twice double press stop interrupt cancel turn")],
+  },
   ...KEYBINDING_SEARCH_ITEMS,
   {
     id: "snap-shot-enabled",
