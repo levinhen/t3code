@@ -74,6 +74,8 @@ export const layer: Layer.Layer<
       readonly runId: RunId;
       readonly scopeId: CheckpointScopeId;
     }) {
+      // The provider was prompted while its baseline was captured; a turn can end before it does.
+      yield* checkpoints.awaitBaseline(input.scopeId);
       const context = yield* projections.getCheckpointCaptureContext(input.threadId, input, {
         preservedCheckpoints: "baselines",
       });

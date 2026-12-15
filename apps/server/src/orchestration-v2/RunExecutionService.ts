@@ -1,6 +1,7 @@
 import { makeAssistantStreamingFilter } from "./assistantStreaming.ts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
+  CHECKPOINT_BASELINE_RACED_NOTICE,
   isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   CommandId,
@@ -159,6 +160,12 @@ export function selectInheritedBackgroundTurnItems(input: {
 }
 
 type SubagentTurnItem = Extract<OrchestrationV2TurnItem, { readonly type: "subagent" }>;
+
+// Tool calls that can change the workspace, so one that runs before the baseline is saved races it.
+const workspaceChangingToolCallTypes: ReadonlySet<OrchestrationV2TurnItem["type"]> = new Set([
+  "command_execution",
+  "file_change",
+]);
 
 // Tool calls that only a live provider process can end.
 const processBoundToolCallTypes: ReadonlySet<OrchestrationV2TurnItem["type"]> = new Set([
@@ -649,8 +656,8 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly attempt: OrchestrationV2RunAttempt;
   readonly attemptId: RunAttemptId;
-  /** Waits for a baseline started with `forkBaseline`; without it the run captures one itself. */
-  readonly baseline?: Effect.Effect<void>;
+  /** A baseline started with `forkBaseline`; without it the run starts one itself. */
+  readonly baseline?: Fiber.Fiber<void>;
   readonly providerTurnOrdinal: number;
   readonly nativeThreadHasTurns?: boolean;
   readonly resume?: boolean;
@@ -710,10 +717,11 @@ export interface RunExecutionServiceV2Shape {
     input: RunExecutionServiceV2StartRootRunInput,
   ) => Effect.Effect<void, RunExecutionServiceV2Error>;
   /**
-   * Starts the run's baseline capture on a child fiber so it overlaps provider session startup.
-   * Pass the returned effect to `startRootRun`, which awaits it before prompting the provider.
+   * Starts the run's baseline capture so it overlaps provider session startup. It outlives the
+   * caller: `startRootRun` prompts the provider without waiting for it, and the turn-end
+   * capture waits for it instead. Pass the fiber to `startRootRun`.
    */
-  readonly forkBaseline: (input: RunBaselineInput) => Effect.Effect<Effect.Effect<void>>;
+  readonly forkBaseline: (input: RunBaselineInput) => Effect.Effect<Fiber.Fiber<void>>;
   /**
    * Waits for every run's provider event ingestion to end. Server shutdown awaits it after
    * releasing provider sessions, so text a run still held back is stored before recovery
@@ -1195,16 +1203,16 @@ export const layer: Layer.Layer<
         );
     });
 
+    const forkRunBaseline = (input: RunBaselineInput) =>
+      captureRunBaseline(input).pipe(Effect.forkIn(scope, { startImmediately: true }));
+
     return RunExecutionServiceV2.of({
       awaitIngestionEnded: Effect.suspend(() => Fiber.awaitAll([...ingestions])).pipe(
         Effect.asVoid,
       ),
-      forkBaseline: (input) =>
-        captureRunBaseline(input).pipe(
-          Effect.forkChild({ startImmediately: true }),
-          Effect.map(Fiber.join),
-        ),
+      forkBaseline: forkRunBaseline,
       startRootRun: Effect.fn("RunExecutionService.startRootRun")(function* (input) {
+        const baseline = input.baseline ?? (yield* forkRunBaseline(input));
         const rootTurnOrigin: ProviderUsageAnalytics.ProviderTurnOrigin = {
           createdBy: input.message.createdBy,
           creationSource: input.message.creationSource,
@@ -1251,7 +1259,6 @@ export const layer: Layer.Layer<
                   .responseStreamingMode,
             ),
           );
-          yield* input.baseline ?? captureRunBaseline(input);
           if (
             input.shouldStartProviderTurn !== undefined &&
             !(yield* input.shouldStartProviderTurn())
@@ -1385,6 +1392,55 @@ export const layer: Layer.Layer<
         // continuation. Unlike the root's, these must hold the stream past owner loss.
         const childSnapshotPendingWork = new Set<ProviderThreadId>();
         let rootTurnOwnershipChecked = false;
+        let baselineRaceNoticed = false;
+        const noticeBaselineRace = Effect.fn("RunExecutionService.noticeBaselineRace")(
+          function* () {
+            baselineRaceNoticed = true;
+            const now = yield* DateTime.now;
+            yield* eventSink.writeWithEffects({
+              effects: [],
+              events: [
+                {
+                  id: yield* idAllocator.allocate.event({ threadId: input.run.threadId }),
+                  type: "turn-item.updated",
+                  threadId: input.run.threadId,
+                  runId: input.run.id,
+                  nodeId: input.rootNode.id,
+                  providerInstanceId: input.run.providerInstanceId,
+                  occurredAt: now,
+                  payload: {
+                    id: idAllocator.derive.runSignalTurnItem({
+                      runId: input.run.id,
+                      signal: "checkpoint-baseline-raced",
+                    }),
+                    threadId: input.run.threadId,
+                    runId: input.run.id,
+                    nodeId: input.rootNode.id,
+                    providerThreadId: input.providerThread.id,
+                    providerTurnId: null,
+                    nativeItemRef: null,
+                    parentItemId: null,
+                    ordinal: yield* Ref.get(latestTurnItemOrdinal),
+                    status: "completed",
+                    title: "Checkpoint not ready",
+                    startedAt: now,
+                    completedAt: now,
+                    updatedAt: now,
+                    type: "system_notice",
+                    level: "warning",
+                    message: CHECKPOINT_BASELINE_RACED_NOTICE,
+                  },
+                },
+              ],
+            });
+          },
+          Effect.catchCause((cause) =>
+            Effect.logWarning("orchestration V2 failed to store the checkpoint baseline notice", {
+              runId: input.run.id,
+              cause,
+            }),
+          ),
+        );
         const assistantStreaming = makeAssistantStreamingFilter(responseStreamingMode);
         // Set when ingestion ends or finalization settles the run's open items, which a later
         // streaming snapshot must not reopen.
@@ -2117,6 +2173,20 @@ export const layer: Layer.Layer<
             yield* Ref.update(latestTurnItemOrdinal, (current) =>
               Math.max(current, event.turnItem.ordinal),
             );
+          }
+          if (
+            !baselineRaceNoticed &&
+            deliveredEvent &&
+            event.type === "turn_item.updated" &&
+            event.turnItem.runId === input.run.id &&
+            workspaceChangingToolCallTypes.has(event.turnItem.type) &&
+            // Pending or waiting calls have not run yet, as while they wait for approval.
+            (event.turnItem.status === "running" ||
+              event.turnItem.status === "completed" ||
+              event.turnItem.status === "failed") &&
+            baseline.pollUnsafe() === undefined
+          ) {
+            yield* noticeBaselineRace();
           }
           if (event.type === "turn.terminal") {
             yield* Ref.set(terminalEvent, event);

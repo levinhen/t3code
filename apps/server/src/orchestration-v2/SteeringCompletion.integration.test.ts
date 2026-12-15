@@ -39,6 +39,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
+import * as CheckpointService from "./CheckpointService.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
@@ -3123,6 +3124,10 @@ it.effect.each([
       const end = (yield* orchestrator.getThreadProjection(threadId)).checkpoints.find(
         (checkpoint) => checkpoint.runId === started[0]!.runId,
       )!;
+      // The next turn is prompted while its baseline is still being captured.
+      yield* CheckpointService.CheckpointServiceV2.use((checkpoints) =>
+        checkpoints.awaitBaseline(end.scopeId),
+      );
       // --verify prints a commit only when the ref resolves to one.
       const commitOf = (ref: string) =>
         ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>

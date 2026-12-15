@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import {
+  CHECKPOINT_BASELINE_RACED_NOTICE,
   CheckpointScopeId,
   ChatAttachmentId,
   ChatFileAttachment,
@@ -1460,96 +1461,187 @@ it.effect("starts the provider when checkpoint baseline capture fails", () =>
   }),
 );
 
-it.effect("prompts the provider only after a forked baseline capture finishes", () =>
+const forkedBaselineRunInput = (
+  name: string,
+  input: {
+    readonly baseline: Fiber.Fiber<void>;
+    readonly session: ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  },
+) => {
+  const threadId = ThreadId.make(`thread:${name}`);
+  const runId = RunId.make(`run:${name}`);
+  const attemptId = RunAttemptId.make(`attempt:${name}`);
+  const providerInstanceId = ProviderInstanceId.make("codex");
+  return {
+    commandId: CommandId.make(`command:${name}`),
+    appThread: rootAppThread(threadId),
+    providerSessionId: ProviderSessionId.make(`session:${name}`),
+    session: input.session,
+    run: { id: runId, threadId, ordinal: 1, providerInstanceId } as OrchestrationV2Run,
+    rootNode: { id: NodeId.make(`node:${name}`) } as OrchestrationV2ExecutionNode,
+    checkpointScope: {
+      id: CheckpointScopeId.make(`checkpoint-scope:${name}`),
+    } as OrchestrationV2CheckpointScope,
+    providerThread: {
+      id: ProviderThreadId.make(`provider-thread:${name}`),
+      driver,
+    } as OrchestrationV2ProviderThread,
+    attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
+    attemptId,
+    baseline: input.baseline,
+    providerTurnOrdinal: 1,
+    message: {
+      messageId: MessageId.make(`message:${name}`),
+      text: "Start while the baseline is captured.",
+      attachments: [],
+      createdBy: "user",
+      creationSource: "web",
+    },
+    modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+    runtimePolicy: {
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      cwd: process.cwd(),
+      approvalPolicy: "never",
+      sandboxPolicy: {
+        type: "readOnly",
+        access: { type: "fullAccess" },
+        networkAccess: false,
+      },
+    },
+  } satisfies RunExecutionService.RunExecutionServiceV2StartRootRunInput;
+};
+
+const layerForkedBaselineTest = (input: {
+  readonly captureBaseline: () => Effect.Effect<void>;
+  readonly written?: Ref.Ref<ReadonlyArray<OrchestrationV2DomainEvent>>;
+}) =>
+  RunExecutionService.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        McpAppModelContext.layerEmpty,
+        PreviewAgentActivity.layer,
+        Layer.mock(CheckpointService.CheckpointServiceV2)({
+          captureBaseline: input.captureBaseline,
+        }),
+        layerTurnItemPositionsTest,
+        mockEventSink({
+          write: () => Effect.succeed([]),
+          writeWithEffects: (write) =>
+            input.written === undefined
+              ? Effect.succeed([])
+              : Ref.update(input.written, (current) => [...current, ...write.events]).pipe(
+                  Effect.as([]),
+                ),
+          writeIfRunCurrent: () => Effect.succeed({ committed: true, storedEvents: [] }),
+        }),
+        IdAllocator.layer,
+        ThreadCommandExecutor.layer,
+        Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+          ingestNormalized: () => Effect.succeed([]),
+        }),
+        ServerSettings.layerTest(),
+      ),
+    ),
+  );
+
+it.effect("prompts the provider without waiting for a forked baseline capture", () =>
   Effect.gen(function* () {
-    const threadId = ThreadId.make("thread:run-execution-forked-baseline");
-    const runId = RunId.make("run:run-execution-forked-baseline");
-    const attemptId = RunAttemptId.make("attempt:run-execution-forked-baseline");
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const checkpointScope = {
-      id: CheckpointScopeId.make("checkpoint-scope:run-execution-forked-baseline"),
-    } as OrchestrationV2CheckpointScope;
-    const run = { id: runId, threadId, ordinal: 1, providerInstanceId } as OrchestrationV2Run;
     const order = yield* Ref.make<ReadonlyArray<string>>([]);
-    const layerTest = RunExecutionService.layer.pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          McpAppModelContext.layerEmpty,
-          PreviewAgentActivity.layer,
-          Layer.mock(CheckpointService.CheckpointServiceV2)({
-            captureBaseline: () =>
-              Effect.sleep("1 second").pipe(
-                Effect.andThen(Ref.update(order, (current) => [...current, "baseline"])),
-              ),
-          }),
-          layerTurnItemPositionsTest,
-          mockEventSink({}),
-          IdAllocator.layer,
-          ThreadCommandExecutor.layer,
-          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
-            ingestNormalized: () => Effect.succeed([]),
-          }),
-          ServerSettings.layerTest(),
-        ),
+    const name = "run-execution-forked-baseline";
+    yield* Effect.gen(function* () {
+      const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
+      const runInput = forkedBaselineRunInput(name, {
+        baseline: yield* Effect.forkDetach(Effect.void),
+        session: {
+          events: Stream.never,
+          startTurn: () => Ref.update(order, (current) => [...current, "prompt"]),
+        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+      });
+      const baseline = yield* runExecution.forkBaseline(runInput);
+      yield* runExecution.startRootRun({ ...runInput, baseline });
+      assert.deepEqual(yield* Ref.get(order), ["prompt"]);
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(baseline);
+    }).pipe(
+      Effect.provide(
+        layerForkedBaselineTest({
+          captureBaseline: () =>
+            Effect.sleep("1 second").pipe(
+              Effect.andThen(Ref.update(order, (current) => [...current, "baseline"])),
+            ),
+        }),
       ),
     );
 
-    yield* Effect.gen(function* () {
-      const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
-      const baseline = yield* runExecution.forkBaseline({
-        appThread: rootAppThread(threadId),
-        run,
-        checkpointScope,
-      });
-      const started = yield* runExecution
-        .startRootRun({
-          commandId: CommandId.make("command:run-execution-forked-baseline"),
-          appThread: rootAppThread(threadId),
-          providerSessionId: ProviderSessionId.make("session:run-execution-forked-baseline"),
-          session: {
-            events: Stream.never,
-            startTurn: () => Ref.update(order, (current) => [...current, "prompt"]),
-          } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
-          run,
-          rootNode: {
-            id: NodeId.make("node:run-execution-forked-baseline"),
-          } as OrchestrationV2ExecutionNode,
-          checkpointScope,
-          providerThread: {
-            id: ProviderThreadId.make("provider-thread:run-execution-forked-baseline"),
-            driver,
-          } as OrchestrationV2ProviderThread,
-          attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
-          attemptId,
-          baseline,
-          providerTurnOrdinal: 1,
-          message: {
-            messageId: MessageId.make("message:run-execution-forked-baseline"),
-            text: "Wait for the baseline.",
-            attachments: [],
-            createdBy: "user",
-            creationSource: "web",
-          },
-          modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
-          runtimePolicy: {
-            runtimeMode: "full-access",
-            interactionMode: "default",
-            cwd: process.cwd(),
-            approvalPolicy: "never",
-            sandboxPolicy: {
-              type: "readOnly",
-              access: { type: "fullAccess" },
-              networkAccess: false,
-            },
-          },
-        })
-        .pipe(Effect.forkChild);
-      yield* TestClock.adjust("1 second");
-      yield* Fiber.join(started);
-    }).pipe(Effect.provide(layerTest));
-
-    assert.deepEqual(yield* Ref.get(order), ["baseline", "prompt"]);
+    assert.deepEqual(yield* Ref.get(order), ["prompt", "baseline"]);
   }),
+);
+
+it.effect.each([
+  { baselineSaved: false, notices: 1 },
+  { baselineSaved: true, notices: 0 },
+])(
+  "warns once about commands that start before the baseline is saved (saved: $baselineSaved)",
+  ({ baselineSaved, notices }) =>
+    Effect.gen(function* () {
+      const written = yield* Ref.make<ReadonlyArray<OrchestrationV2DomainEvent>>([]);
+      const name = `run-execution-baseline-race-${baselineSaved}`;
+      yield* Effect.gen(function* () {
+        const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
+        const placeholder = forkedBaselineRunInput(name, {
+          baseline: yield* Effect.forkDetach(Effect.void),
+          session: {} as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+        });
+        const command = (id: string, status: "pending" | "running") =>
+          ({
+            type: "turn_item.updated",
+            driver,
+            turnItem: {
+              id: TurnItemId.make(`turn-item:${name}:${id}`),
+              threadId: placeholder.run.threadId,
+              runId: placeholder.run.id,
+              providerTurnId: null,
+              ordinal: 101,
+              type: "command_execution",
+              status,
+            },
+          }) as ProviderAdapter.ProviderAdapterV2Event;
+        const baseline = yield* runExecution.forkBaseline(placeholder);
+        yield* runExecution.startRootRun({
+          ...placeholder,
+          baseline,
+          session: {
+            events: Stream.fromIterable([
+              command("awaiting-approval", "pending"),
+              command("first", "running"),
+              command("second", "running"),
+            ]),
+            startTurn: () => Effect.void,
+          } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+        });
+        yield* runExecution.awaitIngestionEnded;
+        yield* TestClock.adjust("1 second");
+        yield* Fiber.join(baseline);
+      }).pipe(
+        Effect.provide(
+          layerForkedBaselineTest({
+            captureBaseline: () => (baselineSaved ? Effect.void : Effect.sleep("1 second")),
+            written,
+          }),
+        ),
+      );
+
+      const raceNotices = (yield* Ref.get(written)).flatMap((event) =>
+        event.type === "turn-item.updated" &&
+        event.payload.type === "system_notice" &&
+        event.payload.message === CHECKPOINT_BASELINE_RACED_NOTICE
+          ? [event.payload]
+          : [],
+      );
+      assert.strictEqual(raceNotices.length, notices);
+      if (notices > 0) assert.strictEqual(raceNotices[0]?.level, "warning");
+    }),
 );
 
 it.effect.each(["failure", "interruption", "stale-attempt", "start-guard"] as const)(

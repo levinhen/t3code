@@ -4,6 +4,7 @@
  */
 import {
   type BrowserImportFailureReason,
+  CHECKPOINT_BASELINE_RACED_NOTICE,
   isRuntimeModeAbove,
   managedCapabilityDenial as contractsManagedCapabilityDenial,
   managedUpdatesDenial as contractsManagedUpdatesDenial,
@@ -45,6 +46,18 @@ const RUN_STOP_REASON_LABELS: Readonly<Record<string, string>> = {
 export function runStopReasonLabel(reason: string, resolve: M = mFallback): string {
   const label = RUN_STOP_REASON_LABELS[reason];
   return label === undefined ? reason : resolve(label);
+}
+
+// Other notices carry details of their occasion and show as written.
+const SYSTEM_NOTICE_LABELS: Readonly<Record<string, string>> = {
+  [CHECKPOINT_BASELINE_RACED_NOTICE]: msg(
+    "The agent started a command or edit before this turn's checkpoint was saved, so the turn's diff and file restore may miss changes.",
+  ),
+};
+
+export function systemNoticeLabel(message: string, resolve: M = mFallback): string {
+  const label = SYSTEM_NOTICE_LABELS[message];
+  return label === undefined ? message : resolve(label);
 }
 
 const PROJECT_CLONE_STAGE_LABELS: Record<ProjectCloneStage, string | Msg> = {

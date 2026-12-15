@@ -88,7 +88,7 @@ import {
 } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import { msg, plural, part, type Msg } from "gt-react-native";
-import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
+import { runStopReasonLabel, systemNoticeLabel } from "@t3tools/client-runtime/contract-labels";
 import { m, type MessageResolver } from "../i18n/messages";
 import {
   IDLE_COMPACTION_TITLES,
@@ -677,7 +677,7 @@ function itemSummary(
   resolve: MessageResolver,
 ): string {
   if (item.type === "notification") return item.summary;
-  if (item.type === "system_notice") return item.message;
+  if (item.type === "system_notice") return systemNoticeLabel(item.message, resolve);
   if (item.type === "compaction") return contextCompactionLabel(item, resolve);
   const title =
     (item.type === "dynamic_tool"
@@ -798,7 +798,7 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: MessageResolver): s
     case "run_interrupt_result":
       return item.message ? runStopReasonLabel(item.message, resolve) : null;
     case "system_notice":
-      return item.message || null;
+      return item.message ? systemNoticeLabel(item.message, resolve) : null;
     case "error":
       return item.failure.message;
     case "compaction":

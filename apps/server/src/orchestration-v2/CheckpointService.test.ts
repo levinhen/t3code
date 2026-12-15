@@ -433,6 +433,67 @@ it.effect(
     }),
 );
 
+it.effect("lets a turn-end capture wait for the baseline its turn did not wait for", () =>
+  Effect.gen(function* () {
+    const scope: OrchestrationV2CheckpointScope = {
+      id: CheckpointScopeId.make("checkpoint-scope:baseline-in-flight"),
+      threadId: ThreadId.make("thread:baseline-in-flight"),
+      runId: RunId.make("run:baseline-in-flight:1"),
+      nodeId: NodeId.make("node:baseline-in-flight:1"),
+      parentScopeId: null,
+      providerThreadId: ProviderThreadId.make("provider-thread:baseline-in-flight"),
+      kind: "root_run",
+      ordinalWithinParent: 0,
+      advancesAppRunCount: true,
+      cwd: "/repo/baseline-in-flight",
+      createdAt: DateTime.makeUnsafe("2026-12-15T00:00:00.000Z"),
+    };
+    const captureStarted = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const order = yield* Ref.make<ReadonlyArray<string>>([]);
+    const layerTest = CheckpointService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          layerNoTrackedFolders,
+          Layer.mock(CheckpointStore.CheckpointStore)({
+            isGitRepository: () => Effect.succeed(true),
+            hasCheckpointRef: () => Effect.succeed(false),
+            captureCheckpoint: () =>
+              Deferred.succeed(captureStarted, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.andThen(Ref.update(order, (current) => [...current, "baseline"])),
+                Effect.as(null),
+              ),
+          }),
+        ),
+      ),
+      Layer.provideMerge(NodeCrypto.layer),
+    );
+
+    yield* Effect.gen(function* () {
+      const checkpoints = yield* CheckpointService.CheckpointServiceV2;
+      yield* checkpoints.awaitBaseline(scope.id);
+      const baseline = yield* checkpoints
+        .captureBaseline({ scope, ordinalWithinScope: 0 })
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(captureStarted);
+      const turnEnd = yield* checkpoints
+        .awaitBaseline(scope.id)
+        .pipe(
+          Effect.andThen(Ref.update(order, (current) => [...current, "turn end"])),
+          Effect.forkChild({ startImmediately: true }),
+        );
+      yield* Ref.update(order, (current) => [...current, "released"]);
+      yield* Deferred.succeed(release, undefined);
+      yield* Fiber.join(baseline);
+      yield* Fiber.join(turnEnd);
+    }).pipe(Effect.provide(layerTest));
+
+    assert.deepEqual(yield* Ref.get(order), ["released", "baseline", "turn end"]);
+  }),
+);
+
 it.effect("records a repository probe failure as an error checkpoint, not a missing one", () =>
   Effect.gen(function* () {
     const scope: OrchestrationV2CheckpointScope = {

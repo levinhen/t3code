@@ -738,6 +738,10 @@ export const IDLE_COMPACTION_TEXT = "/compact";
 export const RUN_STOPPED_BY_USER_REASON = "Stopped by user";
 export const RUN_STOPPED_BY_PROVIDER_REASON = "Stopped by the provider";
 
+/** A run's warning when a command or edit started before its baseline checkpoint was saved. */
+export const CHECKPOINT_BASELINE_RACED_NOTICE =
+  "The agent started a command or edit before this turn's checkpoint was saved, so the turn's diff and file restore may miss changes.";
+
 interface CompactionMessageFields {
   readonly role: string;
   readonly text: string;

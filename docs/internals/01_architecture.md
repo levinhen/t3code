@@ -57,6 +57,11 @@ an outbox effect on the thread's effect lane. Until that capture commits, reader
 checkpoint as pending, and command decisions still see the run as `waiting`, so steers, queued
 turns, rollback and restore line up behind the capture.
 
+A turn's baseline (the checkpoint before it) is still being captured when the provider is
+prompted, and outlives the turn start effect. Anything that reads that baseline must wait for it
+(`CheckpointService.awaitBaseline`), as the turn-end capture does. A command or edit that runs
+before the baseline is saved races it; the run gets a warning notice rather than a blocked tool.
+
 Checkpoints use hidden Git refs so workspace snapshots never add commits to the user's branch.
 Reverting a checkpoint must coordinate workspace state with the provider conversation: if the
 provider cannot roll back its conversation, reject the revert before touching the filesystem.

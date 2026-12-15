@@ -17,6 +17,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -36,8 +37,9 @@ import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 
 const CHECKPOINT_REFS_PREFIX = "refs/t3/orchestration-v2/checkpoints";
 const ROOT_CHECKPOINT_SCOPE_NAME = "root";
-// The provider turn waits on the baseline, so a workspace too slow for this starts without one.
-// It bounds a copy and the snapshot each; waiting on the lock lets a capture finish the same ref.
+// The provider is prompted while the baseline is captured, so tool calls race it until it ends;
+// past this a turn has no baseline. It bounds a copy and the snapshot each; waiting on the lock
+// lets a capture finish the same ref.
 const BASELINE_CAPTURE_BUDGET = "5 seconds";
 // Git processes are already capped server-wide; this keeps one thread from taking every slot.
 const REPOSITORY_SCOPE_CONCURRENCY = 6;
@@ -201,11 +203,13 @@ export interface CheckpointServiceV2Shape {
     readonly sourceOrdinalWithinScope?: number | undefined;
     /**
      * Also baselines the tracked repositories this thread reaches, a few at a time and all within
-     * one budget, so many repositories delay a turn no longer than one. A repository that misses
+     * one budget, so many repositories take no longer than one. A repository that misses
      * the budget has no baseline this turn.
      */
     readonly thread?: Pick<OrchestrationV2AppThread, "projectId" | "worktreePath">;
   }) => Effect.Effect<void, CheckpointServiceV2Error>;
+  /** Waits for a baseline still being captured in the scope; turns no longer wait for it. */
+  readonly awaitBaseline: (scopeId: CheckpointScopeId) => Effect.Effect<void>;
   readonly materializeBaselineCheckpoint: (input: {
     readonly scope: OrchestrationV2CheckpointScope;
     readonly ordinalWithinScope: number;
@@ -557,7 +561,7 @@ export const layer: Layer.Layer<
       );
 
     // With no ref to copy, the skip needs no lock: waiting on another thread's capture only to
-    // learn it would hold this turn start for that capture's whole timeout.
+    // learn it would leave the turn racing its tools for that capture's whole timeout.
     const captureScopeBaseline = Effect.fnUntraced(function* (
       input: Parameters<typeof captureScopeBaselineLocked>[0],
     ) {
@@ -1176,31 +1180,57 @@ export const layer: Layer.Layer<
         );
       });
 
+    // A scope's latest baseline capture. Each one waits for the one before, so awaiting the latest
+    // awaits them all, and a retried turn start never writes the same refs at once.
+    const baselinesInFlight = new Map<CheckpointScopeId, Deferred.Deferred<void>>();
+    const awaitBaseline = (scopeId: CheckpointScopeId) =>
+      Effect.suspend(() => {
+        const inFlight = baselinesInFlight.get(scopeId);
+        return inFlight === undefined ? Effect.void : Deferred.await(inFlight);
+      });
+
+    const captureBaselineNow: CheckpointServiceV2Shape["captureBaseline"] = Effect.fnUntraced(
+      function* (input) {
+        const repositories =
+          input.thread === undefined
+            ? []
+            : yield* repositoryScopes({ rootScope: input.scope, ...input.thread });
+        if (repositories.length === 0) {
+          return yield* captureScopeBaseline({ ...input, excludePaths: undefined });
+        }
+        const nested = yield* resolveNestedScopePaths([input.scope, ...repositories]);
+        // Side by side, so the repositories add no wait of their own; the thread folder's failure
+        // is still the caller's to report once they have had their turn.
+        const [root] = yield* Effect.all(
+          [
+            Effect.exit(
+              captureScopeBaseline({ ...input, excludePaths: nested.get(input.scope.id) }),
+            ),
+            captureRepositoryBaselines({
+              scopes: repositories,
+              ordinalWithinScope: input.ordinalWithinScope,
+              nested,
+            }),
+          ],
+          { concurrency: 2 },
+        );
+        if (Exit.isFailure(root)) return yield* Effect.failCause(root.cause);
+      },
+    );
+
     const captureBaseline: CheckpointServiceV2Shape["captureBaseline"] = Effect.fn(
       "CheckpointService.captureBaseline",
     )(function* (input) {
-      const repositories =
-        input.thread === undefined
-          ? []
-          : yield* repositoryScopes({ rootScope: input.scope, ...input.thread });
-      if (repositories.length === 0) {
-        return yield* captureScopeBaseline({ ...input, excludePaths: undefined });
-      }
-      const nested = yield* resolveNestedScopePaths([input.scope, ...repositories]);
-      // Side by side, so the repositories add no wait of their own; the thread folder's failure
-      // is still the caller's to report once they have had their turn.
-      const [root] = yield* Effect.all(
-        [
-          Effect.exit(captureScopeBaseline({ ...input, excludePaths: nested.get(input.scope.id) })),
-          captureRepositoryBaselines({
-            scopes: repositories,
-            ordinalWithinScope: input.ordinalWithinScope,
-            nested,
-          }),
-        ],
-        { concurrency: 2 },
-      );
-      if (Exit.isFailure(root)) return yield* Effect.failCause(root.cause);
+      const scopeId = input.scope.id;
+      const done = Deferred.makeUnsafe<void>();
+      const previous = baselinesInFlight.get(scopeId);
+      baselinesInFlight.set(scopeId, done);
+      const release = Effect.sync(() => {
+        if (baselinesInFlight.get(scopeId) === done) baselinesInFlight.delete(scopeId);
+      }).pipe(Effect.andThen(Deferred.succeed(done, undefined)));
+      return yield* Effect.suspend(() =>
+        previous === undefined ? Effect.void : Deferred.await(previous),
+      ).pipe(Effect.andThen(captureBaselineNow(input)), Effect.ensuring(release));
     });
 
     const deleteStaleRefs: CheckpointServiceV2Shape["deleteStaleRefs"] = (input) =>
@@ -1237,6 +1267,7 @@ export const layer: Layer.Layer<
       repositoryScopesIfReadable,
       nestedScopePaths: resolveNestedScopePaths,
       captureBaseline,
+      awaitBaseline,
       materializeBaselineCheckpoint,
       capture,
       capturesSoFar: (cwd: string) => Effect.sync(() => capturesSoFar(cwd)),
