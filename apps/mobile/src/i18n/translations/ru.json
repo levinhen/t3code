@@ -23085,6 +23085,89 @@
     "» — неподдерживаемый тип изображения."
   ],
   "fb9cfa823dc71795": "Тред",
+  "cafe19d928e8b874": "Needs you",
+  "2ce9690a1c23a660": "In progress",
+  "0ca9ff57aa5549fd": "Just finished",
+  "ec87aff3e9d74764": "Idle",
+  "40f3538d17142585": "T3 Code, Status",
+  "6fae1d766af8e4fd": "Nothing here",
+  "7df416fb397adae1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Loading ",
+          [
+            "count"
+          ],
+          " finished sub…"
+        ],
+        "other": [
+          "Loading ",
+          [
+            "count"
+          ],
+          " finished subs…"
+        ]
+      }
+    ]
+  ],
+  "d7d74ac6a9f96f6a": "Stop",
+  "c83302e59dd9c71f": "Settle",
+  "0d2a85d48239cedd": "Unknown thread",
+  "5b15cc4a666cd28c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "06eaa31e4413f4f0": "Open parent thread",
+  "836e3e9f9b385956": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Stop ",
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          "Stop ",
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "ab50f3553b9bbeaa": [
+    [
+      "title"
+    ],
+    ", ",
+    [
+      "subs"
+    ]
+  ],
   "06714781700eb884": "Просмотр вывода терминала.",
   "a2921f05005996dc": "Нативный терминал недоступен. Используется текстовый режим.",
   "44cf6b259a833938": "Откройте терминал, чтобы запустить оболочку.",
@@ -26835,6 +26918,7 @@
   ],
   "a959d634705a5dc5": "Новый чат",
   "d818bb7d6e141dec": "Треды",
+  "c8be3708ebf447d5": "Status",
   "266afba0a5935799": "PR",
   "307416b42698c471": "Issues",
   "7fff1526d95995cd": "Воркфлоу",

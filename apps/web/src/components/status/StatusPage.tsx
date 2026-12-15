@@ -1,4 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  buildStatusBoard,
+  STATUS_COLUMNS,
+  statusCardCount,
+  type StatusColumn,
+  type StatusSubGroupCard,
+} from "@t3tools/client-runtime/state/status-board";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -64,13 +71,6 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarInset } from "../ui/sidebar";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import {
-  buildStatusBoard,
-  STATUS_COLUMNS,
-  statusCardCount,
-  type StatusColumn,
-  type StatusSubGroupCard,
-} from "./statusBoard.logic";
 
 type ProviderEntries = ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>;
 
@@ -142,7 +142,9 @@ export function StatusPage() {
   const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: true,
   });
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  // Open groups, each with whether it loads its finished subs. That is fixed when it opens:
+  // following the unloaded count would drop the family as soon as it loads, and load it again.
+  const [expanded, setExpanded] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [menuRequest, setMenuRequest] = useState<MenuRequest | null>(null);
   const onOpen = useStableCallback((threadRef: ScopedThreadRef) => {
     void router.navigate({
@@ -187,10 +189,10 @@ export function StatusPage() {
       void interruptTurn({ environmentId: thread.environmentId, input: { threadId: thread.id } });
     }
   });
-  const toggle = useStableCallback((key: string) =>
+  const toggle = useStableCallback((key: string, loadFamily: boolean) =>
     setExpanded((previous) => {
-      const next = new Set(previous);
-      if (!next.delete(key)) next.add(key);
+      const next = new Map(previous);
+      if (!next.delete(key)) next.set(key, loadFamily);
       return next;
     }),
   );
@@ -269,6 +271,7 @@ export function StatusPage() {
                             column={column}
                             card={card}
                             expanded={expanded.has(card.key)}
+                            loadFamily={expanded.get(card.key) === true}
                             onToggle={toggle}
                             providerEntries={providerEntries}
                             projectTitle={card.parent === null ? null : projectTitleOf(card.parent)}
@@ -438,7 +441,8 @@ const StatusSubGroupCardView = memo(function StatusSubGroupCardView(props: {
   readonly column: StatusColumn;
   readonly card: StatusSubGroupCard;
   readonly expanded: boolean;
-  readonly onToggle: (key: string) => void;
+  readonly loadFamily: boolean;
+  readonly onToggle: (key: string, loadFamily: boolean) => void;
   readonly providerEntries: ProviderEntries;
   readonly projectTitle: string | null;
   readonly nowMs: number;
@@ -473,9 +477,7 @@ const StatusSubGroupCardView = memo(function StatusSubGroupCardView(props: {
       data-status-card="subs"
       className="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xs/5"
     >
-      {props.expanded && card.unloadedCount > 0 ? (
-        <SidebarThreadFamilyMount threadKey={card.parentKey} />
-      ) : null}
+      {props.loadFamily ? <SidebarThreadFamilyMount threadKey={card.parentKey} /> : null}
       <div className="group/card relative transition-colors hover:bg-accent/40">
         <button
           type="button"
@@ -484,7 +486,7 @@ const StatusSubGroupCardView = memo(function StatusSubGroupCardView(props: {
             { count },
             { one: part`${{ count }} sub`, other: part`${{ count }} subs` },
           )}`}
-          onClick={() => props.onToggle(card.key)}
+          onClick={() => props.onToggle(card.key, card.unloadedCount > 0)}
           onContextMenu={parent === null ? undefined : (event) => handlers.onMenu(parent, event)}
           className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         />

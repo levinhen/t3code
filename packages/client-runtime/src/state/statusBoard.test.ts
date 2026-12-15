@@ -1,15 +1,14 @@
-import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
-import type { IdleSubagentChildren } from "@t3tools/client-runtime/state/threads";
-import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { makeThreadFixture, type ThreadFixtureOverrides } from "../../test-fixtures";
-import type { SidebarThreadSummary } from "../../types";
-import { buildStatusBoard, resolveStatusColumn, type StatusBoard } from "./statusBoard.logic";
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import { threadKey } from "./entities.ts";
+import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
+import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
+import { buildStatusBoard, resolveStatusColumn, type StatusBoard } from "./statusBoard.ts";
+import type { IdleSubagentChildren } from "./threadShell.ts";
 
 const env = EnvironmentId.make("local");
-const projectId = ProjectId.make("project-1");
 const codex = ProviderInstanceId.make("codex");
 const NOW = "2026-03-09T12:00:00.000Z";
 const NONE: ReadonlySet<string> = new Set();
@@ -32,10 +31,21 @@ const run = (status: "completed" | "failed", completedAt: string) => ({
   assistantMessageId: null,
 });
 
-function thread(id: string, overrides: ThreadFixtureOverrides = {}) {
-  return makeThreadFixture({ environmentId: env, projectId, id: ThreadId.make(id), ...overrides });
+const base = presentThreadShell(env, v2ThreadShell);
+
+function thread(
+  id: string,
+  overrides: Partial<EnvironmentThreadShell> = {},
+): EnvironmentThreadShell {
+  const threadId = ThreadId.make(id);
+  return {
+    ...base,
+    id: threadId,
+    lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
+    ...overrides,
+  };
 }
-function sub(id: string, parent: string, overrides: ThreadFixtureOverrides = {}) {
+function sub(id: string, parent: string, overrides: Partial<EnvironmentThreadShell> = {}) {
   return thread(id, {
     lineage: {
       rootThreadId: ThreadId.make(parent),
@@ -48,7 +58,7 @@ function sub(id: string, parent: string, overrides: ThreadFixtureOverrides = {})
 const key = (id: string) => scopedThreadKey(scopeThreadRef(env, ThreadId.make(id)));
 
 function board(
-  threads: ReadonlyArray<SidebarThreadSummary>,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
   options: {
     idleSubagents?: ReadonlyMap<string, IdleSubagentChildren>;
     hiddenThreadKeys?: ReadonlySet<string>;

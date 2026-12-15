@@ -1,20 +1,16 @@
-import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
-import {
-  effectiveSnoozed,
-  hasUnseenRunFailure,
-} from "@t3tools/client-runtime/state/thread-settled";
-import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
-import {
-  movedThreadCopyKeys,
-  type IdleSubagentChildren,
-} from "@t3tools/client-runtime/state/threads";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
-import { isLatestRunSettled } from "../../session-logic";
-import type { SidebarThreadSummary } from "../../types";
-import { hasUnseenCompletion, resolveSidebarThreadStatus } from "../Sidebar.logic";
-import { buildSidebarChildThreadsByParent } from "../sidebar/subagentTree";
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import { threadKey } from "./entities.ts";
+import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
+import { effectiveSnoozed, hasUnseenRunFailure } from "./threadSettled.ts";
+import {
+  isShownUnderParent,
+  movedThreadCopyKeys,
+  sidebarParentThreadRef,
+  type IdleSubagentChildren,
+} from "./threadShell.ts";
+import { resolveThreadActivityTimestamp } from "./threadSort.ts";
 
 export type StatusColumn = "attention" | "working" | "done" | "idle";
 
@@ -23,9 +19,9 @@ export const STATUS_COLUMNS: ReadonlyArray<StatusColumn> = ["attention", "workin
 export interface StatusThreadCard {
   readonly kind: "thread";
   readonly key: string;
-  readonly thread: SidebarThreadSummary;
+  readonly thread: EnvironmentThreadShell;
   /** The thread it is nested under, for a sub that is alone in its column. */
-  readonly parent: SidebarThreadSummary | null;
+  readonly parent: EnvironmentThreadShell | null;
 }
 
 /** A parent's subs that share a column. */
@@ -33,8 +29,8 @@ export interface StatusSubGroupCard {
   readonly kind: "subs";
   readonly key: string;
   readonly parentKey: string;
-  readonly parent: SidebarThreadSummary | null;
-  readonly threads: ReadonlyArray<SidebarThreadSummary>;
+  readonly parent: EnvironmentThreadShell | null;
+  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   /** Finished subs the shell left out: counted here, listed once the parent's family loads. */
   readonly unloadedCount: number;
   readonly unloadedFailedCount: number;
@@ -48,38 +44,54 @@ export function statusCardCount(card: StatusCard): number {
   return card.kind === "thread" ? 1 : card.threads.length + card.unloadedCount;
 }
 
-const keyOf = (thread: Pick<SidebarThreadSummary, "environmentId" | "id">) =>
+const keyOf = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
-/** The column a thread sits in, read in the order its sidebar status pill reads. */
-export function resolveStatusColumn(thread: SidebarThreadSummary): StatusColumn {
-  switch (resolveSidebarThreadStatus(thread)) {
-    case "approval":
-    case "input":
-    case "request":
-      return "attention";
-    case "preparing":
-    case "working":
-      return "working";
-    case "waiting":
-      // Blocked on a thread of its own, so its turn is still going.
-      if (thread.runtime?.status === "running") return "working";
-      break;
-    case "connecting":
-    case "reconnecting":
-    case "offline":
-      return "idle";
-    case "failed":
-    case "limited":
-    case "ready":
-      break;
+const ACTIVE_RUNTIME_STATUSES: ReadonlySet<string> = new Set([
+  "preparing",
+  "queued",
+  "starting",
+  "running",
+  "waiting",
+]);
+
+function latestRunSettled(thread: EnvironmentThreadShell): boolean {
+  const run = thread.latestRun;
+  if (run === null || ACTIVE_RUNTIME_STATUSES.has(run.status)) return false;
+  return thread.runtime?.activeRunId !== run.runId;
+}
+
+function hasUnseenCompletion(thread: EnvironmentThreadShell): boolean {
+  const run = thread.latestRun;
+  if (!run?.completedAt || run.status === "interrupted" || run.status === "cancelled") return false;
+  const completedAt = Date.parse(run.completedAt);
+  if (Number.isNaN(completedAt) || !thread.lastVisitedAt) return false;
+  const lastVisitedAt = Date.parse(thread.lastVisitedAt);
+  return Number.isNaN(lastVisitedAt) || completedAt > lastVisitedAt;
+}
+
+/** The column a thread sits in, read in the order the thread lists read its status. */
+export function resolveStatusColumn(thread: EnvironmentThreadShell): StatusColumn {
+  if (
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null ||
+    (thread.pendingGuestMessageCount ?? 0) > 0
+  ) {
+    return "attention";
   }
+  if (resolveThreadConnectionStatus(thread) !== null) return "idle";
+  if (thread.runtime !== null && ACTIVE_RUNTIME_STATUSES.has(thread.runtime.status)) {
+    return "working";
+  }
+  // An idle session reads as waiting before remote work does, as in the thread lists.
+  if (thread.runtime?.status !== "idle" && thread.remoteWorking) return "working";
   if (hasUnseenRunFailure(thread)) return "attention";
   if (backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks)) return "working";
   if (
     thread.interactionMode === "plan" &&
     thread.hasActionableProposedPlan &&
-    isLatestRunSettled(thread.latestRun, thread.runtime)
+    latestRunSettled(thread)
   ) {
     return "attention";
   }
@@ -87,7 +99,7 @@ export function resolveStatusColumn(thread: SidebarThreadSummary): StatusColumn 
   return "idle";
 }
 
-function activityMs(thread: SidebarThreadSummary | null): number {
+function activityMs(thread: EnvironmentThreadShell | null): number {
   const timestamp = thread === null ? null : resolveThreadActivityTimestamp(thread);
   const parsed = timestamp === null ? Number.NaN : Date.parse(timestamp);
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
@@ -102,11 +114,11 @@ function cardActivityMs(card: StatusCard): number {
 
 /**
  * Every thread whose family is not settled, snoozed, archived or hidden, by column. Subs (threads
- * the sidebar nests under another) that share a parent and a column become one card; a thread
+ * the thread lists nest under another) that share a parent and a column become one card; a thread
  * waiting on the user always shows, so a parked parent cannot hide its sub's question.
  */
 export function buildStatusBoard(input: {
-  readonly threads: ReadonlyArray<SidebarThreadSummary>;
+  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly idleSubagents: ReadonlyMap<string, IdleSubagentChildren>;
   readonly hiddenThreadKeys: ReadonlySet<string>;
@@ -121,11 +133,14 @@ export function buildStatusBoard(input: {
   );
   const byKey = new Map(live.map((thread) => [keyOf(thread), thread] as const));
   const parentOf = new Map<string, string>();
-  for (const [parentKey, children] of buildSidebarChildThreadsByParent(
-    live,
-    input.delegatedUnderParent,
-  )) {
-    for (const child of children) parentOf.set(keyOf(child), parentKey);
+  for (const thread of live) {
+    const ref = { environmentId: thread.environmentId, threadId: thread.id };
+    if (!isShownUnderParent(ref, thread.lineage, input.delegatedUnderParent, thread.sidebarParent))
+      continue;
+    const parent = sidebarParentThreadRef(thread);
+    if (parent === null) continue;
+    const parentKey = scopedThreadKey(parent);
+    if (parentKey !== keyOf(thread)) parentOf.set(keyOf(thread), parentKey);
   }
   const ancestorsOf = (key: string) => {
     const ancestors: string[] = [];
@@ -138,7 +153,7 @@ export function buildStatusBoard(input: {
     return ancestors;
   };
   // Only the top thread of a family is parked or not: a finished sub settles itself, yet the
-  // sidebar still lists it under its open parent.
+  // thread lists still show it under its open parent.
   const unparked = (key: string) => {
     const top = byKey.get(ancestorsOf(key).at(-1) ?? key);
     return (
@@ -147,7 +162,7 @@ export function buildStatusBoard(input: {
     );
   };
 
-  const hidden = (thread: SidebarThreadSummary) =>
+  const hidden = (thread: EnvironmentThreadShell) =>
     input.hiddenThreadKeys.has(
       threadKey({ environmentId: thread.environmentId, threadId: thread.id }),
     );
@@ -173,7 +188,7 @@ export function buildStatusBoard(input: {
     {
       column: StatusColumn;
       parentKey: string;
-      threads: SidebarThreadSummary[];
+      threads: EnvironmentThreadShell[];
       unloadedCount: number;
       unloadedFailedCount: number;
     }
@@ -224,7 +239,9 @@ export function buildStatusBoard(input: {
             key,
             parentKey: bucket.parentKey,
             parent,
-            threads: bucket.threads.toSorted((left, right) => activityMs(right) - activityMs(left)),
+            threads: [...bucket.threads].sort(
+              (left, right) => activityMs(right) - activityMs(left),
+            ),
             unloadedCount: bucket.unloadedCount,
             unloadedFailedCount: bucket.unloadedFailedCount,
           },

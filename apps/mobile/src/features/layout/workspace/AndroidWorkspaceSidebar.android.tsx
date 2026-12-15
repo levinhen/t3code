@@ -12,6 +12,7 @@ import { ScreenContent } from "../../../components/ui/ScreenContent";
 import { PullRequestsScreen } from "../../pull-requests/PullRequestsScreen";
 import { ListSearchToolbar } from "./ListSearchToolbar.android";
 import { IssuesScreen } from "../../issues/IssuesScreen";
+import { StatusScreen } from "../../status/StatusScreen";
 import { selectedIssueKey } from "../../issues/issueParams";
 import { selectedPullRequestKey } from "../../pull-requests/pullRequestSelection";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab";
@@ -55,6 +56,10 @@ export function AndroidWorkspaceSidebar() {
             <AndroidHomeFabLayout sidebar disabled={coveredByPage} onStartNewTask={startNewTask}>
               <WorkspaceThreadSidebar />
             </AndroidHomeFabLayout>
+          ) : tab === "status" ? (
+            <WorkspaceTabsContext value={context}>
+              <StatusScreen sidebar />
+            </WorkspaceTabsContext>
           ) : tab === "usage" || tab === "workflows" ? (
             <View className="flex-1 bg-screen" />
           ) : tab === "issues" ? (
