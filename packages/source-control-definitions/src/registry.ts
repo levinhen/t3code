@@ -7,6 +7,7 @@ import * as GitCafe from "@t3tools/source-control-gitcafe/shared/definition";
 import * as GitHub from "@t3tools/source-control-github/shared/definition";
 import * as GitLab from "@t3tools/source-control-gitlab/shared/definition";
 import * as TanStackSource from "@t3tools/source-control-tanstack-source/shared/definition";
+import * as TGit from "@t3tools/source-control-tgit/shared/definition";
 
 export function canonicalizePullRequestUrl(value: string): string {
   const parsed = builtInSourceControlDefinitions.parseChangeRequestUrl(value);
@@ -32,6 +33,7 @@ export const builtInSourceControlDefinitions = makeSourceControlDefinitionRegist
     GitHub.definition,
     CursorOrigin.definition,
     GitLab.definition,
+    TGit.definition,
     GitCafe.definition,
     TanStackSource.definition,
     Forgejo.definition,
@@ -44,6 +46,7 @@ export const builtInSourceControlDefinitions = makeSourceControlDefinitionRegist
       TanStackSource.definition.kind,
       CursorOrigin.definition.kind,
       AzureDevOps.definition.kind,
+      TGit.definition.kind,
       GitLab.definition.kind,
     ],
     recognizeRemotesIn: [
@@ -52,6 +55,7 @@ export const builtInSourceControlDefinitions = makeSourceControlDefinitionRegist
       CursorOrigin.definition.kind,
       Forgejo.definition.kind,
       GitHub.definition.kind,
+      TGit.definition.kind,
       GitLab.definition.kind,
       AzureDevOps.definition.kind,
       Bitbucket.definition.kind,

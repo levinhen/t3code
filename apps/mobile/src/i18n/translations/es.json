@@ -181,6 +181,7 @@
     "."
   ],
   "9596ea2497ab3328": "Añade un token de Bitbucket en Ajustes → Control de versiones e issues.",
+  "9a53dcd569cafcdc": "Add a TGit private token in Settings → Source control & issues.",
   "6af062189346cfa1": [
     "Instala la CLI de Origin con ",
     [

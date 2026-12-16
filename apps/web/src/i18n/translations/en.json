@@ -175,6 +175,7 @@
     "."
   ],
   "9596ea2497ab3328": "Add a Bitbucket token in Settings → Source control & issues.",
+  "9a53dcd569cafcdc": "Add a TGit private token in Settings → Source control & issues.",
   "6af062189346cfa1": [
     "Install the Origin CLI with ",
     [
@@ -30905,6 +30906,8 @@
   "68ef4fc97532f710": "Access token",
   "2d451f6a5f3aa80f": "Atlassian account email",
   "c70da95957fbc4d7": "API token",
+  "62e2292f701dc3e9": "Private token",
+  "e3f2107d8e840a78": "From git.woa.com/profile/account. T3 Code only uses it to read merge requests.",
   "1d089571ab447acf": "Token",
   "e38cfe6e90541f57": "Path to the Codex binary used by this instance.",
   "54d4c057eb766ef7": "Custom Codex home and config directory.",

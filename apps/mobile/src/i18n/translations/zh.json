@@ -175,6 +175,7 @@
     " 启用 Azure DevOps 支持。"
   ],
   "9596ea2497ab3328": "请在“设置 → 版本控制与 issue”中添加 Bitbucket token。",
+  "9a53dcd569cafcdc": "请在“设置 → 版本控制与 issue”中添加 TGit 私人令牌。",
   "6af062189346cfa1": [
     "请使用 ",
     [

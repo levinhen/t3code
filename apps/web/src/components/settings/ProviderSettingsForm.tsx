@@ -123,6 +123,11 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Access token", msg("Access token")],
   ["Atlassian account email", msg("Atlassian account email")],
   ["API token", msg("API token")],
+  ["Private token", msg("Private token")],
+  [
+    "From git.woa.com/profile/account. T3 Code only uses it to read merge requests.",
+    msg("From git.woa.com/profile/account. T3 Code only uses it to read merge requests."),
+  ],
   ["Token", msg({ context: "settings field, an access token" })`Token`],
   [
     "Path to the Codex binary used by this instance.",

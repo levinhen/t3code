@@ -7,6 +7,7 @@ import * as GitCafeDriver from "@t3tools/source-control-gitcafe/server/driver";
 import * as GitHubDriver from "@t3tools/source-control-github/server/driver";
 import * as GitLabDriver from "@t3tools/source-control-gitlab/server/driver";
 import * as TanStackSourceDriver from "@t3tools/source-control-tanstack-source/server/driver";
+import * as TGitDriver from "@t3tools/source-control-tgit/server/driver";
 
 /**
  * In the shared registry's order, which is the order hosts are listed and probed in. Feature
@@ -16,6 +17,7 @@ export const BUILT_IN_SOURCE_CONTROL_DRIVER_LIST = [
   GitHubDriver.driver,
   CursorOriginDriver.driver,
   GitLabDriver.driver,
+  TGitDriver.driver,
   GitCafeDriver.driver,
   TanStackSourceDriver.driver,
   ForgejoDriver.driver,

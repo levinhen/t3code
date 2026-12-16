@@ -175,6 +175,7 @@
     " で Azure DevOps のサポートを有効にしてください。"
   ],
   "9596ea2497ab3328": "設定 → ソース管理と Issue で Bitbucket のトークンを追加してください。",
+  "9a53dcd569cafcdc": "Add a TGit private token in Settings → Source control & issues.",
   "6af062189346cfa1": [
     [
       "install"
@@ -27778,6 +27779,8 @@
   "68ef4fc97532f710": "アクセストークン",
   "2d451f6a5f3aa80f": "Atlassian アカウントのメールアドレス",
   "c70da95957fbc4d7": "API トークン",
+  "62e2292f701dc3e9": "Private token",
+  "e3f2107d8e840a78": "From git.woa.com/profile/account. T3 Code only uses it to read merge requests.",
   "1d089571ab447acf": "トークン",
   "e38cfe6e90541f57": "このインスタンスで使用する Codex バイナリのパスです。",
   "54d4c057eb766ef7": "カスタムの Codex ホームと構成ディレクトリです。",

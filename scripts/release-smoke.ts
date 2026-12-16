@@ -55,6 +55,7 @@ const workspaceFiles = [
   "packages/source-control-github/package.json",
   "packages/source-control-gitlab/package.json",
   "packages/source-control-tanstack-source/package.json",
+  "packages/source-control-tgit/package.json",
   "packages/source-control-testing/package.json",
   "packages/effect-acp/package.json",
   "packages/effect-codex-app-server/package.json",
