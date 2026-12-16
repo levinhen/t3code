@@ -3848,10 +3848,11 @@ export const make = Effect.gen(function* () {
         ? yield* findMergedPrInHeadRepository(cacheCwd, cached.headContext)
         : null);
     if (latest === null) return null;
+    // Same rule as status: on the default branch only a fork's open PR is the branch's own.
     if (
       (branch === defaultBranch ||
         (defaultBranch === null && (branch === "main" || branch === "master"))) &&
-      latest.state !== "open"
+      (latest.state !== "open" || latest.isCrossRepository === false)
     ) {
       return null;
     }

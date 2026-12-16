@@ -3210,7 +3210,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
-  it.effect("status hides reverse-merge PRs on the default branch", () =>
+  it.effect("status and branch PR lookup hide reverse-merge PRs on the default branch", () =>
     Effect.gen(function* () {
       const repoDir = yield* makeTempDir("t3code-git-manager-");
       yield* initRepo(repoDir);
@@ -3237,6 +3237,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         expect(listed(providerCalls).length).toBeGreaterThan(0);
         expect(status.refName).toBe("main");
         expect(status.pr).toBeNull();
+        expect(yield* manager.branchPullRequest({ cwd: repoDir, branch: "main" })).toBeNull();
       }
     }),
   );
