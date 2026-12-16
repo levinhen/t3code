@@ -23,6 +23,8 @@ const NO_REDIRECT: RequestInit = { redirect: "manual" };
 const HEADER_SAFE = /^[\x21-\x7e]+$/u;
 
 const TGitApiFailure = Schema.Literals([
+  // No token saved, named the way pull request readers name a missing credential.
+  "missing-tool",
   "unauthenticated",
   "forbidden",
   "rate-limited",
@@ -132,12 +134,20 @@ export const make = Effect.gen(function* () {
       ),
     );
     const trimmed = value.trim();
+    if (trimmed === "") {
+      return yield* new TGitApiError({
+        operation,
+        status: null,
+        reason: "missing-tool",
+        detail: MISSING_TOKEN,
+      });
+    }
     if (!HEADER_SAFE.test(trimmed)) {
       return yield* new TGitApiError({
         operation,
         status: null,
         reason: "unauthenticated",
-        detail: MISSING_TOKEN,
+        detail: "The saved TGit private token has characters a token cannot contain.",
       });
     }
     return trimmed;
@@ -237,7 +247,10 @@ export const make = Effect.gen(function* () {
     })),
     Effect.catch((error) =>
       Effect.succeed<SourceControlProviderAuth>({
-        status: error.reason === "unauthenticated" ? "unauthenticated" : "unknown",
+        status:
+          error.reason === "unauthenticated" || error.reason === "missing-tool"
+            ? "unauthenticated"
+            : "unknown",
         account: Option.none(),
         host: Option.some(TGIT_HOST),
         detail: Option.some(error.detail),

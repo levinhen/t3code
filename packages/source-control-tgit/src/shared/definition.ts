@@ -23,11 +23,12 @@ export const TGIT_HOST = "git.woa.com";
 
 const KIND = SourceControlProviderKind.make("tgit");
 
-// Projects nest in groups; TGit has no `/-/` segment before its routes.
-const CHANGE_REQUEST_PATH = /^\/([^/]+(?:\/[^/]+)+?)\/merge_requests\/(\d+)(?:\/|$)/u;
-const COMMIT_PATH = /^\/([^/]+(?:\/[^/]+)+?)\/commit\/([0-9a-f]+)\/?$/iu;
+// Projects nest in groups. TGit builds its links without GitLab's `/-/` segment, but links that
+// carry one still name the same project.
+const CHANGE_REQUEST_PATH = /^\/([^/]+(?:\/[^/]+)+?)(?:\/-)?\/merge_requests\/(\d+)(?:\/|$)/u;
+const COMMIT_PATH = /^\/([^/]+(?:\/[^/]+)+?)(?:\/-)?\/commit\/([0-9a-f]+)\/?$/iu;
 const REPOSITORY_PAGE_PATH =
-  /^\/([^/]+(?:\/[^/]+)+?)\/(?:tree|blob|merge_requests|commits?)(?:\/|$)/u;
+  /^\/([^/]+(?:\/[^/]+)+?)(?:\/-)?\/(?:tree|blob|merge_requests|commits?)(?:\/|$)/u;
 
 export const isTGitHost = (hostname: string) => hostname.trim().toLowerCase() === TGIT_HOST;
 

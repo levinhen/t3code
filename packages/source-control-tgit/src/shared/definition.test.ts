@@ -17,6 +17,23 @@ describe("TGit change request URLs", () => {
     ).toBe(true);
   });
 
+  it("keeps GitLab's /-/ segment out of the project path", () => {
+    expect(parse("https://git.woa.com/group/project/-/merge_requests/67621")).toEqual({
+      host: "git.woa.com",
+      repository: "group/project",
+      number: 67621,
+      repositoryUrl: "https://git.woa.com/group/project",
+    });
+    expect(
+      definition.parseCommitUrl?.(
+        new URL(`https://git.woa.com/group/sub/project/-/commit/${"b".repeat(40)}`),
+      ),
+    ).toMatchObject({ repository: "group/sub/project" });
+    expect(
+      definition.repositoryUrlFromPage?.(new URL("https://git.woa.com/group/project/-/tree/main")),
+    ).toBe("https://git.woa.com/group/project");
+  });
+
   it("leaves other hosts and pages alone", () => {
     expect(parse("https://gitlab.example.test/group/project/merge_requests/7")).toBeNull();
     expect(parse("https://git.woa.com/group/project/tree/main")).toBeNull();
