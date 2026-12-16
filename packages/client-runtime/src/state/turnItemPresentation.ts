@@ -3,6 +3,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
+import { isT3McpTool } from "@t3tools/shared/t3McpToolPresentation";
 
 import type { ThreadStructureTurnItem } from "./models.ts";
 
@@ -27,6 +28,11 @@ export function turnItemIsWithdrawnReply(item: OrchestrationV2TurnItem): boolean
     item.text.length === 0 &&
     !item.attachments?.length
   );
+}
+
+/** The steps show on the next steps card. The call is no work, so it must not split the reply. */
+export function turnItemIsNextStepsOffer(item: OrchestrationV2TurnItem): boolean {
+  return item.type === "dynamic_tool" && isT3McpTool(item.toolName, "suggest_next_steps");
 }
 
 export function workspacePreparationRetryRunIds(

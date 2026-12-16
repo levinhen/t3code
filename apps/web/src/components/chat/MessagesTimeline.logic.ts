@@ -69,7 +69,7 @@ import {
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/shell";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
-import { isT3McpTool, resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
+import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { mcpAppReferencesEqual, type McpAppReference } from "@t3tools/shared/mcpApp";
@@ -792,6 +792,40 @@ function deriveTerminalAssistantMessageIds(timelineEntries: ReadonlyArray<Timeli
   return new Set(lastAssistantMessageIdByResponseKey.values());
 }
 
+/**
+ * Each response's reply: its last assistant messages with no work between them (reasoning is
+ * not work). A commentary note joins only as the last one. Pass unfiltered entries, since tool
+ * visibility drops the work that separates them.
+ */
+function deriveReplyMessageIds(timelineEntries: ReadonlyArray<TimelineEntry>) {
+  const replyByResponseKey = new Map<string, string[]>();
+  let nullTurnResponseIndex = 0;
+  let openResponseKey: string | null = null;
+
+  for (const timelineEntry of timelineEntries) {
+    if (timelineEntry.kind === "work" && timelineEntry.entry.itemType === "reasoning") continue;
+    if (timelineEntry.kind !== "message" || timelineEntry.message.role !== "assistant") {
+      if (timelineEntry.kind === "message" && timelineEntry.message.role === "user") {
+        nullTurnResponseIndex += 1;
+      }
+      openResponseKey = null;
+      continue;
+    }
+    const { message } = timelineEntry;
+    const responseKey = message.runId
+      ? `turn:${message.runId}`
+      : `unkeyed:${nullTurnResponseIndex}`;
+    const reply = responseKey === openResponseKey ? replyByResponseKey.get(responseKey) : undefined;
+    if (reply) reply.push(message.id);
+    else replyByResponseKey.set(responseKey, [message.id]);
+    const item = timelineEntry.projectedItem?.item;
+    openResponseKey =
+      item?.type === "assistant_message" && item.phase === "commentary" ? null : responseKey;
+  }
+
+  return new Set([...replyByResponseKey.values()].flat());
+}
+
 interface TurnFold {
   runId: RunId;
   anchorEntryId: string;
@@ -811,42 +845,11 @@ interface SupersededAttemptFold {
   readonly hiddenEntryIds: ReadonlySet<string>;
 }
 
-function offersNextSteps(entry: TimelineEntry): boolean {
-  if (entry.kind !== "work") return false;
-  const item = entry.entry.projectedItem?.item ?? entry.entry.structuredPayload;
-  return item?.type === "dynamic_tool" && isT3McpTool(item.toolName, "suggest_next_steps");
-}
-
-/**
- * Claude often writes its reply, calls `suggest_next_steps`, then adds a closing line. The reply
- * stays with that line. Pass unfiltered entries: tool visibility can drop the call.
- */
-function repliesBeforeNextSteps(entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> {
-  const ids = new Set<string>();
-  const terminalIds = deriveTerminalAssistantMessageIds(entries);
-  for (const [index, entry] of entries.entries()) {
-    if (entry.kind !== "message" || !terminalIds.has(entry.message.id)) continue;
-    let offered = false;
-    for (let back = index - 1; back >= 0; back -= 1) {
-      const before = entries[back]!;
-      if (before.kind === "work" && before.entry.itemType === "reasoning") continue;
-      if (offersNextSteps(before)) {
-        offered = true;
-        continue;
-      }
-      if (!offered || before.kind !== "message" || before.message.role !== "assistant") break;
-      ids.add(before.id);
-    }
-  }
-  return ids;
-}
-
 // Only an explicit final phase proves a reply cut short by steering was an answer.
 function retainedAssistantReplyEntryIds(
   timelineEntries: ReadonlyArray<TimelineEntry>,
-  unfilteredEntries: ReadonlyArray<TimelineEntry> = timelineEntries,
 ): ReadonlySet<string> {
-  const replyEntryIds = new Set(repliesBeforeNextSteps(unfilteredEntries));
+  const replyEntryIds = new Set<string>();
   const lastOutputByAttemptId = new Map<RunAttemptId, TimelineEntry>();
   for (const entry of timelineEntries) {
     if (
@@ -1127,7 +1130,7 @@ function itemizedFailedRunIds(
 
 function deriveTurnFolds(input: {
   timelineEntries: ReadonlyArray<TimelineEntry>;
-  terminalAssistantMessageIds: ReadonlySet<string>;
+  replyMessageIds: ReadonlySet<string>;
   latestRun: TimelineLatestRun | null;
   unfoldedRunIds: ReadonlySet<RunId>;
   runlessWorkActive: boolean;
@@ -1222,7 +1225,7 @@ function deriveTurnFolds(input: {
     }
     group.entries.push(entry);
     if (entry.kind === "message") {
-      if (input.terminalAssistantMessageIds.has(entry.message.id)) {
+      if (input.replyMessageIds.has(entry.message.id)) {
         group.terminalEntry = entry;
       }
       if (entry.message.streaming) {
@@ -1253,7 +1256,7 @@ function deriveTurnFolds(input: {
     // Folded dividers lose their place in the turn, so only the latest stays visible.
     const visibleCompactionId = group.entries.findLast(timelineEntryIsCompaction)?.id;
     for (const [index, entry] of group.entries.entries()) {
-      if (entry.id === group.terminalEntry?.id) {
+      if (entry.kind === "message" && input.replyMessageIds.has(entry.message.id)) {
         continue;
       }
       const isCompaction = timelineEntryIsCompaction(entry);
@@ -1612,7 +1615,7 @@ function timelineRowEntries(
       ? deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null)
       : null;
     const answeringFrom = answering ? lastResponseBoundaryIndex(entries) + 1 : entries.length;
-    const terminalIds = deriveTerminalAssistantMessageIds(entries);
+    const replyIds = deriveReplyMessageIds(entries);
     const steerAnswerIds = deriveInFlightSteerAnswerIds(entries);
     const retainedReplyIds = retainedAssistantReplyEntryIds(entries);
     shown = entries.filter((entry, index) => {
@@ -1625,7 +1628,7 @@ function timelineRowEntries(
         message.id === input.revealedMessageId ||
         steerAnswerIds.has(message.id) ||
         retainedReplyIds.has(entry.id) ||
-        (terminalIds.has(message.id) &&
+        (replyIds.has(message.id) &&
           index < answeringFrom &&
           (answeringRunId === null || message.runId !== answeringRunId))
       );
@@ -1662,15 +1665,12 @@ function deriveTimelineTurnFolds(
   });
   return deriveTurnFolds({
     timelineEntries,
-    terminalAssistantMessageIds: deriveTerminalAssistantMessageIds(timelineEntries),
+    replyMessageIds: deriveReplyMessageIds(input.timelineEntries),
     latestRun: input.latestRun ?? null,
     unfoldedRunIds: new Set([...activeVisualResponseRunIds, ...failedRunIds]),
     runlessWorkActive: input.isWorking && input.runlessWorkActive === true,
     liveSubagentEntryIds: liveSubagentCardEntryIds(timelineEntries),
-    retainedAssistantReplyEntryIds: retainedAssistantReplyEntryIds(
-      timelineEntries,
-      input.timelineEntries,
-    ),
+    retainedAssistantReplyEntryIds: retainedAssistantReplyEntryIds(timelineEntries),
     resolve: m,
   });
 }
@@ -1735,10 +1735,7 @@ export function deriveMessagesTimelineRows(
     input.usageLimitRunId ?? null,
   );
   const liveSubagentEntryIds = liveSubagentCardEntryIds(timelineEntries);
-  const retainedAssistantReplyIds = retainedAssistantReplyEntryIds(
-    timelineEntries,
-    input.timelineEntries,
-  );
+  const retainedAssistantReplyIds = retainedAssistantReplyEntryIds(timelineEntries);
   const supersededFoldsByAnchorEntryId = deriveSupersededAttemptFolds(
     timelineEntries,
     failedRunIds,
@@ -1759,7 +1756,7 @@ export function deriveMessagesTimelineRows(
       ? new Map<string, TurnFold>()
       : deriveTurnFolds({
           timelineEntries: timelineEntries,
-          terminalAssistantMessageIds,
+          replyMessageIds: deriveReplyMessageIds(input.timelineEntries),
           latestRun: input.latestRun ?? null,
           unfoldedRunIds: new Set([...activeVisualResponseRunIds, ...failedRunIds]),
           runlessWorkActive,

@@ -2572,6 +2572,17 @@ describe("deriveMessagesTimelineRows", () => {
     const timelineEntries = [
       message("imported-prompt", "user", 0),
       message("imported-update", "assistant", 4),
+      {
+        id: "imported-command",
+        kind: "work" as const,
+        createdAt: at(5),
+        entry: {
+          id: "imported-command",
+          createdAt: at(5),
+          label: "Ran git",
+          tone: "tool" as const,
+        },
+      },
       message("imported-answer", "assistant", 8),
     ];
     const foldInput = { timelineEntries, latestRun: null, isWorking: false };
@@ -3601,8 +3612,8 @@ describe("v2 run and attempt history", () => {
     );
   });
 
-  describe("a reply written before suggest_next_steps", () => {
-    const runId = RunId.make("run-next-steps");
+  describe("a reply split by reasoning", () => {
+    const runId = RunId.make("run-split-reply");
     const at = (second: number) => `2026-01-01T00:00:${String(second).padStart(2, "0")}Z`;
     const message = (id: string, role: "user" | "assistant", second: number): TimelineEntry => ({
       id,
@@ -3621,8 +3632,7 @@ describe("v2 run and attempt history", () => {
     const work = (
       id: string,
       second: number,
-      itemType: "command_execution" | "dynamic_tool" | "reasoning",
-      toolName?: string,
+      itemType: "command_execution" | "reasoning",
     ): TimelineEntry => ({
       id,
       kind: "work",
@@ -3635,14 +3645,11 @@ describe("v2 run and attempt history", () => {
         tone: itemType === "reasoning" ? "thinking" : "tool",
         itemType,
         toolLifecycleStatus: "completed",
-        ...(toolName === undefined
-          ? {}
-          : { structuredPayload: { type: "dynamic_tool", toolName } as never }),
       },
     });
-    const visibleIds = (
-      toolName: string,
+    const rowsFor = (
       toolCallVisibility: "showAll" | "hideSuccessful" | "hideAll" | "zen",
+      workAfterReply = false,
     ) =>
       deriveMessagesTimelineRows({
         toolCallVisibility,
@@ -3651,7 +3658,7 @@ describe("v2 run and attempt history", () => {
           message("status", "assistant", 1),
           work("command", 2, "command_execution"),
           message("reply", "assistant", 3),
-          work("call", 4, "dynamic_tool", toolName),
+          ...(workAfterReply ? [work("more", 4, "command_execution")] : []),
           work("thinking", 5, "reasoning"),
           message("closing", "assistant", 6),
         ],
@@ -3659,23 +3666,45 @@ describe("v2 run and attempt history", () => {
         isWorking: false,
         turnDiffSummaries: [],
         supportsConversationRollback: false,
-      }).map((row) => row.id);
+      });
+    const visibleIds = (
+      toolCallVisibility: "showAll" | "hideSuccessful" | "hideAll" | "zen",
+      workAfterReply = false,
+    ) => rowsFor(toolCallVisibility, workAfterReply).map((row) => row.id);
 
     it.each(["showAll", "hideSuccessful", "hideAll", "zen"] as const)(
-      "keeps the reply beside the closing line (%s)",
+      "keeps every message after the last work (%s)",
       (visibility) => {
-        for (const toolName of ["mcp__t3-code__suggest_next_steps", "t3-code.suggest_next_steps"]) {
-          const ids = visibleIds(toolName, visibility);
-          expect(ids).toContain("reply");
-          expect(ids).toContain("closing");
-          expect(ids).not.toContain("status");
-        }
+        const ids = visibleIds(visibility);
+        expect(ids).toContain("reply");
+        expect(ids).toContain("closing");
+        expect(ids).not.toContain("status");
+        const withMeta = rowsFor(visibility).flatMap((row) =>
+          row.kind === "message" && row.showAssistantMeta ? [row.id] : [],
+        );
+        expect(withMeta).toEqual(["closing"]);
       },
     );
 
-    it("still folds a reply followed by other work", () => {
-      const ids = visibleIds("mcp__t3-code__room_read", "showAll");
+    it("still folds a message followed by work", () => {
+      const ids = visibleIds("showAll", true);
       expect(ids).not.toContain("reply");
+      expect(ids).toContain("closing");
+    });
+
+    it("folds a commentary note right before the answer", () => {
+      const note = {
+        ...message("note", "assistant", 3),
+        projectedItem: { item: { type: "assistant_message", phase: "commentary" } } as never,
+      };
+      const ids = deriveMessagesTimelineRows({
+        timelineEntries: [message("prompt", "user", 0), note, message("closing", "assistant", 6)],
+        latestRun: { runId, status: "completed", startedAt: at(0), completedAt: at(6) },
+        isWorking: false,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+      }).map((row) => row.id);
+      expect(ids).not.toContain("note");
       expect(ids).toContain("closing");
     });
   });
@@ -4678,8 +4707,8 @@ describe("linked timeline resources", () => {
     const timelineEntries = [
       message("intro", "assistant", 0),
       message("steer", "user", 1),
+      message("after-steer", "assistant", 2),
       event("created", "thread_created"),
-      message("after-steer", "assistant", 3),
       message("final", "assistant", 4),
     ];
     const segmentKey = RunId.make(`${runId}:steer:steer`);
@@ -4694,8 +4723,8 @@ describe("linked timeline resources", () => {
       `turn-fold:${runId}`,
       "steer",
       `turn-fold:${segmentKey}`,
-      "created",
       "after-steer",
+      "created",
       "final",
       "summary:created",
       "assistant-meta:final",

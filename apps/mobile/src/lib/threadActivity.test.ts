@@ -946,6 +946,7 @@ describe("buildThreadFeed", () => {
       id: TurnItemId.make("item-middle"),
       messageId: MessageId.make("message-middle"),
       text: "Needle found in the build config.",
+      phase: "commentary" as const,
     };
     const items = [userMessage(), command(), middle, assistantMessage()];
     for (const runless of [false, true]) {
@@ -982,6 +983,7 @@ describe("buildThreadFeed", () => {
       id: TurnItemId.make("item-middle"),
       messageId: MessageId.make("message-middle"),
       text: "The configuration is valid; checking the build next.",
+      phase: "commentary" as const,
     };
     const feed = buildThreadFeed([
       projected(userMessage(), 0),
@@ -1049,7 +1051,7 @@ describe("buildThreadFeed", () => {
   });
 
   // regression: #21393 show plans and fold settled progress notes
-  it("folds progress even when a response has no tool calls", () => {
+  it("folds commentary even when a response has no tool calls", () => {
     const feed = buildThreadFeed([
       projected(userMessage(), 0),
       projected(
@@ -1058,6 +1060,7 @@ describe("buildThreadFeed", () => {
           id: TurnItemId.make("item-opening"),
           messageId: MessageId.make("message-opening"),
           text: "The result is ready.",
+          phase: "commentary",
         },
         1,
       ),
@@ -1084,6 +1087,7 @@ describe("buildThreadFeed", () => {
       ...assistantMessage("2026-06-20T00:00:07.000Z"),
       id: TurnItemId.make("item-progress"),
       messageId: MessageId.make("message-progress"),
+      phase: "commentary" as const,
     };
     const feed = buildThreadFeed(
       [

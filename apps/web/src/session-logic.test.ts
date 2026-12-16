@@ -1425,6 +1425,26 @@ describe("native provider presentation in the v2 timeline", () => {
     expect(next.entries).toMatchObject([{ kind: "message", message: { text: "Final answer" } }]);
   });
 
+  it("leaves next steps offers to the card, so they don't split the reply", () => {
+    const offer = (toolName: string): OrchestrationV2TurnItem => ({
+      ...base,
+      id: TurnItemId.make(toolName),
+      type: "dynamic_tool",
+      toolName,
+      input: { steps: [{ prompt: "Ship it" }] },
+      output: null,
+    });
+    const entries = deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems: [
+        visible(offer("mcp__t3-code__suggest_next_steps")),
+        visible(offer("t3-code.suggest_next_steps")),
+        visible(offer("mcp__t3-code__room_read")),
+      ],
+      optimisticMessages: [],
+    });
+    expect(entries.map((entry) => entry.id)).toEqual(["mcp__t3-code__room_read"]);
+  });
+
   it.each([
     { outputIndicatesFailure: true },
     { exitCode: 2 },
