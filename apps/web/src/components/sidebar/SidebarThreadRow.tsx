@@ -261,6 +261,9 @@ function terminalProcessLabel(count: number, resolve: MessageResolver): string {
 // The compact provider's instance badge hangs 0.1875rem past the icon's right and bottom edges.
 // A clipped line ending in it keeps that much room past its right edge without moving its items.
 const LINE_BADGE_ROOM_CLASS_NAME = "-mr-0.75 pr-0.75";
+// Badges from a folded line stay beside the title while it keeps this much room, then wrap under it.
+const JOINED_BADGES_WRAP_CLASS_NAME =
+  "flex-wrap gap-y-0.5 [&>[data-sidebar-title]]:min-w-[min(8rem,50%)]";
 
 /**
  * The thread's own providers (handed-off ones greyed), then those of its subagents and delegated
@@ -1438,6 +1441,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               ),
       )}
       dir={textDirection(thread.title)}
+      data-sidebar-title
     >
       {thread.title}
       {isRegeneratingTitle ? (
@@ -1895,12 +1899,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         token.id !== "title" &&
         token.id !== "time",
     );
+  const middleLine = inFolderVariant
+    ? withoutFolderItems(props.layout[titleLine])
+    : props.layout.middle;
   const resolvedLines = resolveSidebarRowLines(
     inFolderVariant
       ? {
           lines: {
             top: [],
-            middle: withoutFolderItems(props.layout[titleLine]),
+            middle: middleLine,
             bottom: withoutStraySpacers(
               (["top", "middle", "bottom"] as const)
                 .filter((line) => line !== titleLine)
@@ -1946,7 +1953,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       {renderLine("bottom", tokensFor("bottom"))}
     </div>
   );
-  const titleLineItems = renderLine("middle", tokensFor("middle"));
+  const joinedBadgeTokens = tokensFor("middle").filter((token) => !middleLine.includes(token));
+  const titleLineItems = renderLine(
+    "middle",
+    tokensFor("middle").filter((token) => !joinedBadgeTokens.includes(token)),
+  );
+  const joinedBadgeItems = renderLine("middle", joinedBadgeTokens);
+  const badgesJoinTitle = joinedBadgeItems.length > 0;
+  // One group, so the badges wrap together and sit right-aligned on the line they land on.
+  const joinedBadges = badgesJoinTitle ? (
+    <span
+      className={cn("ml-auto flex shrink-0 items-center", inFolderVariant ? "gap-2.5" : "gap-1.5")}
+    >
+      {joinedBadgeItems}
+    </span>
+  ) : null;
   // Matches the rendered height so content-visibility reserves the right space before a row paints.
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
   // Summed in px at the 16px default, then set in rem so the card grows with the interface font
@@ -1961,6 +1982,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
+    const badgesWrap = multiline && badgesJoinTitle;
     return (
       <li
         data-thread-item={threadKey}
@@ -2008,7 +2030,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {/* `contents` keeps one-line rows a single flex row. */}
-          <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+          <div
+            className={
+              multiline
+                ? cn(
+                    "flex min-w-0 gap-2.5",
+                    badgesWrap ? "min-h-6 items-start" : "h-6 items-center",
+                  )
+                : "contents"
+            }
+          >
             {inFolder ? null : (
               <span
                 className={cn(
@@ -2022,26 +2053,40 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {draftIndicator}
-            {subtreeToggle(inFolder)}
-            {title}
-            {multiline ? (
-              <>
-                {titleLineItems}
-                {!shows("agents") ? subtreeCounts : null}
-              </>
-            ) : (
-              subtreeCounts
-            )}
-            {pinIndicator}
-            {hostPressureIcon}
-            {multiline || !shows("terminals") ? null : terminalStatusIcon}
-            {multiline || !shows("issues") ? null : issueBadge}
-            {isRegeneratingTitle ? (
-              <span role="status" className="sr-only">
-                <T>Regenerating title</T>
-              </span>
-            ) : null}
+            {/* Its own line box only when joined badges may wrap, so they wrap under the title and
+                not under the time. */}
+            <div
+              className={
+                badgesWrap
+                  ? cn(
+                      "flex min-w-0 flex-1 items-center gap-x-2.5 py-0.5",
+                      JOINED_BADGES_WRAP_CLASS_NAME,
+                    )
+                  : "contents"
+              }
+            >
+              {draftIndicator}
+              {subtreeToggle(inFolder)}
+              {title}
+              {multiline ? (
+                <>
+                  {titleLineItems}
+                  {!shows("agents") ? subtreeCounts : null}
+                </>
+              ) : (
+                subtreeCounts
+              )}
+              {pinIndicator}
+              {hostPressureIcon}
+              {multiline || !shows("terminals") ? null : terminalStatusIcon}
+              {multiline || !shows("issues") ? null : issueBadge}
+              {isRegeneratingTitle ? (
+                <span role="status" className="sr-only">
+                  <T>Regenerating title</T>
+                </span>
+              ) : null}
+              {multiline ? joinedBadges : null}
+            </div>
             {sortable?.isDragging ? (
               dragDestination
             ) : (
@@ -2301,7 +2346,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <div
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
-            titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
+            titleGrows || badgesJoinTitle
+              ? "min-h-(--sidebar-card-height)"
+              : "h-(--sidebar-card-height)",
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
         >
@@ -2448,14 +2495,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               className={cn(
                 "mt-1 flex min-w-0 gap-1.5 overflow-hidden",
                 LINE_BADGE_ROOM_CLASS_NAME,
+                badgesJoinTitle && JOINED_BADGES_WRAP_CLASS_NAME,
                 titleWraps && titleLine === "middle"
                   ? titleGrows
                     ? "min-h-5 items-start"
-                    : "h-10 items-start"
-                  : "h-5 items-center",
+                    : badgesJoinTitle
+                      ? "min-h-10 items-start"
+                      : "h-10 items-start"
+                  : badgesJoinTitle
+                    ? "min-h-5 items-center"
+                    : "h-5 items-center",
               )}
             >
               {titleLineItems}
+              {joinedBadges}
             </div>
           )}
           {metaLine}

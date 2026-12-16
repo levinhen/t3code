@@ -22,21 +22,27 @@ describe("thread row lines", () => {
   const layout = resolveSidebarRowLayout({
     top: ["projectIcon", "projectName", "spacer"],
     middle: ["title"],
-    bottom: ["branch", "spacer", "agents"],
+    bottom: ["branch", "spacer", "pullRequest", "agents"],
   });
   const resolve = (hasBranch: boolean, keepLines: ReadonlyArray<"middle" | "bottom"> = []) =>
     resolveSidebarRowLines({
       lines: layout,
       titleLine: "middle",
       keepLines,
-      hasContent: (token) => token.id === "title" || (token.id === "branch" && hasBranch),
+      hasContent: (token) =>
+        token.id === "title" || token.id === "pullRequest" || (token.id === "branch" && hasBranch),
     });
 
-  it("folds a line with only agents and spacers, and moves its agents to the title's line", () => {
+  it("folds a line with only badges and spacers, and moves its badges to the title's line", () => {
     const lines = resolve(false);
     expect(lines.bottom).toBeNull();
-    expect(ids(lines.middle)).toEqual(["title", "agents"]);
-    expect(ids(resolve(true).bottom)?.slice(0, 3)).toEqual(["branch", "spacer", "agents"]);
+    expect(ids(lines.middle)?.slice(0, 3)).toEqual(["title", "pullRequest", "agents"]);
+    expect(ids(resolve(true).bottom)?.slice(0, 4)).toEqual([
+      "branch",
+      "spacer",
+      "pullRequest",
+      "agents",
+    ]);
   });
 
   it("keeps a kept line with items, a spacer included, but never one with nothing on it", () => {

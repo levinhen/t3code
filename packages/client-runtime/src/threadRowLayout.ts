@@ -291,9 +291,26 @@ export function withoutSidebarRowItem(
 
 export type SidebarRowVisibleLine = Exclude<SidebarRowLine, "hidden">;
 
+/** Small icon items that can ride on the title's line instead of taking a line of their own. */
+function isSidebarRowBadge(token: SidebarRowToken): boolean {
+  switch (token.id) {
+    case "agents":
+    case "terminals":
+    case "subagents":
+    case "pullRequest":
+    case "issues":
+      return true;
+    case "environment":
+    case "branch":
+      return token.form === "compact";
+    default:
+      return false;
+  }
+}
+
 /**
  * What each line of a thread row holds, or null when it folds away. A line with nothing but
- * agents and spacers folds, and its agents join the title's line. A kept line holds its place
+ * badges and spacers folds, and its badges join the title's line. A kept line holds its place
  * unless it has no items at all, which would only add an empty row to every card. A spacer counts:
  * a line holding only a spacer is a blank line someone asked for.
  */
@@ -312,19 +329,17 @@ export function resolveSidebarRowLines(input: {
       line !== input.titleLine &&
       !kept &&
       !tokens.some(
-        (token) => token.id !== "agents" && token.id !== "spacer" && input.hasContent(token),
+        (token) => !isSidebarRowBadge(token) && token.id !== "spacer" && input.hasContent(token),
       )
     );
   };
   const folded = (["middle", "bottom"] as const).filter(folds);
-  const foldedAgents = folded.flatMap((line) =>
-    input.lines[line].filter((token) => token.id === "agents"),
-  );
+  const foldedBadges = folded.flatMap((line) => input.lines[line].filter(isSidebarRowBadge));
   const resolve = (line: SidebarRowVisibleLine) =>
     folded.includes(line as SidebarRowCollapsibleLine)
       ? null
       : line === input.titleLine
-        ? [...input.lines[line], ...foldedAgents]
+        ? [...input.lines[line], ...foldedBadges]
         : input.lines[line];
   return { top: resolve("top"), middle: resolve("middle"), bottom: resolve("bottom") };
 }

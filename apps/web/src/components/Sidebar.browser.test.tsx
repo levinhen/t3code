@@ -1659,6 +1659,7 @@ describe("sidebar thread card layout", () => {
       heights: [40, 58, 58, 58, 58],
     },
     {
+      // Badges too wide to sit beside the title wrap under it; the hint stays at one line.
       name: "compact forms",
       layout: {
         top: ["projectIcon", "projectName", "branch:compact", "spacer", "time"],
@@ -1666,6 +1667,7 @@ describe("sidebar thread card layout", () => {
         bottom: ["terminals", "pullRequest", "issues", "spacer", "agents"],
       },
       heights: [64, 64, 82, 64, 64],
+      reserved: [64, 64, 64, 64, 64],
     },
     {
       name: "spacers in odd places",
@@ -1690,6 +1692,19 @@ describe("sidebar thread card layout", () => {
       name: "one machine, default layout",
       layout: {},
       heights: [64, 64, 82, 64, 64],
+      reserved: [64, 64, 64, 64, 64],
+      knownMachines: 1,
+    },
+    {
+      // A pull request that fits beside the title stays on its line.
+      name: "one machine, only the pull request under the title",
+      layout: {
+        top: ["projectIcon", "projectName", "spacer", "time"],
+        middle: ["title"],
+        bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
+        hidden: ["branch", "terminals", "subagents", "issues"],
+      },
+      heights: [64, 64, 64, 64, 64],
       knownMachines: 1,
     },
     // Threads on two machines show the environment; the long thread lives on the second one.
