@@ -10,11 +10,12 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 ### Start without a project
 
-Threads don't require a project. Pick **No project** (or press `mod+alt+n` on web/desktop) to start a scratch thread in `~/.t3/scratch/<date>-<slug>-<id>`.
+Threads don't require a project. Pick **No project** (or press `mod+alt+n` on web/desktop) to start a scratch thread in `~/.t3/scratch`. All scratch threads share that folder, so the agents' own apps (Codex, Claude Code) list one folder for them instead of one per thread.
 
-- Deleting a scratch thread leaves its folder on disk.
+- Files from different scratch threads sit side by side; ask the agent to use a subfolder when a task makes many files.
+- Deleting a scratch thread leaves its files on disk.
 - Git branch, worktree, and diff controls are hidden (and scratch threads are unavailable if your T3 data directory itself is inside a Git repo).
-- Choose **Turn into project** from the thread menu to promote the folder into a real project in place, then **Initialize Git** if needed.
+- Older scratch threads that have their own folder (`~/.t3/scratch/<date>-<slug>-<id>`) keep it. Choose **Turn into project** from such a thread's menu to promote the folder into a real project in place, then **Initialize Git** if needed.
 
 ### Start in the background and multi-model runs
 

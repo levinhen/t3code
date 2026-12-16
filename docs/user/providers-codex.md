@@ -17,6 +17,10 @@ Run `codex login` on the environment's machine, then add a Codex instance in **S
 
 If provider status checks time out on a slower machine, set `T3CODE_CODEX_PROBE_TIMEOUT_MS=60000` in the server environment and restart. See [Provider check timeouts](./install.md#provider-check-timeouts).
 
+## In the Codex app
+
+Codex threads T3 Code runs also appear in the Codex app. Worktree threads go under the Codex project that holds their repository, rather than each worktree folder getting its own entry. No project threads all share `~/.t3/scratch`; to keep them together in the Codex app, add that folder as a project there. T3 Code never creates Codex projects. A thread you move to another project in the Codex app may move back the next time T3 Code resumes it.
+
 ## Use multiple accounts
 
 Add another ChatGPT account in **Settings → Providers**, or configure multiple CLI logins with a **shadow home** so work and personal accounts can continue the same threads:
