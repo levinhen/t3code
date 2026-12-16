@@ -1542,6 +1542,61 @@ describe("buildThreadFeed", () => {
       ),
     ).toEqual(["message", "run-fold", "message"]);
   });
+  it("keeps a reply written before suggest_next_steps beside the closing line", () => {
+    const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
+    const say = (name: string, second: number): OrchestrationV2TurnItem => ({
+      ...base(name, at(second), second),
+      type: "assistant_message",
+      messageId: MessageId.make(name),
+      text: name,
+      streaming: false,
+    });
+    const call = (toolName: string): OrchestrationV2TurnItem => ({
+      ...base("call", at(4), 4),
+      type: "dynamic_tool",
+      toolName,
+      input: {},
+      output: null,
+    });
+    const thinking: OrchestrationV2TurnItem = {
+      ...base("thinking", at(5), 5),
+      type: "reasoning",
+      text: "Thinking",
+      streaming: false,
+    };
+    const messageIds = (
+      toolName: string,
+      toolCallVisibility: "showAll" | "hideSuccessful" | "hideAll" | "zen",
+    ) =>
+      deriveThreadFeedPresentation(
+        buildThreadFeed(
+          [
+            userMessage(at(0)),
+            say("status", 1),
+            { ...command(at(2)), ordinal: 2 },
+            say("reply", 3),
+            call(toolName),
+            thinking,
+            say("closing", 6),
+          ].map((item, index) => projected(item, index)),
+        ),
+        null,
+        new Set(),
+        new Set(),
+        null,
+        false,
+        undefined,
+        { toolCallVisibility, revealedMessageId: null },
+      ).flatMap((row) => (row.type === "message" ? [row.message.id] : []));
+
+    for (const visibility of ["showAll", "hideSuccessful", "hideAll", "zen"] as const) {
+      for (const toolName of ["mcp__t3-code__suggest_next_steps", "t3-code.suggest_next_steps"]) {
+        expect(messageIds(toolName, visibility)).toEqual(["message-user", "reply", "closing"]);
+      }
+    }
+    expect(messageIds("mcp__t3-code__room_read", "showAll")).toEqual(["message-user", "closing"]);
+  });
+
   it("hides tool calls or everything but the final answer", () => {
     const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
     const say = (name: string, second: number, user = false, steer = false) => ({

@@ -3601,6 +3601,85 @@ describe("v2 run and attempt history", () => {
     );
   });
 
+  describe("a reply written before suggest_next_steps", () => {
+    const runId = RunId.make("run-next-steps");
+    const at = (second: number) => `2026-01-01T00:00:${String(second).padStart(2, "0")}Z`;
+    const message = (id: string, role: "user" | "assistant", second: number): TimelineEntry => ({
+      id,
+      kind: "message",
+      createdAt: at(second),
+      message: {
+        id: MessageId.make(id),
+        role,
+        text: `${id} text`,
+        runId,
+        createdAt: at(second),
+        updatedAt: at(second),
+        streaming: false,
+      },
+    });
+    const work = (
+      id: string,
+      second: number,
+      itemType: "command_execution" | "dynamic_tool" | "reasoning",
+      toolName?: string,
+    ): TimelineEntry => ({
+      id,
+      kind: "work",
+      createdAt: at(second),
+      entry: {
+        id,
+        createdAt: at(second),
+        runId,
+        label: id,
+        tone: itemType === "reasoning" ? "thinking" : "tool",
+        itemType,
+        toolLifecycleStatus: "completed",
+        ...(toolName === undefined
+          ? {}
+          : { structuredPayload: { type: "dynamic_tool", toolName } as never }),
+      },
+    });
+    const visibleIds = (
+      toolName: string,
+      toolCallVisibility: "showAll" | "hideSuccessful" | "hideAll" | "zen",
+    ) =>
+      deriveMessagesTimelineRows({
+        toolCallVisibility,
+        timelineEntries: [
+          message("prompt", "user", 0),
+          message("status", "assistant", 1),
+          work("command", 2, "command_execution"),
+          message("reply", "assistant", 3),
+          work("call", 4, "dynamic_tool", toolName),
+          work("thinking", 5, "reasoning"),
+          message("closing", "assistant", 6),
+        ],
+        latestRun: { runId, status: "completed", startedAt: at(0), completedAt: at(6) },
+        isWorking: false,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+      }).map((row) => row.id);
+
+    it.each(["showAll", "hideSuccessful", "hideAll", "zen"] as const)(
+      "keeps the reply beside the closing line (%s)",
+      (visibility) => {
+        for (const toolName of ["mcp__t3-code__suggest_next_steps", "t3-code.suggest_next_steps"]) {
+          const ids = visibleIds(toolName, visibility);
+          expect(ids).toContain("reply");
+          expect(ids).toContain("closing");
+          expect(ids).not.toContain("status");
+        }
+      },
+    );
+
+    it("still folds a reply followed by other work", () => {
+      const ids = visibleIds("mcp__t3-code__room_read", "showAll");
+      expect(ids).not.toContain("reply");
+      expect(ids).toContain("closing");
+    });
+  });
+
   it("hides the interruption request while keeping intervening work and the result", () => {
     const runId = "turn-1" as never;
     const interruptEvent = (type: "run_interrupt_request" | "run_interrupt_result") => ({

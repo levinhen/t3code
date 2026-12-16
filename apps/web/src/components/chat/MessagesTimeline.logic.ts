@@ -69,7 +69,7 @@ import {
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/shell";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
-import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
+import { isT3McpTool, resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { mcpAppReferencesEqual, type McpAppReference } from "@t3tools/shared/mcpApp";
@@ -811,11 +811,42 @@ interface SupersededAttemptFold {
   readonly hiddenEntryIds: ReadonlySet<string>;
 }
 
+function offersNextSteps(entry: TimelineEntry): boolean {
+  if (entry.kind !== "work") return false;
+  const item = entry.entry.projectedItem?.item ?? entry.entry.structuredPayload;
+  return item?.type === "dynamic_tool" && isT3McpTool(item.toolName, "suggest_next_steps");
+}
+
+/**
+ * Claude often writes its reply, calls `suggest_next_steps`, then adds a closing line. The reply
+ * stays with that line. Pass unfiltered entries: tool visibility can drop the call.
+ */
+function repliesBeforeNextSteps(entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> {
+  const ids = new Set<string>();
+  const terminalIds = deriveTerminalAssistantMessageIds(entries);
+  for (const [index, entry] of entries.entries()) {
+    if (entry.kind !== "message" || !terminalIds.has(entry.message.id)) continue;
+    let offered = false;
+    for (let back = index - 1; back >= 0; back -= 1) {
+      const before = entries[back]!;
+      if (before.kind === "work" && before.entry.itemType === "reasoning") continue;
+      if (offersNextSteps(before)) {
+        offered = true;
+        continue;
+      }
+      if (!offered || before.kind !== "message" || before.message.role !== "assistant") break;
+      ids.add(before.id);
+    }
+  }
+  return ids;
+}
+
 // Only an explicit final phase proves a reply cut short by steering was an answer.
 function retainedAssistantReplyEntryIds(
   timelineEntries: ReadonlyArray<TimelineEntry>,
+  unfilteredEntries: ReadonlyArray<TimelineEntry> = timelineEntries,
 ): ReadonlySet<string> {
-  const replyEntryIds = new Set<string>();
+  const replyEntryIds = new Set(repliesBeforeNextSteps(unfilteredEntries));
   const lastOutputByAttemptId = new Map<RunAttemptId, TimelineEntry>();
   for (const entry of timelineEntries) {
     if (
@@ -1636,7 +1667,10 @@ function deriveTimelineTurnFolds(
     unfoldedRunIds: new Set([...activeVisualResponseRunIds, ...failedRunIds]),
     runlessWorkActive: input.isWorking && input.runlessWorkActive === true,
     liveSubagentEntryIds: liveSubagentCardEntryIds(timelineEntries),
-    retainedAssistantReplyEntryIds: retainedAssistantReplyEntryIds(timelineEntries),
+    retainedAssistantReplyEntryIds: retainedAssistantReplyEntryIds(
+      timelineEntries,
+      input.timelineEntries,
+    ),
     resolve: m,
   });
 }
@@ -1701,7 +1735,10 @@ export function deriveMessagesTimelineRows(
     input.usageLimitRunId ?? null,
   );
   const liveSubagentEntryIds = liveSubagentCardEntryIds(timelineEntries);
-  const retainedAssistantReplyIds = retainedAssistantReplyEntryIds(timelineEntries);
+  const retainedAssistantReplyIds = retainedAssistantReplyEntryIds(
+    timelineEntries,
+    input.timelineEntries,
+  );
   const supersededFoldsByAnchorEntryId = deriveSupersededAttemptFolds(
     timelineEntries,
     failedRunIds,

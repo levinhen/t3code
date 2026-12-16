@@ -43,6 +43,7 @@ import {
 } from "@t3tools/client-runtime/work-log/presentation";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
+  isT3McpTool,
   resolveT3McpToolDefinition,
   type T3McpToolLogo,
   type T3McpToolPresentation,
@@ -1247,8 +1248,54 @@ function feedEntryFoldRunId(entry: ThreadFeedEntry, runlessKey: RunId | null): R
     : null;
 }
 
-function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<MessageId> {
+function offersNextSteps(activity: ThreadFeedActivity): boolean {
+  const item = activity.projectedItem.item;
+  return item.type === "dynamic_tool" && isT3McpTool(item.toolName, "suggest_next_steps");
+}
+
+/**
+ * Claude often writes its reply, calls `suggest_next_steps`, then adds a closing line. The reply
+ * stays with that line. Pass the unfiltered feed: tool visibility can drop the call.
+ */
+function repliesBeforeNextSteps(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  start: number,
+): ReadonlySet<MessageId> {
   const ids = new Set<MessageId>();
+  const closedRunIds = new Set<RunId>();
+  for (let index = feed.length - 1; index >= start; index -= 1) {
+    const closing = feed[index]!;
+    if (closing.type !== "message" || closing.message.role !== "assistant") continue;
+    const runId = closing.message.runId;
+    if (runId == null || closedRunIds.has(runId)) continue;
+    closedRunIds.add(runId);
+    let offered = false;
+    for (let back = index - 1; back >= start; back -= 1) {
+      const before = feed[back]!;
+      if (before.type === "activity-group") {
+        const { activities } = before;
+        if (
+          !activities.every(
+            (activity) => activity.workEntry.itemType === "reasoning" || offersNextSteps(activity),
+          )
+        ) {
+          break;
+        }
+        offered ||= activities.some(offersNextSteps);
+        continue;
+      }
+      if (!offered || before.type !== "message" || before.message.role !== "assistant") break;
+      ids.add(before.message.id);
+    }
+  }
+  return ids;
+}
+
+function finalAnswerIds(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  nextStepsReplyIds: ReadonlySet<MessageId>,
+): ReadonlySet<MessageId> {
+  const ids = new Set(nextStepsReplyIds);
   for (const entry of feed) {
     if (
       entry.type === "message" &&
@@ -1264,13 +1311,14 @@ function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<Messa
 
 function deriveThreadFeedRunFolds(
   feed: ReadonlyArray<ThreadFeedEntry>,
+  nextStepsReplyIds: ReadonlySet<MessageId>,
   latestRun: ThreadFeedLatestRun | null,
   runlessWorkActive: boolean,
   feedFailedRunIds: ReadonlySet<RunId>,
   resolve: MessageResolver,
 ): ReadonlyMap<string, ThreadFeedRunFold> {
   const terminalAssistantMessageIdByRun = new Map<RunId, string>();
-  const retainedAnswerIds = finalAnswerIds(feed);
+  const retainedAnswerIds = finalAnswerIds(feed, nextStepsReplyIds);
   const interruptedRunIds = new Set<RunId>();
   const failedRunIds = new Set(feedFailedRunIds);
   const promptIndexByRunId = new Map<RunId, number>();
@@ -1695,7 +1743,7 @@ function zenAnswerMessageIds(
 ): ReadonlySet<MessageId> {
   const replies: Array<{ readonly message: ThreadFeedMessage; readonly index: number }> = [];
   const lastReplyByResponse = new Map<string, MessageId>();
-  const keptAnswers = new Set(finalAnswerIds(feed));
+  const keptAnswers = new Set(finalAnswerIds(feed, repliesBeforeNextSteps(feed, start)));
   let userMessages = 0;
   let awaitingReply = false;
   let candidate: MessageId | null = null;
@@ -1882,6 +1930,7 @@ export function deriveThreadFeedPresentation(
     ? new Map<string, ThreadFeedRunFold>()
     : deriveThreadFeedRunFolds(
         sourceFeed,
+        repliesBeforeNextSteps(feed, start),
         latestRun,
         isWorking && runlessWorkActive,
         failedRunIds,

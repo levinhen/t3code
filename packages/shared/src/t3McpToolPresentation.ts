@@ -522,6 +522,11 @@ export function resolveT3McpToolId(toolName: string | null | undefined): string 
   return name !== null && Object.hasOwn(T3_MCP_TOOLS, name) ? name : null;
 }
 
+/** Also matches T3 tools without a display entry, such as `suggest_next_steps`. */
+export function isT3McpTool(toolName: string | null | undefined, tool: string): boolean {
+  return toolName != null && resolveT3McpToolName(toolName) === tool;
+}
+
 type SummaryInput = Readonly<Record<string, unknown>>;
 
 const asSummaryInput = (input: unknown): SummaryInput | undefined =>
