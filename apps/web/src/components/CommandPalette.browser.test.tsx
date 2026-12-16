@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -10,6 +11,7 @@ import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project, Thread } from "../types";
+import { publishSideChatLauncher, type SideChatLauncher } from "./chat/sideChatLauncher";
 import { CommandPalette } from "./CommandPalette";
 
 const entities = vi.hoisted(() => ({
@@ -288,6 +290,38 @@ describe("CommandPalette open intents", () => {
         projectId: open.id,
       }),
     );
+  });
+
+  it("offers a side chat for the thread on screen, disabled with the reason it can't start yet", async () => {
+    const thread = makeThreadFixture({ title: "Current thread" });
+    setup({ activeThread: thread });
+    const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+    const open = vi.fn();
+    const publish = (launcher: SideChatLauncher) => ({
+      [Symbol.dispose]: publishSideChatLauncher(launcher),
+    });
+    const reason = "Side chats start after the first message.";
+    using _waiting = publish({ threadRef, disabledReason: reason, open });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    openCommandPalette({ query: "side chat" });
+    await expect.element(page.getByText(reason)).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: /New side chat/ }))
+      .not.toBeInTheDocument();
+
+    using _otherThread = await act(() =>
+      publish({
+        threadRef: scopeThreadRef(thread.environmentId, ThreadId.make("other-thread")),
+        disabledReason: null,
+        open,
+      }),
+    );
+    await expect.element(page.getByText("New side chat")).not.toBeInTheDocument();
+
+    using _ready = await act(() => publish({ threadRef, disabledReason: null, open }));
+    await page.getByRole("option", { name: /New side chat/ }).click();
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
   });
 
   it("numbers filtered New thread in... rows from 1 and jumps to them", async () => {

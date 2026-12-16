@@ -76,6 +76,7 @@ import {
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
+  MessagesSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
@@ -91,6 +92,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
+import { useSideChatLauncher } from "./chat/sideChatLauncher";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
 import {
@@ -851,6 +853,7 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadPreviewOpen = useRightPanelStore(
     (state) => selectActiveRightPanel(state.byThreadKey, previewPanelThreadRef) === "preview",
   );
+  const sideChatLauncher = useSideChatLauncher(previewPanelThreadRef);
   const supportsThreadFind =
     environments.find((environment) => environment.environmentId === activeThread?.environmentId)
       ?.serverConfig?.threadFind === true;
@@ -1574,6 +1577,19 @@ function OpenCommandPaletteDialog(props: {
       run: async () => {
         openThreadFind(activeThreadKey);
       },
+    });
+  }
+
+  if (sideChatLauncher !== null) {
+    const { disabledReason, open } = sideChatLauncher;
+    actionItems.push({
+      kind: "action",
+      value: "action:new-side-chat",
+      searchTerms: ["side chat", "side", "btw", "aside", "question"],
+      title: gt`New side chat`,
+      icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
+      ...(disabledReason === null ? {} : { description: disabledReason, disabled: true }),
+      run: async () => open(),
     });
   }
 
