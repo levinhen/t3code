@@ -53,6 +53,10 @@ backup_database() {
   sqlite3 "$tmp" "PRAGMA journal_mode=DELETE;" >/dev/null
   rm -f "$tmp-wal" "$tmp-shm"
   mv "$tmp" "$backup_dir/statev2-before-fork-$1.sqlite"
+  # Each install copies the whole database, so keep only the newest few; the daily job covers older days.
+  ls -t "$backup_dir"/statev2-before-fork-*.sqlite | tail -n +6 | while IFS= read -r old; do
+    rm -f "$old"
+  done
 }
 
 swap_bundle() {
