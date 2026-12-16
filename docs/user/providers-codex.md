@@ -19,7 +19,7 @@ If provider status checks time out on a slower machine, set `T3CODE_CODEX_PROBE_
 
 ## In the Codex app
 
-Codex threads T3 Code runs also appear in the Codex app. Worktree threads go under the Codex project that holds their repository, rather than each worktree folder getting its own entry. No project threads all share `~/.t3/scratch`; to keep them together in the Codex app, add that folder as a project there. T3 Code never creates Codex projects. A thread you move to another project in the Codex app may move back the next time T3 Code resumes it.
+Codex threads T3 Code runs also appear in the Codex app. Worktree threads go under the Codex project that holds their repository, rather than each worktree folder getting its own entry. No project threads each have a folder inside `~/.t3/scratch`; to keep them together in the Codex app, add `~/.t3/scratch` as a project there. T3 Code never creates Codex projects. A thread you move to another project in the Codex app may move back the next time T3 Code resumes it.
 
 ## Use multiple accounts
 

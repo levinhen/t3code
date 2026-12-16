@@ -51,8 +51,7 @@ it.effect("puts worktree and No project threads in the Codex project holding the
         cwd,
       });
     yield* assign("worktree-thread", worktree);
-    yield* assign("scratch-thread", `${baseDir}/scratch`);
-    yield* assign("legacy-scratch-thread", `${baseDir}/scratch/2026-12-07-e562e839`);
+    yield* assign("scratch-thread", `${baseDir}/scratch/2026-12-07-e562e839`);
     const requestsBeforePlainFolder = codex.methods.length;
     yield* assign("plain-folder-thread", `${tmp}/elsewhere`);
 
@@ -60,7 +59,6 @@ it.effect("puts worktree and No project threads in the Codex project holding the
     assert.deepEqual(codex.assigned, [
       ["worktree-thread", "code"],
       ["scratch-thread", "scratch"],
-      ["legacy-scratch-thread", "scratch"],
     ]);
 
     const withoutProjects = fakeCodex([]);
@@ -69,7 +67,7 @@ it.effect("puts worktree and No project threads in the Codex project holding the
       fileSystem,
       baseDir,
       nativeThreadId: "unfiled-scratch-thread",
-      cwd: `${baseDir}/scratch`,
+      cwd: `${baseDir}/scratch/2026-12-07-e562e839`,
     });
     assert.deepEqual(withoutProjects.methods, ["project/list"]);
   }).pipe(Effect.provide(NodeServices.layer)),

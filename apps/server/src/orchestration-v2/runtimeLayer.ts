@@ -26,7 +26,6 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as WorktreePrewarm from "../project/WorktreePrewarm.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
-import { shareScratchFolder } from "../project/sharedScratchFolder.ts";
 import * as ProjectNotes from "../project/ProjectNotes.ts";
 import * as AgentLibrary from "../agentLibrary/AgentLibrary.ts";
 import * as TurnTranslation from "../textGeneration/TurnTranslation.ts";
@@ -348,7 +347,6 @@ export const layerProjectSetupScriptRunner = ProjectSetupScriptRunner.layer.pipe
 );
 const layerManagedProjectFoldersProvided = ManagedProjectFolders.layer.pipe(
   Layer.provide(layerProjectService),
-  shareScratchFolder,
 );
 const layerThreadLaunchProvided = ThreadLaunchService.layer.pipe(
   Layer.provide(

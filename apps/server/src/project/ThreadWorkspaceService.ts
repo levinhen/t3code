@@ -351,11 +351,14 @@ const make = Effect.gen(function* () {
           );
           if (exists) return worktreePath;
         }
-        // None runs the thread at the scratch root itself.
         return yield* managedFolders
           .folderForThread({ threadId, projectId, text: thread.title })
           .pipe(
             Effect.map(Option.getOrNull),
+            Effect.filterOrFail(
+              (folder) => folder !== null,
+              () => new ThreadWorkspaceError({ reason: "Could not create a No project folder." }),
+            ),
             Effect.mapError(fail("Could not create a No project folder.")),
           );
       });
