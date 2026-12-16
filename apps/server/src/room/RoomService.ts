@@ -695,6 +695,20 @@ const make = Effect.gen(function* () {
     Effect.orElseSucceed(() => false),
   );
 
+  /**
+   * Whether a member writes from a turn of its own thread (one the user or another agent started)
+   * rather than one this room started. The user follows that thread, so it leaves the room read.
+   */
+  const fromOwnThread = Effect.fn("RoomService.fromOwnThread")(
+    function* (roomId: RoomId, threadId: ThreadId, runId: RunId | null) {
+      if (runId === null) return false;
+      const runs = yield* threads.getRuns(threadId, { latest: 20, runIds: [runId] });
+      const deliveries = yield* store.listDeliveries({ threadId });
+      return roomRunOwner(runs, deliveries, runId)?.roomId !== roomId;
+    },
+    Effect.orElseSucceed(() => false),
+  );
+
   const postAsMember = Effect.fn("RoomService.postAsMember")(function* (input: MemberPostInput) {
     const member = yield* requireMember(input.threadId, input.scope);
     yield* tooLong(member.roomId, input.text);
@@ -713,6 +727,7 @@ const make = Effect.gen(function* () {
           model: shell?.modelSelection.model ?? null,
           sourceRunId: input.sourceRunId,
           senderLimits: input.senderLimits,
+          fromOwnThread: yield* fromOwnThread(member.roomId, input.threadId, input.sourceRunId),
         },
         kind: input.kind,
         mentions: roomLeadingMentions(input.text).mentions,
@@ -962,6 +977,7 @@ const make = Effect.gen(function* () {
     readonly expectedRevision: number;
   }) {
     const member = yield* requireMember(input.threadId, "room");
+    const shell = yield* threads.getShell(input.threadId).pipe(Effect.orElseSucceed(() => null));
     return yield* applyNotice({
       roomId: member.roomId,
       text: input.text,
@@ -971,6 +987,11 @@ const make = Effect.gen(function* () {
         threadId: input.threadId,
         generation: member.generation,
         handle: member.handle,
+        fromOwnThread: yield* fromOwnThread(
+          member.roomId,
+          input.threadId,
+          shell?.activeRunId ?? null,
+        ),
       },
     });
   });

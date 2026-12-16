@@ -88,6 +88,8 @@ export type RoomPostAuthor =
       readonly sourceRunId: RunId | null;
       /** The sender's modes when it posted; a wake may not lift a member above them. */
       readonly senderLimits: ModeLimits;
+      /** Posted from a turn of its own thread, not one the room started. */
+      readonly fromOwnThread?: boolean;
     };
 
 export interface RoomPostRecord {
@@ -124,6 +126,8 @@ export type RoomNoticeEditor =
       readonly threadId: ThreadId;
       readonly generation: number;
       readonly handle: string;
+      /** Edited from a turn of its own thread, not one the room started. */
+      readonly fromOwnThread?: boolean;
     };
 
 export type NoticeOutcome =
@@ -374,18 +378,21 @@ export const publicDelivery = ({
 }: StoredDelivery): RoomDelivery => delivery;
 
 /**
- * Messages that make the room unread: what members post or change, and notices that wait for the
- * user. The rest (joins, pauses, closing, the user's own edits) follow what the user did.
+ * Messages that make the room unread: what members post or change in the room's turns, and notices
+ * that wait for the user. The rest (joins, pauses, closing, the user's own edits, what a member
+ * writes from its own thread, which the user follows there) follow what the user did.
  */
 const needsReading = (input: {
   readonly author: { readonly type: RoomAuthor["type"] };
   readonly systemKind: RoomSystemKind | null;
   readonly systemArgs: Readonly<Record<string, string>> | null;
+  readonly fromOwnThread?: boolean | undefined;
 }) =>
-  input.author.type === "agent" ||
   input.systemKind === "budget-reached" ||
   input.systemKind === "wake-blocked" ||
-  (input.systemKind === "notice-changed" && input.systemArgs?.editor !== "user");
+  (input.fromOwnThread !== true &&
+    (input.author.type === "agent" ||
+      (input.systemKind === "notice-changed" && input.systemArgs?.editor !== "user")));
 
 /** What a retry must repeat; the text is compared on its own. */
 const postKey = (record: RoomPostRecord) =>
@@ -641,6 +648,7 @@ const make = Effect.gen(function* () {
     readonly systemKind: RoomSystemKind | null;
     readonly systemArgs: Readonly<Record<string, string>> | null;
     readonly attachments?: ReadonlyArray<ChatAttachment>;
+    readonly fromOwnThread?: boolean | undefined;
     readonly requestHash: string;
     readonly now: string;
   }) {
@@ -684,6 +692,7 @@ const make = Effect.gen(function* () {
     readonly systemKind: RoomSystemKind;
     readonly args: Readonly<Record<string, string>>;
     readonly text: string;
+    readonly fromOwnThread?: boolean | undefined;
     readonly now: string;
   }) =>
     insertMessage({
@@ -697,6 +706,7 @@ const make = Effect.gen(function* () {
       text: input.text,
       systemKind: input.systemKind,
       systemArgs: input.args,
+      fromOwnThread: input.fromOwnThread,
       requestHash: "system",
       now: input.now,
     });
@@ -1004,6 +1014,7 @@ const make = Effect.gen(function* () {
           systemKind: null,
           systemArgs: null,
           ...(record.attachments === undefined ? {} : { attachments: record.attachments }),
+          fromOwnThread: author.type === "agent" ? author.fromOwnThread : undefined,
           requestHash,
           now: record.now,
         });
@@ -1153,6 +1164,7 @@ const make = Effect.gen(function* () {
             text.length === 0
               ? `${who} cleared the room notice.`
               : `${who} updated the room notice.`,
+          fromOwnThread: editor.type === "agent" ? editor.fromOwnThread : undefined,
           now: input.now,
         });
         return {

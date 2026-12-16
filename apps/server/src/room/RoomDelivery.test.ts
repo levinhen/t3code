@@ -285,6 +285,56 @@ describe("room deliveries", () => {
   });
 
   it.effect(
+    "what a member writes from its own thread leaves the room read; a room turn's does not",
+    () => {
+      const fake = makeFakeRoomThreads();
+      fake.addGroup(room, "Room");
+      const codex = fake.addThread("thread-codex", { taskGroupId: room });
+      return Effect.gen(function* () {
+        const { rooms, store } = yield* services;
+        yield* rooms.open({ roomId: room });
+        const postFrom = (runId: RunId, text: string) =>
+          rooms.postAsMember({
+            threadId: codex,
+            messageId: nextId(),
+            text,
+            kind: "notify",
+            replyTo: null,
+            sourceRunId: runId,
+            senderLimits: fullAccess,
+          });
+        const readAll = Effect.flatMap(store.getState(room), (state) =>
+          store.markRead({ roomId: room, throughSeq: state!.lastSeq }),
+        );
+
+        const privateRun = fake.userTurn(codex, "fix the tests");
+        yield* postFrom(privateRun.id, "FYI: the tests live on feat/tests now.");
+        yield* rooms.setNoticeAsMember({
+          threadId: codex,
+          text: "@codex owns the tests.",
+          expectedRevision: 0,
+        });
+        expect(yield* store.isUnread(room)).toBe(false);
+
+        fake.finish(codex);
+        yield* userAsks(["codex"]);
+        yield* settle;
+        const roomRun = fake.activeRun(codex)!;
+        expect(roomRun.userMessageId).toBe(fake.deliveries(codex)[0]!.id);
+        yield* postFrom(roomRun.id, "Done.");
+        expect(yield* store.isUnread(room)).toBe(true);
+        yield* readAll;
+        yield* rooms.setNoticeAsMember({
+          threadId: codex,
+          text: "@codex finished the tests.",
+          expectedRevision: 1,
+        });
+        expect(yield* store.isUnread(room)).toBe(true);
+      }).pipe(Effect.provide(layerFor(fake)));
+    },
+  );
+
+  it.effect(
     "a room run continued after a restart still belongs to the room, so stop reaches it",
     () => {
       const fake = makeFakeRoomThreads();

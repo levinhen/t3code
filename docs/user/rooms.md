@@ -42,6 +42,10 @@ line until you open it. **Show beside** opens a member's whole thread next to th
 use the room only to reach each other, and they see only what is posted to the room, not each
 other's replies to you or their work.
 
+A dot on the group's **Room chat** row in the sidebar means a member posted or changed the notice
+while working for the room. What a member writes there from its own thread doesn't light it, since
+you follow that thread already.
+
 ## Who a message wakes
 
 A message wakes the members it starts with: `@codex @claude please review` asks both. Mentions
