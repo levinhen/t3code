@@ -142,6 +142,26 @@ export const PreviewAutomationStatus = Schema.Struct({
 });
 export type PreviewAutomationStatus = typeof PreviewAutomationStatus.Type;
 
+/** Where a tab stood when an operation on it timed out, in preview_status's terms. */
+export const PreviewAutomationPageState = PreviewAutomationStatus.mapFields(
+  ({ url, title, loading, loadError, dialog }) => ({ url, title, loading, loadError, dialog }),
+);
+export type PreviewAutomationPageState = typeof PreviewAutomationPageState.Type;
+
+export const previewAutomationPageState = ({
+  url,
+  title,
+  loading,
+  loadError,
+  dialog,
+}: PreviewAutomationStatus): PreviewAutomationPageState => ({
+  url,
+  title,
+  loading,
+  ...(loadError ? { loadError } : {}),
+  ...(dialog ? { dialog } : {}),
+});
+
 export const PreviewAutomationDialogInput = Schema.Struct({
   ...PreviewAutomationTabTargetFields,
   accept: Schema.Boolean,
@@ -793,6 +813,28 @@ export const PreviewAutomationTimeoutDetail = Schema.Struct({
   pendingStages: Schema.Array(PreviewAutomationSnapshotStage).check(Schema.isMaxLength(5)),
 });
 
+// A long URL or title must not crowd the rest of a timeout message.
+const MAX_PAGE_TEXT_CHARS = 200;
+const clipPageText = (text: string) =>
+  text.length <= MAX_PAGE_TEXT_CHARS
+    ? text
+    : `${text.slice(0, MAX_PAGE_TEXT_CHARS).replace(/[\uD800-\uDBFF]$/, "")}...`;
+
+const describePage = (page: PreviewAutomationPageState | null) => {
+  if (page === null) return "The page's current state could not be read.";
+  const url = page.url === null ? "blank" : clipPageText(page.url);
+  const title = page.title ? ` ("${clipPageText(page.title)}")` : "";
+  const load = page.loadError
+    ? `failed to load (${page.loadError.description})`
+    : page.loading
+      ? "still loading"
+      : "loaded";
+  const dialog = page.dialog
+    ? `; an open ${page.dialog.type} dialog blocks the page, answer it with preview_dialog`
+    : "";
+  return `Page now: ${url}${title}, ${load}${dialog}.`;
+};
+
 export class PreviewAutomationTimeoutError extends Schema.TaggedError<PreviewAutomationTimeoutError>()(
   "PreviewAutomationTimeoutError",
   {
@@ -800,6 +842,8 @@ export class PreviewAutomationTimeoutError extends Schema.TaggedError<PreviewAut
     ...PreviewAutomationOptionalRemoteDiagnosticFields,
     pendingStages: Schema.optional(PreviewAutomationTimeoutDetail.fields.pendingStages),
     reason: Schema.optional(Schema.String),
+    /** Null when the page could not be read after the timeout. */
+    page: Schema.optional(Schema.NullOr(PreviewAutomationPageState)),
   },
 ) {
   override get message(): string {
@@ -808,7 +852,8 @@ export class PreviewAutomationTimeoutError extends Schema.TaggedError<PreviewAut
       ? ` Waiting for: ${this.pendingStages.join(", ")}.`
       : "";
     const reason = this.reason === undefined ? "" : ` ${this.reason}`;
-    return `${summary}${stages}${reason}`;
+    const page = this.page === undefined ? "" : ` ${describePage(this.page)}`;
+    return `${summary}${stages}${reason}${page}`;
   }
 }
 

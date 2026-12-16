@@ -15,6 +15,7 @@ import {
   type PreviewReportProfilesInput,
   type PreviewReportStatusInput,
   PREVIEW_AUTOMATION_SERVER_OPERATIONS,
+  previewAutomationPageState,
   PreviewViewportSetting as PreviewViewportSettingSchema,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   type PreviewAutomationActionEvent,
@@ -3278,8 +3279,16 @@ const make = Effect.gen(function* () {
           input as PreviewAutomationEvaluateInput,
           request.timeoutMs,
         );
-      case "waitFor":
-        return ServerBrowserPage.waitFor(tab.page, input as PreviewAutomationWaitForInput);
+      case "waitFor": {
+        // As for click: queued time counts, so this timeout, which reports the page, beats the broker's.
+        const waitInput = {
+          ...(input as PreviewAutomationWaitForInput),
+          timeoutMs: Math.max(1, Math.floor(deadlineMs - performance.now())),
+        };
+        return ServerBrowserPage.waitFor(tab.page, waitInput, async () =>
+          previewAutomationPageState(await statusWithTitle(tab)),
+        );
+      }
       case "recordingStart": {
         const recording = await startRecording(tab);
         return { tabId: tab.tabId, recording: true, startedAt: recording.startedAt };

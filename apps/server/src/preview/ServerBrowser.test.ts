@@ -1971,6 +1971,44 @@ it.effect("stops typing long text at the request's deadline and says how far it 
   ).pipe(Effect.provide(layer)),
 );
 
+it.effect("a timed-out wait says which condition missed and where the page is", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { broker, tabId } = yield* ready;
+      const page = contexts[0]!.page;
+      yield* broker.invoke({
+        scope,
+        tabId,
+        operation: "navigate",
+        input: { url: "http://localhost:5173/login" },
+      });
+      const counted = Promise.withResolvers<void>();
+      page.locator.mockImplementation(() => ({
+        count: async () => {
+          counted.resolve();
+          return 0;
+        },
+      }));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const waiting = yield* broker
+        .invoke<void>({
+          scope,
+          tabId,
+          operation: "waitFor",
+          input: { selector: "#saved", urlIncludes: "/login" },
+          timeoutMs: 300,
+        })
+        .pipe(Effect.flip, Effect.forkScoped);
+      yield* Effect.promise(() => counted.promise);
+      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(300));
+      const failure = yield* Fiber.join(waiting);
+      expect(failure.message).toBe(
+        'Preview automation waitFor timed out after 300ms. Last check: no element matches the selector. Page now: http://localhost:5173/login ("test page"), loaded.',
+      );
+    }),
+  ).pipe(Effect.ensuring(Effect.sync(() => vi.useRealTimers())), Effect.provide(layer)),
+);
+
 it.effect("reports a pending dialog without evaluating the page and resolves it explicitly", () =>
   Effect.scoped(
     Effect.gen(function* () {

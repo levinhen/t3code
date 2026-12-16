@@ -9,6 +9,8 @@ import {
   PreviewAutomationRecordingDesktopUpdateRequiredError,
   PreviewAutomationRecordingArtifact,
   PreviewAutomationActInputs,
+  PreviewAutomationTimeoutError,
+  previewAutomationPageState,
   OrchestratorMcpFailure,
   type ToolActivityIcon,
   type ThreadId,
@@ -112,6 +114,29 @@ const invokeTargeted = <A extends object>(
     })),
   );
 };
+
+/** A host that missed its deadline sent no page state; read it so the agent need not ask. */
+const withPageState = Effect.fn("PreviewToolkit.withPageState")(function* (
+  error: PreviewAutomationTimeoutError,
+) {
+  const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview");
+  const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
+  const status = yield* broker
+    .invoke<PreviewAutomationStatus>({
+      scope,
+      operation: "status",
+      input: {},
+      timeoutMs: 500,
+      updateCurrentTab: false,
+      ...(error.tabId === undefined ? {} : { tabId: error.tabId }),
+    })
+    .pipe(Effect.orElseSucceed(() => null));
+  return yield* new PreviewAutomationTimeoutError({
+    ...error,
+    ...(error.cause === undefined ? {} : { cause: error.cause }),
+    page: status?.tabId ? previewAutomationPageState(status) : null,
+  });
+});
 
 const decodeActInput = Record.map(PreviewAutomationActInputs, (schema) =>
   Schema.decodeUnknownEffect(schema),
@@ -256,7 +281,12 @@ const handlers = {
     ),
   ),
   preview_wait_for: McpToolAccess.readsAsCaller((input) =>
-    invokeTargeted<object>("waitFor", input, input.timeoutMs),
+    invokeTargeted<object>("waitFor", input, input.timeoutMs).pipe(
+      Effect.catchTags({
+        PreviewAutomationTimeoutError: (error) =>
+          error.page === undefined ? withPageState(error) : Effect.fail(error),
+      }),
+    ),
   ),
   preview_recording_start: McpToolAccess.actsAsCaller((input) =>
     invokeTargeted<PreviewAutomationRecordingStatus>("recordingStart", input ?? {}).pipe(

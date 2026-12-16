@@ -6,16 +6,20 @@ import {
   PreviewTabId,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   ProviderInstanceId,
+  SERVER_BROWSER_AUTOMATION_CLIENT_ID,
   ThreadId,
   type PreviewAutomationRequest,
 } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import { flow } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import {
   createPendingAttachmentId,
@@ -143,6 +147,62 @@ it.effect("preview_recording_start reports the recording size limit", () =>
       maxSizeBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
   }).pipe(withPreviewScope),
+);
+
+// The server browser stays connected after a timeout; another host is evicted, so nothing answers.
+it.effect.each([
+  {
+    clientId: SERVER_BROWSER_AUTOMATION_CLIENT_ID,
+    page: 'Page now: http://localhost:3000/ ("Home"), still loading.',
+  },
+  { clientId: "client-1", page: "The page's current state could not be read." },
+])(
+  "preview_wait_for reports the page when its host misses the deadline ($clientId)",
+  ({ clientId, page }) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
+      const requests = yield* Queue.unbounded<{
+        readonly connectionId: string;
+        readonly request: PreviewAutomationRequest;
+      }>();
+      const connected = yield* Deferred.make<void>();
+      const events = yield* broker.connect({ clientId, environmentId: scope.environmentId });
+      yield* Stream.runForEach(events, (event) =>
+        event.type === "request"
+          ? Queue.offer(requests, event)
+          : Deferred.succeed(connected, undefined),
+      ).pipe(Effect.forkScoped);
+      yield* Deferred.await(connected);
+      const toolkit = yield* PreviewStandardToolkit.pipe(
+        Effect.provide(McpToolAccess.HandlersLayer.layer(layerStandard)),
+      );
+      const waiting = yield* toolkit
+        .handle("preview_wait_for", { text: "Saved", timeoutMs: 1_000 })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.flip, Effect.forkScoped);
+      expect((yield* Queue.take(requests)).request.operation).toBe("waitFor");
+      yield* TestClock.adjust("2 seconds");
+      if (clientId === SERVER_BROWSER_AUTOMATION_CLIENT_ID) {
+        const { connectionId, request } = yield* Queue.take(requests);
+        expect(request.operation).toBe("status");
+        yield* broker.respond({
+          clientId,
+          connectionId,
+          requestId: request.requestId,
+          ok: true,
+          result: {
+            available: true,
+            visible: false,
+            tabId: PreviewTabId.make("tab-1"),
+            url: "http://localhost:3000/",
+            title: "Home",
+            loading: true,
+          },
+        });
+      }
+      const failure = yield* Fiber.join(waiting);
+      expect(failure.message).toBe(`Preview automation waitFor timed out after 1000ms. ${page}`);
+    }).pipe(withPreviewScope),
 );
 
 describe("claimPreviewRecording", () => {

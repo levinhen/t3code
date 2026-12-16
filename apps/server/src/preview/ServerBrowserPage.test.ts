@@ -1094,7 +1094,10 @@ describe("server browser wait", () => {
         (error: unknown) => (failure = error),
       );
       await vi.advanceTimersByTimeAsync(300);
-      expect(failure).toMatchObject({ tag: "PreviewAutomationTimeoutError" });
+      expect(failure).toMatchObject({
+        tag: "PreviewAutomationTimeoutError",
+        detail: { reason: "No check finished before the timeout; the page may not be answering." },
+      });
     } finally {
       vi.useRealTimers();
     }

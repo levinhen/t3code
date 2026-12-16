@@ -9,6 +9,7 @@ import {
   type PreviewAutomationEvaluateInput,
   type PreviewAutomationHoverInput,
   type PreviewAutomationNetworkEntry,
+  type PreviewAutomationPageState,
   type PreviewAutomationPressInput,
   type PreviewAutomationScrollInput,
   type PreviewAutomationSelectInput,
@@ -1211,45 +1212,77 @@ export const evaluate = async (
   return value;
 };
 
-export const waitFor = async (page: Page, input: PreviewAutomationWaitForInput) => {
+/** A timeout names the conditions the last check missed and, given `pageState`, where the page stood. */
+export const waitFor = async (
+  page: Page,
+  input: PreviewAutomationWaitForInput,
+  pageState?: () => Promise<PreviewAutomationPageState>,
+) => {
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const locator = targetLocator(page, input);
   const { text, urlIncludes } = input;
-  const checks: Array<() => Promise<boolean>> = [];
-  if (locator !== null) checks.push(async () => (await locator.count()) > 0);
-  if (text !== undefined) {
-    // A navigation can destroy the context mid-check; that counts as not yet.
-    checks.push(() =>
-      page
-        .evaluate(`(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`)
-        .then((found) => found === true)
-        .catch(() => false),
-    );
+  const checks: Array<{ readonly unmet: string; readonly check: () => Promise<boolean> }> = [];
+  if (locator !== null) {
+    checks.push({
+      unmet: `no element matches the ${input.locator === undefined ? "selector" : "locator"}`,
+      check: async () => (await locator.count()) > 0,
+    });
   }
-  if (urlIncludes !== undefined) checks.push(async () => page.url().includes(urlIncludes));
+  if (text !== undefined) {
+    checks.push({
+      unmet: "the text is not on the page",
+      // A navigation can destroy the context mid-check; that counts as not yet.
+      check: () =>
+        page
+          .evaluate(`(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`)
+          .then((found) => found === true)
+          .catch(() => false),
+    });
+  }
+  if (urlIncludes !== undefined) {
+    checks.push({
+      unmet: "the URL does not include urlIncludes",
+      check: async () => page.url().includes(urlIncludes),
+    });
+  }
   // `count()` and `evaluate()` take no timeout; a stalled check would hold the tab's control queue.
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(
-          new ServerBrowserOperationError({
-            tag: "PreviewAutomationTimeoutError",
-            message: `Waited ${timeoutMs}ms without every condition holding.`,
-          }),
-        ),
-      timeoutMs,
-    );
+  const expired = new Promise<"expired">((resolve) => {
+    timer = setTimeout(() => resolve("expired"), timeoutMs);
   });
+  let lastResults: ReadonlyArray<boolean> | undefined;
   try {
     for (;;) {
-      const results = await Promise.race([Promise.all(checks.map((check) => check())), expired]);
+      const results = await Promise.race([
+        Promise.all(checks.map(({ check }) => check())),
+        expired,
+      ]);
+      if (results === "expired") break;
       if (results.every(Boolean)) return;
-      await Promise.race([new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)), expired]);
+      lastResults = results;
+      const paused = await Promise.race([
+        new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)),
+        expired,
+      ]);
+      if (paused === "expired") break;
     }
   } finally {
     clearTimeout(timer);
   }
+  const seen = lastResults;
+  const reason =
+    seen === undefined
+      ? "No check finished before the timeout; the page may not be answering."
+      : `Last check: ${checks
+          .filter((_, index) => !seen[index])
+          .map(({ unmet }) => unmet)
+          .join("; ")}.`;
+  const state = pageState && (await pageState().catch(() => null));
+  throw new ServerBrowserOperationError({
+    tag: "PreviewAutomationTimeoutError",
+    message: reason,
+    detail: { reason, ...(state === undefined ? {} : { page: state }) },
+  });
 };
 
 const NET_ERROR_CODES: Readonly<Record<string, number>> = {

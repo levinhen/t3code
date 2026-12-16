@@ -8,6 +8,7 @@ import {
   PreviewAutomationInvalidSelectorError,
   PreviewAutomationMalformedResponseError,
   PreviewAutomationNoAvailableHostError,
+  PreviewAutomationPageState,
   PreviewAutomationRemoteUnavailableError,
   PreviewAutomationRecordingTransferError,
   PreviewAutomationRecordingDesktopUpdateRequiredError,
@@ -223,6 +224,11 @@ const truncateReason = (reason: string): string => {
   return reason.slice(0, splitsPair ? MAX_REASON_CHARS - 1 : MAX_REASON_CHARS);
 };
 const decodeTimeoutDetail = Schema.decodeUnknownOption(PreviewAutomationTimeoutDetail);
+const decodeTimeoutPage = Schema.decodeUnknownOption(Schema.NullOr(PreviewAutomationPageState));
+const readRemotePage = (detail: unknown) =>
+  typeof detail === "object" && detail !== null && "page" in detail
+    ? decodeTimeoutPage(detail.page)
+    : Option.none();
 
 const classifyResponseError = (
   context: PreviewAutomationRequestErrorContext,
@@ -274,11 +280,15 @@ const classifyResponseError = (
       const remoteTimeoutMs = readRemoteTimeoutMs(error.detail);
       const detail = decodeTimeoutDetail(error.detail);
       const remoteReason = readRemoteReason(error.detail);
+      const page = readRemotePage(error.detail);
       return new PreviewAutomationTimeoutError({
         ...context,
         ...remoteDiagnostics,
         ...(context.clientId === SERVER_BROWSER_AUTOMATION_CLIENT_ID && remoteReason !== undefined
           ? { reason: truncateReason(remoteReason) }
+          : {}),
+        ...(context.clientId === SERVER_BROWSER_AUTOMATION_CLIENT_ID && Option.isSome(page)
+          ? { page: page.value }
           : {}),
         ...(remoteTimeoutMs === undefined
           ? {}
