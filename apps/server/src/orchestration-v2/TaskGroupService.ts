@@ -3,14 +3,18 @@ import {
   EventId,
   type OrchestrationTaskGroupShell,
   type TaskGroupCreateInput,
+  type TaskGroupDeleteResult,
   TaskGroupError,
   TaskGroupId,
+  type TaskGroupUndeleteInput,
   type TaskGroupUpdateInput,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -32,7 +36,11 @@ export class TaskGroupService extends Context.Service<
     ) => Effect.Effect<{ readonly taskGroup: OrchestrationTaskGroupShell }, TaskGroupError>;
     readonly remove: (input: {
       readonly taskGroupId: TaskGroupId;
-    }) => Effect.Effect<{ readonly ok: true }, TaskGroupError>;
+    }) => Effect.Effect<TaskGroupDeleteResult, TaskGroupError>;
+    /** Brings a deleted group back as it was; its shared folder survives a prompt undo. */
+    readonly undelete: (
+      input: TaskGroupUndeleteInput,
+    ) => Effect.Effect<{ readonly taskGroup: OrchestrationTaskGroupShell }, TaskGroupError>;
     readonly regenerateTitle: (input: {
       readonly taskGroupId: TaskGroupId;
     }) => Effect.Effect<{ readonly ok: true }, TaskGroupError>;
@@ -63,6 +71,9 @@ function eventFields(
 
 const isTaskGroupError = Schema.is(TaskGroupError);
 
+/** How long a deleted group's shared folder waits for an undo before it is deleted. */
+export const DELETED_FOLDER_GRACE = "1 minute";
+
 const make = Effect.gen(function* () {
   const taskGroups = yield* TaskGroupStore.TaskGroupStore;
   const threads = yield* ThreadManagementService.ThreadManagementService;
@@ -70,6 +81,7 @@ const make = Effect.gen(function* () {
   const folders = yield* TaskGroupFolders.TaskGroupFolders;
   const events = yield* EventSink.EventSinkV2;
   const scope = yield* Effect.scope;
+  const folderRemovals = yield* FiberMap.make<TaskGroupId>();
 
   const mapError = (taskGroupId: TaskGroupId) =>
     Effect.mapError(
@@ -273,15 +285,15 @@ const make = Effect.gen(function* () {
   }: {
     readonly taskGroupId: TaskGroupId;
   }) {
-    yield* events
+    const removed = yield* events
       .commitTaskGroupChange(
         Effect.gen(function* () {
           const current = yield* taskGroups.getShell(taskGroupId);
-          if (Option.isNone(current)) return { result: undefined };
+          if (Option.isNone(current)) return { result: null };
           const members = yield* taskGroups.listMemberIds(taskGroupId);
           const now = DateTime.formatIso(yield* DateTime.now);
           return {
-            result: undefined,
+            result: { threadIds: members },
             event: {
               ...eventFields(taskGroupId, now, yield* randomUuidV4, null),
               type: "task_group.deleted",
@@ -292,8 +304,66 @@ const make = Effect.gen(function* () {
         }),
       )
       .pipe(mapError(taskGroupId));
-    yield* folders.remove(taskGroupId);
-    return { ok: true } as const;
+    if (removed === null) return { ok: true } as const;
+    yield* Effect.sleep(DELETED_FOLDER_GRACE).pipe(
+      Effect.andThen(folders.remove(taskGroupId)),
+      FiberMap.run(folderRemovals, taskGroupId),
+    );
+    return { ok: true, threadIds: removed.threadIds } as const;
+  });
+
+  const undelete = Effect.fn("TaskGroupService.undelete")(function* (
+    input: TaskGroupUndeleteInput,
+  ) {
+    const { taskGroupId } = input;
+    const { taskGroup, revived } = yield* events
+      .commitTaskGroupChange(
+        Effect.gen(function* () {
+          const current = yield* taskGroups.getShell(taskGroupId);
+          if (Option.isSome(current))
+            return { result: { taskGroup: current.value, revived: false } };
+          const deleted = yield* taskGroups.getShell(taskGroupId, { includeDeleted: true });
+          if (Option.isNone(deleted)) {
+            return yield* new TaskGroupError({ taskGroupId, reason: "not-found" });
+          }
+          // Threads deleted or moved to another group since stay where they are.
+          const members: Array<ThreadId> = [];
+          for (const threadId of new Set(input.threadIds)) {
+            const shell = yield* threads
+              .getThreadShell(threadId)
+              .pipe(
+                Effect.mapError(
+                  (cause) => new TaskGroupError({ taskGroupId, reason: "unavailable", cause }),
+                ),
+              );
+            if (shell !== null && shell.deletedAt === null && shell.taskGroupId == null) {
+              members.push(threadId);
+            }
+          }
+          const now = DateTime.formatIso(yield* DateTime.now);
+          const { room: _room, ...stored } = deleted.value;
+          const taskGroup: OrchestrationTaskGroupShell = { ...stored, updatedAt: now };
+          // The creation prefix keeps the members' return from renaming the group.
+          const commandId = CommandId.make(
+            `${TaskGroupTitleService.TASK_GROUP_CREATION_COMMAND_PREFIX}${yield* randomUuidV4}`,
+          );
+          return {
+            result: { taskGroup, revived: true },
+            event: {
+              ...eventFields(taskGroupId, now, yield* randomUuidV4, commandId),
+              type: "task_group.created",
+              payload: taskGroup,
+            } as const,
+            memberships: members.map((threadId) => ({ threadId, taskGroupId })),
+          };
+        }),
+      )
+      .pipe(mapError(taskGroupId));
+    if (revived) {
+      yield* FiberMap.remove(folderRemovals, taskGroupId);
+      if (taskGroup.archivedAt === null) yield* folders.ensure(taskGroupId);
+    }
+    return { taskGroup };
   });
 
   const regenerateTitle = Effect.fn("TaskGroupService.regenerateTitle")(function* ({
@@ -328,7 +398,7 @@ const make = Effect.gen(function* () {
       .pipe(mapError(taskGroupId));
   });
 
-  return TaskGroupService.of({ create, update, remove, regenerateTitle, republish });
+  return TaskGroupService.of({ create, update, remove, undelete, regenerateTitle, republish });
 });
 
 export const layer = Layer.effect(TaskGroupService, make);

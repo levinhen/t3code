@@ -113,6 +113,8 @@ const make = Effect.gen(function* () {
     }
 
     const group = event.payload;
+    // Only undoing a delete creates a group whose id is taken; it brings that group back.
+    const revives = event.type === "task_group.created";
     yield* sql`
       INSERT INTO projection_task_groups (
         task_group_id, title, has_custom_title, color, pinned_at, pin_order_key, archived_at,
@@ -125,8 +127,8 @@ const make = Effect.gen(function* () {
       ON CONFLICT(task_group_id) DO UPDATE SET
         title = excluded.title, has_custom_title = excluded.has_custom_title, color = excluded.color,
         pinned_at = excluded.pinned_at, pin_order_key = excluded.pin_order_key,
-        archived_at = excluded.archived_at, updated_at = excluded.updated_at
-      WHERE projection_task_groups.deleted_at IS NULL
+        archived_at = excluded.archived_at, updated_at = excluded.updated_at, deleted_at = NULL
+      WHERE ${revives ? sql`1` : sql`projection_task_groups.deleted_at IS NULL`}
     `;
   }, mapError("apply"));
 

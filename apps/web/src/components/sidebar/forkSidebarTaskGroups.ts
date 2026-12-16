@@ -1,6 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import {
   AuthOrchestrationOperateScope,
   type ContextMenuItem,
@@ -17,6 +18,7 @@ import {
   taskGroupSettledExpansionKey,
 } from "../../hooks/useTaskGroupActions";
 import type { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { showThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { m } from "../../i18n/messages";
 import { readLocalApi } from "../../localApi";
@@ -57,6 +59,9 @@ export function useForkSidebarTaskGroups(input: {
   });
   const deleteTaskGroup = useOrchestrationCommand(taskGroupEnvironment.deleteTaskGroup, {
     reportFailure: true,
+  });
+  const undeleteTaskGroup = useOrchestrationCommand(taskGroupEnvironment.undeleteTaskGroup, {
+    reportFailure: false,
   });
   const regenerateTaskGroupTitle = useOrchestrationCommand(
     taskGroupEnvironment.regenerateTaskGroupTitle,
@@ -274,12 +279,28 @@ export function useForkSidebarTaskGroups(input: {
           case "restore":
             update({ archived: false });
             return;
-          case "delete":
+          case "delete": {
+            const claim = ThreadUndo.begin("ungroup", groupKey);
             void deleteTaskGroup({
               environmentId: group.environmentId,
               input: { taskGroupId: group.id },
+            }).then((result) => {
+              // Servers that cannot undo a delete do not report the threads it took out.
+              const threadIds = result._tag === "Success" ? result.value.threadIds : undefined;
+              if (threadIds === undefined) return claim.finish();
+              showThreadUndoNotice({
+                action: "Ungrouped",
+                claim,
+                undo: () =>
+                  undeleteTaskGroup({
+                    environmentId: group.environmentId,
+                    input: { taskGroupId: group.id, threadIds },
+                  }),
+                failureTitle: gt`Failed to undo ungroup`,
+              });
             });
             return;
+          }
         }
       })();
     },

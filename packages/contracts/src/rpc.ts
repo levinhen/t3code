@@ -549,6 +549,8 @@ import {
   TaskGroupIdInput,
   TaskGroupResult,
   TaskGroupActionResult,
+  TaskGroupDeleteResult,
+  TaskGroupUndeleteInput,
   TaskGroupError,
 } from "./orchestrationTaskGroup.ts";
 import {
@@ -587,6 +589,7 @@ export const WS_METHODS = {
   taskGroupCreate: "taskGroup.create",
   taskGroupUpdate: "taskGroup.update",
   taskGroupDelete: "taskGroup.delete",
+  taskGroupUndelete: "taskGroup.undelete",
   taskGroupRegenerateTitle: "taskGroup.regenerateTitle",
   roomSubscribe: "room.subscribe",
   roomHistory: "room.history",
@@ -2000,7 +2003,13 @@ const WsTaskGroupUpdateRpc = Rpc.make(WS_METHODS.taskGroupUpdate, {
 
 const WsTaskGroupDeleteRpc = Rpc.make(WS_METHODS.taskGroupDelete, {
   payload: TaskGroupIdInput,
-  success: TaskGroupActionResult,
+  success: TaskGroupDeleteResult,
+  error: Schema.Union([TaskGroupError, EnvironmentAuthorizationError]),
+});
+
+const WsTaskGroupUndeleteRpc = Rpc.make(WS_METHODS.taskGroupUndelete, {
+  payload: TaskGroupUndeleteInput,
+  success: TaskGroupResult,
   error: Schema.Union([TaskGroupError, EnvironmentAuthorizationError]),
 });
 
@@ -3156,6 +3165,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsTaskGroupCreateRpc,
   WsTaskGroupUpdateRpc,
   WsTaskGroupDeleteRpc,
+  WsTaskGroupUndeleteRpc,
   WsTaskGroupRegenerateTitleRpc,
   WsRoomSubscribeRpc,
   WsRoomHistoryRpc,

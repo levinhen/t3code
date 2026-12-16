@@ -71,6 +71,19 @@ export type TaskGroupUpdateInput = typeof TaskGroupUpdateInput.Type;
 export const TaskGroupIdInput = Schema.Struct({ taskGroupId: TaskGroupId });
 export const TaskGroupResult = Schema.Struct({ taskGroup: OrchestrationTaskGroupShell });
 export const TaskGroupActionResult = Schema.Struct({ ok: Schema.Literal(true) });
+export const TaskGroupDeleteResult = Schema.Struct({
+  ok: Schema.Literal(true),
+  /** The threads the delete took out, to put back on undo. Absent from servers without undo. */
+  threadIds: Schema.optionalKey(Schema.Array(ThreadId)),
+});
+export type TaskGroupDeleteResult = typeof TaskGroupDeleteResult.Type;
+
+/** Undoes a delete: the group returns as it was, with those of `threadIds` still ungrouped. */
+export const TaskGroupUndeleteInput = Schema.Struct({
+  taskGroupId: TaskGroupId,
+  threadIds: Schema.Array(ThreadId),
+});
+export type TaskGroupUndeleteInput = typeof TaskGroupUndeleteInput.Type;
 
 export class TaskGroupError extends Schema.TaggedError<TaskGroupError>()("TaskGroupError", {
   taskGroupId: TaskGroupId,

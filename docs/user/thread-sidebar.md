@@ -82,7 +82,8 @@ Settled threads fold into the group's own **Settled** list. Snoozed threads wait
 and return to their group when they wake. **Complete task group** settles its threads and moves
 the group to **Completed tasks**, below **Settled**. **Restore task group** brings it back with
 the threads that completing it settled. **Ungroup threads**
-removes the group and keeps every thread. Turn on **Settings → Labs → Task group folders** to
+removes the group and keeps every thread; **Undo** in the notice that follows brings the group back
+with its threads. Turn on **Settings → Labs → Task group folders** to
 split each group by project. A group belongs to one machine, so threads on other machines can't
 join it.
 
@@ -98,8 +99,8 @@ that stop being true. While room chat is on for the group, every thread in the g
 room notice on its next turn, and members keep that notice as a compact index of responsibilities,
 key files, and shared-folder notes. **Open shared folder** in the group's menu shows its files on
 the group's room page, beside the room notice and chat when room chat is on; click a note to read it
-there. Completing or ungrouping the group deletes the folder, and a restored group starts with an
-empty one, so keep anything that must last in your repository.
+there. Completing or ungrouping the group deletes the folder (an undone ungroup keeps it), and a
+restored group starts with an empty one, so keep anything that must last in your repository.
 
 ## Settle, snooze, and archive
 

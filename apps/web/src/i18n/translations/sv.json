@@ -11865,6 +11865,7 @@
   "9a9813c9ac981d18": "Triagera ett ärende",
   "e11e974339bb75ad": "En agent undersöker ett problem i T3 Code och hjälper till att skapa ett ärende",
   "f6386ab1adfc0f0a": "Sök i aktuell tråd",
+  "9f2a43af80632028": "New side chat",
   "0a11016604287688": "Sök på sidan i webbläsaren",
   "1e4799a24780496c": "Kopiera promptlänk",
   "e7c030ee935e6eff": "Kopiera promptlänk med repo och modell",
@@ -15284,6 +15285,27 @@
       }
     ]
   ],
+  "9430cadad6c548fc": [
+    "Ungrouped ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " task group"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " task groups"
+        ]
+      }
+    ]
+  ],
   "2fa98c37d088d412": [
     "Kastade ",
     [
@@ -15385,6 +15407,27 @@
             "count"
           ],
           " trådar"
+        ]
+      }
+    ]
+  ],
+  "964a7e2862cdcdf8": [
+    "Undid ungroup of ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " task group"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " task groups"
         ]
       }
     ]
@@ -35949,6 +35992,22 @@
       }
     ]
   ],
+  "e463b8960cf16c23": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Ungrouped,",
+        "other": [
+          "Ungrouped ",
+          [
+            "count"
+          ],
+          ","
+        ]
+      }
+    ]
+  ],
   "3b1a59d8d8eeee6f": [
     [
       "count",
@@ -36216,6 +36275,7 @@
   "4210355b2482d06d": "Complete task group",
   "19deb8760543be48": "Settles threads, deletes the folder",
   "9eb0ebbaaf683c8a": "Deletes the shared folder",
+  "f145b91065e70786": "Failed to undo ungroup",
   "c7a96a282279387e": "uppdatera T3 Code på den datorn",
   "4a537961b4c9ed6d": "inte ansluten",
   "b65827a0bb2842d9": "behöver uppdateras manuellt",

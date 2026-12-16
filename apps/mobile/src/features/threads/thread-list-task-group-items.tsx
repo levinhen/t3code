@@ -16,7 +16,7 @@ import type { EnvironmentTaskGroupShell } from "../../state/taskGroups";
 import { openRoom } from "../rooms/room-navigation";
 import {
   completeTaskGroup,
-  confirmUngroupTaskGroup,
+  ungroupTaskGroup,
   regenerateTaskGroupTitle,
   renameTaskGroup,
   restoreTaskGroup,
@@ -199,7 +199,7 @@ function runGroupMenuAction(
   if (event === "regenerate") return regenerateTaskGroupTitle(group);
   if (event === "pin" || event === "unpin") return setTaskGroupPinned(group, event === "pin");
   if (event === "complete") return completeTaskGroup(group);
-  if (event === "ungroup") return confirmUngroupTaskGroup(group);
+  if (event === "ungroup") return ungroupTaskGroup(group);
 }
 
 const TaskGroupHeaderRow = memo(function TaskGroupHeaderRow(props: {
@@ -379,7 +379,7 @@ const CompletedTaskGroupsRow = memo(function CompletedTaskGroupsRow(props: {
       return;
     }
     if (action === "restore") restoreTaskGroup(group);
-    if (action === "ungroup") confirmUngroupTaskGroup(group);
+    if (action === "ungroup") ungroupTaskGroup(group);
   };
   return (
     <View className={cn("mt-4", props.pane === "sidebar" ? "px-2" : "px-4")}>

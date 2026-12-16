@@ -17,6 +17,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as ServerSettings from "../serverSettings.ts";
@@ -51,6 +52,7 @@ const removedFolders: Array<TaskGroupId> = [];
 
 function makeHarness(
   generateThreadTitle: TextGeneration.TextGeneration["Service"]["generateThreadTitle"],
+  folders: Partial<TaskGroupFolders.TaskGroupFolders["Service"]> = {},
 ) {
   const database = SqlitePersistence.layerMemory;
   const runtime = ProviderReplayHarness.layerWithRegistry(
@@ -87,6 +89,7 @@ function makeHarness(
         Layer.mock(TaskGroupFolders.TaskGroupFolders)({
           ensure: () => Effect.void,
           remove: (taskGroupId) => Effect.sync(() => void removedFolders.push(taskGroupId)),
+          ...folders,
         }),
       ),
     ),
@@ -209,7 +212,8 @@ it.effect(
         threadId,
       });
       yield* groups.remove({ taskGroupId: groupId });
-      assert.deepEqual(removedFolders.slice(removedBefore), [groupId, groupId]);
+      // Deleting leaves the folder for an undo; the grace period is covered below.
+      assert.deepEqual(removedFolders.slice(removedBefore), [groupId]);
       assert.isNull((yield* orchestrator.getThreadShell(threadId))?.taskGroupId);
       assert.isNull((yield* orchestrator.getThreadShell(newId))?.taskGroupId);
       assert.isFalse(
@@ -300,6 +304,60 @@ it.effect("restoring a completed group brings back only the members its completi
     assert.equal((yield* orchestrator.getThreadShell(openId))?.settledOverride, "active");
     assert.equal((yield* orchestrator.getThreadShell(earlierId))?.settledOverride, "settled");
   }).pipe(Effect.provide(makeHarness(() => Effect.die("Named groups do not need a provider")))),
+);
+
+it.effect("undoing a delete restores the group, its ungrouped members and its folder", () =>
+  Effect.gen(function* () {
+    const removals = yield* Queue.unbounded<TaskGroupId>();
+    yield* Effect.gen(function* () {
+      const groups = yield* TaskGroupService.TaskGroupService;
+      const store = yield* TaskGroupStore.TaskGroupStore;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const keptId = ThreadId.make("kept-member");
+      const movedId = ThreadId.make("moved-member");
+      const { taskGroup } = yield* groups.create({ title: "Export repairs", color: "purple" });
+      yield* orchestrator.dispatch(createThread(keptId, taskGroup.id));
+      yield* orchestrator.dispatch(createThread(movedId, taskGroup.id));
+      yield* groups.update({ taskGroupId: taskGroup.id, pinned: true, pinOrderKey: "b" });
+      const before = Option.getOrThrow(yield* store.getShell(taskGroup.id));
+
+      const removed = yield* groups.remove({ taskGroupId: taskGroup.id });
+      assert.sameMembers([...(removed.threadIds ?? [])], [keptId, movedId]);
+      const elsewhere = yield* groups.create({ title: "Elsewhere" });
+      yield* orchestrator.dispatch({
+        type: "thread.taskGroup.set",
+        commandId: CommandId.make("move-elsewhere"),
+        threadId: movedId,
+        taskGroupId: elsewhere.taskGroup.id,
+      });
+
+      const { taskGroup: restored } = yield* groups.undelete({
+        taskGroupId: taskGroup.id,
+        threadIds: removed.threadIds ?? [],
+      });
+      assert.deepEqual(Option.getOrNull(yield* store.getShell(taskGroup.id)), {
+        ...before,
+        updatedAt: restored.updatedAt,
+      });
+      assert.equal((yield* orchestrator.getThreadShell(keptId))?.taskGroupId, taskGroup.id);
+      assert.equal(
+        (yield* orchestrator.getThreadShell(movedId))?.taskGroupId,
+        elsewhere.taskGroup.id,
+      );
+      yield* TestClock.adjust(TaskGroupService.DELETED_FOLDER_GRACE);
+      assert.equal(yield* Queue.size(removals), 0);
+
+      yield* groups.remove({ taskGroupId: taskGroup.id });
+      yield* TestClock.adjust(TaskGroupService.DELETED_FOLDER_GRACE);
+      assert.equal(yield* Queue.take(removals), taskGroup.id);
+    }).pipe(
+      Effect.provide(
+        makeHarness(() => Effect.die("Named groups do not need a provider"), {
+          remove: (taskGroupId) => Queue.offer(removals, taskGroupId).pipe(Effect.asVoid),
+        }),
+      ),
+    );
+  }),
 );
 
 it.effect("coalesces automatic titles and keeps a manual rename made while the provider runs", () =>

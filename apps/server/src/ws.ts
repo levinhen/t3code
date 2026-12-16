@@ -3392,6 +3392,7 @@ export const layerWsRpc = (
             .pipe(Effect.tap(({ taskGroup }) => rooms.openForNewGroup(taskGroup.id))),
         [WS_METHODS.taskGroupUpdate]: taskGroupService.update,
         [WS_METHODS.taskGroupDelete]: taskGroupService.remove,
+        [WS_METHODS.taskGroupUndelete]: taskGroupService.undelete,
         [WS_METHODS.taskGroupRegenerateTitle]: taskGroupService.regenerateTitle,
         [WS_METHODS.roomSubscribe]: rooms.subscribe,
         [WS_METHODS.roomHistory]: rooms.history,

@@ -234,6 +234,12 @@ export function createTaskGroupEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
+    undeleteTaskGroup: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:commands:task-group:undelete",
+      tag: WS_METHODS.taskGroupUndelete,
+      scheduler,
+      concurrency,
+    }),
     regenerateTaskGroupTitle: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:commands:task-group:regenerate-title",
       tag: WS_METHODS.taskGroupRegenerateTitle,

@@ -39,6 +39,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.taskGroupCreate]: "orchestration",
   [WS_METHODS.taskGroupUpdate]: "orchestration",
   [WS_METHODS.taskGroupDelete]: "orchestration",
+  [WS_METHODS.taskGroupUndelete]: "orchestration",
   [WS_METHODS.taskGroupRegenerateTitle]: "orchestration",
   [WS_METHODS.roomSubscribe]: "orchestration",
   [WS_METHODS.roomHistory]: "orchestration",

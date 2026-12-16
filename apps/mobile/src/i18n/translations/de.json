@@ -13544,6 +13544,7 @@
   "e0b74d6b4e32d3af": "Thread-Filter zurücksetzen",
   "b4ccae094c938f64": "Erledigter Thread",
   "a8fc51f0b2663813": "Zurückgestellter Thread",
+  "6b9f208dae7aad0d": "Ungrouped task group",
   "01d4c303ea0528cd": "Losgelöster Thread",
   "c9d86f68f5e2e61f": "Rückgängig",
   "f046283284b14165": "Öffnet die Umgebungseinstellungen",
@@ -20617,16 +20618,8 @@
   "fda0c26a68e3a31c": "Rename task group",
   "623f888302162630": "Rename",
   "b624d8921b340504": "Could not regenerate the task group name",
-  "14717c9de8a8ee74": [
-    "Ungroup “",
-    [
-      "title"
-    ],
-    "”?"
-  ],
-  "e0d98b0da6e8c331": "Its threads stay in the list. The group and its shared folder are deleted for good.",
-  "2a22c8d93cf0f7c9": "Ungroup",
   "b2e5dad7f313b68e": "Could not ungroup threads",
+  "653c5b043e374229": "Could not undo ungroup",
   "19a1e7e1e03c0689": "Translate agent messages automatically",
   "346e42415ac6d374": "Frühere Ausgabe nicht angezeigt",
   "ff8499f923b0d7d6": "Thread verschoben von",

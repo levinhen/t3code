@@ -95,7 +95,8 @@ it("decodes task group events, nullable membership commands, and create inputs",
       WS_METHODS.taskGroupCreate,
       WS_METHODS.taskGroupUpdate,
       WS_METHODS.taskGroupDelete,
+      WS_METHODS.taskGroupUndelete,
       WS_METHODS.taskGroupRegenerateTitle,
     ].map((method) => CLIENT_GUARDED_RPC_SCOPES[method]),
-  ).toEqual(Array.from({ length: 4 }, () => AuthOrchestrationOperateScope));
+  ).toEqual(Array.from({ length: 5 }, () => AuthOrchestrationOperateScope));
 });

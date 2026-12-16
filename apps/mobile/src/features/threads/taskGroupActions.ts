@@ -7,6 +7,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import {
   nextTaskGroupColor,
   taskGroupKey,
@@ -26,6 +27,7 @@ import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { readTaskGroups, taskGroupEnvironment } from "../../state/taskGroups";
 import { threadEnvironment } from "../../state/threads";
+import { showThreadUndoNotice } from "../home/thread-undo-notice";
 import {
   readNewTaskGroupChoice,
   resolveNewTaskGroupChoice,
@@ -181,21 +183,29 @@ export function restoreTaskGroup(group: EnvironmentTaskGroupShell): void {
   void updateTaskGroup(group, { archived: false });
 }
 
-export function confirmUngroupTaskGroup(group: EnvironmentTaskGroupShell): void {
-  Dialog.confirm({
-    title: m(msg`Ungroup “${{ title: group.title }}”?`),
-    message: m(
-      msg("Its threads stay in the list. The group and its shared folder are deleted for good."),
-    ),
-    confirmText: m(msg({ context: "verb, dissolves a task group" })`Ungroup`),
-    destructive: true,
-    onConfirm: () => {
-      void runTaskGroupCommand(
-        taskGroupEnvironment.deleteTaskGroup,
-        { environmentId: group.environmentId, input: { taskGroupId: group.id } },
-        msg("Could not ungroup threads"),
-      );
-    },
+/** Ungroups at once; the notice's Undo brings the group and its threads back. */
+export function ungroupTaskGroup(group: EnvironmentTaskGroupShell): void {
+  selectionHaptic();
+  const claim = ThreadUndo.begin("ungroup", taskGroupKey(group.environmentId, group.id));
+  void runTaskGroupCommand(
+    taskGroupEnvironment.deleteTaskGroup,
+    { environmentId: group.environmentId, input: { taskGroupId: group.id } },
+    msg("Could not ungroup threads"),
+  ).then((result) => {
+    // Servers that cannot undo a delete do not report the threads it took out.
+    const threadIds = result._tag === "Success" ? result.value.threadIds : undefined;
+    if (threadIds === undefined) return claim.finish();
+    showThreadUndoNotice({
+      action: "Ungrouped",
+      claim,
+      undo: async () => {
+        await runTaskGroupCommand(
+          taskGroupEnvironment.undeleteTaskGroup,
+          { environmentId: group.environmentId, input: { taskGroupId: group.id, threadIds } },
+          msg("Could not undo ungroup"),
+        );
+      },
+    });
   });
 }
 

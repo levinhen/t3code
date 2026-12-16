@@ -46,6 +46,14 @@ const SHORT_SUMMARY = {
         other: part`Archived ${{ count }},`,
       },
     )}`,
+  Ungrouped: ({ count }: { count: number }) =>
+    msg`${plural(
+      { count },
+      {
+        "=1": "Ungrouped,",
+        other: part`Ungrouped ${{ count }},`,
+      },
+    )}`,
   Discarded: ({ count }: { count: number }) =>
     msg`${plural(
       { count },
