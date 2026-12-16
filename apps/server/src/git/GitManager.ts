@@ -1836,7 +1836,11 @@ export const make = Effect.gen(function* () {
       Effect.map(({ latest, headContext }) => {
         if (!latest) return { pr: null, headSha: null, headContext };
         // Merged/closed matches are usually reverse-merge history, not the thread's PR context.
-        if (details.isDefaultBranch && latest.state !== "open") {
+        // So is an open same-repository PR out of the default branch (master → feature).
+        if (
+          details.isDefaultBranch &&
+          (latest.state !== "open" || latest.isCrossRepository === false)
+        ) {
           return { pr: null, headSha: null, headContext };
         }
         return { pr: toStatusPr(latest), headSha: latest.headSha ?? null, headContext };

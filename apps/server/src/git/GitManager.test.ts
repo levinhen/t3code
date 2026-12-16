@@ -3210,33 +3210,34 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
-  it.effect("status hides merged PRs on the default branch", () =>
+  it.effect("status hides reverse-merge PRs on the default branch", () =>
     Effect.gen(function* () {
       const repoDir = yield* makeTempDir("t3code-git-manager-");
       yield* initRepo(repoDir);
+      const remoteDir = yield* createBareRemote();
+      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
+      yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
+      const reverseMerge = {
+        number: 23,
+        title: "Reverse merge",
+        url: "https://github.com/pingdotgg/codething-mvp/pull/23",
+        baseRefName: "feature/status-default-branch-target",
+        headRefName: "main",
+        updatedAt: "2026-01-30T10:00:00Z",
+      };
 
-      const { manager } = yield* makeManager({
-        providerScenario: {
-          prListSequence: [
-            [
-              {
-                number: 23,
-                title: "Merged PR",
-                url: "https://github.com/pingdotgg/codething-mvp/pull/23",
-                baseRefName: "feature/status-default-branch-target",
-                headRefName: "main",
-                state: "merged",
-                mergedAt: "2026-01-30T10:00:00Z",
-                updatedAt: "2026-01-30T10:00:00Z",
-              },
-            ],
-          ],
-        },
-      });
-
-      const status = yield* manager.status({ cwd: repoDir });
-      expect(status.refName).toBe("main");
-      expect(status.pr).toBeNull();
+      for (const pr of [
+        { ...reverseMerge, state: "merged", mergedAt: "2026-01-30T10:00:00Z" },
+        { ...reverseMerge, state: "open", isCrossRepository: false },
+      ] as const) {
+        const { manager, providerCalls } = yield* makeManager({
+          providerScenario: { prListSequence: [[pr]] },
+        });
+        const status = yield* manager.status({ cwd: repoDir });
+        expect(listed(providerCalls).length).toBeGreaterThan(0);
+        expect(status.refName).toBe("main");
+        expect(status.pr).toBeNull();
+      }
     }),
   );
 
