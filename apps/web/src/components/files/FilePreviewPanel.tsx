@@ -48,7 +48,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+import { ExternalLinkIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -63,7 +63,8 @@ import {
 } from "react";
 
 import { isBrowserPreviewFile, openFileInPreview } from "~/browser/openFileInPreview";
-import { useAssetUrlRefresh, useAssetUrlState } from "~/assets/assetUrls";
+import { resolveAssetUrl, useAssetUrlRefresh, useAssetUrlState } from "~/assets/assetUrls";
+import { ensureLocalApi } from "~/localApi";
 import { OpenInPicker } from "~/components/chat/OpenInPicker";
 import { fileManagerActionForPath } from "~/components/chat/OpenInPicker.logic";
 import { MediaVideoPlayer } from "~/components/media/MediaVideoPlayer";
@@ -1644,6 +1645,54 @@ function FilePreviewPanelContent({
     })();
   };
 
+  const canOpenInDefaultBrowser =
+    isHtml && previewPath !== null && absolutePath !== null && environmentHttpBaseUrl !== null;
+  const handleOpenInDefaultBrowser = () => {
+    if (!canOpenInDefaultBrowser || !absolutePath || !environmentHttpBaseUrl) return;
+    // Reserve the tab before the URL is minted; browsers block opens after an await.
+    const pending = window.desktopBridge ? null : window.open("", "_blank");
+    if (pending) pending.opener = null;
+    const fail = (error: unknown) => {
+      pending?.close();
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Unable to open file in browser`,
+          description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+        }),
+      );
+    };
+    void (async () => {
+      const result = await createAssetUrl({
+        environmentId,
+        input: {
+          resource: workspaceAssetResource({
+            kind: "workspace-file",
+            threadRef,
+            draft,
+            workspaceRoot: cwd,
+            absolutePath,
+          }),
+        },
+      });
+      if (isAtomCommandInterrupted(result)) {
+        pending?.close();
+        return;
+      }
+      if (result._tag === "Failure") {
+        fail(squashAtomCommandFailure(result));
+        return;
+      }
+      const url = resolveAssetUrl(environmentHttpBaseUrl, result.value.relativeUrl);
+      if (url === null) {
+        fail(null);
+        return;
+      }
+      if (pending) pending.location.href = url;
+      else await ensureLocalApi().shell.openExternal(url).catch(fail);
+    })();
+  };
+
   if (attachment === undefined && !canReadFiles) {
     if (fileAccess.isPending) {
       return (
@@ -1756,6 +1805,14 @@ function FilePreviewPanelContent({
               onPress={handleOpenInBrowser}
             >
               <Globe2 className="size-3.5" />
+            </FileSurfaceAction>
+          ) : null}
+          {canOpenInDefaultBrowser ? (
+            <FileSurfaceAction
+              label={gt`Open in default browser`}
+              onPress={handleOpenInDefaultBrowser}
+            >
+              <ExternalLinkIcon className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
           {handleSave ? (

@@ -975,6 +975,33 @@ describe("open file in preview browser", () => {
   });
 });
 
+describe("open file in default browser", () => {
+  it("sends a freshly signed page URL to the tab it reserved on click", async () => {
+    using _settings = setup();
+    state.file = {
+      relativePath: "page.html",
+      contents: "<h1>page</h1>",
+      byteLength: 13,
+      truncated: false,
+    };
+    const tab = { opener: window as Window | null, location: { href: "" }, close: vi.fn() };
+    using open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    await using screen = await render(filePreview("page.html"));
+    const button = screen.getByRole("button", { name: "Open in default browser" });
+
+    await userEvent.click(button);
+    expect(open, "the tab was not reserved during the click").toHaveBeenCalledWith("", "_blank");
+    expect(tab.opener, "the reserved tab can reach the app").toBeNull();
+    await vi.waitFor(() => expect(tab.location.href).toMatch(/\/page\.html$/));
+    const first = tab.location.href;
+    expect(first.startsWith("http://environment.test/api/assets/")).toBe(true);
+
+    await userEvent.click(button);
+    await vi.waitFor(() => expect(tab.location.href).not.toBe(first));
+    expect(tab.close).not.toHaveBeenCalled();
+  });
+});
+
 describe("workspace browser preview refresh", () => {
   it.each([
     {
