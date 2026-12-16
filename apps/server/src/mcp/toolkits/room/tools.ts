@@ -108,7 +108,7 @@ const RoomSetNoticeTool = Tool.make(ROOM_SET_NOTICE_TOOL_NAME, {
   description: ROOM_SET_NOTICE_TOOL_DESCRIPTION,
   parameters: Schema.Struct({
     text: Schema.String.check(Schema.isMaxLength(ROOM_NOTICE_MAX_BYTES)).annotate({
-      description: "The whole new notice. Empty clears it.",
+      description: `The whole new notice. Empty clears it. At most ${ROOM_NOTICE_MAX_BYTES} bytes of UTF-8 (about 2,600 CJK characters).`,
     }),
     expectedRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
       description:
