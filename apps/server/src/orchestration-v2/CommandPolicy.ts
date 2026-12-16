@@ -7,6 +7,7 @@ import {
   type OrchestrationV2ProviderGoalStatus,
   type OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
+  parseCompactCommand,
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -77,8 +78,8 @@ export function isNativeMaintenanceCommand(message: {
   readonly context?: import("@t3tools/contracts").OrchestrationMessageContext | undefined;
 }): boolean {
   return (
-    message.attachments.length === 0 &&
-    ["/compact", "/logout"].includes(message.text.trim().toLowerCase())
+    parseCompactCommand(message) !== null ||
+    (message.attachments.length === 0 && message.text.trim().toLowerCase() === "/logout")
   );
 }
 

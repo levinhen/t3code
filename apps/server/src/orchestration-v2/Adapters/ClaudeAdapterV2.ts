@@ -107,8 +107,9 @@ import {
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   ClaudeSettings,
   TrimmedNonEmptyString,
+  compactCommandText,
   defaultInstanceIdForDriver,
-  isCompactionCommandMessage,
+  parseCompactCommand,
   parseGoalCommand,
   type MessageId,
   mcpServerVariableRecord,
@@ -3409,7 +3410,7 @@ const claudeCursorBeforeCompaction = (
   compactionTurn: OrchestrationV2ProviderTurn,
   message: ProviderAdapter.ProviderAdapterV2ForkThreadInput["message"],
 ): string | null => {
-  if (message === undefined || !isCompactionCommandMessage(message)) return null;
+  if (message === undefined || parseCompactCommand(message) === null) return null;
   const earlierTurn = turns
     .filter((turn) => turn.ordinal < compactionTurn.ordinal)
     .toSorted((left, right) => left.ordinal - right.ordinal)
@@ -13269,7 +13270,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (
             message.type === "assistant" &&
             "local_command_source" in message &&
-            isCompactionCommandMessage({ role: "user", ...context.input.message })
+            parseCompactCommand(context.input.message) !== null
           ) {
             return;
           }
@@ -16113,7 +16114,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           compactThread: (turnInput) =>
             startTurn({
               ...turnInput,
-              message: { ...turnInput.message, text: "/compact" },
+              message: {
+                ...turnInput.message,
+                text: compactCommandText(
+                  parseCompactCommand(turnInput.message) ?? { focus: undefined },
+                ),
+              },
             }),
           steerTurn,
           mcpApps: {

@@ -86,6 +86,10 @@ const AntigravityProviderCapabilitiesV2 = {
     supportsMcpTools: true,
     supportsBackgroundWait: true,
   },
+  turns: {
+    ...AcpProviderCapabilitiesV2.turns,
+    continuesAfterFocusedCompaction: true,
+  },
   subagents: {
     ...AcpProviderCapabilitiesV2.subagents,
     supportsSubagents: true,

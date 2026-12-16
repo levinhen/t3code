@@ -13312,7 +13312,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
               model: "gateway-model",
             },
-            text: " /COMPACT ",
+            text: " /COMPACT  keep the API notes ",
             attachments: [],
           }),
         );
@@ -13347,7 +13347,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
         yield* Queue.take(harness.terminalReceipts);
 
-        assert.deepEqual(harness.offeredMessages[0]?.message.content, "/compact");
+        assert.deepEqual(
+          harness.offeredMessages[0]?.message.content,
+          "/compact keep the API notes",
+        );
         const compaction = harness.events.find(
           (event) => event.type === "turn_item.updated" && event.turnItem.type === "compaction",
         );

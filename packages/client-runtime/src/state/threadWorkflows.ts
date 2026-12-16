@@ -1,8 +1,8 @@
 import {
   type ChatAttachment,
-  isCompactionCommandMessage,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderCapabilities,
+  parseCompactCommand,
 } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
@@ -196,7 +196,7 @@ export function deriveThreadQueueWorkflowState(
     (message) => message.id === activeRun?.userMessageId,
   );
   const promoteSkipsCompaction =
-    activeMessage !== undefined && isCompactionCommandMessage(activeMessage);
+    activeMessage !== undefined && parseCompactCommand(activeMessage) !== null;
   const hasSteerableProviderTurn =
     activeRun?.status === "running" &&
     activeRun.activeAttemptId !== null &&

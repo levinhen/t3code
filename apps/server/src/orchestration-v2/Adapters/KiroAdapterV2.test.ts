@@ -452,7 +452,7 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
       session.compactThread === undefined
         ? Effect.die("Kiro adapter does not offer compactThread")
         : session.compactThread(
-            turnInput(ordinal, modelSelection.model, input.options, "/compact"),
+            turnInput(ordinal, modelSelection.model, input.options, "/compact keep the plan"),
           );
     yield* input.drive({
       events: session.events,

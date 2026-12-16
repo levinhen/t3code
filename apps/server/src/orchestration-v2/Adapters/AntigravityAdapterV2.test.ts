@@ -1777,6 +1777,10 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
           env: {
             T3_ACP_ANTIGRAVITY: "1",
             ...(steering === undefined ? {} : { T3_ACP_AGENT_VERSION: steering.agentVersion }),
+            // A manual /compact is refused unless the session advertised it before the prompt.
+            ...(options?.autoCompact?.initialMessage === undefined
+              ? {}
+              : { T3_ACP_AVAILABLE_COMMANDS: "compact" }),
           },
         },
       }).pipe(

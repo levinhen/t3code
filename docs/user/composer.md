@@ -143,7 +143,7 @@ Type `/` for commands or `$` for skills from the selected environment and provid
 
 - Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
 - Provider commands must start the message; T3 Code commands (like `/model`) and `$` skills work on any line.
-- `/compact` reduces context usage when supported by the provider.
+- `/compact` reduces context usage when supported by the provider. Text after it, as in `/compact keep the API notes`, tells providers that accept it what to keep, then runs as your next message once compaction finishes.
 - `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider; dismiss the notice above the composer to keep the current session instead).
 - After adding or changing skills, plugins, or MCP servers, run **Restart agent session** from the command palette so your next message picks up the new config.
 - The round send button (and **Stop** while the agent works) wears a ring that fills as the context is used; it hides when your next message starts a new conversation (after `/clear` or a switch to another provider). On web and desktop, the thread details card shows reported context usage (**Settings → Appearance → Thread details → Context window**). With Claude, click the **Context** row to see what fills it. On mobile, tap the gauge beside the send button. For automatic idle compaction on Claude, see [compact long conversations](./providers-claude.md#compact-long-conversations).

@@ -4,6 +4,7 @@ import {
   CHECKPOINT_BASELINE_RACED_NOTICE,
   isDelegatedAppThread,
   isOrchestrationV2WorkActive,
+  parseCompactCommand,
   CommandId,
   type EventId,
   type ModelSelection,
@@ -2497,9 +2498,7 @@ export const layer: Layer.Layer<
           return;
         }
 
-        const compact =
-          input.message.attachments.length === 0 &&
-          input.message.text.trim().toLowerCase() === "/compact";
+        const compact = parseCompactCommand(input.message) !== null;
         const { message: _message, ...resumeInput } = turnInput;
         const startTurn =
           input.resume === true

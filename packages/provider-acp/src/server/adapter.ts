@@ -3,6 +3,7 @@ import { withAgentEnvironment } from "@t3tools/provider-core/server/instanceEnvi
 
 import {
   type ChatAttachment,
+  compactCommandText,
   type ModelSelection,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
@@ -35,6 +36,7 @@ import {
   type ThreadTokenUsageSnapshot,
   type ThreadId,
   isRuntimeModeAbove,
+  parseCompactCommand,
   parseGoalCommand,
   type TurnTokenUsage,
 } from "@t3tools/contracts";
@@ -1114,7 +1116,19 @@ function isCompactionMessage(message: ProviderAdapter.ProviderAdapterV2TurnMessa
 
 /** `/compact`, optionally followed by preservation instructions that some agents accept. */
 function isCompactCommand(message: ProviderAdapter.ProviderAdapterV2TurnMessage): boolean {
-  return /^\/compact(?:\s|$)/.test(message.text.trim()) && message.attachments.length === 0;
+  return parseCompactCommand(message) !== null;
+}
+
+/** A turn that ends once compacted: T3 runs any focus text as the next turn. */
+function compactsOnly(
+  message: ProviderAdapter.ProviderAdapterV2TurnMessage,
+  flavor: Pick<AcpAdapterV2Flavor, "capabilities">,
+): boolean {
+  return (
+    isCompactionMessage(message) ||
+    (isCompactCommand(message) &&
+      flavor.capabilities.turns.continuesAfterFocusedCompaction !== true)
+  );
 }
 
 function negotiatedCapabilities(
@@ -10343,7 +10357,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           const now = yield* DateTime.now;
           if (
             compactsContext &&
-            isCompactionMessage(context.input.message) &&
+            compactsOnly(context.input.message, flavor) &&
             settledStatus === "completed" &&
             !context.tools.keys().some((id) => id.startsWith("acp-compaction:"))
           ) {
@@ -11258,7 +11272,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             // Checked after activation: a loaded session advertises its own commands.
             const compactionSetup = yield* Ref.get(activeSessionSetup);
             const sessionCommandNames =
-              flavor.compactViaAdvertisedCommand === true && isCompactionMessage(turnInput.message)
+              flavor.compactViaAdvertisedCommand === true && isCompactCommand(turnInput.message)
                 ? yield* SubscriptionRef.changes(advertisedCommandNames).pipe(
                     Stream.map((names) => names.get(requestedSessionId)),
                     Stream.filter((names) => names !== undefined),
@@ -11268,7 +11282,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   )
                 : Option.none<ReadonlySet<string>>();
             if (
-              isCompactionMessage(turnInput.message) &&
+              isCompactCommand(turnInput.message) &&
               ((flavor.compactViaAdvertisedCommand === true &&
                 !Option.exists(sessionCommandNames, (names) => names.has("compact"))) ||
                 (flavor.compactSession !== undefined &&
@@ -11606,7 +11620,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 promptDispatched,
               ).pipe(Effect.forkIn(sessionScope));
             }
-            const compactSession = isCompactionMessage(turnInput.message)
+            const compactSession = isCompactCommand(turnInput.message)
               ? flavor.compactSession
               : undefined;
             const initialAppContext =
@@ -12168,7 +12182,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 ) {
                   return yield* startTurn({
                     ...turnInput,
-                    message: { ...turnInput.message, text: "/compact" },
+                    message: {
+                      ...turnInput.message,
+                      text: compactCommandText(
+                        parseCompactCommand(turnInput.message) ?? { focus: undefined },
+                      ),
+                    },
                   });
                 }),
               }

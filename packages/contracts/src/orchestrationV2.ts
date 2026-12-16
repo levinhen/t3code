@@ -420,6 +420,8 @@ export const OrchestrationV2TurnCapabilities = Schema.Struct({
   activeSteeringAcceptsAttachments: Schema.optional(Schema.Boolean),
   // Only where a steer leaves a running automatic compaction intact; otherwise clients queue.
   activeSteeringDuringCompaction: Schema.optional(Schema.Boolean),
+  // Acts on a `/compact <focus>` focus in the compaction's own turn, so no follow-up is sent.
+  continuesAfterFocusedCompaction: Schema.optional(Schema.Boolean),
   supportsSteeringByInterruptRestart: Schema.Boolean,
   supportsQueuedMessages: Schema.Boolean,
   terminalStatusQuality: Schema.Literals(["strong", "weak", "none"]),
@@ -760,7 +762,29 @@ export function isCompactionCommandMessage(message: CompactionMessageFields): bo
   );
 }
 
-const LEADING_COMMAND = /^\s*(?:\/|\p{Sc}[a-zA-Z0-9:_-]*[a-zA-Z])/u;
+/**
+ * `/compact`, optionally followed by a focus (what to keep, or what to do next), or null for any
+ * other message. Providers that take a focus get it, and the server also sends it as the next message.
+ */
+export function parseCompactCommand(message: {
+  readonly text: string;
+  readonly attachments?: ReadonlyArray<unknown> | undefined;
+}): { readonly focus: string | undefined } | null {
+  if ((message.attachments?.length ?? 0) > 0) return null;
+  const match = /^\/compact(?:\s+([\s\S]*))?$/iu.exec(message.text.trim());
+  if (match === null) return null;
+  const focus = match[1]?.trim();
+  return { focus: focus === undefined || focus === "" ? undefined : focus };
+}
+
+/** The prompt that asks a provider to compact, carrying the focus for those that read one. */
+export function compactCommandText(command: { readonly focus: string | undefined }): string {
+  return command.focus === undefined
+    ? IDLE_COMPACTION_TEXT
+    : `${IDLE_COMPACTION_TEXT} ${command.focus}`;
+}
+
+const LEADING_COMMAND =/^\s*(?:\/|\p{Sc}[a-zA-Z0-9:_-]*[a-zA-Z])/u;
 
 /**
  * Who sent a message, in a line the model reads before its text, or the text unchanged when a

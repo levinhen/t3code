@@ -12,7 +12,9 @@ import {
   TrimmedNonEmptyString,
 } from "./index.ts";
 import {
+  compactCommandText,
   latestProviderTurnForAttempt,
+  parseCompactCommand,
   normalizeThreadSidebarParent,
   OrchestrationV2CheckpointFileSummary,
   OrchestrationV2FileSearchResult,
@@ -475,6 +477,22 @@ describe("orchestration V2 contracts", () => {
     expect(runtimeThread.pendingBackgroundTasks).toEqual([]);
     expect(runtimeThread.contextUsage).toBeNull();
     expect(runtimeThread.nativeMetadata).toBeNull();
+  });
+});
+
+describe("/compact command", () => {
+  it("reads an optional focus and rebuilds the command from it", () => {
+    expect(parseCompactCommand({ text: " /compact " })).toEqual({ focus: undefined });
+    expect(parseCompactCommand({ text: "/COMPACT\n keep the API notes \n" })).toEqual({
+      focus: "keep the API notes",
+    });
+    expect(parseCompactCommand({ text: "/compaction" })).toBeNull();
+    expect(parseCompactCommand({ text: "please /compact" })).toBeNull();
+    expect(parseCompactCommand({ text: "/compact", attachments: [{}] })).toBeNull();
+    expect(compactCommandText({ focus: undefined })).toBe("/compact");
+    expect(compactCommandText({ focus: "keep the API notes" })).toBe(
+      "/compact keep the API notes",
+    );
   });
 });
 

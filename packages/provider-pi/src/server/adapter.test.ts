@@ -5304,6 +5304,22 @@ describe("PiAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
+  it.effect("keeps a /compact focus as the RPC compact's instructions", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const { runtime } = yield* openRuntime(fake);
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      const compacting = { ...runtime, startTurn: runtime.compactThread! };
+      yield* startTurn(compacting, providerThread, "default", [], " /compact  keep the tests ");
+      const compact = yield* fake.takeRequest("compact");
+      assert.equal(compact["customInstructions"], "keep the tests");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect("steers /compact as RPC compact instead of a prompt", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;

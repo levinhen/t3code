@@ -9,6 +9,7 @@ import * as Predicate from "effect/Predicate";
 import {
   ProviderDriverKind,
   type ChatAttachment,
+  compactCommandText,
   type ModelSelection,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2ProviderCapabilities,
@@ -26,6 +27,7 @@ import {
   type ProviderInstanceId,
   type MessageId,
   type OrchestrationV2ProviderTurnTokenUsage,
+  parseCompactCommand,
 } from "@t3tools/contracts";
 import { PiSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
@@ -3501,7 +3503,12 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         compactThread: (turnInput) =>
           runtime.startTurn({
             ...turnInput,
-            message: { ...turnInput.message, text: "/compact" },
+            message: {
+              ...turnInput.message,
+              text: compactCommandText(
+                parseCompactCommand(turnInput.message) ?? { focus: undefined },
+              ),
+            },
           }),
         startTurn: Effect.fn("PiAdapter.startTurn")(
           function* (turnInput) {

@@ -45,6 +45,7 @@ import {
   type OrchestrationV2GoalCommand,
   mcpServerVariableRecord,
   OrchestrationV2ProviderGoal,
+  parseCompactCommand,
   parseGoalCommand,
   ProviderDriverKind,
   ProviderMcpSignInError,
@@ -8003,8 +8004,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             terminal.status !== "failed" ||
             code !== "serverOverloaded" ||
             context.subagent !== null ||
-            (context.input.message.attachments.length === 0 &&
-              context.input.message.text.trim().toLowerCase() === "/compact")
+            parseCompactCommand(context.input.message) !== null
           )
             return false;
 

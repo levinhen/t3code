@@ -19,6 +19,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   isDeliveredProviderTurn,
+  parseCompactCommand,
   parseGoalCommand,
   RunId,
   RunAttemptId,
@@ -888,7 +889,7 @@ export const layer: Layer.Layer<
         providerMessage.text.trimStart().startsWith("/")
       ) {
         const isEmptyCompaction =
-          providerMessage.text.trim().toLowerCase() === "/compact" && !projection.hasConversation;
+          parseCompactCommand(providerMessage) !== null && !projection.hasConversation;
         // Preparation may select a new provider; account commands still target the last native session.
         const nativeThreads = new Map(
           projection.providerThreads
@@ -1231,8 +1232,7 @@ export const layer: Layer.Layer<
       // session holds none of the conversation: compacting it would summarize nothing.
       if (
         session.injectHistory === undefined &&
-        providerMessage.attachments.length === 0 &&
-        providerMessage.text.trim().toLowerCase() === "/compact" &&
+        parseCompactCommand(providerMessage) !== null &&
         handoffs.some(
           (handoff) =>
             handoff.strategy === "full_thread_summary" &&

@@ -2,13 +2,13 @@ import {
   type ChatAttachment,
   ChatAttachmentId,
   CommandId,
-  isCompactionCommandMessage,
   isProviderNativeSubagentThread,
   isListedThreadLineage,
   type MessageId,
   type ModelSelection,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
+  parseCompactCommand,
   type ProjectId,
   type ProviderInteractionMode,
   type RunId,
@@ -283,7 +283,9 @@ const make = Effect.gen(function* () {
       const records = yield* threads
         .getThreadRecords(threadId, ["messages"], { messageRunIds: runIds, messageRoles: ["user"] })
         .pipe(Effect.mapError(failed("anyCompaction", threadId)));
-      return records.messages.some(isCompactionCommandMessage);
+      return records.messages.some(
+        (message) => message.role === "user" && parseCompactCommand(message) !== null,
+      );
     }),
     send: Effect.fn("RoomThreads.send")(function* (input) {
       const attachments = yield* copyRoomAttachments(input).pipe(

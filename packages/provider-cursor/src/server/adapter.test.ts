@@ -1110,6 +1110,7 @@ describe("CursorAdapterV2", () => {
       let runOrdinal = 4;
       let lastProviderTurn: OrchestrationV2ProviderTurn | undefined;
       let notices = 0;
+      let compactions = 0;
       const send = Effect.fnUntraced(function* (
         compact = false,
         nativeThreadHasTurns?: boolean,
@@ -1154,6 +1155,9 @@ describe("CursorAdapterV2", () => {
           lastProviderTurn = providerTurn.providerTurn;
         notices = events.filter(
           (event) => event.type === "turn_item.updated" && event.turnItem.type === "system_notice",
+        ).length;
+        compactions = events.filter(
+          (event) => event.type === "turn_item.updated" && event.turnItem.type === "compaction",
         ).length;
         const sent = sentMessages.at(-1)!;
         return {
@@ -1221,6 +1225,7 @@ describe("CursorAdapterV2", () => {
         }),
         told(false, false, false),
       );
+      assert.equal(compactions, 0, "a failed auto-compaction shows no marker");
       assert.deepEqual(
         yield* send(false, undefined, {
           model: "gemini-4-neon",
@@ -1229,6 +1234,7 @@ describe("CursorAdapterV2", () => {
         told(false, false, false),
         "a failed auto-compaction keeps delivered instructions",
       );
+      assert.equal(compactions, 1, "an auto-compaction shows a marker");
       assert.deepEqual(
         yield* send(false, undefined, { model: "gemini-4-neon" }),
         told(true, true, true),

@@ -1004,7 +1004,7 @@ const makeAdvertisedCompactionHarness = Effect.fnUntraced(function* (
     });
   return {
     runtime,
-    compact: (otherSession = false) =>
+    compact: (otherSession = false, messageText = "Compact the conversation.") =>
       Effect.gen(function* () {
         const compactThread = runtime.compactThread;
         assert.isDefined(compactThread, "compactThread must be wired for compactCommand");
@@ -1026,7 +1026,7 @@ const makeAdvertisedCompactionHarness = Effect.fnUntraced(function* (
               runtimePolicy,
               now,
               ordinal: ++ordinal,
-              messageText: "Compact the conversation.",
+              messageText,
             }),
           ),
         );
@@ -3149,6 +3149,31 @@ describe("AcpAdapterV2", () => {
           1,
         );
       }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.live("sends a focused /compact and marks the compaction once it settles", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeAdvertisedCompactionHarness({
+        T3_ACP_AVAILABLE_COMMANDS: "compact,plan",
+      });
+      const compacted = yield* harness.compact(false, " /compact  keep the plan ");
+      assert.isTrue(Exit.isSuccess(compacted));
+      assert.deepEqual(yield* harness.nextPromptTexts(), [
+        { type: "text", text: "/compact keep the plan" },
+      ]);
+      const events = yield* harness.runtime.events.pipe(
+        Stream.takeUntil((event) => event.type === "turn.terminal"),
+        Stream.runCollect,
+      );
+      assert.isTrue(
+        events.some(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "compaction" &&
+            event.turnItem.title === "Context compacted",
+        ),
+      );
+    }).pipe(Effect.provide(layerTest)),
   );
 
   it.live.each([

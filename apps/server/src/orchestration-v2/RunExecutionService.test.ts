@@ -1232,7 +1232,7 @@ it.effect("fails the run when its ownership check cannot be read before calling 
 );
 
 it.effect(
-  "dispatches only attachment-free compact commands through the native compaction path",
+  "dispatches attachment-free compact commands, focused or not, through native compaction",
   () =>
     Effect.gen(function* () {
       const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
@@ -1246,6 +1246,7 @@ it.effect(
       });
       const cases = [
         { text: " /compact ", attachments: [], expected: "compact" },
+        { text: "/compact keep the plan", attachments: [], expected: "compact" },
         { text: "/compact", attachments: [attachment], expected: "prompt" },
         { text: "Continue the work", attachments: [], expected: "prompt" },
       ];

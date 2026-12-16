@@ -28,7 +28,6 @@ import {
   type ChatAttachment,
   CommandId,
   type GuestMessageId,
-  isCompactionCommandMessage,
   isDeliveredProviderTurn,
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
@@ -68,6 +67,7 @@ import {
   type OrchestrationV2TurnItem,
   latestProviderTurnForAttempt,
   repositoryRewindCheckpoint,
+  parseCompactCommand,
   parseGoalCommand,
   orchestrationV2RunWorkStartedAt,
   ProviderInstanceId,
@@ -945,7 +945,7 @@ function mayStartSubagentFollowup(
 ): boolean {
   if (command.scheduledTaskId !== undefined || command.restartContinuationOfRunId !== undefined)
     return false;
-  if (isCompactionCommandMessage({ role: "user", ...command })) return false;
+  if (parseCompactCommand(command) !== null) return false;
   if (command.notification !== undefined)
     return (
       command.notification.source.kind !== "monitor" || command.notification.outcome !== "updated"
@@ -1830,6 +1830,41 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return capabilities.turns.supportsNativeGoals === true ? driver : undefined;
     }
     return driver === "codex" || driver === "claudeAgent" ? driver : undefined;
+  });
+
+  /** `/compact <focus>` runs its focus as the next message unless the provider acts on it itself. */
+  const compactFocusFollowup = Effect.fn("Orchestrator.compactFocusFollowup")(function* (
+    command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    const focus = parseCompactCommand(command)?.focus;
+    if (
+      focus === undefined ||
+      command.restartContinuationOfRunId !== undefined ||
+      command.usageLimitContinuationOfRunId !== undefined ||
+      command.manualContinuationOfRunId !== undefined ||
+      command.steerFollowUpOfRunId !== undefined
+    )
+      return undefined;
+    const run = pendingMessageRun(yield* Ref.get(events), command.threadId, command.messageId);
+    if (run === undefined) return undefined;
+    const adapter = yield* providerAdapters
+      .get(run.providerInstanceId)
+      .pipe(mapDispatchError(command));
+    const capabilities = yield* adapter.getCapabilities().pipe(mapDispatchError(command));
+    if (capabilities.turns.continuesAfterFocusedCompaction === true) return undefined;
+    return {
+      type: "message.dispatch",
+      commandId: command.commandId,
+      threadId: command.threadId,
+      messageId: MessageId.make(`compact-focus:${command.messageId}`),
+      text: focus,
+      attachments: [],
+      ...(command.modelSelection === undefined ? {} : { modelSelection: command.modelSelection }),
+      dispatchMode: { type: "queue_after_active" },
+      createdBy: command.createdBy,
+      creationSource: command.creationSource,
+    } satisfies Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>;
   });
 
   /** Unsupported goal controls can become new objectives in native providers. */
@@ -6865,7 +6900,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: command.commandId,
         commandType: command.type,
         cause:
-          message.text.trim().toLowerCase() === "/compact"
+          parseCompactCommand(message) !== null
             ? "Context compaction must run as a separate turn. Queue it or wait for the active turn to finish."
             : "Signing out must run as a separate turn. Queue it or wait for the active turn to finish.",
       });
@@ -6944,7 +6979,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: input.command.commandId,
         commandType: input.command.type,
         cause:
-          targetMessage.text.trim().toLowerCase() === "/compact"
+          parseCompactCommand(targetMessage) !== null
             ? "Wait for context compaction to finish before steering the thread."
             : "Wait for sign-out to finish before steering the thread.",
       });
@@ -12995,7 +13030,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       target !== undefined &&
       targetMessage !== undefined &&
-      isCompactionCommandMessage(targetMessage)
+      parseCompactCommand(targetMessage) !== null
     ) {
       if (goalCommand !== null) {
         yield* ensureGoalCommandSupported(command, queuedMessage, modelSelection.instanceId);
@@ -17289,6 +17324,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         } else {
           cancelUnsettledEffects = yield* dispatchMessage(dispatched, events, effects);
           yield* recordSubagentFollowup(dispatched, events).pipe(mapDispatchError(command));
+          const focusFollowup = yield* compactFocusFollowup(dispatched, events);
+          if (focusFollowup !== undefined) {
+            const followupCancel = yield* dispatchMessage(focusFollowup, events, effects);
+            cancelUnsettledEffects ??= followupCancel;
+            yield* recordSubagentFollowup(focusFollowup, events).pipe(mapDispatchError(command));
+          }
         }
         break;
       }
