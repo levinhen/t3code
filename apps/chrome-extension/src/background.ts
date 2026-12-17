@@ -136,6 +136,7 @@ async function openSocket() {
   next.onopen = () => {
     retryDelay = 1000;
     status = { state: "connected", origin: stored.origin };
+    void reportTabs();
     void reloadIfRebuilt();
   };
   next.onmessage = (message) => void handle(JSON.parse(String(message.data)) as ChromeHostCommand);
@@ -202,7 +203,16 @@ async function handle(command: ChromeHostCommand) {
       return queueChange(() => release(keyOf(command)));
     case "close":
       return queueChange(() => close(keyOf(command)));
+    case "handoff":
+      return queueChange(() => handoff(keyOf(command)));
   }
+}
+
+/** A restarted server has forgotten these tabs; it answers with `close` for each it no longer knows. */
+async function reportTabs() {
+  await ready;
+  const tabs = Object.keys(state.tabs).map(keyFrom);
+  if (tabs.length > 0) send({ type: "tabs", tabs });
 }
 
 async function open(key: string, target: ChromeHostWindow, url: string) {
@@ -407,6 +417,32 @@ async function close(key: string) {
   // Out of the group first, so closing a window's last tab does not save its group.
   await chrome.tabs.ungroup(entry.tabId).catch(() => {});
   await chrome.tabs.remove(entry.tabId).catch(() => {});
+}
+
+/** The user's own window: the one they last used, else any window that is not an agent's. */
+async function mainWindow() {
+  const agentWindows = new Set(Object.values(state.windows).map((window) => window.windowId));
+  const last = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => null);
+  if (last?.id !== undefined && !agentWindows.has(last.id)) return last.id;
+  const all = await chrome.windows.getAll({ windowTypes: ["normal"] }).catch(() => []);
+  return all.find((window) => window.id !== undefined && !agentWindows.has(window.id))?.id;
+}
+
+/** The tab joins the user's own window, unfocused and in the background, and the agent lets go of it. */
+async function handoff(key: string) {
+  const entry = state.tabs[key];
+  if (!entry) return;
+  await release(key);
+  delete state.tabs[key];
+  await save();
+  await chrome.tabs.ungroup(entry.tabId).catch(() => {});
+  const windowId = await mainWindow();
+  await (
+    windowId === undefined
+      ? chrome.windows.create({ tabId: entry.tabId, focused: false })
+      : chrome.tabs.move(entry.tabId, { windowId, index: -1 })
+  ).catch(() => {});
+  send({ type: "closed", ...keyFrom(key) });
 }
 
 /** Lays the page out at a fixed size inside the window; the override ends with the debugger. */

@@ -1,4 +1,6 @@
+import { isChromeBrowserProfileId, OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as ChromeBrowserChannel from "../../../preview/ChromeBrowserChannel.ts";
 import * as Preview from "../../../preview/Manager.ts";
 import { requireThreadMcpCapability } from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -28,6 +30,18 @@ export const layer = McpToolAccess.toLayer(PreviewControlsToolkit, {
     Effect.gen(function* () {
       const { scope, manager } = yield* access;
       const { sessions } = yield* manager.list({ threadId: scope.thread.threadId });
+      if (input.keep) {
+        const chrome = yield* ChromeBrowserChannel.ChromeBrowserChannel;
+        const found = sessions.find((session) => session.tabId === input.tabId);
+        if (!found || !isChromeBrowserProfileId(found.profileId) || !(yield* chrome.keep(found))) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              "Only a tab open in the user's Chrome can be kept, and Chrome must be reachable. Other tabs stay open until you close them.",
+          });
+        }
+        return {};
+      }
       if (
         sessions.some((session) => session.tabId === input.tabId && session.runtime === "server")
       ) {

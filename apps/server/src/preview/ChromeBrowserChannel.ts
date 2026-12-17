@@ -37,7 +37,12 @@ import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 
 /** Debugger bar policy: a tab lets go when its thread's turn ends or after this long unused. */
 const IDLE_RELEASE_MS = 120_000;
-const IDLE_SWEEP_INTERVAL = "30 seconds";
+/**
+ * The tabs an agent opened close this long after its turn ends, unless a turn starts again
+ * first: queued messages and follow-ups continue a task on the tab it was using.
+ */
+const CLOSE_AFTER_TURN_MS = 15_000;
+const SWEEP_INTERVAL = "10 seconds";
 
 const decodeEvent = Schema.decodeUnknownOption(Schema.fromJsonString(ChromeHostEvent));
 const textDecoder = new TextDecoder();
@@ -79,6 +84,11 @@ export class ChromeBrowserChannel extends Context.Service<
       pointer: { readonly phase: "move" | "click"; readonly x: number; readonly y: number },
     ) => Effect.Effect<void>;
     readonly turn: (threadId: string, active: boolean) => Effect.Effect<void>;
+    /**
+     * Moves a tab into the user's own Chrome window and closes it here, so it outlives the agent's
+     * turn. False when Chrome did not hand it over.
+     */
+    readonly keep: (key: ChromeTabKey) => Effect.Effect<boolean>;
     readonly serve: (socket: ChromeHostSocket) => Effect.Effect<void, never, Scope.Scope>;
   }
 >()("t3/preview/ChromeBrowserChannel") {}
@@ -105,6 +115,9 @@ const make = Effect.gen(function* () {
   // Cancel on the debugging bar hands those tabs to the user until a new tab is opened.
   const canceledTabs = new Set<string>();
   const lastUsed = new Map<string, number>();
+  // Threads whose turn ended while they held agent tabs, and when those tabs close.
+  const closeAt = new Map<string, number>();
+  const handingOff = new Map<string, Deferred.Deferred<boolean>>();
   const inbound = new Map<string, Queue.Queue<string>>();
   const opening = new Map<string, Deferred.Deferred<boolean>>();
   // The fixed size each attached tab was last given; a new debugger session starts at the window's.
@@ -146,6 +159,33 @@ const make = Effect.gen(function* () {
       return;
     }
     yield* PubSub.publish(changes, keyFrom(id));
+  });
+
+  /** Tabs an agent opened and still drives; one the user took over with Cancel stays theirs. */
+  const agentTabs = (threadId: string) =>
+    manager
+      .list({ threadId: ThreadId.make(threadId) })
+      .pipe(
+        Effect.map(({ sessions }) =>
+          sessions.filter(
+            (session) =>
+              isChromeBrowserProfileId(session.profileId) &&
+              session.automationOwner !== undefined &&
+              !canceledTabs.has(keyOf(session)),
+          ),
+        ),
+      );
+
+  const closeAgentTabs = Effect.fn("ChromeBrowserChannel.closeAgentTabs")(function* (
+    threadId: string,
+  ) {
+    const tabs = yield* agentTabs(threadId);
+    yield* Effect.forEach(
+      tabs,
+      (snapshot) =>
+        manager.close({ threadId: ThreadId.make(snapshot.threadId), tabId: snapshot.tabId }),
+      { discard: true },
+    ).pipe(Effect.ignore);
   });
 
   const windowFor = (threadId: string) =>
@@ -278,6 +318,23 @@ const make = Effect.gen(function* () {
   ) {
     if (connection !== current) return;
     if (event.type === "ping") return yield* send({ type: "pong" });
+    if (event.type === "tabs") {
+      // A server that restarted lost its tabs while the extension kept their pages open.
+      return yield* Effect.forEach(
+        event.tabs,
+        (tab) =>
+          manager
+            .list({ threadId: ThreadId.make(tab.threadId) })
+            .pipe(
+              Effect.flatMap(({ sessions }) =>
+                sessions.some((session) => session.tabId === tab.tabId)
+                  ? Effect.void
+                  : send({ type: "close", ...tab }),
+              ),
+            ),
+        { discard: true },
+      );
+    }
     const id = keyOf(event);
     switch (event.type) {
       case "attached": {
@@ -300,11 +357,16 @@ const make = Effect.gen(function* () {
       }
       case "detached":
         return yield* markDetached(id, event.reason);
-      case "closed":
+      case "closed": {
         yield* markDetached(id, "closed");
-        return yield* manager
+        yield* manager
           .close({ threadId: ThreadId.make(event.threadId), tabId: event.tabId })
           .pipe(Effect.ignore);
+        const handedOff = handingOff.get(id);
+        handingOff.delete(id);
+        if (handedOff) yield* Deferred.succeed(handedOff, true);
+        return;
+      }
       case "cdp": {
         const queue = inbound.get(id);
         if (queue) yield* Queue.offer(queue, event.message);
@@ -372,14 +434,14 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  yield* Clock.currentTimeMillis.pipe(
-    Effect.map((now) =>
-      [...attachedTabs].filter((id) => (lastUsed.get(id) ?? 0) < now - IDLE_RELEASE_MS),
-    ),
-    Effect.flatMap((idle) => Effect.forEach(idle, release, { discard: true })),
-    Effect.repeat(Schedule.spaced(IDLE_SWEEP_INTERVAL)),
-    Effect.forkScoped,
-  );
+  yield* Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const idle = [...attachedTabs].filter((id) => (lastUsed.get(id) ?? 0) < now - IDLE_RELEASE_MS);
+    yield* Effect.forEach(idle, release, { discard: true });
+    const due = [...closeAt].filter(([, at]) => at <= now);
+    for (const [threadId] of due) closeAt.delete(threadId);
+    yield* Effect.forEach(due, ([threadId]) => closeAgentTabs(threadId), { discard: true });
+  }).pipe(Effect.repeat(Schedule.spaced(SWEEP_INTERVAL)), Effect.forkScoped);
 
   return ChromeBrowserChannel.of({
     connected: () => connection !== null,
@@ -392,10 +454,27 @@ const make = Effect.gen(function* () {
       if (!attachedTabs.has(id)) return Effect.void;
       return Effect.andThen(touch(id), send({ type: "pointer", ...key, ...pointer }));
     }),
-    turn: Effect.fn("ChromeBrowserChannel.turn")(function (threadId, active) {
-      if (active) return Effect.void;
+    turn: Effect.fn("ChromeBrowserChannel.turn")(function* (threadId, active) {
+      if (active) {
+        closeAt.delete(threadId);
+        return;
+      }
       const ids = [...attachedTabs].filter((id) => keyFrom(id).threadId === threadId);
-      return Effect.forEach(ids, release, { discard: true });
+      yield* Effect.forEach(ids, release, { discard: true });
+      if ((yield* agentTabs(threadId)).length === 0) return;
+      closeAt.set(threadId, (yield* Clock.currentTimeMillis) + CLOSE_AFTER_TURN_MS);
+    }),
+    keep: Effect.fn("ChromeBrowserChannel.keep")(function* (key) {
+      const id = keyOf(key);
+      if (connection === null) return false;
+      // A tab Chrome never opened has nothing to hand over yet.
+      if (!canceledTabs.has(id) && !(yield* awaitAttached(key, "10 seconds"))) return false;
+      const handedOff = yield* Deferred.make<boolean>();
+      handingOff.set(id, handedOff);
+      yield* send({ type: "handoff", ...key });
+      const result = yield* Deferred.await(handedOff).pipe(Effect.timeoutOption("10 seconds"));
+      handingOff.delete(id);
+      return Option.getOrElse(result, () => false);
     }),
     serve,
   });

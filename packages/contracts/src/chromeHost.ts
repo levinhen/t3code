@@ -39,6 +39,8 @@ export const ChromeHostEvent = Schema.Union([
   /** The user closed the tab or its window. */
   Schema.Struct({ type: Schema.Literal("closed"), ...TabKey }),
   Schema.Struct({ type: Schema.Literal("cdp"), ...TabKey, message: Schema.String }),
+  /** On connect: the tabs the extension still holds, so the server can close those it no longer knows. */
+  Schema.Struct({ type: Schema.Literal("tabs"), tabs: Schema.Array(Schema.Struct(TabKey)) }),
   Schema.Struct({ type: Schema.Literal("ping") }),
 ]);
 export type ChromeHostEvent = typeof ChromeHostEvent.Type;
@@ -56,6 +58,8 @@ export const ChromeHostCommand = Schema.Union([
   /** Detaches the debugger and keeps the tab. */
   Schema.Struct({ type: Schema.Literal("release"), ...TabKey }),
   Schema.Struct({ type: Schema.Literal("close"), ...TabKey }),
+  /** Moves the tab into the user's own window and stops managing it; answered with `closed`. */
+  Schema.Struct({ type: Schema.Literal("handoff"), ...TabKey }),
   Schema.Struct({
     type: Schema.Literal("pointer"),
     ...TabKey,

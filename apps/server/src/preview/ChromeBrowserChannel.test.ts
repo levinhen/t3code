@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
@@ -115,6 +116,19 @@ const openChromeTab = Effect.gen(function* () {
   return { threadId: snapshot.threadId, tabId: snapshot.tabId };
 });
 
+/** A tab an agent opened, as `preview_open` does; the user's own tabs have no owner. */
+const openAgentTab = Effect.gen(function* () {
+  const manager = yield* PreviewManager.PreviewManager;
+  const snapshot = yield* manager.open({
+    threadId: freshThreadId(),
+    url: "https://example.com",
+    profileId: "chrome",
+    runtime: "server",
+    automationOwner: "agent-session",
+  });
+  return { threadId: snapshot.threadId, tabId: snapshot.tabId };
+});
+
 it.layer(layer)("ChromeBrowserChannel", (it) => {
   it.effect("opens a tab in its task group's window and attaches it", () =>
     Effect.gen(function* () {
@@ -175,6 +189,84 @@ it.layer(layer)("ChromeBrowserChannel", (it) => {
       yield* channel.turn(key.threadId, false);
       expect(yield* next).toEqual({ type: "release", ...key });
       expect(channel.isAttached(key)).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("closes the tabs an agent opened shortly after its turn ends", () =>
+    Effect.gen(function* () {
+      const { channel, next, answer } = yield* connectExtension;
+      const manager = yield* PreviewManager.PreviewManager;
+      const key = yield* openAgentTab;
+      const threadId = ThreadId.make(key.threadId);
+
+      yield* channel.turn(key.threadId, false);
+      yield* TestClock.adjust("5 seconds");
+      expect((yield* manager.list({ threadId })).sessions).toHaveLength(1);
+      yield* TestClock.adjust("20 seconds");
+      expect(yield* next).toEqual({ type: "close", ...key });
+      expect((yield* manager.list({ threadId })).sessions).toEqual([]);
+      yield* answer({ type: "ping" });
+      expect(yield* next).toEqual({ type: "pong" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps a tab when a new turn starts first, and a tab the user opened or took over",
+    () =>
+      Effect.gen(function* () {
+        const { channel, next, answer } = yield* connectExtension;
+        const manager = yield* PreviewManager.PreviewManager;
+        const continued = yield* openAgentTab;
+        const users = yield* openChromeTab;
+        const canceled = yield* openAgentTab;
+        const first = yield* channel.awaitAttached(canceled, "5 seconds").pipe(Effect.forkChild);
+        yield* next;
+        yield* answer({ type: "attached", ...canceled });
+        yield* Fiber.join(first);
+        yield* answer({ type: "detached", ...canceled, reason: "canceled" });
+        yield* answer({ type: "ping" });
+        expect(yield* next).toEqual({ type: "pong" });
+
+        for (const key of [continued, users, canceled]) yield* channel.turn(key.threadId, false);
+        yield* channel.turn(continued.threadId, true);
+        yield* TestClock.adjust("30 seconds");
+        yield* answer({ type: "ping" });
+        expect(yield* next).toEqual({ type: "pong" });
+        for (const key of [continued, users, canceled]) {
+          const { sessions } = yield* manager.list({ threadId: ThreadId.make(key.threadId) });
+          expect(sessions).toHaveLength(1);
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("hands a tab to the user's own window and drops it from T3", () =>
+    Effect.gen(function* () {
+      const { channel, next, answer } = yield* connectExtension;
+      const manager = yield* PreviewManager.PreviewManager;
+      const key = yield* openAgentTab;
+      const attached = yield* channel.awaitAttached(key, "5 seconds").pipe(Effect.forkChild);
+      yield* next;
+      yield* answer({ type: "attached", ...key });
+      yield* Fiber.join(attached);
+
+      const kept = yield* channel.keep(key).pipe(Effect.forkChild);
+      expect(yield* next).toEqual({ type: "handoff", ...key });
+      yield* answer({ type: "closed", ...key });
+      expect(yield* Fiber.join(kept)).toBe(true);
+      expect((yield* manager.list({ threadId: ThreadId.make(key.threadId) })).sessions).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("closes tabs the extension reports that the server no longer knows", () =>
+    Effect.gen(function* () {
+      const { next, answer } = yield* connectExtension;
+      const live = yield* openAgentTab;
+      const forgotten = { threadId: freshThreadId(), tabId: "tab-from-before-the-restart" };
+
+      yield* answer({ type: "tabs", tabs: [live, forgotten] });
+      expect(yield* next).toEqual({ type: "close", ...forgotten });
+      yield* answer({ type: "ping" });
+      expect(yield* next).toEqual({ type: "pong" });
     }).pipe(Effect.scoped),
   );
 

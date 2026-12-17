@@ -9,6 +9,7 @@ import {
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ChromeBrowserChannel from "../../../preview/ChromeBrowserChannel.ts";
 import * as PreviewManager from "../../../preview/Manager.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -21,6 +22,7 @@ const shared = {
     ThreadManagementService.ThreadManagementService,
     PreviewManager.PreviewManager,
     PreviewAutomationBroker.PreviewAutomationBroker,
+    ChromeBrowserChannel.ChromeBrowserChannel,
   ],
 };
 const PreviewListTool = Tool.make("t3_preview_list", {
@@ -42,8 +44,8 @@ const PreviewListTool = Tool.make("t3_preview_list", {
 const PreviewCloseTool = Tool.make("t3_preview_close", {
   ...shared,
   description:
-    "Close one preview tab this thread owns. Use it on a tab you opened for your own check when you finish.",
-  parameters: Schema.Struct({ tabId: PreviewTabId }),
+    "Close one preview tab this thread owns. Use it on a tab you opened for your own check when you finish. Tabs you open in the user's Chrome close by themselves shortly after your turn ends. To leave one for the user to look at, pass `keep:true`: it moves into the user's own Chrome window and stays open, and you can no longer drive it.",
+  parameters: Schema.Struct({ tabId: PreviewTabId, keep: Schema.optional(Schema.Boolean) }),
   success: Schema.Struct({}),
 })
   .annotate(Tool.Destructive, true)

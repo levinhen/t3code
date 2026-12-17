@@ -55,8 +55,10 @@ declare namespace chrome {
       width?: number;
       height?: number;
       state?: "normal" | "minimized";
+      tabId?: number;
     }): Promise<Window>;
     function get(windowId: number): Promise<Window>;
+    function getAll(filter?: { windowTypes?: ReadonlyArray<"normal"> }): Promise<Window[]>;
     function getLastFocused(filter?: { windowTypes?: ReadonlyArray<"normal"> }): Promise<Window>;
     const onRemoved: Event<(windowId: number) => void>;
   }
@@ -78,6 +80,7 @@ declare namespace chrome {
     }): Promise<Tab>;
     function update(tabId: number, properties: { active?: boolean; url?: string }): Promise<Tab>;
     function remove(tabId: number): Promise<void>;
+    function move(tabId: number, properties: { windowId: number; index: number }): Promise<Tab>;
     function query(info: { groupId?: number }): Promise<Tab[]>;
     function group(options: {
       tabIds: number | ReadonlyArray<number>;

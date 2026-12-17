@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../../../config.ts";
+import * as ChromeBrowserChannel from "../../../preview/ChromeBrowserChannel.ts";
 import * as Preview from "../../../preview/Manager.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -66,6 +67,10 @@ it.effect.each([
         Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
       Layer.succeed(Preview.PreviewManager, manager),
+      Layer.mock(ChromeBrowserChannel.ChromeBrowserChannel)({
+        connected: () => false,
+        isAttached: () => false,
+      }),
       Layer.succeed(McpInvocationContext.McpInvocationContext, scope),
       McpToolAccessTestkit.liveThreadsLayer,
       Layer.mock(ServerSettings.ServerSettingsService)({
@@ -99,5 +104,66 @@ it.effect.each([
       }
       expect((yield* manager.list({ threadId })).sessions).toEqual([tab]);
     }
+  }),
+);
+
+it.effect("keep hands over only tabs open in the user's Chrome", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make("preview-keep-project");
+    const threadId = ThreadId.make("preview-keep-thread");
+    const settings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      projectSettingsOverrides: { [projectId]: { enableAgentBrowserAccess: true } },
+    };
+    const scope: McpInvocationContext.McpInvocationScope = {
+      environmentId: EnvironmentId.make("preview-keep-environment"),
+      requestNamespace: "preview-keep-provider-session",
+      thread: {
+        threadId,
+        providerSessionId: "preview-keep-provider-session",
+        providerInstanceId: ProviderInstanceId.make("codex"),
+      },
+      client: undefined,
+      capabilities: new Set(["preview"]),
+      issuedAt: 0,
+    };
+    const manager = yield* Preview.make.pipe(
+      Effect.provide(
+        Layer.merge(
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-preview-keep-" }).pipe(
+            Layer.provide(NodeServices.layer),
+          ),
+          NodeCrypto.layer,
+        ),
+      ),
+    );
+    const tab = yield* manager.open({ threadId, url: "http://localhost:3000" });
+    const layerDependencies = Layer.mergeAll(
+      PreviewAutomationBroker.layer.pipe(
+        Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+      Layer.succeed(Preview.PreviewManager, manager),
+      Layer.mock(ChromeBrowserChannel.ChromeBrowserChannel)({
+        connected: () => true,
+        isAttached: () => true,
+      }),
+      Layer.succeed(McpInvocationContext.McpInvocationContext, scope),
+      McpToolAccessTestkit.liveThreadsLayer,
+      Layer.mock(ServerSettings.ServerSettingsService)({
+        getSettings: Effect.succeed(settings),
+      }),
+    );
+    const toolkit = yield* PreviewControlsToolkit.pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(PreviewControlsHandlers.layer).pipe(
+          Layer.provide(layerDependencies),
+        ),
+      ),
+    );
+    const kept = yield* toolkit
+      .handle("t3_preview_close", { tabId: tab.tabId, keep: true })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(layerDependencies));
+    expect(kept.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+    expect((yield* manager.list({ threadId })).sessions).toEqual([tab]);
   }),
 );

@@ -949,6 +949,7 @@ const layerMakeRoutes = Layer.mergeAll(
     speechStreamRouteLayer,
   ),
   McpHttpServer.layer.pipe(
+    Layer.provide(ChromeBrowserChannel.layerLive),
     Layer.provide(
       ProviderAdapterRegistry.layerFromProviderInstanceRegistry.pipe(
         Layer.provide(SecretVault.layer),
