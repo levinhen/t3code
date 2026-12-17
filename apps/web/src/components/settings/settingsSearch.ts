@@ -590,14 +590,14 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "workflows-beta",
     title: msg("Workflows"),
-    to: "/settings/labs",
+    to: "/settings/scheduled-tasks",
     scope: "environment",
     searchTerms: [msg("beta workflow durable runs automation steps schedule webhook folder")],
   },
   {
     id: "workflow-skipped-runs",
     title: msg("Skipped runs kept"),
-    to: "/settings/labs",
+    to: "/settings/scheduled-tasks",
     // Shown only while workflows are on, so search lands on the switch that turns them on.
     targetId: "workflows-beta",
     scope: "environment",

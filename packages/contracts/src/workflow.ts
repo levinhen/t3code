@@ -113,6 +113,8 @@ export const WorkflowSummary = Schema.Struct({
   triggers: Schema.Array(Schema.String),
   /** The kinds of question it declares, in that order, each with its label. Absent when none. */
   asks: Schema.optional(Schema.Array(Schema.Struct({ kind: Schema.String, label: Schema.String }))),
+  /** What a run is started with, as JSON Schema, for a form that starts one. */
+  payload: Schema.optional(Schema.Json),
 });
 export type WorkflowSummary = typeof WorkflowSummary.Type;
 
@@ -323,6 +325,18 @@ export const WorkflowAnswerInput = Schema.Struct({
 });
 
 export const WorkflowRunResumeInput = Schema.Struct({ runId: Schema.String });
+
+/** A run started by hand. The same key is the same run, so a retried start makes one run. */
+export const WorkflowStartInput = Schema.Struct({
+  workflow: Schema.String,
+  input: Schema.Json,
+  idempotencyKey: Schema.String,
+});
+export const WorkflowStartResult = Schema.Struct({ runId: Schema.String });
+
+export const WorkflowHooksInput = Schema.Struct({});
+export const WorkflowHooks = Schema.Struct({ hooks: Schema.Array(WorkflowHook) });
+export type WorkflowHooks = typeof WorkflowHooks.Type;
 
 export const WorkflowRunCancelInput = Schema.Struct({
   runId: Schema.String,

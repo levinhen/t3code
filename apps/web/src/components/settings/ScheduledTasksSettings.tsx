@@ -60,6 +60,7 @@ import { providerInstanceEntriesFor } from "../../providerInstances";
 import { usePrimaryCloudLinkState } from "../../cloud/cloudLinkState";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
+import { WorkflowSkippedRunsRow, WorkflowsRow } from "./LabsSettingsPanel";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -521,6 +522,10 @@ export function ScheduledTasksSettings(target: {
             ))}
           </div>
         )}
+      </SettingsSection>
+      <SettingsSection id="workflows" title={gt`Workflows`}>
+        <WorkflowsRow />
+        <WorkflowSkippedRunsRow />
       </SettingsSection>
       {editor ? (
         <ScheduledTaskEditorDialog

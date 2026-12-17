@@ -29833,7 +29833,7 @@
   "53d1365efb943e75": "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.",
   "8d64869059ad6f90": "Guest links",
   "1c1929d5704758d3": "Linked environments",
-  "612cd1682e2c6ea7": "Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
+  "557bbc8449e3223a": "Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from Workflows at the bottom of the sidebar. While off, nothing in that folder runs; runs wait until it is on again.",
   "b43641ed4dc3539a": "Workflows",
   "1740c3938dd7faa9": "How many skipped runs each workflow keeps in its history. Older skipped runs are deleted; runs that did something are always kept.",
   "a8db80235fa5f820": "Reset skipped runs kept to default",
@@ -36161,6 +36161,14 @@
       "v": "v"
     }
   ],
+  "9bc5be4653a13dfb": [
+    "Workflows · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
+  "ec3fdb8b411ac4a7": "Workflows",
   "bd552766bcbbe3b3": "Desktop app",
   "d34613bf880c6c24": "Nothing to update",
   "9f1635a2f4fa4dad": [
@@ -37526,6 +37534,113 @@
   "31d67745f32ff01e": "7 days",
   "034099202926ab1d": "30 days",
   "c641e18bae73f231": "90 days",
+  "83efb570f1e48e8a": "Could not load workflows",
+  "14553b1ed5d29e15": [
+    [
+      "count"
+    ],
+    " open"
+  ],
+  "fdcf26a33767bef3": [
+    "More for ",
+    [
+      "name"
+    ]
+  ],
+  "0c03bc558e0e0f29": [
+    "Edit ",
+    [
+      "file"
+    ]
+  ],
+  "143ad3f714c79f2e": [
+    "Every ",
+    [
+      "interval"
+    ]
+  ],
+  "77a4731422754f49": [
+    [
+      "time"
+    ],
+    " on ",
+    [
+      "days"
+    ]
+  ],
+  "c2e01202eb417869": [
+    "Webhook ",
+    [
+      "name"
+    ]
+  ],
+  "2126b2a671bc780c": [
+    "New issues in ",
+    [
+      "project"
+    ]
+  ],
+  "6e5c2ef2fad43ad9": [
+    "New pull requests in ",
+    [
+      "project"
+    ]
+  ],
+  "847812288d8f4aa7": [
+    "Copy the address of webhook ",
+    [
+      "name"
+    ]
+  ],
+  "eb3bbb778e1f929e": "Loading workflows…",
+  "cae5c3205c01d062": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "A workflow file has a problem."
+    },
+    " ",
+    "The last version that did keeps running."
+  ],
+  "ed8ce6ebc73dc12d": "Open the file",
+  "b5a6bdceef6be4c3": "No workflows yet",
+  "165293383174febb": "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. It can start on a schedule, from a webhook, on new issues or pull requests, or when you press Run here.",
+  "c27e676bef7b3f36": "Ask an agent to write one",
+  "f5989c53ed3ea9e9": "Start from a template",
+  "6588876b82826752": "Run",
+  "91fa90bd19ab44e4": "View its runs",
+  "080803590858bef4": "By hand",
+  "1cc2150448d1548d": "Never run",
+  "6799026c022f358c": "Last run",
+  "400d1a1c9e057b86": "Only this computer can call it",
+  "97554c7db7e7fd5c": "Workflows are off",
+  "714a5501a68c9627": "When on, this server runs the files in its workflows folder: on a schedule, from a webhook, on new issues or pull requests, or when you press Run. Runs pick up where they left off after a restart.",
+  "edbdf19fba5b272d": "Turn on workflows",
+  "9d37f8ea90a6df2c": [
+    "The switch is also in",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Settings → Scheduled tasks"
+    },
+    "."
+  ],
+  "4e1d112780ba8549": [
+    "Write a T3 Code workflow as a .ts file in ",
+    [
+      "directory"
+    ],
+    ". Follow the t3-workflows skill if you have it, or the guide at ",
+    [
+      "url"
+    ],
+    ". Check it with the t3 workflow CLI, and do not start a run unless I ask."
+  ],
+  "5f3c63fefdf2eb65": "What it should do:",
+  "8adbdf3e46656c6d": "New",
+  "63694eed96d63fdd": "Opens a new thread. Say what to automate and send it.",
+  "90a6446562c3e868": "A file with comments: a payload, an agent step, a question to you.",
   "ce090394867122c2": "Leave without saving? Your changes to this file are lost.",
   "b2b0196ed100a298": "Unsaved changes",
   "e2c568e32501dd8e": "Saved and running",
@@ -37946,16 +38061,6 @@
     ],
     " skipped"
   ],
-  "cae5c3205c01d062": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "A workflow file has a problem."
-    },
-    " ",
-    "The last version that did keeps running."
-  ],
-  "ed8ce6ebc73dc12d": "Open the file",
   "145e1f7503ba3b2c": [
     "This environment has no run with that link.",
     " ",
@@ -37984,6 +38089,40 @@
   ],
   "5d8d278ff828102d": "All workflows",
   "3b0f1659172107e4": "All kinds",
+  "c47e89d6a084a6c4": "That is not valid JSON.",
+  "479fd7841e2bcf7c": [
+    [
+      "field"
+    ],
+    " is required."
+  ],
+  "d58140ba1ae311e2": [
+    [
+      "field"
+    ],
+    " needs a number."
+  ],
+  "2b4f4bc7e91932ae": [
+    [
+      "field"
+    ],
+    " is not valid JSON."
+  ],
+  "d372b832dff786e6": [
+    "Version ",
+    [
+      "version"
+    ],
+    ". Every click starts a new run."
+  ],
+  "fff871900dfc17d9": "Leave blank",
+  "25971e402fcc1858": "Input",
+  "7543ac6f0cdcabd7": "This workflow's input has no form here. Write it as JSON.",
+  "f3f305128d4907db": "This workflow takes no input.",
+  "f69e88a0a1b984fa": "Edit as JSON",
+  "4c1a4b92662f8f0b": "Back to the form",
+  "76aa3ae0c20fcb3f": "required",
+  "a84e74088ab7175c": "optional",
   "9dfd96ff959515b2": "Agent",
   "994e0d1af89fc587": [
     [
@@ -37995,24 +38134,17 @@
   "4963c6955bddfb92": "Loading the thread…",
   "11dd359b78813cb2": "Workflows breadcrumb",
   "6dee991a67aeabcf": "Environment",
+  "1cc2901cea59419c": "How to show workflows",
+  "5a91caa9e89d9378": "Definitions",
   "aef880ea5764d8c4": "Select a run first",
-  "97c2f81dfd3f97c7": "Workflows are off",
   "6b3d4937bd201f1a": "No environment connected",
   "1f4cbbe2dbf718ea": "Connect an environment to see its workflow runs.",
   "f88774b9dfd9adb3": "Beside the run",
   "2d6107cb78382d08": "Workflows",
   "16f7df687349b399": "Definitions",
+  "5b903591ddca0069": "Runs",
+  "59c2ca02d3496422": "Workflows",
   "f0a212aadfe1257b": "Loading the editor…",
-  "20f194e003885e95": [
-    "Turn them on for this server in",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Settings → Labs"
-    },
-    "."
-  ],
   "7196a691b6f6f9c1": [
     "Primary environment request failed during ",
     [

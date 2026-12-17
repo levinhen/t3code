@@ -46,6 +46,7 @@ import {
   type EngineWorkflow,
   engineTag,
   engineWorkflow,
+  jsonSchemaOf,
   layerDefinition,
   text,
   wakeOf,
@@ -936,6 +937,14 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     });
   });
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  // A payload JSON Schema cannot say, such as a class instance, leaves the form to raw JSON.
+  const payloadField = (payload: WorkflowDefinition["payload"]) => {
+    try {
+      return { payload: jsonSchemaOf(payload) };
+    } catch {
+      return {};
+    }
+  };
   const triggerText = (trigger: WorkflowDefinition["triggers"][number]) => {
     if (trigger.kind === "webhook") return `webhook ${trigger.name}`;
     if (trigger.kind !== "schedule") {
@@ -962,6 +971,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
               name,
               version: found[0].version,
               triggers: found[0].triggers.map(triggerText),
+              ...payloadField(found[0].payload),
               ...(Object.keys(found[0].asks).length === 0
                 ? {}
                 : {

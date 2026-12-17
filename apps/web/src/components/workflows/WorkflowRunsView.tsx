@@ -126,6 +126,8 @@ export function WorkflowRunsView({
   onOpenThread,
   onOpenReference,
   onOpenDefinitions,
+  initialWorkflow,
+  initialTab,
 }: {
   readonly environmentId: EnvironmentId;
   readonly selectedRunId: string | null;
@@ -141,11 +143,14 @@ export function WorkflowRunsView({
     opener: HTMLButtonElement,
   ) => void;
   readonly onOpenDefinitions: () => void;
+  /** The list it opens on, as when one workflow's runs are asked for. */
+  readonly initialWorkflow?: string | undefined;
+  readonly initialTab?: WorkflowListTab | undefined;
 }) {
   const live = useEnvironmentQuery(serverEnvironment.workflowsLive({ environmentId, input: {} }));
   const snapshot = live.data ?? EMPTY_SNAPSHOT;
-  const [pickedTab, setPickedTab] = useState<WorkflowListTab | null>(null);
-  const [workflow, setWorkflow] = useState(EVERY_WORKFLOW);
+  const [pickedTab, setPickedTab] = useState<WorkflowListTab | null>(initialTab ?? null);
+  const [workflow, setWorkflow] = useState(initialWorkflow ?? EVERY_WORKFLOW);
   const [pickedKind, setPickedKind] = useLocalStorage(QUESTION_KIND_KEY, EVERY_KIND, Schema.String);
   const gt = useGT();
   const m = useMessages();

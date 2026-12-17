@@ -165,6 +165,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsAbout]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsGetDefinition]: AuthFilesystemReadScope,
+  // A hook's path holds the secret that starts runs, as a scheduled task's webhook URL does.
+  [WS_METHODS.workflowsHooks]: AuthOrchestrationOperateScope,
   [WS_METHODS.secretsAnswerRequest]: AuthOrchestrationOperateScope,
   [WS_METHODS.secretVaultList]: AuthProvidersManageScope,
   [WS_METHODS.secretVaultSave]: AuthProvidersManageScope,

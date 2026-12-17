@@ -36015,7 +36015,7 @@
   "53d1365efb943e75": "Поделитесь тредом с гостем: он смотрит его в браузере в реальном времени и отправляет сообщения, которые вы одобряете. Войдите в T3 Connect, чтобы использовать гостевые ссылки.",
   "8d64869059ad6f90": "Гостевые ссылки",
   "1c1929d5704758d3": "Привязанные окружения",
-  "612cd1682e2c6ea7": "Запускайте многошаговые воркфлоу из файлов в папке workflows домашней папки T3 этого сервера. Открывайте их из палитры команд. Пока функция выключена, ничего из этой папки не выполняется; запуски ждут, пока её снова не включат.",
+  "557bbc8449e3223a": "Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from Workflows at the bottom of the sidebar. While off, nothing in that folder runs; runs wait until it is on again.",
   "b43641ed4dc3539a": "Воркфлоу",
   "1740c3938dd7faa9": "Сколько пропущенных запусков каждый воркфлоу хранит в истории. Более старые пропущенные запуски удаляются; запуски, которые что-то сделали, сохраняются всегда.",
   "a8db80235fa5f820": "Сбросить число хранимых пропущенных запусков",
@@ -43068,6 +43068,14 @@
       "v": "v"
     }
   ],
+  "9bc5be4653a13dfb": [
+    "Workflows · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
+  "ec3fdb8b411ac4a7": "Workflows",
   "bd552766bcbbe3b3": "Десктопное приложение",
   "d34613bf880c6c24": "Нечего обновлять",
   "9f1635a2f4fa4dad": [
@@ -44772,6 +44780,113 @@
   "31d67745f32ff01e": "7 дней",
   "034099202926ab1d": "30 дней",
   "c641e18bae73f231": "90 дней",
+  "83efb570f1e48e8a": "Could not load workflows",
+  "14553b1ed5d29e15": [
+    [
+      "count"
+    ],
+    " open"
+  ],
+  "fdcf26a33767bef3": [
+    "More for ",
+    [
+      "name"
+    ]
+  ],
+  "0c03bc558e0e0f29": [
+    "Edit ",
+    [
+      "file"
+    ]
+  ],
+  "143ad3f714c79f2e": [
+    "Every ",
+    [
+      "interval"
+    ]
+  ],
+  "77a4731422754f49": [
+    [
+      "time"
+    ],
+    " on ",
+    [
+      "days"
+    ]
+  ],
+  "c2e01202eb417869": [
+    "Webhook ",
+    [
+      "name"
+    ]
+  ],
+  "2126b2a671bc780c": [
+    "New issues in ",
+    [
+      "project"
+    ]
+  ],
+  "6e5c2ef2fad43ad9": [
+    "New pull requests in ",
+    [
+      "project"
+    ]
+  ],
+  "847812288d8f4aa7": [
+    "Copy the address of webhook ",
+    [
+      "name"
+    ]
+  ],
+  "eb3bbb778e1f929e": "Loading workflows…",
+  "cae5c3205c01d062": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "В файле воркфлоу есть ошибка."
+    },
+    " ",
+    "Продолжает работать последняя версия, которая загрузилась."
+  ],
+  "ed8ce6ebc73dc12d": "Открыть файл",
+  "b5a6bdceef6be4c3": "No workflows yet",
+  "165293383174febb": "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. It can start on a schedule, from a webhook, on new issues or pull requests, or when you press Run here.",
+  "c27e676bef7b3f36": "Ask an agent to write one",
+  "f5989c53ed3ea9e9": "Start from a template",
+  "6588876b82826752": "Run",
+  "91fa90bd19ab44e4": "View its runs",
+  "080803590858bef4": "By hand",
+  "1cc2150448d1548d": "Never run",
+  "6799026c022f358c": "Last run",
+  "400d1a1c9e057b86": "Only this computer can call it",
+  "97554c7db7e7fd5c": "Workflows are off",
+  "714a5501a68c9627": "When on, this server runs the files in its workflows folder: on a schedule, from a webhook, on new issues or pull requests, or when you press Run. Runs pick up where they left off after a restart.",
+  "edbdf19fba5b272d": "Turn on workflows",
+  "9d37f8ea90a6df2c": [
+    "The switch is also in",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Settings → Scheduled tasks"
+    },
+    "."
+  ],
+  "4e1d112780ba8549": [
+    "Write a T3 Code workflow as a .ts file in ",
+    [
+      "directory"
+    ],
+    ". Follow the t3-workflows skill if you have it, or the guide at ",
+    [
+      "url"
+    ],
+    ". Check it with the t3 workflow CLI, and do not start a run unless I ask."
+  ],
+  "5f3c63fefdf2eb65": "What it should do:",
+  "8adbdf3e46656c6d": "New",
+  "63694eed96d63fdd": "Opens a new thread. Say what to automate and send it.",
+  "90a6446562c3e868": "A file with comments: a payload, an agent step, a question to you.",
   "ce090394867122c2": "Уйти без сохранения? Изменения в этом файле будут потеряны.",
   "b2b0196ed100a298": "Несохранённые изменения",
   "e2c568e32501dd8e": "Сохранено и работает",
@@ -45205,16 +45320,6 @@
     ],
     ")"
   ],
-  "cae5c3205c01d062": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "В файле воркфлоу есть ошибка."
-    },
-    " ",
-    "Продолжает работать последняя версия, которая загрузилась."
-  ],
-  "ed8ce6ebc73dc12d": "Открыть файл",
   "145e1f7503ba3b2c": [
     "В этом окружении нет запуска по этой ссылке.",
     " ",
@@ -45243,6 +45348,40 @@
   ],
   "5d8d278ff828102d": "Все воркфлоу",
   "3b0f1659172107e4": "Все типы",
+  "c47e89d6a084a6c4": "That is not valid JSON.",
+  "479fd7841e2bcf7c": [
+    [
+      "field"
+    ],
+    " is required."
+  ],
+  "d58140ba1ae311e2": [
+    [
+      "field"
+    ],
+    " needs a number."
+  ],
+  "2b4f4bc7e91932ae": [
+    [
+      "field"
+    ],
+    " is not valid JSON."
+  ],
+  "d372b832dff786e6": [
+    "Version ",
+    [
+      "version"
+    ],
+    ". Every click starts a new run."
+  ],
+  "fff871900dfc17d9": "Leave blank",
+  "25971e402fcc1858": "Input",
+  "7543ac6f0cdcabd7": "This workflow's input has no form here. Write it as JSON.",
+  "f3f305128d4907db": "This workflow takes no input.",
+  "f69e88a0a1b984fa": "Edit as JSON",
+  "4c1a4b92662f8f0b": "Back to the form",
+  "76aa3ae0c20fcb3f": "required",
+  "a84e74088ab7175c": "optional",
   "9dfd96ff959515b2": "Агент",
   "994e0d1af89fc587": [
     [
@@ -45254,24 +45393,17 @@
   "4963c6955bddfb92": "Загрузка треда…",
   "11dd359b78813cb2": "Навигационная цепочка воркфлоу",
   "6dee991a67aeabcf": "Окружение",
+  "1cc2901cea59419c": "How to show workflows",
+  "5a91caa9e89d9378": "Definitions",
   "aef880ea5764d8c4": "Сначала выберите запуск",
-  "97c2f81dfd3f97c7": "Воркфлоу выключены",
   "6b3d4937bd201f1a": "Нет подключённых окружений",
   "1f4cbbe2dbf718ea": "Подключите окружение, чтобы увидеть его запуски воркфлоу.",
   "f88774b9dfd9adb3": "Рядом с запуском",
   "2d6107cb78382d08": "Воркфлоу",
   "16f7df687349b399": "Определения",
+  "5b903591ddca0069": "Runs",
+  "59c2ca02d3496422": "Workflows",
   "f0a212aadfe1257b": "Загрузка редактора…",
-  "20f194e003885e95": [
-    "Включите их для этого сервера в разделе",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "«Настройки → Labs»"
-    },
-    "."
-  ],
   "7196a691b6f6f9c1": [
     "Запрос к основному окружению не удался во время ",
     [

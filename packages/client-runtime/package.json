@@ -262,6 +262,10 @@
       "types": "./src/textPaste.ts",
       "default": "./src/textPaste.ts"
     },
+    "./workflow-catalog": {
+      "types": "./src/workflowCatalog.ts",
+      "default": "./src/workflowCatalog.ts"
+    },
     "./webhook-address": {
       "types": "./src/webhookAddress.ts",
       "default": "./src/webhookAddress.ts"

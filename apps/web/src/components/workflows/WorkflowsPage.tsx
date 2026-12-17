@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import { workflowReferenceThreadId } from "@t3tools/client-runtime/workflows";
+import { type WorkflowListTab, workflowReferenceThreadId } from "@t3tools/client-runtime/workflows";
 import { EnvironmentId, type WorkflowRunSubject } from "@t3tools/contracts";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { FileCode2Icon } from "lucide-react";
 import {
@@ -43,6 +43,7 @@ import { PreviewPanelShell } from "../preview/PreviewPanelShell";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SidebarInset } from "../ui/sidebar";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -52,6 +53,8 @@ import {
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { getWorkflowsShortcutContext, WorkflowRunsView, WorkflowsEmpty } from "./WorkflowRunsView";
 import WorkflowPane from "./WorkflowPane";
+import { WorkflowCatalog, WorkflowsOff } from "./WorkflowCatalog";
+import { WorkflowCreateMenu } from "./WorkflowCreateMenu";
 import {
   activeWorkflowPaneTab,
   toggleWorkflowPaneTab,
@@ -69,6 +72,10 @@ export interface WorkflowsSearch extends WorkflowPaneState {
   /** Show the definition files instead of the runs: all of them, or `file` in the editor. */
   readonly definitions?: boolean;
   readonly file?: string | undefined;
+  /** The runs, or every workflow with its Run button. Unset, the workflows show until one has run. */
+  readonly show?: "runs" | "workflows" | undefined;
+  /** The definitions list opens asking for a new file's name. */
+  readonly create?: boolean | undefined;
 }
 
 export function WorkflowsPage() {
@@ -90,6 +97,12 @@ export function WorkflowsPage() {
     (asked === null
       ? workflowIds.length === 0 && connectedIds.length > 0
       : connectedIds.includes(asked) && !workflowIds.includes(asked));
+  // With none named, the switch shown is the primary server's.
+  const offEnvironmentId =
+    asked ??
+    (primaryEnvironmentId !== null && connectedIds.includes(primaryEnvironmentId)
+      ? primaryEnvironmentId
+      : (connectedIds[0] ?? null));
   // An environment the address names is kept while it is away: its run and file mean nothing on
   // another server.
   const environmentId =
@@ -113,6 +126,30 @@ export function WorkflowsPage() {
       : null;
   const run = search.run === undefined ? {} : { run: search.run };
   const editing = search.definitions === true || search.file !== undefined;
+  const live = useEnvironmentQuery(
+    environmentId === null || editing
+      ? null
+      : serverEnvironment.workflowsLive({ environmentId, input: {} }),
+  );
+  const catalog =
+    environmentId !== null &&
+    !editing &&
+    (search.show === "workflows" ||
+      (search.show === undefined && search.run === undefined && live.data?.runs.length === 0));
+  // The default view hangs on whether any runs exist; showing either before then flashes the other.
+  const undecided =
+    environmentId !== null &&
+    !editing &&
+    search.show === undefined &&
+    search.run === undefined &&
+    live.data === null &&
+    live.error === null;
+  const shown = search.show === undefined ? {} : { show: search.show };
+  // One workflow's runs, asked for from its card: the list opens on them.
+  const [runsOf, setRunsOf] = useState<{
+    readonly workflow: string;
+    readonly tab: WorkflowListTab;
+  } | null>(null);
   // An open file stays open while its environment is away, so a draft in it is not lost.
   const fileEnvironmentId =
     environmentId ?? (search.file === undefined || turnedOff ? null : asked);
@@ -145,10 +182,10 @@ export function WorkflowsPage() {
   };
   // The run stays in the address, so the breadcrumb back to the runs reopens it.
   const openDefinitions = (file: string | null) =>
-    go({ ...env, ...run, definitions: true, ...(file === null ? {} : { file }) });
+    go({ ...env, ...run, ...shown, definitions: true, ...(file === null ? {} : { file }) });
   // What is open beside the run, which belongs to the run: picking another one closes it.
   const pane: WorkflowPaneState =
-    environmentId === null || editing || search.pane === undefined
+    environmentId === null || editing || catalog || search.pane === undefined
       ? {}
       : search.tab === undefined
         ? { pane: search.pane }
@@ -184,6 +221,7 @@ export function WorkflowsPage() {
   const runPanelAvailable =
     environmentId !== null &&
     !editing &&
+    !catalog &&
     panelRun?.kind === "workflow-run" &&
     panelRun.environmentId === environmentId;
   const runPanelOpen = runPanelAvailable && runPanel.isOpen && (wide || search.run !== undefined);
@@ -236,7 +274,7 @@ export function WorkflowsPage() {
                 {editing ? (
                   <button
                     type="button"
-                    onClick={() => go({ ...env, ...run })}
+                    onClick={() => go({ ...env, ...run, ...shown })}
                     className="inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <WorkspaceBreadcrumbText>
@@ -325,12 +363,43 @@ export function WorkflowsPage() {
               <div ref={setFileActions} className="flex shrink-0 items-center gap-2" />
             )}
             {environmentId === null || editing ? null : (
-              <Button size="sm" variant="outline" onClick={() => openDefinitions(null)}>
-                <FileCode2Icon />
-                <T context="workflow definition files">Definitions</T>
-              </Button>
+              <ToggleGroup
+                aria-label={gt`How to show workflows`}
+                value={undecided ? [] : [catalog ? "workflows" : "runs"]}
+                onValueChange={(next) => {
+                  if (next[0] !== "runs" && next[0] !== "workflows") return;
+                  setRunsOf(null);
+                  select({ ...env, show: next[0] });
+                }}
+              >
+                <Toggle value="runs">
+                  <T context="workflow runs">Runs</T>
+                </Toggle>
+                <Toggle value="workflows">
+                  <T context="the workflows a server has, each with its Run button">Workflows</T>
+                </Toggle>
+              </ToggleGroup>
             )}
             {environmentId === null || editing ? null : (
+              <WorkflowCreateMenu
+                environmentId={environmentId}
+                onTemplate={() => go({ ...env, ...shown, definitions: true, create: true })}
+              />
+            )}
+            {environmentId === null || editing ? null : (
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={gt({ context: "workflow definition files" })`Definitions`}
+                onClick={() => openDefinitions(null)}
+              >
+                <FileCode2Icon />
+                <span className="hidden lg:inline">
+                  <T context="workflow definition files">Definitions</T>
+                </span>
+              </Button>
+            )}
+            {environmentId === null || editing || catalog || undecided ? null : (
               <div
                 className="flex items-center gap-1 [-webkit-app-region:no-drag]"
                 data-workspace-titlebar-controls
@@ -373,6 +442,7 @@ export function WorkflowsPage() {
                 away={away}
                 onOpen={openDefinitions}
                 actions={fileActions}
+                naming={search.create === true}
               />
             </Suspense>
           ) : starting ? (
@@ -384,27 +454,34 @@ export function WorkflowsPage() {
               title={gt`${{ name: away }} is not connected`}
               description={gt`Its workflows show again when it reconnects. Pick another environment to see its runs.`}
             />
-          ) : turnedOff ? (
-            <WorkflowsEmpty
-              title={gt`Workflows are off`}
-              description={
-                <T>
-                  Turn them on for this server in{" "}
-                  <Link to="/settings/labs" className="underline underline-offset-2">
-                    Settings → Labs
-                  </Link>
-                  .
-                </T>
-              }
-            />
+          ) : turnedOff && offEnvironmentId !== null ? (
+            <WorkflowsOff environmentId={offEnvironmentId} />
           ) : environmentId === null ? (
             <WorkflowsEmpty
               title={gt`No environment connected`}
               description={gt`Connect an environment to see its workflow runs.`}
             />
+          ) : undecided ? (
+            <p className="p-6 text-sm text-muted-foreground" role="status">
+              <T>Loading workflow runs…</T>
+            </p>
+          ) : catalog ? (
+            <WorkflowCatalog
+              key={environmentId}
+              environmentId={environmentId}
+              onStarted={(runId) => go({ ...env, show: "runs", run: runId })}
+              onOpenRuns={(workflow, tab) => {
+                setRunsOf({ workflow, tab });
+                go({ ...env, show: "runs" });
+              }}
+              onOpenFile={openDefinitions}
+              onTemplate={() => go({ ...env, ...shown, definitions: true, create: true })}
+            />
           ) : (
             <WorkflowRunsView
               key={environmentId}
+              initialWorkflow={runsOf?.workflow}
+              initialTab={runsOf?.tab}
               onOpenDefinitions={() => openDefinitions(null)}
               environmentId={environmentId}
               selectedRunId={search.run ?? null}

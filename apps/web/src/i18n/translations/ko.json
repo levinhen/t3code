@@ -26799,7 +26799,7 @@
   "53d1365efb943e75": "브라우저에서 실시간으로 지켜보고 승인한 메시지를 보낼 수 있는 게스트와 스레드를 공유합니다. 게스트 링크를 사용하려면 T3 Connect에 로그인하세요.",
   "8d64869059ad6f90": "게스트 링크",
   "1c1929d5704758d3": "연결된 환경",
-  "612cd1682e2c6ea7": "이 서버 T3 홈의 workflows 폴더에 있는 파일로 여러 단계의 워크플로를 실행합니다. 명령 팔레트에서 엽니다. 꺼져 있는 동안에는 그 폴더의 어떤 것도 실행되지 않으며, 실행은 다시 켤 때까지 기다립니다.",
+  "557bbc8449e3223a": "Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from Workflows at the bottom of the sidebar. While off, nothing in that folder runs; runs wait until it is on again.",
   "b43641ed4dc3539a": "워크플로",
   "1740c3938dd7faa9": "각 워크플로가 기록에 보관하는 건너뛴 실행 수입니다. 오래된 건너뛴 실행은 삭제되며, 무언가를 수행한 실행은 항상 보관됩니다.",
   "a8db80235fa5f820": "보관할 건너뛴 실행을 기본값으로 재설정",
@@ -32834,6 +32834,14 @@
     },
     "의 변경 사항"
   ],
+  "9bc5be4653a13dfb": [
+    "Workflows · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
+  "ec3fdb8b411ac4a7": "Workflows",
   "bd552766bcbbe3b3": "데스크톱 앱",
   "d34613bf880c6c24": "업데이트할 항목 없음",
   "9f1635a2f4fa4dad": [
@@ -34048,6 +34056,113 @@
   "31d67745f32ff01e": "7일",
   "034099202926ab1d": "30일",
   "c641e18bae73f231": "90일",
+  "83efb570f1e48e8a": "Could not load workflows",
+  "14553b1ed5d29e15": [
+    [
+      "count"
+    ],
+    " open"
+  ],
+  "fdcf26a33767bef3": [
+    "More for ",
+    [
+      "name"
+    ]
+  ],
+  "0c03bc558e0e0f29": [
+    "Edit ",
+    [
+      "file"
+    ]
+  ],
+  "143ad3f714c79f2e": [
+    "Every ",
+    [
+      "interval"
+    ]
+  ],
+  "77a4731422754f49": [
+    [
+      "time"
+    ],
+    " on ",
+    [
+      "days"
+    ]
+  ],
+  "c2e01202eb417869": [
+    "Webhook ",
+    [
+      "name"
+    ]
+  ],
+  "2126b2a671bc780c": [
+    "New issues in ",
+    [
+      "project"
+    ]
+  ],
+  "6e5c2ef2fad43ad9": [
+    "New pull requests in ",
+    [
+      "project"
+    ]
+  ],
+  "847812288d8f4aa7": [
+    "Copy the address of webhook ",
+    [
+      "name"
+    ]
+  ],
+  "eb3bbb778e1f929e": "Loading workflows…",
+  "cae5c3205c01d062": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "워크플로 파일에 문제가 있습니다."
+    },
+    " ",
+    "마지막으로 불러온 버전이 계속 실행됩니다."
+  ],
+  "ed8ce6ebc73dc12d": "파일 열기",
+  "b5a6bdceef6be4c3": "No workflows yet",
+  "165293383174febb": "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. It can start on a schedule, from a webhook, on new issues or pull requests, or when you press Run here.",
+  "c27e676bef7b3f36": "Ask an agent to write one",
+  "f5989c53ed3ea9e9": "Start from a template",
+  "6588876b82826752": "Run",
+  "91fa90bd19ab44e4": "View its runs",
+  "080803590858bef4": "By hand",
+  "1cc2150448d1548d": "Never run",
+  "6799026c022f358c": "Last run",
+  "400d1a1c9e057b86": "Only this computer can call it",
+  "97554c7db7e7fd5c": "Workflows are off",
+  "714a5501a68c9627": "When on, this server runs the files in its workflows folder: on a schedule, from a webhook, on new issues or pull requests, or when you press Run. Runs pick up where they left off after a restart.",
+  "edbdf19fba5b272d": "Turn on workflows",
+  "9d37f8ea90a6df2c": [
+    "The switch is also in",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Settings → Scheduled tasks"
+    },
+    "."
+  ],
+  "4e1d112780ba8549": [
+    "Write a T3 Code workflow as a .ts file in ",
+    [
+      "directory"
+    ],
+    ". Follow the t3-workflows skill if you have it, or the guide at ",
+    [
+      "url"
+    ],
+    ". Check it with the t3 workflow CLI, and do not start a run unless I ask."
+  ],
+  "5f3c63fefdf2eb65": "What it should do:",
+  "8adbdf3e46656c6d": "New",
+  "63694eed96d63fdd": "Opens a new thread. Say what to automate and send it.",
+  "90a6446562c3e868": "A file with comments: a payload, an agent step, a question to you.",
   "ce090394867122c2": "저장하지 않고 나갈까요? 이 파일의 변경 사항이 사라집니다.",
   "b2b0196ed100a298": "저장되지 않은 변경 사항",
   "e2c568e32501dd8e": "저장되어 실행 중",
@@ -34432,16 +34547,6 @@
     ],
     "개 표시"
   ],
-  "cae5c3205c01d062": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "워크플로 파일에 문제가 있습니다."
-    },
-    " ",
-    "마지막으로 불러온 버전이 계속 실행됩니다."
-  ],
-  "ed8ce6ebc73dc12d": "파일 열기",
   "145e1f7503ba3b2c": [
     "이 환경에는 해당 링크의 실행이 없습니다.",
     " ",
@@ -34470,6 +34575,40 @@
   ],
   "5d8d278ff828102d": "모든 워크플로",
   "3b0f1659172107e4": "모든 유형",
+  "c47e89d6a084a6c4": "That is not valid JSON.",
+  "479fd7841e2bcf7c": [
+    [
+      "field"
+    ],
+    " is required."
+  ],
+  "d58140ba1ae311e2": [
+    [
+      "field"
+    ],
+    " needs a number."
+  ],
+  "2b4f4bc7e91932ae": [
+    [
+      "field"
+    ],
+    " is not valid JSON."
+  ],
+  "d372b832dff786e6": [
+    "Version ",
+    [
+      "version"
+    ],
+    ". Every click starts a new run."
+  ],
+  "fff871900dfc17d9": "Leave blank",
+  "25971e402fcc1858": "Input",
+  "7543ac6f0cdcabd7": "This workflow's input has no form here. Write it as JSON.",
+  "f3f305128d4907db": "This workflow takes no input.",
+  "f69e88a0a1b984fa": "Edit as JSON",
+  "4c1a4b92662f8f0b": "Back to the form",
+  "76aa3ae0c20fcb3f": "required",
+  "a84e74088ab7175c": "optional",
   "9dfd96ff959515b2": "에이전트",
   "994e0d1af89fc587": [
     [
@@ -34481,24 +34620,17 @@
   "4963c6955bddfb92": "스레드를 불러오는 중…",
   "11dd359b78813cb2": "워크플로 탐색 경로",
   "6dee991a67aeabcf": "환경",
+  "1cc2901cea59419c": "How to show workflows",
+  "5a91caa9e89d9378": "Definitions",
   "aef880ea5764d8c4": "먼저 실행을 선택하세요",
-  "97c2f81dfd3f97c7": "워크플로가 꺼져 있습니다",
   "6b3d4937bd201f1a": "연결된 환경 없음",
   "1f4cbbe2dbf718ea": "환경을 연결하면 해당 환경의 워크플로 실행을 볼 수 있습니다.",
   "f88774b9dfd9adb3": "실행 옆",
   "2d6107cb78382d08": "워크플로",
   "16f7df687349b399": "정의",
+  "5b903591ddca0069": "Runs",
+  "59c2ca02d3496422": "Workflows",
   "f0a212aadfe1257b": "편집기를 불러오는 중…",
-  "20f194e003885e95": [
-    "이 서버의",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "설정 → Labs"
-    },
-    "에서 켜세요."
-  ],
   "7196a691b6f6f9c1": [
     [
       "operation"

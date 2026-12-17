@@ -2404,10 +2404,19 @@ it.effect("a watcher is sent the runs again when one changes", () =>
         );
         assert.deepStrictEqual([first.runs, first.questions], [[], []]);
         // What exists is listed before anything has run, with what starts it.
-        assert.deepInclude(first.workflows, {
-          name: "inbound",
-          version: 1,
-          triggers: ["webhook push"],
+        const inbound = first.workflows.find((summary) => summary.name === "inbound");
+        assert.deepStrictEqual(
+          inbound && { name: inbound.name, version: inbound.version, triggers: inbound.triggers },
+          { name: "inbound", version: 1, triggers: ["webhook push"] },
+        );
+        // And with what a run takes, so a client can ask for it before starting one.
+        assert.deepInclude(first.workflows.find((summary) => summary.name === "review")?.payload, {
+          type: "object",
+          properties: {
+            change: { type: "string" },
+            timeout: { anyOf: [{ type: "string" }, { type: "null" }] },
+          },
+          required: ["change"],
         });
         const { runId } = yield* workflows.start(
           "review",

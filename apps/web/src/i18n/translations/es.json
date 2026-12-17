@@ -29857,7 +29857,7 @@
   "53d1365efb943e75": "Comparte un hilo con un invitado que lo ve en directo en un navegador y envía mensajes que tú apruebas. Inicia sesión en T3 Connect para usar enlaces de invitado.",
   "8d64869059ad6f90": "Enlaces de invitado",
   "1c1929d5704758d3": "Entornos vinculados",
-  "612cd1682e2c6ea7": "Ejecuta flujos de trabajo de varios pasos a partir de archivos en la carpeta workflows del directorio T3 de este servidor. Ábrelos desde la paleta de comandos. Mientras está desactivado, no se ejecuta nada de esa carpeta; las ejecuciones esperan hasta que se vuelva a activar.",
+  "557bbc8449e3223a": "Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from Workflows at the bottom of the sidebar. While off, nothing in that folder runs; runs wait until it is on again.",
   "b43641ed4dc3539a": "Flujos de trabajo",
   "1740c3938dd7faa9": "Cuántas ejecuciones omitidas conserva cada flujo de trabajo en su historial. Las ejecuciones omitidas más antiguas se eliminan; las que hicieron algo se conservan siempre.",
   "a8db80235fa5f820": "Restablecer las ejecuciones omitidas conservadas al valor predeterminado",
@@ -36169,6 +36169,14 @@
       "v": "v"
     }
   ],
+  "9bc5be4653a13dfb": [
+    "Workflows · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
+  "ec3fdb8b411ac4a7": "Workflows",
   "bd552766bcbbe3b3": "App de escritorio",
   "d34613bf880c6c24": "Nada que actualizar",
   "9f1635a2f4fa4dad": [
@@ -37543,6 +37551,113 @@
   "31d67745f32ff01e": "7 días",
   "034099202926ab1d": "30 días",
   "c641e18bae73f231": "90 días",
+  "83efb570f1e48e8a": "Could not load workflows",
+  "14553b1ed5d29e15": [
+    [
+      "count"
+    ],
+    " open"
+  ],
+  "fdcf26a33767bef3": [
+    "More for ",
+    [
+      "name"
+    ]
+  ],
+  "0c03bc558e0e0f29": [
+    "Edit ",
+    [
+      "file"
+    ]
+  ],
+  "143ad3f714c79f2e": [
+    "Every ",
+    [
+      "interval"
+    ]
+  ],
+  "77a4731422754f49": [
+    [
+      "time"
+    ],
+    " on ",
+    [
+      "days"
+    ]
+  ],
+  "c2e01202eb417869": [
+    "Webhook ",
+    [
+      "name"
+    ]
+  ],
+  "2126b2a671bc780c": [
+    "New issues in ",
+    [
+      "project"
+    ]
+  ],
+  "6e5c2ef2fad43ad9": [
+    "New pull requests in ",
+    [
+      "project"
+    ]
+  ],
+  "847812288d8f4aa7": [
+    "Copy the address of webhook ",
+    [
+      "name"
+    ]
+  ],
+  "eb3bbb778e1f929e": "Loading workflows…",
+  "cae5c3205c01d062": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "Un archivo de flujo de trabajo tiene un problema."
+    },
+    " ",
+    "Sigue en ejecución la última versión que sí cargó."
+  ],
+  "ed8ce6ebc73dc12d": "Abrir el archivo",
+  "b5a6bdceef6be4c3": "No workflows yet",
+  "165293383174febb": "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. It can start on a schedule, from a webhook, on new issues or pull requests, or when you press Run here.",
+  "c27e676bef7b3f36": "Ask an agent to write one",
+  "f5989c53ed3ea9e9": "Start from a template",
+  "6588876b82826752": "Run",
+  "91fa90bd19ab44e4": "View its runs",
+  "080803590858bef4": "By hand",
+  "1cc2150448d1548d": "Never run",
+  "6799026c022f358c": "Last run",
+  "400d1a1c9e057b86": "Only this computer can call it",
+  "97554c7db7e7fd5c": "Workflows are off",
+  "714a5501a68c9627": "When on, this server runs the files in its workflows folder: on a schedule, from a webhook, on new issues or pull requests, or when you press Run. Runs pick up where they left off after a restart.",
+  "edbdf19fba5b272d": "Turn on workflows",
+  "9d37f8ea90a6df2c": [
+    "The switch is also in",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Settings → Scheduled tasks"
+    },
+    "."
+  ],
+  "4e1d112780ba8549": [
+    "Write a T3 Code workflow as a .ts file in ",
+    [
+      "directory"
+    ],
+    ". Follow the t3-workflows skill if you have it, or the guide at ",
+    [
+      "url"
+    ],
+    ". Check it with the t3 workflow CLI, and do not start a run unless I ask."
+  ],
+  "5f3c63fefdf2eb65": "What it should do:",
+  "8adbdf3e46656c6d": "New",
+  "63694eed96d63fdd": "Opens a new thread. Say what to automate and send it.",
+  "90a6446562c3e868": "A file with comments: a payload, an agent step, a question to you.",
   "ce090394867122c2": "¿Salir sin guardar? Se perderán tus cambios en este archivo.",
   "b2b0196ed100a298": "Cambios sin guardar",
   "e2c568e32501dd8e": "Guardado y en ejecución",
@@ -37948,16 +38063,6 @@
     ],
     " omitidos"
   ],
-  "cae5c3205c01d062": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Un archivo de flujo de trabajo tiene un problema."
-    },
-    " ",
-    "Sigue en ejecución la última versión que sí cargó."
-  ],
-  "ed8ce6ebc73dc12d": "Abrir el archivo",
   "145e1f7503ba3b2c": [
     "Este entorno no tiene ninguna ejecución con ese enlace.",
     " ",
@@ -37986,6 +38091,40 @@
   ],
   "5d8d278ff828102d": "Todos los flujos de trabajo",
   "3b0f1659172107e4": "Todos los tipos",
+  "c47e89d6a084a6c4": "That is not valid JSON.",
+  "479fd7841e2bcf7c": [
+    [
+      "field"
+    ],
+    " is required."
+  ],
+  "d58140ba1ae311e2": [
+    [
+      "field"
+    ],
+    " needs a number."
+  ],
+  "2b4f4bc7e91932ae": [
+    [
+      "field"
+    ],
+    " is not valid JSON."
+  ],
+  "d372b832dff786e6": [
+    "Version ",
+    [
+      "version"
+    ],
+    ". Every click starts a new run."
+  ],
+  "fff871900dfc17d9": "Leave blank",
+  "25971e402fcc1858": "Input",
+  "7543ac6f0cdcabd7": "This workflow's input has no form here. Write it as JSON.",
+  "f3f305128d4907db": "This workflow takes no input.",
+  "f69e88a0a1b984fa": "Edit as JSON",
+  "4c1a4b92662f8f0b": "Back to the form",
+  "76aa3ae0c20fcb3f": "required",
+  "a84e74088ab7175c": "optional",
   "9dfd96ff959515b2": "Agente",
   "994e0d1af89fc587": [
     [
@@ -37997,24 +38136,17 @@
   "4963c6955bddfb92": "Cargando el hilo…",
   "11dd359b78813cb2": "Ruta de navegación de flujos de trabajo",
   "6dee991a67aeabcf": "Entorno",
+  "1cc2901cea59419c": "How to show workflows",
+  "5a91caa9e89d9378": "Definitions",
   "aef880ea5764d8c4": "Selecciona primero una ejecución",
-  "97c2f81dfd3f97c7": "Los flujos de trabajo están desactivados",
   "6b3d4937bd201f1a": "Ningún entorno conectado",
   "1f4cbbe2dbf718ea": "Conecta un entorno para ver sus ejecuciones de flujos de trabajo.",
   "f88774b9dfd9adb3": "Junto a la ejecución",
   "2d6107cb78382d08": "Flujos de trabajo",
   "16f7df687349b399": "Definiciones",
+  "5b903591ddca0069": "Runs",
+  "59c2ca02d3496422": "Workflows",
   "f0a212aadfe1257b": "Cargando el editor…",
-  "20f194e003885e95": [
-    "Actívalos para este servidor en",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Ajustes → Labs"
-    },
-    "."
-  ],
   "7196a691b6f6f9c1": [
     "Falló una solicitud al entorno principal durante ",
     [

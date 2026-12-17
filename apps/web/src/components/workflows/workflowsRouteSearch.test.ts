@@ -56,6 +56,16 @@ describe("workflows route search", () => {
     expect(matchedSearch(`/workflows?${new URLSearchParams({ file: long })}`)?.file).toBe(long);
   });
 
+  it("keeps only a known view and a true create", () => {
+    expect(matchedSearch("/workflows?show=workflows&create=true")).toMatchObject({
+      show: "workflows",
+      create: true,
+    });
+    const search = matchedSearch("/workflows?show=queue&create=1");
+    expect(search?.show).toBeUndefined();
+    expect(search?.create).toBeUndefined();
+  });
+
   it("clears an unusable pane or tab instead of keeping the raw search value", () => {
     const pane = JSON.stringify([
       { kind: "issue", key: "i412" },

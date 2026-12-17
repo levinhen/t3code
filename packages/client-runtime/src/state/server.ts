@@ -1567,6 +1567,23 @@ export function createServerEnvironmentAtoms<R, E>(
       sources.map(({ environmentId, atom }) => ({ environmentId, result: get(atom) })),
     ).pipe(Atom.withLabel(`environment-data:server:workflows:live-across:${environmentIdsKey}`));
   });
+  // What waits on a person, for a badge: a count, never the list of runs.
+  const workflowCounts = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:server:workflows:counts",
+    tag: WS_METHODS.workflowsCounts,
+  });
+  const workflowCountsAcross = Atom.family((environmentIdsKey: string) => {
+    const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) =>
+      workflowCounts({ environmentId, input: {} }),
+    );
+    return Atom.make((get) =>
+      sources.reduce(
+        (total, atom) =>
+          total + (Option.getOrUndefined(AsyncResult.value(get(atom)))?.needsYou ?? 0),
+        0,
+      ),
+    ).pipe(Atom.withLabel(`environment-data:server:workflows:counts-across:${environmentIdsKey}`));
+  });
   // One change of a run or file at a time per target, so a double click does not act twice.
   const workflowRunConcurrency = {
     mode: "singleFlight" as const,
@@ -1748,6 +1765,16 @@ export function createServerEnvironmentAtoms<R, E>(
     }),
     workflowsLive,
     workflowsLiveAcross,
+    workflowCountsAcross,
+    // Read when the hooks are shown: each path holds its hook's secret.
+    workflowHooks: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:workflows:hooks",
+      tag: WS_METHODS.workflowsHooks,
+      refreshTrigger: ({ environmentId }) => {
+        const snapshot = liveWorkflowSnapshot(environmentId);
+        return Atom.make((get) => snapshot(get)?.definition?.revision);
+      },
+    }),
     workflowRun: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:workflows:run",
       tag: WS_METHODS.workflowsGet,
@@ -2106,6 +2133,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:workflows:cancel",
       tag: WS_METHODS.workflowsCancel,
       concurrency: workflowRunConcurrency,
+    }),
+    startWorkflowRun: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:workflows:start",
+      tag: WS_METHODS.workflowsStart,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.idempotencyKey]),
+      },
     }),
     // Saves and deletes of one file go one after another: each carries its own text.
     saveWorkflowDefinition: createEnvironmentRpcCommand(runtime, {

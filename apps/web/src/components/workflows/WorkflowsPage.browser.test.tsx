@@ -53,5 +53,5 @@ it("waits for the first connection instead of saying no environment is connected
   await expect.element(screen.getByText("Loading workflow runs…")).toBeVisible();
   await expect.element(screen.getByText("No environment connected")).not.toBeInTheDocument();
   await releaseConfig();
-  await expect.element(screen.getByText("No workflow runs yet")).toBeVisible();
+  await expect.element(screen.getByText("No workflows yet")).toBeVisible();
 });
