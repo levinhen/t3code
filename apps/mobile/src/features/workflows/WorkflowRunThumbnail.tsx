@@ -5,7 +5,7 @@ import Svg, { Circle, Line } from "react-native-svg";
 
 import { usePalette, type Palette } from "./WorkflowTimeline";
 
-const BOX = { width: 64, height: 44 };
+const BOX = { width: 88, height: 56 };
 
 function markColor(tone: WorkflowRunTone, palette: Palette) {
   switch (tone) {
@@ -29,7 +29,7 @@ export function WorkflowRunThumbnail(props: { readonly node: WorkflowRunNode }) 
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className="h-11 w-16 overflow-hidden rounded-md border border-border bg-screen"
+      className="h-14 w-22 overflow-hidden rounded-md border border-border bg-screen"
     >
       <Svg width="100%" height="100%" viewBox={`0 0 ${BOX.width} ${BOX.height}`}>
         {cutAt === null ? null : (
@@ -39,7 +39,7 @@ export function WorkflowRunThumbnail(props: { readonly node: WorkflowRunNode }) 
             y1={y}
             y2={y}
             stroke={palette.rail}
-            strokeWidth={1.5}
+            strokeWidth={1.75}
             strokeDasharray="2 2"
           />
         )}
@@ -50,7 +50,7 @@ export function WorkflowRunThumbnail(props: { readonly node: WorkflowRunNode }) 
             y1={rail.y}
             y2={rail.y}
             stroke={palette.rail}
-            strokeWidth={1.5}
+            strokeWidth={1.75}
           />
         )}
         {goesOnFrom === null ? null : (
@@ -60,7 +60,7 @@ export function WorkflowRunThumbnail(props: { readonly node: WorkflowRunNode }) 
             y1={y}
             y2={y}
             stroke={palette.rail}
-            strokeWidth={1.5}
+            strokeWidth={1.75}
             strokeDasharray="2 2"
           />
         )}
@@ -72,7 +72,7 @@ export function WorkflowRunThumbnail(props: { readonly node: WorkflowRunNode }) 
             y1={stack.top}
             y2={stack.bottom}
             stroke={palette.rail}
-            strokeWidth={1.5}
+            strokeWidth={1.75}
           />
         ))}
         {marks.map((mark) => (
@@ -80,11 +80,11 @@ export function WorkflowRunThumbnail(props: { readonly node: WorkflowRunNode }) 
             key={`${mark.x}:${mark.y}`}
             cx={mark.x}
             cy={mark.y}
-            r={mark.quick ? 1.75 : 3}
+            r={mark.quick ? 2.25 : 3.75}
             fill={mark.tone === "quiet" ? palette.screen : markColor(mark.tone, palette)}
             fillOpacity={mark.tone === "done" ? 0.45 : 1}
             stroke={mark.tone === "quiet" ? palette.muted : "none"}
-            strokeWidth={1.25}
+            strokeWidth={1.5}
           />
         ))}
       </Svg>

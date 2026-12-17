@@ -370,10 +370,14 @@ export function WorkflowRunsView({
   const currentRunId = listedFor(
     panelOpen || named ? shown : (all.find((node) => node.run.runId === rememberedRunId) ?? null),
   );
-  const runShown = !((shown === null && selectedRunId === null) || (selectedRunId === null && !wide));
+  const runShown = !(
+    (shown === null && selectedRunId === null) ||
+    (selectedRunId === null && !wide)
+  );
   const runPanelShows = runShown && panelOpen && panelRun !== null;
   // The run is about to open in the panel, so nothing stands in for it meanwhile.
-  const syncing = rememberedRunId === null && targetRunId !== null && panelRun?.runId !== targetRunId;
+  const syncing =
+    rememberedRunId === null && targetRunId !== null && panelRun?.runId !== targetRunId;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {problemAlert}
@@ -385,8 +389,8 @@ export function WorkflowRunsView({
             selectedRunId === null || !panelOpen ? "flex" : "hidden",
             // Beside the run the list keeps one width, whatever the run, the panes or the window do.
             paneOpen
-              ? "xl:flex xl:w-80 xl:flex-none xl:border-e"
-              : "md:flex md:w-80 md:flex-none md:border-e",
+              ? "xl:flex xl:w-84 xl:flex-none xl:border-e"
+              : "md:flex md:w-84 md:flex-none md:border-e",
           )}
         >
           <div className="space-y-2 p-2 pb-1">
@@ -662,7 +666,7 @@ function WorkflowRunListItem({
       </button>
       {about === undefined ? null : (
         // Lined up with the row's words: its padding, thumbnail and gap.
-        <div className="flex min-w-0 ps-20.5 pe-2 pb-1.5">
+        <div className="flex min-w-0 ps-26.5 pe-2 pb-1.5">
           <WorkflowReferenceChip
             reference={about}
             small

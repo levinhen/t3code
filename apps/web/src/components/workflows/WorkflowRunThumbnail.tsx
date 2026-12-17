@@ -1,7 +1,7 @@
 import type { WorkflowRunNode, WorkflowRunTone } from "@t3tools/client-runtime/workflows";
 import { workflowRunThumbnail } from "@t3tools/client-runtime/workflowRunThumbnail";
 
-const BOX = { width: 64, height: 44 };
+const BOX = { width: 88, height: 56 };
 
 // The timeline's own colours: blue for work under way, amber for a person's turn, done is quiet.
 const MARK: Record<WorkflowRunTone, string> = {
@@ -19,7 +19,7 @@ export function WorkflowRunThumbnail({ node }: { readonly node: WorkflowRunNode 
   return (
     <span
       aria-hidden
-      className="block h-11 w-16 shrink-0 overflow-hidden rounded-md border border-border/70 bg-background"
+      className="block h-14 w-22 shrink-0 overflow-hidden rounded-md border border-border/70 bg-background"
     >
       <svg viewBox={`0 0 ${BOX.width} ${BOX.height}`} className="size-full">
         {cutAt === null ? null : (
@@ -28,7 +28,7 @@ export function WorkflowRunThumbnail({ node }: { readonly node: WorkflowRunNode 
             x2={cutAt}
             y1={y}
             y2={y}
-            strokeWidth={1.5}
+            strokeWidth={1.75}
             strokeDasharray="2 2"
             className="stroke-border"
           />
@@ -39,7 +39,7 @@ export function WorkflowRunThumbnail({ node }: { readonly node: WorkflowRunNode 
             x2={rail.to}
             y1={rail.y}
             y2={rail.y}
-            strokeWidth={1.5}
+            strokeWidth={1.75}
             className="stroke-border"
           />
         )}
@@ -49,7 +49,7 @@ export function WorkflowRunThumbnail({ node }: { readonly node: WorkflowRunNode 
             x2={BOX.width}
             y1={y}
             y2={y}
-            strokeWidth={1.5}
+            strokeWidth={1.75}
             strokeDasharray="2 2"
             className="stroke-border"
           />
@@ -61,7 +61,7 @@ export function WorkflowRunThumbnail({ node }: { readonly node: WorkflowRunNode 
             x2={stack.x}
             y1={stack.top}
             y2={stack.bottom}
-            strokeWidth={1.5}
+            strokeWidth={1.75}
             className="stroke-border"
           />
         ))}
@@ -70,8 +70,8 @@ export function WorkflowRunThumbnail({ node }: { readonly node: WorkflowRunNode 
             key={`${mark.x}:${mark.y}`}
             cx={mark.x}
             cy={mark.y}
-            r={mark.quick ? 1.75 : 3}
-            strokeWidth={1.25}
+            r={mark.quick ? 2.25 : 3.75}
+            strokeWidth={1.5}
             className={MARK[mark.tone]}
           />
         ))}

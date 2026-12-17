@@ -423,7 +423,7 @@ describe("WorkflowRunsView", () => {
     const runs = screen.getByRole("navigation", { name: "Workflow runs" });
     const width = () => runs.element().getBoundingClientRect().width;
     const beside = width();
-    expect(beside).toBeLessThanOrEqual(320);
+    expect(beside).toBeLessThanOrEqual(336);
     // A quick fold, two steps at once, and a question; a run without an outline is one mark.
     const marks = (title: RegExp) =>
       runs.getByRole("button", { name: title }).element().querySelectorAll("circle").length;

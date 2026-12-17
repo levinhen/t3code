@@ -19,17 +19,21 @@ export interface WorkflowThumbnail {
   /** The line through the places, at `y`, from the first to the last. */
   readonly rail: { readonly from: number; readonly to: number; readonly y: number } | null;
   /** Steps under way together stand in a column, joined from top to bottom. */
-  readonly stacks: ReadonlyArray<{ readonly x: number; readonly top: number; readonly bottom: number }>;
+  readonly stacks: ReadonlyArray<{
+    readonly x: number;
+    readonly top: number;
+    readonly bottom: number;
+  }>;
   /** Where earlier places that did not fit would be: the rail comes in from the edge. */
   readonly cutAt: number | null;
   /** The run has not ended: its rail goes on to the edge from here. */
   readonly goesOnFrom: number | null;
 }
 
-const PAD = 8;
-const MIN_GAP = 8;
-const MAX_GAP = 12;
-const STACK_GAP = 10;
+const PAD = 10;
+const MIN_GAP = 10;
+const MAX_GAP = 14;
+const STACK_GAP = 12;
 const MAX_STACK = 3;
 // What a column too tall to draw keeps: what needs someone, then what went wrong, then the rest.
 const SHOWN_FIRST: ReadonlyArray<WorkflowRunTone> = ["input", "failed", "working", "quiet", "done"];
