@@ -142,9 +142,10 @@ export function StatusPage() {
   const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: true,
   });
-  // Open groups, each with whether it loads its finished subs. That is fixed when it opens:
-  // following the unloaded count would drop the family as soon as it loads, and load it again.
-  const [expanded, setExpanded] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  // Open groups, each with the parent whose finished subs it loads (null: none to load). That is
+  // fixed when it opens, and the loads mount here rather than in the card: a loaded family can turn
+  // the card into a plain thread card, and unmounting the load with it would loop.
+  const [expanded, setExpanded] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   const [menuRequest, setMenuRequest] = useState<MenuRequest | null>(null);
   const onOpen = useStableCallback((threadRef: ScopedThreadRef) => {
     void router.navigate({
@@ -189,10 +190,12 @@ export function StatusPage() {
       void interruptTurn({ environmentId: thread.environmentId, input: { threadId: thread.id } });
     }
   });
-  const toggle = useStableCallback((key: string, loadFamily: boolean) =>
+  const toggle = useStableCallback((card: StatusSubGroupCard) =>
     setExpanded((previous) => {
       const next = new Map(previous);
-      if (!next.delete(key)) next.set(key, loadFamily);
+      if (!next.delete(card.key)) {
+        next.set(card.key, card.unloadedCount > 0 ? card.parentKey : null);
+      }
       return next;
     }),
   );
@@ -271,7 +274,6 @@ export function StatusPage() {
                             column={column}
                             card={card}
                             expanded={expanded.has(card.key)}
-                            loadFamily={expanded.get(card.key) === true}
                             onToggle={toggle}
                             providerEntries={providerEntries}
                             projectTitle={card.parent === null ? null : projectTitleOf(card.parent)}
@@ -288,6 +290,11 @@ export function StatusPage() {
           </div>
         </div>
       </div>
+      {[...new Set(expanded.values())].map((parentKey) =>
+        parentKey === null ? null : (
+          <SidebarThreadFamilyMount key={parentKey} threadKey={parentKey} />
+        ),
+      )}
       {menuRequest === null ? null : (
         <StatusThreadMenu key={menuRequest.id} request={menuRequest} />
       )}
@@ -441,8 +448,7 @@ const StatusSubGroupCardView = memo(function StatusSubGroupCardView(props: {
   readonly column: StatusColumn;
   readonly card: StatusSubGroupCard;
   readonly expanded: boolean;
-  readonly loadFamily: boolean;
-  readonly onToggle: (key: string, loadFamily: boolean) => void;
+  readonly onToggle: (card: StatusSubGroupCard) => void;
   readonly providerEntries: ProviderEntries;
   readonly projectTitle: string | null;
   readonly nowMs: number;
@@ -477,7 +483,6 @@ const StatusSubGroupCardView = memo(function StatusSubGroupCardView(props: {
       data-status-card="subs"
       className="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xs/5"
     >
-      {props.loadFamily ? <SidebarThreadFamilyMount threadKey={card.parentKey} /> : null}
       <div className="group/card relative transition-colors hover:bg-accent/40">
         <button
           type="button"
@@ -486,7 +491,7 @@ const StatusSubGroupCardView = memo(function StatusSubGroupCardView(props: {
             { count },
             { one: part`${{ count }} sub`, other: part`${{ count }} subs` },
           )}`}
-          onClick={() => props.onToggle(card.key, card.unloadedCount > 0)}
+          onClick={() => props.onToggle(card)}
           onContextMenu={parent === null ? undefined : (event) => handlers.onMenu(parent, event)}
           className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         />
