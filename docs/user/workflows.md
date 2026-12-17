@@ -37,7 +37,8 @@ export default workflow(
 ```
 
 - `T3`, `Effect`, `Schema`, and `Option` are globals—no imports needed.
-- Filenames may use letters, digits, `-`, `_`, and `.`. Dot-files and subfolders are ignored (put shared helpers in a subfolder; edits to them reload the workflows that import them).
+- Filenames may use letters, digits, `-`, `_`, and `.`. Dot-files and dot-folders are ignored (put shared helpers in a dot-folder such as `.lib/`; edits to them reload the workflows that import them).
+- **Per-project folders**: A subfolder named after a project's own folder on disk (`~/.t3/workflows/docx-online/` for the project at `~/Code/docx-online`, matched ignoring case) holds that project's workflows. What a file there defines is named `<folder>/<name>` (`docx-online/release`), so two projects can each define a `release`, and an agent step there starts in that project unless it names another. Workflows at the top level are the server's own and keep their names.
 - **Versioning**: Keep older workflow versions defined while they have unfinished runs; bump `version` to deploy new steps alongside active runs.
 
 ## CLI commands
@@ -52,12 +53,14 @@ t3 workflow questions [--kind <kind>]
 t3 workflow signal '{"choice":"yes"}' --run <run> --wait <name>
 t3 workflow signal '<json>' --workflow <name> --channel <channel>
 t3 workflow withdraw --run <run> --wait <name> [--reason '<why>']
+t3 workflow catalog
 t3 workflow hooks
 t3 workflow store list
 t3 workflow store set <key> '<json>'
 ```
 
 - `--key` deduplicates starts across retries and version bumps.
+- `catalog` lists the workflows that can be started, with their triggers. Inside a thread the same list is the `catalog` action of the `t3_workflow` tool, which shows up only in threads of a project that has a folder of its own here, and lists that project's workflows and the server's.
 - `signal` answers an open question or wakes a channel wait (signals sent before a channel wait are buffered for 7 days by default).
 - `withdraw` cancels an open question so `ask` returns `None`.
 - `store` reads/writes shared state persisted between runs.

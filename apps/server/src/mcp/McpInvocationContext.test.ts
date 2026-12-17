@@ -105,3 +105,30 @@ it("acts at an administrator's ceiling for a client approved above it", () => {
     ).runtimeModeCeiling,
   ).toBe("auto");
 });
+
+it.effect("shows the workflow tool to outside clients and to threads whose project has workflows", () => {
+  const scope = (extra: Partial<McpInvocationContext.McpInvocationScope>) =>
+    ({
+      environmentId: EnvironmentId.make("environment-1"),
+      requestNamespace: "provider-session-1",
+      client: undefined,
+      capabilities: new Set(),
+      issuedAt: 1,
+      thread: undefined,
+      ...extra,
+    }) satisfies McpInvocationContext.McpInvocationScope;
+  const thread = {
+    threadId: ThreadId.make("thread-1"),
+    providerSessionId: "provider-session-1",
+    providerInstanceId: ProviderInstanceId.make("codex"),
+  };
+  const shown = (invocation: McpInvocationContext.McpInvocationScope) =>
+    Effect.sync(McpInvocationContext.hiddenFromThreadsWithoutWorkflows).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+    );
+  return Effect.gen(function* () {
+    expect(yield* shown(scope({}))).toBe(true);
+    expect(yield* shown(scope({ thread }))).toBe(false);
+    expect(yield* shown(scope({ thread, workflowScope: "app" }))).toBe(true);
+  });
+});

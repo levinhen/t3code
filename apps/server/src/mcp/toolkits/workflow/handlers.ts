@@ -1,4 +1,5 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { workflowScopeOf } from "@t3tools/shared/workflowScope";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 
@@ -30,6 +31,20 @@ export const layer = McpToolAccess.toLayer(WorkflowToolkit, {
               input.kind === undefined
                 ? questions
                 : questions.filter((question) => question.kind === input.kind),
+          };
+        }
+        if (input.action === "catalog") {
+          const scope = (yield* McpInvocationContext.McpInvocationContext).workflowScope;
+          const catalog = yield* workflows.catalog.pipe(Effect.mapError(refused));
+          // A thread is shown its project's workflows and the server's own, not other projects'.
+          return {
+            workflows:
+              scope === undefined
+                ? catalog
+                : catalog.filter((summary) => {
+                    const folder = workflowScopeOf(summary.name);
+                    return folder === undefined || folder === scope;
+                  }),
           };
         }
         if (input.action === "store") {

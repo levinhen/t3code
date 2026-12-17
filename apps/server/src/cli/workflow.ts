@@ -1,4 +1,4 @@
-import { WorkflowHook, WorkflowRunStatus } from "@t3tools/contracts";
+import { WorkflowHook, WorkflowRunStatus, WorkflowSummary } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -22,6 +22,7 @@ const RunResult = Schema.Struct({ run: WorkflowRun, steps: Schema.Array(Workflow
 const RunsResult = Schema.Struct({ runs: Schema.Array(WorkflowRun) });
 const QuestionsResult = Schema.Struct({ questions: Schema.Array(Workflows.WorkflowQuestion) });
 const HooksResult = Schema.Struct({ hooks: Schema.Array(WorkflowHook) });
+const CatalogResult = Schema.Struct({ workflows: Schema.Array(WorkflowSummary) });
 const WithdrawResult = Schema.Struct({
   ...RunResult.fields,
   withdrawal: Schema.Literals(["withdrawn", "not_open"]),
@@ -377,6 +378,33 @@ const questionsCommand = Command.make("questions", {
   ),
 );
 
+const catalogCommand = Command.make("catalog", {
+  ...projectLocationFlags,
+  json: jsonFlag,
+}).pipe(
+  Command.withDescription(
+    "List the workflows that can be started, with their triggers and what a run is started with.",
+  ),
+  Command.withHandler((flags) =>
+    withThreadTools(
+      flags,
+      Effect.fn("cli.workflow.catalog")(function* (tools) {
+        const { workflows } = yield* tools.call(
+          "t3_workflow",
+          { action: "catalog" },
+          CatalogResult,
+        );
+        if (flags.json) return yield* printJson(workflows);
+        for (const workflow of workflows) {
+          yield* Console.log(
+            [workflow.name, ...workflow.triggers.map((trigger) => `(${trigger})`)].join("  "),
+          );
+        }
+      }),
+    ).pipe(reportThreadErrors),
+  ),
+);
+
 const hooksCommand = Command.make("hooks", {
   ...projectLocationFlags,
   json: jsonFlag,
@@ -487,6 +515,7 @@ export const workflowCommand = Command.make("workflow").pipe(
     signalCommand,
     withdrawCommand,
     questionsCommand,
+    catalogCommand,
     hooksCommand,
     storeCommand,
   ]),

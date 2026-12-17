@@ -352,6 +352,87 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 );
 
+it.effect(
+  "a project's subfolder defines workflows named under it, and two folders may reuse a name",
+  () =>
+    Effect.gen(function* () {
+      const changed = yield* Queue.unbounded<FileSystem.WatchEvent>();
+      const { fileSystem, at, runtime } = yield* setup((fileSystem) => ({
+        ...fileSystem,
+        watch: () => Stream.fromQueue(changed),
+      }));
+      const saved = { changed: true, problems: [] };
+      const nested = `const { workflow, invoke } = T3;
+const child = workflow("child", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () =>
+  Effect.succeed("from child"),
+);
+workflow("parent", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () =>
+  Effect.map(invoke("c", child, {}), (done) => (done.outcome === "completed" ? done.value : done.outcome)),
+);
+`;
+      yield* Effect.gen(function* () {
+        const workflows = yield* Workflows.Workflows;
+        const definitions = yield* WorkflowRuntime.WorkflowDefinitions;
+        // Saving into a folder that is not there yet makes it.
+        assert.deepStrictEqual(yield* definitions.save("app-one/greet.ts", greet("one")), saved);
+        assert.deepStrictEqual(yield* definitions.save("app-two/greet.ts", greet("two")), saved);
+        assert.deepStrictEqual(yield* definitions.save("greet.ts", greet("all")), saved);
+        assert.deepStrictEqual(yield* definitions.save("app-one/nested.ts", nested), saved);
+        const answers = yield* Effect.forEach(
+          ["app-one/greet", "app-two/greet", "greet", "app-one/parent"],
+          (name) =>
+            workflows.start(name, {}, { idempotencyKey: name }).pipe(
+              Effect.flatMap(({ runId }) =>
+                workflows.waitFor(runId, (run) => run.status === "completed"),
+              ),
+              Effect.map((run) => [name, run.result]),
+            ),
+        );
+        assert.deepStrictEqual(answers, [
+          ["app-one/greet", "one"],
+          ["app-two/greet", "two"],
+          ["greet", "all"],
+          ["app-one/parent", "from child"],
+        ]);
+        // What a folder holds is no other folder's: the name alone starts nothing in a subfolder.
+        const bare = yield* workflows.start("parent", {}, { idempotencyKey: "bare" }).pipe(Effect.flip);
+        assert.equal(bare._tag, "WorkflowNotRegisteredError");
+        assert.deepStrictEqual(
+          (yield* definitions.read).files.map((file) => file.name).toSorted(),
+          ["app-one/greet.ts", "app-one/nested.ts", "app-two/greet.ts", "greet.ts", "hold.ts"],
+        );
+        // A file added in a subfolder from outside is picked up, and a misnamed one is said so.
+        yield* fileSystem.writeFileString(at("app-one/my flow.ts"), greet("x"));
+        yield* fileSystem.makeDirectory(at("app-three"));
+        yield* fileSystem.writeFileString(at("app-three/greet.ts"), greet("three"));
+        yield* Queue.offer(changed, { _tag: "Create", path: at("app-three/greet.ts") });
+        yield* Workflows.wholeLists(workflows.watch).pipe(
+          Stream.filter((snapshot) =>
+            snapshot.workflows.some((found) => found.name === "app-three/greet"),
+          ),
+          Stream.runHead,
+        );
+        assert.deepStrictEqual(
+          (yield* definitions.read).problems.map((problem) => problem.file),
+          ["app-one/my flow.ts"],
+        );
+        // A subfolder's file goes away like any other.
+        assert.deepStrictEqual(yield* definitions.remove("app-two/greet.ts"), saved);
+        const gone = yield* workflows
+          .start("app-two/greet", {}, { idempotencyKey: "gone" })
+          .pipe(Effect.flip);
+        assert.equal(gone._tag, "WorkflowNotRegisteredError");
+        // A name that is a path out of the folder is refused.
+        const outside = yield* definitions.save("../escape.ts", greet("no"));
+        assert.isFalse(outside.changed);
+      }).pipe(
+        Effect.provide(runtime),
+        Effect.scoped,
+        Effect.raceFirst(Effect.forever(TestClock.adjust("1 second"))),
+      );
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
 it.effect("a file that never finishes loading is given up on, and later files still load", () =>
   Effect.gen(function* () {
     const { at, fileSystem } = yield* setup();

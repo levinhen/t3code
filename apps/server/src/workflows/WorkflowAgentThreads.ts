@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts";
 import { subagentResultForRun } from "@t3tools/provider-core/server/subagentProjection";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { scopeIsForProject, workflowScopeOf } from "@t3tools/shared/workflowScope";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Digest from "effect/crypto/Digest";
 import * as Clock from "effect/Clock";
@@ -59,6 +60,25 @@ const failed = (reason: string) => (cause: unknown) =>
   new WorkflowAgentError({
     reason: `${reason}: ${refusalOf(cause) ?? (cause instanceof Error ? cause.message : String(cause))}`,
   });
+
+/**
+ * The project whose own folder a workflow's folder is named for, or why there is none. An agent
+ * step of a workflow in a project's folder starts there unless it names another project.
+ */
+export const projectOfWorkflowFolder = (
+  workflow: string,
+  shells: ReadonlyArray<{ readonly id: ProjectId; readonly workspaceRoot: string }>,
+): { readonly id: ProjectId } | { readonly reason: string } => {
+  const scope = workflowScopeOf(workflow);
+  if (scope === undefined) {
+    return { reason: "An agent step needs a `project` to start in, or a `thread` to continue." };
+  }
+  const found = shells.filter((shell) => scopeIsForProject(scope, shell.workspaceRoot));
+  if (found.length === 1) return { id: found[0]!.id };
+  return {
+    reason: `${found.length === 0 ? "No project has" : `${found.length} projects have`} a folder named ${scope}, the workflows folder of ${workflow}. Give the agent step a \`project\`.`,
+  };
+};
 
 const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -154,6 +174,18 @@ const make = Effect.gen(function* () {
     return found.value.id;
   });
 
+  /** The project a workflow's folder is for, when its agent step does not name one. */
+  const projectOfWorkflow = Effect.fn("WorkflowAgentThreads.projectOfWorkflow")(function* (
+    workflow: string,
+  ) {
+    const shells = yield* projects
+      .listShells()
+      .pipe(Effect.mapError(failed("Could not read the projects")));
+    const chosen = projectOfWorkflowFolder(workflow, shells);
+    if ("reason" in chosen) return yield* new WorkflowAgentError({ reason: chosen.reason });
+    return chosen.id;
+  });
+
   const agents = WorkflowAgents.of({
     start: Effect.fn("WorkflowAgentThreads.start")(function* (input) {
       const id = yield* idOf(input.key);
@@ -193,12 +225,10 @@ const make = Effect.gen(function* () {
         return { threadId, turnId: sent.run.id };
       }
 
-      if (input.project === undefined) {
-        return yield* new WorkflowAgentError({
-          reason: "An agent step needs a `project` to start in, or a `thread` to continue.",
-        });
-      }
-      const projectId = yield* projectIdOf(input.project);
+      const projectId =
+        input.project === undefined
+          ? yield* projectOfWorkflow(input.origin.workflow)
+          : yield* projectIdOf(input.project);
       const defaults = yield* projectDefaults(projectId);
       const modelSelection: ModelSelection | undefined =
         input.model === undefined
@@ -217,7 +247,7 @@ const make = Effect.gen(function* () {
             };
       if (modelSelection === undefined) {
         return yield* new WorkflowAgentError({
-          reason: `Project ${input.project} has no default model. Give the agent step a \`model\`.`,
+          reason: `Project ${input.project ?? projectId} has no default model. Give the agent step a \`model\`.`,
         });
       }
       const launched = yield* launches

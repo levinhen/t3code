@@ -1,5 +1,6 @@
 // Workflows in the running server: every file in one folder defines some, and the folder can
-// change while the server runs. A file that loads replaces what it defined before; one that does
+// change while the server runs. A subfolder holds a project's own: what its files define is named
+// `<subfolder>/<name>`. A file that loads replaces what it defined before; one that does
 // not keeps its last good version running. With no definitions there is no engine, unless runs
 // from before are kept: then one with nothing registered serves their history.
 import * as NodeAsyncHooks from "node:async_hooks";
@@ -31,6 +32,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { scopedWorkflowName, workflowScopeOf } from "@t3tools/shared/workflowScope";
+
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { watchDirectoryPath } from "../watchDirectoryReplacements.ts";
@@ -52,8 +55,11 @@ const LIST_RETRY = "30 seconds";
 // A leading dot is how a file is kept out: a draft being checked, an editor's swap file.
 // One name in the folder, never a path: the name is also the key a save and a removal go by.
 const DEFINITION_FILE = /^[A-Za-z0-9_][\w.-]*\.(ts|mts|js|mjs)$/;
+// A file of the folder, or of one of its project subfolders, by its name from the folder.
+const DEFINITION_ENTRY = /^(?:[A-Za-z0-9_][\w.-]*\/)?[A-Za-z0-9_][\w.-]*\.(ts|mts|js|mjs)$/;
+const SCOPE_FOLDER = /^[A-Za-z0-9_][\w.-]*$/;
 const NAMING =
-  "Name the file with letters, digits, dashes, underscores and dots, ending in .ts: for example release.ts.";
+  "Name the file with letters, digits, dashes, underscores and dots, ending in .ts: for example release.ts. A project's files go in a folder named for the project's own folder.";
 
 export class WorkflowDefinitionsLoadError extends Schema.TaggedError<WorkflowDefinitionsLoadError>()(
   "WorkflowDefinitionsLoadError",
@@ -103,6 +109,8 @@ const LOAD_DEADLINE_MS = 20_000;
 interface Evaluation {
   readonly registered: Array<unknown>;
   open: boolean;
+  /** The project folder the file is in: its workflows are named under it. */
+  readonly scope?: string | undefined;
 }
 const evaluating = new NodeAsyncHooks.AsyncLocalStorage<Evaluation>();
 // Counts loads across runtimes: one started again would otherwise get back the modules of the last.
@@ -164,7 +172,11 @@ const evaluate = async (url: string, evaluation: Evaluation): Promise<ReadonlyAr
         "T3.workflow was called after its file finished loading. Call it at the top of the file.",
       );
     }
-    const definition = api.workflow(...input);
+    const [name, ...rest] = input;
+    // Named before it is made, so a handle the file keeps for `invoke` is the registered one.
+    const definition = api.workflow(
+      ...([scopedWorkflowName(current.scope, name), ...rest] as typeof input),
+    );
     current.registered.push(definition);
     return definition;
   }) as typeof api.workflow;
@@ -211,19 +223,21 @@ const evaluate = async (url: string, evaluation: Evaluation): Promise<ReadonlyAr
 /**
  * The workflows a file defines: every `T3.workflow(…)` it calls, and any list it exports.
  * `load` tells one loading of a file from the next: Node keeps a module by its address, so the
- * same address would give back the file as it was the first time.
+ * same address would give back the file as it was the first time. `scope` is the project folder
+ * the file is in, whose workflows are named under it.
  */
 export const loadDefinitions = Effect.fn("WorkflowRuntime.loadDefinitions")(function* (
   module: string,
   load = 0,
   deadlineMs = LOAD_DEADLINE_MS,
+  scope?: string,
 ) {
   const path = yield* Path.Path;
   const file = path.resolve(module);
   const url = NodeURL.pathToFileURL(file).href + (load === 0 ? "" : `?${load}`);
   const definitions = yield* Effect.tryPromise({
     try: () => {
-      const evaluation: Evaluation = { registered: [], open: true };
+      const evaluation: Evaluation = { registered: [], open: true, scope };
       forget(file);
       reloadImports();
       return within(evaluate(url, evaluation), deadlineMs).finally(() => {
@@ -331,6 +345,8 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
   const target = path.resolve(where);
   const single = DEFINITION_FILE.test(path.basename(target));
   const directory = single ? path.dirname(target) : target;
+  /** Where the file `name` is: a name behind a project's subfolder is a path inside it. */
+  const fileOf = (name: string) => path.join(directory, ...name.split("/"));
   yield* Effect.ignore(fileSystem.makeDirectory(directory, { recursive: true }));
   const outer = yield* Scope.Scope;
   const services = yield* Effect.context<R | Path.Path>();
@@ -390,10 +406,33 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     if (single) {
       return (yield* fileSystem.exists(target)) ? [path.basename(target)] : [];
     }
-    return (yield* fileSystem.readDirectory(directory)).toSorted();
+    const top = (yield* fileSystem.readDirectory(directory)).toSorted();
+    // A project's subfolder reads like the folder, with its names behind the subfolder's. One that
+    // cannot be read fails like the folder does, rather than looking as if its files were gone.
+    const inside = yield* Effect.forEach(
+      top.filter(
+        (entry) =>
+          SCOPE_FOLDER.test(entry) && entry !== "node_modules" && !DEFINITION_FILE.test(entry),
+      ),
+      (entry) =>
+        fileSystem.stat(path.join(directory, entry)).pipe(
+          Effect.flatMap((info) =>
+            info.type === "Directory"
+              ? fileSystem
+                  .readDirectory(path.join(directory, entry))
+                  .pipe(Effect.map((names) => names.toSorted().map((name) => `${entry}/${name}`)))
+              : Effect.succeed([]),
+          ),
+          // Not there any more, or not a thing to look in.
+          Effect.catchTag("PlatformError", (error) =>
+            error.reason._tag === "NotFound" ? Effect.succeed([]) : Effect.fail(error),
+          ),
+        ),
+    );
+    return [...top, ...inside.flat()];
   });
   const definitionNames = (all: ReadonlyArray<string>) =>
-    all.filter((entry) => DEFINITION_FILE.test(entry));
+    all.filter((entry) => DEFINITION_ENTRY.test(entry));
   const names = Effect.map(entries, definitionNames);
 
   /** A fresh engine for these definitions in its own scope, or the failure that stopped it. */
@@ -460,7 +499,7 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     const load = ++loads;
     const imports = new Set<string>();
     importsOf.set(`?${load}`, imports);
-    const definitions = yield* loadDefinitions(from, load).pipe(
+    const definitions = yield* loadDefinitions(from, load, undefined, workflowScopeOf(name)).pipe(
       Effect.provideContext(services),
       Effect.result,
       Effect.ensuring(Effect.sync(() => importsOf.delete(`?${load}`))),
@@ -492,7 +531,11 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     // A leading dot keeps a file out on purpose; any other code file left out is a surprise.
     const wasMisnamed = misnamed;
     misnamed = listed.value
-      .filter((entry) => /^[^.].*\.(ts|mts|js|mjs)$/.test(entry) && !DEFINITION_FILE.test(entry))
+      .filter(
+        (entry) =>
+          /^[^.].*\.(ts|mts|js|mjs)$/.test(entry.slice(entry.lastIndexOf("/") + 1)) &&
+          !DEFINITION_ENTRY.test(entry),
+      )
       .map((entry) => ({ message: `It is not loaded. ${NAMING}`, file: entry }));
     const renamed =
       misnamed.map((problem) => problem.file).join("/") !==
@@ -507,7 +550,7 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
       }
     }
     for (const name of present) {
-      const file = path.join(directory, name);
+      const file = fileOf(name);
       const source = yield* fileSystem.readFileString(file).pipe(Effect.option);
       if (Option.isNone(source)) continue;
       if (seen.get(name) === (yield* snapshot(source.value, helpers.get(name) ?? []))) continue;
@@ -716,6 +759,7 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     questions: Effect.flatMap(current, (live) => live.questions),
     unfinished: Effect.flatMap(current, (live) => live.unfinished),
     hooks: Effect.flatMap(current, (live) => live.hooks),
+    catalog: Effect.flatMap(current, (live) => live.catalog),
     deliver: Effect.fn("Workflows.deliver")(function* (...input) {
       return yield* (yield* current).deliver(...input);
     }),
@@ -741,7 +785,7 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
   const refused = (name: string): WorkflowDefinitionProblem | undefined =>
     single && name !== path.basename(target)
       ? alone
-      : DEFINITION_FILE.test(name)
+      : DEFINITION_ENTRY.test(name)
         ? undefined
         : { message: NAMING };
   /** What is wrong with the folder once `change` is made to the files that load. */
@@ -774,10 +818,14 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
   const save = Effect.fn("WorkflowRuntime.save")(function* (name: string, source: string) {
     const no = refused(name);
     if (no !== undefined) return refusal([no]);
-    const file = path.join(directory, name);
+    const file = fileOf(name);
     // Beside the real file, so what it imports resolves the same way. The dot keeps it out.
-    const draft = path.join(directory, `.${name}.check-${loads + 1}${path.extname(name)}`);
-    const checked = yield* fileSystem.writeFileString(draft, source).pipe(
+    const draft = path.join(
+      path.dirname(file),
+      `.${path.basename(name)}.check-${loads + 1}${path.extname(name)}`,
+    );
+    const checked = yield* fileSystem.makeDirectory(path.dirname(file), { recursive: true }).pipe(
+      Effect.andThen(fileSystem.writeFileString(draft, source)),
       Effect.andThen(load(draft, name)),
       Effect.ensuring(Effect.ignore(fileSystem.remove(draft))),
       Effect.catchTags({
@@ -803,7 +851,7 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     if (no !== undefined) return refusal([no]);
     const problems = yield* wouldBreak((files) => files.delete(name));
     if (problems.length > 0) return refusal(problems);
-    const removed = yield* fileSystem.remove(path.join(directory, name)).pipe(Effect.result);
+    const removed = yield* fileSystem.remove(fileOf(name)).pipe(Effect.result);
     if (removed._tag === "Failure") {
       return refusal([{ message: `Could not delete ${name}: ${text(removed.failure)}` }]);
     }
@@ -818,7 +866,7 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
           const files = yield* Effect.forEach(
             yield* Effect.orElseSucceed(names, () => []),
             (name) =>
-              fileSystem.readFileString(path.join(directory, name)).pipe(
+              fileSystem.readFileString(fileOf(name)).pipe(
                 Effect.orElseSucceed(() => ""),
                 Effect.map((source) => {
                   const problem = broken.get(name);
@@ -983,6 +1031,7 @@ export const gate = Effect.fn("WorkflowRuntime.gate")(function* <E, R>(
     questions: Effect.flatMap(current, (service) => service.questions),
     unfinished: Effect.flatMap(current, (service) => service.unfinished),
     hooks: Effect.flatMap(current, (service) => service.hooks),
+    catalog: Effect.flatMap(current, (service) => service.catalog),
     deliver: Effect.fn("Workflows.deliver")(function* (...input) {
       return yield* (yield* current).deliver(...input);
     }),

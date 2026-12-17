@@ -264,3 +264,23 @@ it.effect("list --tag and questions --kind ask the server for only those", () =>
     assert.include((yield* TestConsole.logLines).join("\n"), "run-1  wanted  feature");
   }),
 );
+
+it.effect("catalog lists each workflow with its triggers", () =>
+  Effect.gen(function* () {
+    const { error, calls } = yield* runCli(["catalog"], () =>
+      Effect.succeed({
+        structuredContent: {
+          workflows: [
+            { name: "docx-online/mr-watch", version: 1, triggers: ["every 10m"] },
+            { name: "release", version: 1, triggers: [] },
+          ],
+        },
+      }),
+    );
+    assert.isUndefined(error);
+    assert.deepStrictEqual(calls, [{ action: "catalog" }]);
+    const lines = yield* TestConsole.logLines;
+    assert.include(lines, "docx-online/mr-watch  (every 10m)");
+    assert.include(lines, "release");
+  }),
+);

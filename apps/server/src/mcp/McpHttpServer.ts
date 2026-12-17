@@ -91,6 +91,8 @@ import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
 import * as AttachmentHandlers from "./toolkits/attachment/handlers.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
 import { WorkflowToolkit } from "./toolkits/workflow/tools.ts";
+import * as Workflows from "../workflows/Workflows.ts";
+import { scopeIsForProject, workflowScopeOf } from "@t3tools/shared/workflowScope";
 import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
 import * as ThreadHandlers from "./toolkits/thread/handlers.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
@@ -421,6 +423,25 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.catchCause(() => Effect.succeed(false)),
           ),
   });
+  // The workflows folder a thread's project has, found by the project's own folder name.
+  const workflowService = yield* Effect.serviceOption(Workflows.Workflows);
+  const workflowScopeOfThread = yield* Cache.make({
+    capacity: 1_000,
+    timeToLive: Duration.seconds(30),
+    lookup: (threadId: ThreadId): Effect.Effect<string | undefined> =>
+      Option.isNone(workflowService) || Option.isNone(projects) || Option.isNone(projections)
+        ? Effect.undefined
+        : Effect.gen(function* () {
+            const thread = yield* projections.value.getThreadShell(threadId);
+            if (thread === null || thread.linkOrigin !== undefined) return undefined;
+            const project = yield* projects.value.getById(thread.projectId);
+            if (Option.isNone(project)) return undefined;
+            const catalog = yield* workflowService.value.catalog;
+            return catalog
+              .flatMap((summary) => workflowScopeOf(summary.name) ?? [])
+              .find((scope) => scopeIsForProject(scope, project.value.workspaceRoot));
+          }).pipe(Effect.catchCause(() => Effect.undefined)),
+  });
   const authenticateRequest = Effect.fn("McpHttpServer.authenticateRequest")(function* (
     request: HttpServerRequest.HttpServerRequest,
   ) {
@@ -469,6 +490,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       limited.thread === undefined
         ? false
         : yield* Cache.get(sharedLocalOfThread, limited.thread.threadId);
+    const workflowScope =
+      limited.thread === undefined || !workflows
+        ? undefined
+        : yield* Cache.get(workflowScopeOfThread, limited.thread.threadId);
     const room =
       limited.thread !== undefined &&
       Option.isSome(rooms) &&
@@ -491,6 +516,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       ...(room ? { room } : {}),
       ...(familyChat ? { familyChat } : {}),
       ...(sharedLocal ? { sharedLocal } : {}),
+      ...(workflowScope === undefined ? {} : { workflowScope }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };
   });

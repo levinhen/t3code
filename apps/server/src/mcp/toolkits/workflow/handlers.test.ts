@@ -1,6 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderInstanceId,
+  ThreadId,
+  type WorkflowSummary,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -377,5 +382,36 @@ it.effect("withdraw names the caller who withdrew the question and says whether 
     );
     expect(calls).toEqual([["run-1", "wanted", { by: "t3 CLI", reason: "settled elsewhere" }]]);
     expect(result).toEqual({ withdrawal: "not_open", steps: [], references: [] });
+  }),
+);
+
+const summary = (name: string): WorkflowSummary => ({ name, version: 1, triggers: [] });
+const catalog = [summary("release"), summary("app-one/watch"), summary("app-two/watch")];
+
+it.effect("catalog shows a client every workflow, and a thread its project's and the server's", () =>
+  Effect.gen(function* () {
+    const names = (result: unknown) =>
+      (result as { workflows: ReadonlyArray<{ name: string }> }).workflows.map(({ name }) => name);
+    const asClient = yield* call({ action: "catalog" }).pipe(
+      Effect.provide(handlersWith({ catalog: Effect.succeed(catalog) })),
+    );
+    expect(names(asClient)).toEqual(["release", "app-one/watch", "app-two/watch"]);
+    const asThread = yield* call({ action: "catalog" }).pipe(
+      Effect.provide(
+        handlersWith(
+          { catalog: Effect.succeed(catalog) },
+          {
+            thread: {
+              threadId: ThreadId.make("thread-1"),
+              providerSessionId: "session-1",
+              providerInstanceId: ProviderInstanceId.make("codex"),
+            },
+            client: undefined,
+            workflowScope: "app-one",
+          },
+        ),
+      ),
+    );
+    expect(names(asThread)).toEqual(["release", "app-one/watch"]);
   }),
 );

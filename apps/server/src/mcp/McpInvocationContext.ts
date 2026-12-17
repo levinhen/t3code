@@ -176,6 +176,8 @@ export interface McpInvocationScope {
   readonly familyChat?: boolean;
   /** True only for threads in a host-configured shared-tool project. */
   readonly sharedLocal?: boolean;
+  /** The workflows folder of the calling thread's project, while Workflows is on and it has one. */
+  readonly workflowScope?: string;
   /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
@@ -210,6 +212,17 @@ export const hiddenFromSubagents = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.thread?.subagent !== true;
+};
+
+/**
+ * `McpSchema.EnabledWhen` for the workflow tool: every outside client, and the threads whose
+ * project has a workflows folder of its own. No other thread pays for it in its tool list; an
+ * agent there reaches workflows through the CLI.
+ */
+export const hiddenFromThreadsWithoutWorkflows = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread === undefined || scope.workflowScope !== undefined;
 };
 
 /**
