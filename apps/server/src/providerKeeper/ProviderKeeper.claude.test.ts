@@ -40,7 +40,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
-import * as ClaudeAdapterV2 from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+import * as ClaudeAdapter from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import { startKeeper } from "./keeperWorker.ts";
 import * as ProviderKeeper from "./ProviderKeeper.ts";
@@ -72,10 +72,10 @@ const makeTurnInput = (input: {
   readonly restartContinuationOfRunId?: RunId;
   readonly continueInFlight?: true;
   readonly awaitedBackgroundTaskIds?: ReadonlyArray<string>;
-}): ProviderAdapter.ProviderAdapterV2TurnInput => {
+}): ProviderAdapter.ProviderAdapterTurnInput => {
   const now = DateTime.nowUnsafe();
   const modelSelection = {
-    instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+    instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
     model: input.model ?? MODEL,
   };
   return {
@@ -85,7 +85,7 @@ const makeTurnInput = (input: {
       id: THREAD,
       projectId: ProjectId.make("project:claude-hot-swap"),
       title: "Hot swap test",
-      providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+      providerInstanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
@@ -121,13 +121,13 @@ const makeTurnInput = (input: {
     rootNodeId: NodeId.make(`node:${input.runId}`),
     providerThread: {
       id: PROVIDER_THREAD_ID,
-      driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
-      providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+      driver: ClaudeAdapter.CLAUDE_PROVIDER,
+      providerInstanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
       providerSessionId: PROVIDER_SESSION_ID,
       appThreadId: THREAD,
       ownerNodeId: null,
       nativeThreadRef: {
-        driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        driver: ClaudeAdapter.CLAUDE_PROVIDER,
         nativeId: NATIVE_SESSION_ID,
         strength: "strong",
       },
@@ -149,7 +149,7 @@ const makeTurnInput = (input: {
       creationSource: "web",
     },
     modelSelection,
-    runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+    runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy.make({
       cwd: input.cwd,
       runtimeMode: "full-access",
       interactionMode: "default",
@@ -171,14 +171,14 @@ const startServer = (input: {
     request: ProviderContinuationRequests.ProviderContinuationRequest,
   ) => Effect.Effect<void>;
   readonly onProviderThread?: (
-    providerThread: ProviderAdapter.ProviderAdapterV2TurnInput["providerThread"],
+    providerThread: ProviderAdapter.ProviderAdapterTurnInput["providerThread"],
   ) => Effect.Effect<void>;
 }) =>
   Effect.gen(function* () {
     const keeper = yield* ProviderKeeper.make().pipe(Scope.provide(input.scope));
-    const queryRunner = yield* ClaudeAdapterV2.ClaudeAgentSdkQueryRunner.pipe(
+    const queryRunner = yield* ClaudeAdapter.ClaudeAgentSdkQueryRunner.pipe(
       Effect.provide(
-        ClaudeAdapterV2.layerQueryRunner.pipe(
+        ClaudeAdapter.layerQueryRunner.pipe(
           Layer.provide(PortScanner.layerTest),
           Layer.provide(
             Layer.succeed(ProviderEventLoggers.ProviderEventLoggers, {
@@ -191,8 +191,8 @@ const startServer = (input: {
       ),
     );
     const idAllocator = yield* IdAllocator.IdAllocatorV2.pipe(Effect.provide(IdAllocator.layer));
-    const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
-      instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+    const adapter = yield* ClaudeAdapter.makeClaudeAdapter({
+      instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
       settings: decodeClaudeSettings({ binaryPath: mockCliPath }),
       environment: {
         ...process.env,
@@ -221,10 +221,10 @@ const startServer = (input: {
         threadId: THREAD,
         providerSessionId: PROVIDER_SESSION_ID,
         modelSelection: {
-          instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+          instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
           model: MODEL,
         },
-        runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           cwd: input.baseDir,
           runtimeMode: "full-access",
           interactionMode: "default",

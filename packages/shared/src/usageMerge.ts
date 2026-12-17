@@ -81,6 +81,11 @@ export function costPerTurn(model: ModelTotals): number | null {
   return tokens === null || perMillion === null ? null : (tokens * perMillion) / 1_000_000;
 }
 
+export function splitOutputTokens({ outputTokens, reasoningTokens }: UsageTokenTotals) {
+  const thinking = Math.min(outputTokens, reasoningTokens);
+  return { thinking, otherOutput: outputTokens - thinking };
+}
+
 export interface DailyTotals {
   readonly day: string;
   readonly costUsd: number;

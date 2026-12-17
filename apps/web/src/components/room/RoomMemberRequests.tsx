@@ -147,7 +147,7 @@ function MemberQuestion(props: {
         questionIndex={questionIndex}
         onToggleOption={(questionId, optionValue) => {
           const question = prompt.questions.find((candidate) => candidate.id === questionId);
-          if (question === undefined) return;
+          if (question === undefined) return false;
           setAnswers((current) => ({
             ...current,
             [questionId]: togglePendingUserInputOptionSelection(
@@ -156,6 +156,7 @@ function MemberQuestion(props: {
               optionValue,
             ),
           }));
+          return true;
         }}
         onAdvance={advance}
         onDismiss={(requestId) =>

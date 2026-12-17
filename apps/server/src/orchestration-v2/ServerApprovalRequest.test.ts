@@ -23,7 +23,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -35,7 +35,7 @@ import {
   makeServerApprovalRequestId,
   requestThreadApproval,
 } from "./ServerApprovalRequest.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
 const instanceId = ProviderInstanceId.make("antigravity");
@@ -43,10 +43,10 @@ const modelSelection = { instanceId, model: "gemini-4-neon" };
 const adapter = {
   instanceId,
   driver: ProviderDriverKind.make("antigravity"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for server approval controls"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as ProviderAdapter.ProviderAdapter["Service"];
 
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerTest = Layer.mergeAll(
@@ -101,7 +101,7 @@ const setupActiveThread = Effect.fn("test.setupActiveThread")(function* (suffix:
       status: "ready",
       cwd: "/repo",
       model: modelSelection.model,
-      capabilities: CodexProviderCapabilitiesV2,
+      capabilities: CodexProviderCapabilities,
       createdAt: now,
       updatedAt: now,
       lastError: null,

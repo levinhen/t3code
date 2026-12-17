@@ -11,7 +11,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import {
@@ -152,7 +152,7 @@ const KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 
 export function secretVaultDraftKeyError(
   draft: SecretVaultDraft,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string | null {
   const key = draft.key.trim();
   if (draft.injectOnStart && key !== "" && !isSecretVaultEnvironmentKey(key)) {
@@ -199,7 +199,7 @@ const VAULT_FAILURE_MESSAGES = {
  */
 export function secretVaultFailureMessage(
   failure: unknown,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   if (typeof failure === "object" && failure !== null && "_tag" in failure) {
     if (

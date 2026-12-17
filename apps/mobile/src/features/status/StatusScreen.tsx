@@ -51,17 +51,17 @@ import {
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { openSettings } from "../settings/settings-navigation";
-import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-v2-items";
+import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-items";
 import {
   selectedThreadRowColors,
-  THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE,
-  THREAD_LIST_V2_SIDEBAR_ROW_STYLE,
-} from "../threads/thread-list-v2-row-appearance";
+  THREAD_LIST_SIDEBAR_ROW_CONTAINER_STYLE,
+  THREAD_LIST_SIDEBAR_ROW_STYLE,
+} from "../threads/thread-list-row-appearance";
 import {
   useThreadRowProviderInstanceResolver,
   type ThreadRowProviderInstance,
 } from "../threads/thread-provider-instance";
-import { resolveThreadListV2RowStatus, threadHasUnseenCompletion } from "../threads/threadListV2";
+import { resolveThreadListRowStatus, threadHasUnseenCompletion } from "../threads/threadList";
 
 const COLUMN_TITLES: Readonly<Record<StatusColumn, string | Msg>> = {
   attention: msg({ context: "status board column: threads waiting on the user" })`Needs you`,
@@ -452,7 +452,7 @@ function StatusRowFrame(props: {
       }))}
       onAccessibilityAction={(event) => props.onAction(event.nativeEvent.actionName)}
       onPress={props.onPress}
-      style={props.sidebar ? THREAD_LIST_V2_SIDEBAR_ROW_STYLE : undefined}
+      style={props.sidebar ? THREAD_LIST_SIDEBAR_ROW_STYLE : undefined}
       className={cn(
         "flex-row gap-3 overflow-hidden",
         !props.sidebar &&
@@ -467,7 +467,7 @@ function StatusRowFrame(props: {
     </Pressable>
   );
   return (
-    <View style={props.sidebar ? THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE : undefined}>
+    <View style={props.sidebar ? THREAD_LIST_SIDEBAR_ROW_CONTAINER_STYLE : undefined}>
       {props.actions.length === 0 ? (
         row
       ) : (
@@ -499,7 +499,7 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
   const m = useMessages();
   const { thread, handlers } = props;
   const { foreground, muted } = rowColors(props.selected, props.sidebar);
-  const status = resolveThreadListV2RowStatus(thread);
+  const status = resolveThreadListRowStatus(thread);
   const statusLabel = threadRowStatusLabel(status, {
     goalActive: thread.goal?.status === "active",
     unread: status === "ready" && threadHasUnseenCompletion(thread),

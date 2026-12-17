@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import {
@@ -205,7 +205,7 @@ export function agentLibraryUnlinkedCount(skills: ReadonlyArray<AgentLibrarySkil
 }
 
 /** Agent library errors in the UI language; anything else gets generic copy. */
-export function agentLibraryFailureMessage(failure: unknown, resolve: M = mFallback): string {
+export function agentLibraryFailureMessage(failure: unknown, resolve: M = mSource): string {
   if (typeof failure === "object" && failure !== null && "_tag" in failure) {
     if (failure._tag === "AgentLibraryError" && "reason" in failure) {
       const subject =

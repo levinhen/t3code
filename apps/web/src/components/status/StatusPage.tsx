@@ -45,7 +45,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useThreadActionMenu } from "../../hooks/useThreadActionMenu";
 import { useThreadActions } from "../../hooks/useThreadActions";
-import { m } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
@@ -130,6 +130,7 @@ function StatusThreadMenu({ request }: { readonly request: MenuRequest }) {
 
 export function StatusPage() {
   const gt = useGT();
+  const m = useMessages();
   const router = useRouter();
   const threads = useQuietThreadShells();
   const delegatedUnderParent = useDelegatedUnderParent();
@@ -360,7 +361,11 @@ function CardToolbar(props: { readonly children: ReactNode }) {
   );
 }
 
-function relativeTime(thread: SidebarThreadSummary | null, nowMs: number, resolve: typeof m) {
+function relativeTime(
+  thread: SidebarThreadSummary | null,
+  nowMs: number,
+  resolve: MessageResolver,
+) {
   const timestamp = thread === null ? null : resolveThreadActivityTimestamp(thread);
   return timestamp === null ? "" : formatRelativeTimeLabel(timestamp, nowMs, resolve);
 }

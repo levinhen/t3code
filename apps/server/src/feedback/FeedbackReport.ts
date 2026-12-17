@@ -61,10 +61,13 @@ export const ListedFeedbackReport = Schema.Struct({
   analysisStartedAt: Schema.NullOr(Schema.String),
 });
 
+export const automaticFeedbackNote = (_sent?: boolean) => "Saved locally. Nothing was sent.";
+
 /** What `t3_feedback` answers: the report, with only the size of what its trace attached. */
 export const FeedbackSubmitResult = Schema.Struct({
   ...reportFields,
   ...storedFields,
+  note: Schema.optionalKey(Schema.String),
   trace: Schema.NullOr(FeedbackTrace.mapFields(Struct.omit(["entries"]))),
 });
 
@@ -140,8 +143,8 @@ export class FeedbackStorageError extends Schema.TaggedError<FeedbackStorageErro
 /** The MCP client label `t3 feedback` signs in with, so its reports count as `cli`. */
 export const FEEDBACK_CLI_CLIENT_LABEL = "t3 feedback cli";
 
-/** Listed `t3` command paths a report may name. A CLI test keeps this in step with binCli. */
-export const T3_CLI_COMMANDS: ReadonlyArray<string> = [
+/** Listed `t3` command paths a report may name. */
+const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3",
   "t3 help",
   "t3 serve",
@@ -161,10 +164,14 @@ export const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 auth session list",
   "t3 auth session revoke",
   "t3 environment",
+  "t3 environment name",
   "t3 environment link",
   "t3 environment list",
   "t3 environment unlink",
+  "t3 mcp",
+  "t3 mcp url",
   "t3 browser",
+  "t3 browser open",
   "t3 browser setup",
   "t3 project",
   "t3 project add",
@@ -175,6 +182,7 @@ export const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 thread start",
   "t3 thread send",
   "t3 thread show",
+  "t3 thread configure",
   "t3 feedback",
   "t3 feedback list",
   "t3 workflow",
@@ -220,6 +228,9 @@ export const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 connect login",
   "t3 connect logout",
   "t3 connect publish",
+  "t3 connect request",
+  "t3 connect request status",
+  "t3 connect request cancel",
   "t3 connect status",
   "t3 connect unlink",
 ];
@@ -228,12 +239,9 @@ export type FeedbackInput = typeof FeedbackInput.Type;
 export type FeedbackReport = typeof FeedbackReport.Type;
 export type ListedFeedbackReport = typeof ListedFeedbackReport.Type;
 
-export const FEEDBACK_SUBJECT_MESSAGE =
-  "Set subject to the exact T3 tool name, the t3 command, or `general`.";
-
 // The shared resolver knows the presented tools; the prefix covers the rest, such as these.
 // Codex also registers `t3-code-direct` for T3 tools it keeps out of Code Mode.
-const T3_PREFIX = /^(?:mcp__t3[-_]?code(?:[-_]direct)?__|t3[-_]?code(?:[-_]direct)?[.:/])/iu;
+const T3_PREFIX = /^(?:mcp[-_]{1,2})?t3[-_]?code(?:[-_]direct)?(?:_{1,2}|[.:/])/iu;
 
 /** The bare name of a registered T3 tool however a provider prefixed it, else undefined. */
 export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>) => {
@@ -246,9 +254,13 @@ export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>
     .toSorted((a, b) => b.length - a.length)[0];
 };
 
-/** The stored subject, or undefined when the value names no T3 tool, `t3` command, or `general`. */
+/**
+ * The stored subject: a T3 tool, a `t3` command, or `general` for anything else. An agent names
+ * what it had trouble with, such as a bundled CLI; refusing that loses the report, and storing it
+ * would send its free text.
+ */
 export const resolveFeedbackSubject = (value: string, toolNames: ReadonlyArray<string>) => {
   const subject = value.trim();
-  if (subject === "general" || T3_CLI_COMMANDS.includes(subject)) return subject;
-  return resolveT3ToolName(subject, toolNames);
+  if (T3_CLI_COMMANDS.includes(subject)) return subject;
+  return resolveT3ToolName(subject, toolNames) ?? "general";
 };

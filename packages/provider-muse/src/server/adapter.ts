@@ -7,7 +7,6 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
-  type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderRetry,
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
@@ -27,7 +26,7 @@ import {
 } from "@t3tools/contracts";
 import type { MuseSettings } from "../settings.ts";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { trackAgentProcess, AgentScope } from "@t3tools/shared/AgentScope";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import * as Cause from "effect/Cause";
@@ -44,6 +43,7 @@ import * as Stream from "effect/Stream";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import { T3_CODE_BROWSER_TOOL_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import { museModelCapabilities, resolveMuseReasoningEffort } from "./modelCatalog.ts";
 import {
@@ -103,106 +103,15 @@ import {
   subagentThreadTitle,
 } from "@t3tools/provider-core/server/subagentProjection";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
-import { museItemStatus, museToolPresentation } from "./itemPresentation.ts";
+import { isMuseCommand, museItemStatus, museToolPresentation } from "./itemPresentation.ts";
 
 const MUSE_PROVIDER = ProviderDriverKind.make("muse");
+import { MuseProviderCapabilities } from "./capabilities.ts";
+
 const isOpenSessionError = Schema.is(ProviderAdapter.ProviderAdapterOpenSessionError);
 const isProtocolError = Schema.is(ProviderAdapter.ProviderAdapterProtocolError);
 
-const MuseProviderCapabilitiesV2 = {
-  runtimePolicy: { enforcement: "native" },
-  sessions: {
-    supportsMultipleProviderThreadsPerSession: false,
-    supportsModelSwitchInSession: true,
-    supportsProviderSwitchingViaHandoff: true,
-    supportsRuntimeModeSwitchInSession: false,
-    pendingRequestsSurviveRestart: false,
-  },
-  threads: {
-    canCreateEmptyThread: true,
-    canReadThreadSnapshot: true,
-    canRollbackThread: false,
-    canForkThread: false,
-    canForkFromTurn: false,
-    canForkFromSubagentThread: false,
-    exposesNativeThreadId: true,
-  },
-  turns: {
-    exposesNativeTurnId: true,
-    emitsTurnStarted: true,
-    emitsTurnCompleted: true,
-    supportsInterrupt: true,
-    supportsNativeResume: false,
-    supportsActiveSteering: true,
-    supportsSteeringByInterruptRestart: false,
-    supportsQueuedMessages: true,
-    terminalStatusQuality: "strong",
-  },
-  streaming: {
-    streamsAssistantText: true,
-    streamsReasoning: true,
-    streamsToolOutput: true,
-    streamsPlanText: false,
-    emitsMessageCompleted: true,
-  },
-  tools: {
-    exposesToolItemIds: true,
-    emitsToolStarted: true,
-    emitsToolCompleted: true,
-    emitsToolOutput: true,
-    supportsMcpTools: true,
-    supportsDynamicToolCallbacks: false,
-  },
-  approvals: {
-    supportsCommandApproval: true,
-    supportsFileReadApproval: true,
-    supportsFileChangeApproval: true,
-    supportsApplyPatchApproval: false,
-    approvalsHaveNativeRequestIds: true,
-    approvalCallbacksAreLiveOnly: true,
-    approvalsCanOriginateFromSubagents: true,
-  },
-  planning: {
-    emitsPlanUpdated: true,
-    emitsTodoList: true,
-    emitsProposedPlan: false,
-    supportsStructuredQuestions: true,
-    planDeltasHaveItemIds: false,
-  },
-  subagents: {
-    supportsSubagents: true,
-    exposesSubagentThreadIds: false,
-    emitsSubagentLifecycle: true,
-    canWaitForSubagents: false,
-    canCloseSubagents: false,
-    canForkSubagentThread: false,
-  },
-  context: {
-    acceptsSystemContext: false,
-    acceptsDeveloperContext: false,
-    acceptsSyntheticUserContext: true,
-    canGenerateSummaries: false,
-    canConsumeHandoffSummaries: true,
-    supportsDeltaHandoff: true,
-    supportsFullThreadHandoff: true,
-    maxRecommendedHandoffChars: null,
-  },
-  checkpointing: {
-    appCanCheckpointFilesystem: true,
-    supportsNestedCheckpointScopes: false,
-    providerCanRollbackConversation: false,
-    providerRollbackReturnsSnapshot: false,
-    providerCanReadConversationSnapshot: true,
-  },
-  identity: {
-    nativeThreadIds: "strong",
-    nativeTurnIds: "strong",
-    nativeItemIds: "strong",
-    nativeRequestIds: "strong",
-  },
-} satisfies OrchestrationV2ProviderCapabilities;
-
-export interface MuseAdapterV2Options {
+export interface MuseAdapterOptions {
   readonly instanceId: ProviderInstanceId;
   readonly settings: MuseSettings;
   readonly environment: NodeJS.ProcessEnv;
@@ -220,7 +129,7 @@ export interface MuseAdapterV2Options {
 }
 
 interface ActiveTurn {
-  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly input: ProviderAdapter.ProviderAdapterTurnInput;
   providerTurn: OrchestrationV2ProviderTurn;
   readonly nativeId: string;
   readonly joined: Set<string>;
@@ -291,8 +200,8 @@ const TOOLS_WITH_NATIVE_ROWS = new Set(["write_todos", "request_user_input", "wo
 const MODEL_OUTPUT_KINDS = new Set(["agentMessage", "reasoning", "toolCall"]);
 const responseAnswerSchema = Schema.Union([Schema.String, Schema.Array(Schema.String)]);
 
-export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
-  options: MuseAdapterV2Options,
+export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
+  options: MuseAdapterOptions,
 ) {
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const providerHost = yield* ProviderHost.ProviderHost;
@@ -306,17 +215,17 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       detail,
       ...(payload === undefined ? {} : { payload }),
     });
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId: options.instanceId,
     driver: MUSE_PROVIDER,
     getCapabilities: Effect.fn("MuseAdapter.getCapabilities")(function () {
-      return Effect.succeed(MuseProviderCapabilitiesV2);
+      return Effect.succeed(MuseProviderCapabilities);
     }),
     planSelectionTransition: Effect.fn("MuseAdapter.planSelectionTransition")(function () {
       return Effect.succeed(turnScopedSelectionTransition());
     }),
-    openSession: Effect.fn("MuseAdapterV2.openSession")(function* (
-      input: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+    openSession: Effect.fn("MuseAdapter.openSession")(function* (
+      input: ProviderAdapter.ProviderAdapterOpenSessionInput,
     ) {
       if (!options.settings.enabled) return yield* protocolError("Muse Code is disabled");
       if (input.runtimePolicy.interactionMode === "plan")
@@ -334,14 +243,14 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         status: "ready",
         cwd,
         model: input.modelSelection.model,
-        capabilities: MuseProviderCapabilitiesV2,
+        capabilities: MuseProviderCapabilities,
         createdAt: now,
         updatedAt: now,
         lastError: null,
       };
       const events = yield* Queue.unbounded<
-        ProviderAdapter.ProviderAdapterV2Event,
-        ProviderAdapter.ProviderAdapterV2Error | Cause.Done
+        ProviderAdapter.ProviderAdapterEvent,
+        ProviderAdapter.ProviderAdapterError | Cause.Done
       >();
       type Inbox =
         | { type: "notification"; method: string; params: unknown; epoch: number }
@@ -359,6 +268,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       let nativeSessionId: string | undefined;
       let thread: OrchestrationV2ProviderThread | undefined;
       let hasT3Mcp = false;
+      let hasBrowserTools = false;
       let active: ActiveTurn | undefined;
       let lastProviderTurn: OrchestrationV2ProviderTurn | undefined;
       let latestSubscriptionUsage: MuseSubscriptionUsage | undefined;
@@ -377,7 +287,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       let wake:
         | { readonly nativeId: string; readonly events: Array<[string, unknown]> }
         | undefined;
-      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+      const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
       const decode = <A, I>(schema: Schema.Codec<A, I>, data: unknown) =>
         Schema.decodeUnknownEffect(schema)(data).pipe(
@@ -439,7 +349,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           providerSession: session,
         });
       });
-      const reportStartupPhase = Effect.fn("MuseAdapterV2.reportStartupPhase")(function* (
+      const reportStartupPhase = Effect.fn("MuseAdapter.reportStartupPhase")(function* (
         phase: string | undefined,
       ) {
         if (session.startupPhase === phase) return;
@@ -1500,7 +1410,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           case "item/started":
           case "item/updated":
           case "item/completed": {
-            const item = itemEvent!;
+            let item = itemEvent!;
             if (
               item.turnId &&
               !owns(turn, item.turnId) &&
@@ -1509,6 +1419,17 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               return;
             const previous = turn.items.get(item.itemId);
             if (previous && previous.revision >= item.revision) return;
+            if (
+              previous?.kind === item.kind &&
+              (item.tool === undefined || item.tool === previous.tool) &&
+              isMuseCommand(previous)
+            ) {
+              item = {
+                ...item,
+                tool: item.tool ?? previous.tool,
+                args: item.args ?? previous.args,
+              };
+            }
             if (method === "item/started" && MODEL_OUTPUT_KINDS.has(item.kind))
               yield* settleRetries(turn, "completed");
             turn.items.set(item.itemId, item);
@@ -1796,7 +1717,14 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         const epoch = ++hostEpoch;
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const environment = McpProviderSession.withAgentDeviceEnvironment(
-          yield* withAgentEnvironment(options.environment, input.agentEnvironment),
+          yield* withAgentEnvironment(
+            {
+              ...options.environment,
+              // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
+              T3CODE_THREAD_ID: input.threadId,
+            },
+            input.agentEnvironment,
+          ),
           mcpSession,
         );
         const launch = yield* agentScope.wrap({
@@ -1811,6 +1739,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         const stopScope =
           scopeUnit === undefined ? Effect.void : yield* Effect.cached(agentScope.stop(scopeUnit));
         yield* Scope.addFinalizer(scope, stopScope);
+        const runSync = Effect.runSyncWith(yield* Effect.context<never>());
         const processExited = yield* Deferred.make<ProcessExit>();
         // Observe raw exit before acquisition: inherited stdout can also block startup cleanup.
         yield* Deferred.await(processExited).pipe(Effect.andThen(stopScope), Effect.forkIn(scope));
@@ -1825,6 +1754,12 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               onProcessExit: (exit) => {
                 Deferred.doneUnsafe(processExited, Effect.succeed(exit));
               },
+              onProcessSpawn: (pid) =>
+                runSync(
+                  scopeUnit === undefined
+                    ? trackAgentProcess(agentScope, scope, pid, "muse", input.threadId)
+                    : agentScope.hold(scopeUnit, pid),
+                ),
             },
             options.createHost,
           ).pipe(
@@ -1916,7 +1851,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       yield* launchHost();
 
       const register = Effect.fnUntraced(function* (
-        args: ProviderAdapter.ProviderAdapterV2EnsureThreadInput,
+        args: ProviderAdapter.ProviderAdapterEnsureThreadInput,
       ) {
         if (closed || (broken && !relaunchable))
           return yield* protocolError("Muse host is unavailable; reopen the session");
@@ -2035,6 +1970,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                 updatedAt: createdAt,
               };
           hasT3Mcp = mcpSession !== undefined;
+          hasBrowserTools = mcpSession?.capabilities?.has("preview") === true;
           session = {
             ...session,
             model: result.session.modelId ?? args.modelSelection.model,
@@ -2052,7 +1988,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         );
       });
       const prompt = Effect.fnUntraced(function* (
-        message: ProviderAdapter.ProviderAdapterV2TurnMessage,
+        message: ProviderAdapter.ProviderAdapterTurnMessage,
       ) {
         const parts: SendUserTurnOptions<unknown>["input"] = [];
         const text = yield* providerMessageTextWithAttachmentPaths({
@@ -2096,7 +2032,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         );
       });
       const start = Effect.fnUntraced(function* (
-        turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+        turnInput: ProviderAdapter.ProviderAdapterTurnInput,
         compact = false,
       ) {
         if (!validateThread(turnInput.providerThread) || broken || closed)
@@ -2143,6 +2079,9 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           status: "running",
           startedAt,
           completedAt: null,
+          ...(session.model && session.model !== MUSE_DEFAULT_MODEL
+            ? { model: session.model }
+            : {}),
         };
         const turn: ActiveTurn = {
           input: turnInput,
@@ -2212,13 +2151,15 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                 input: [
                   {
                     type: "text",
-                    text: buildRuntimeInstructions({
-                      agentFeedback: hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
-                      harness: "Muse Code",
-                      model: session.model ?? undefined,
-                      reasoningEffort: effort,
-                      runtimePolicy: turnInput.runtimePolicy,
-                    }),
+                    text:
+                      buildRuntimeInstructions({
+                        agentFeedback: hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
+                        harness: "Muse Code",
+                        model: session.model ?? undefined,
+                        reasoningEffort: effort,
+                        runtimePolicy: turnInput.runtimePolicy,
+                      }) +
+                      (hasBrowserTools ? `\n${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}\n` : ""),
                   },
                   ...parts,
                 ],
@@ -2253,8 +2194,8 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       const snapshot = Effect.fnUntraced(function* (
         current: OrchestrationV2ProviderThread,
       ): Effect.fn.Return<
-        ProviderAdapter.ProviderAdapterV2ThreadSnapshot,
-        ProviderAdapter.ProviderAdapterV2Error
+        ProviderAdapter.ProviderAdapterThreadSnapshot,
+        ProviderAdapter.ProviderAdapterError
       > {
         const result = yield* request("session/read", { excludeItems: false }, false).pipe(
           Effect.flatMap((value) => decode(MuseSessionResult, value)),
@@ -2294,7 +2235,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           providerPayload: items,
         };
       });
-      const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+      const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
         instanceId: options.instanceId,
         driver: MUSE_PROVIDER,
         providerSessionId: input.providerSessionId,

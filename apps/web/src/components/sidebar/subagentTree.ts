@@ -1,5 +1,6 @@
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
   sidebarParentThreadRef,
   type IdleSubagentChildren,
@@ -7,7 +8,6 @@ import {
 import { type ProviderInstanceId } from "@t3tools/contracts";
 
 import type { SidebarThreadSummary } from "../../types";
-import { resolveSidebarThreadStatus } from "../Sidebar.logic";
 
 export type SidebarTreeThread = Pick<
   SidebarThreadSummary,
@@ -25,7 +25,12 @@ export type SidebarTreeThread = Pick<
   | "pendingGuestMessageCount"
   | "runtime"
   | "blockedOnThreadWait"
->;
+  | "connectionPhase"
+  | "remoteWorking"
+> & {
+  readonly pendingBackgroundTasks?: SidebarThreadSummary["pendingBackgroundTasks"] | undefined;
+  readonly source?: Pick<SidebarThreadSummary["source"], "pendingRuntimeRequest"> | undefined;
+};
 
 export interface SidebarSubtreeSummary {
   readonly totalCount: number;
@@ -76,7 +81,7 @@ const sidebarThreadProviderInstanceId = (
 type SidebarSubtreeState = "running" | "attention" | "failed" | "done";
 
 function sidebarSubtreeState(thread: SidebarTreeThread): SidebarSubtreeState {
-  switch (resolveSidebarThreadStatus(thread)) {
+  switch (resolveThreadListStatus(thread)) {
     case "working":
     case "preparing":
       return "running";
@@ -85,6 +90,7 @@ function sidebarSubtreeState(thread: SidebarTreeThread): SidebarSubtreeState {
       return thread.runtime?.status === "running" ? "running" : "done";
     case "approval":
     case "input":
+    case "action":
     case "request":
       return "attention";
     case "failed":

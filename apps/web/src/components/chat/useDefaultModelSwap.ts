@@ -1,12 +1,11 @@
 import type { ProjectId, ServerProvider, TaskGroupId, UnifiedSettings } from "@t3tools/contracts";
 import { resolveNewThreadDefaultModelSelection } from "@t3tools/shared/projectSettings";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { useEffect } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { m } from "../../i18n/messages";
 import { isMacPlatform } from "../../lib/utils";
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
 import { toastManager } from "../ui/toast";
@@ -33,6 +32,7 @@ export function useDefaultModelSwap(input: {
 }) {
   const { settings, providers, projectId, project, taskGroupId, readShownModel, selectModel } =
     input;
+  const m = useMessages();
   const doubleTapEnabled = useClientSettings((client) => client.defaultModelSwapEnabled);
   const enabled = input.enabled && doubleTapEnabled;
   const swap = useStableCallback(() => {

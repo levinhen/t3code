@@ -9,7 +9,6 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { Menu } from "../../components/ui/Menu";
-import { m } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import type { EnvironmentTaskGroupShell } from "../../state/taskGroups";
@@ -191,11 +190,12 @@ function runGroupMenuAction(
   group: EnvironmentTaskGroupShell,
   event: string,
   navigation: Parameters<typeof openRoom>[0],
+  resolve: ReturnType<typeof useMessages>,
 ) {
   if (event === "room") return openRoom(navigation, group.environmentId, group.id);
   const color = TaskGroupColor.literals.find((candidate) => event === `color:${candidate}`);
   if (color !== undefined) return setTaskGroupColor(group, color);
-  if (event === "rename") return renameTaskGroup(group);
+  if (event === "rename") return renameTaskGroup(group, resolve);
   if (event === "regenerate") return regenerateTaskGroupTitle(group);
   if (event === "pin" || event === "unpin") return setTaskGroupPinned(group, event === "pin");
   if (event === "complete") return completeTaskGroup(group);
@@ -214,7 +214,7 @@ const TaskGroupHeaderRow = memo(function TaskGroupHeaderRow(props: {
   const colors = COLORS[group.color];
   const actions = canOperate ? groupMenuActions(group, gt, resolve) : [];
   const onPressAction = ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) =>
-    runGroupMenuAction(group, nativeEvent.event, navigation);
+    runGroupMenuAction(group, nativeEvent.event, navigation, resolve);
   const countLabel = gt`${plural(
     { count: memberCount },
     { one: part`${{ count: memberCount }} thread`, other: part`${{ count: memberCount }} threads` },
@@ -347,6 +347,7 @@ const CompletedTaskGroupsRow = memo(function CompletedTaskGroupsRow(props: {
   readonly pane: Pane;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { groups } = props.item;
   const groupKeyOf = (group: EnvironmentTaskGroupShell) => `${group.environmentId}:${group.id}`;
   const actions: MenuAction[] = groups.map((group) => ({

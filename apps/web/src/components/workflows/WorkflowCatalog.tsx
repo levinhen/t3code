@@ -47,7 +47,7 @@ import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { weekdayShortLabel } from "../settings/scheduledTasksSettings.logic";
 import { useAskAgentForWorkflow } from "./WorkflowCreateMenu";
 import { RelativeLabel, WorkflowChip, WorkflowStateWord } from "./WorkflowRunFeed";
-import { WorkflowsEmpty } from "./WorkflowRunsView";
+import { WorkflowsEmpty } from "./WorkflowsEmpty";
 import { WorkflowStartDialog } from "./WorkflowStartDialog";
 
 /** Every workflow the environment has registered: what starts it, how it last went, and Run. */

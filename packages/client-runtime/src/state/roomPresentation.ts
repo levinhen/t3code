@@ -1,10 +1,14 @@
 import type { ModelSelection, ProviderOptionDescriptor, RoomMessage } from "@t3tools/contracts";
-import { DEFAULT_VARIANT_CHOICE_ID, getProviderOptionCurrentValue } from "@t3tools/shared/model";
-import { type M, mFallback, type Msg, msg, part, plural } from "gt-i18n";
+import {
+  DEFAULT_VARIANT_CHOICE_ID,
+  getModelSelectionStringOptionValue,
+  getProviderOptionCurrentValue,
+} from "@t3tools/shared/model";
+import { type M, mSource, type Msg, msg, part, plural } from "gt-i18n";
 
 import { isReasoningSelect } from "../modelTraits.ts";
 import type { RoomMemberStatus, RoomRequestState } from "./roomTimeline.ts";
-import { readSelectedEffortValue } from "./threadExecution.ts";
+import { REASONING_EFFORT_OPTION_IDS } from "./threadExecution.ts";
 
 /** How a member is named in a line: its name, and the start of its thread title when it has one. */
 export interface RoomSpeakerName {
@@ -70,9 +74,16 @@ export function roomEffortSuffix(
   selection: ModelSelection,
   descriptors: ReadonlyArray<ProviderOptionDescriptor>,
 ): string | null {
+  const explicitEffort = [
+    ...descriptors.flatMap((descriptor) =>
+      descriptor.type === "select" && descriptor.role === "reasoning" ? [descriptor.id] : [],
+    ),
+    ...REASONING_EFFORT_OPTION_IDS,
+  ]
+    .map((id) => getModelSelectionStringOptionValue(selection, id))
+    .find((value) => value && value !== DEFAULT_VARIANT_CHOICE_ID);
   const effort =
-    readSelectedEffortValue(selection, descriptors) ??
-    getProviderOptionCurrentValue(descriptors.find(isReasoningSelect), selection);
+    explicitEffort ?? getProviderOptionCurrentValue(descriptors.find(isReasoningSelect), selection);
   if (typeof effort !== "string" || effort === DEFAULT_VARIANT_CHOICE_ID) return null;
   return EFFORT_ABBREVIATIONS[effort] ?? effort;
 }
@@ -88,7 +99,7 @@ const handleOnly: RoomMemberNamer = (handle) => `@${handle}`;
 /** A system message in the reader's language; `text` is the server's English fallback. */
 export function roomSystemText(
   message: RoomMessage,
-  resolve: M = mFallback,
+  resolve: M = mSource,
   nameOf: RoomMemberNamer = handleOnly,
 ): string {
   const args = message.systemArgs ?? {};
@@ -147,7 +158,7 @@ export function roomSystemText(
 /** One line for system messages folded together, such as "3 members joined · Notice updated 6 times". */
 export function roomSystemGroupText(
   messages: ReadonlyArray<Pick<RoomMessage, "systemKind">>,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   const countOf = (kind: RoomMessage["systemKind"]) =>
     messages.filter((message) => message.systemKind === kind).length;
@@ -201,7 +212,7 @@ const REQUEST_STATE_LABEL = {
   dropped: msg({ context: "a room request a member will no longer get" })`dropped`,
 } satisfies Record<RoomRequestState, string | Msg>;
 
-export function roomRequestStateLabel(state: RoomRequestState, resolve: M = mFallback): string {
+export function roomRequestStateLabel(state: RoomRequestState, resolve: M = mSource): string {
   return resolve(REQUEST_STATE_LABEL[state]);
 }
 
@@ -215,7 +226,7 @@ const MEMBER_STATUS_LABEL = {
   failed: msg({ context: "room member status" })`Failed`,
 } satisfies Record<RoomMemberStatus, string | Msg>;
 
-export function roomMemberStatusLabel(status: RoomMemberStatus, resolve: M = mFallback): string {
+export function roomMemberStatusLabel(status: RoomMemberStatus, resolve: M = mSource): string {
   return resolve(MEMBER_STATUS_LABEL[status]);
 }
 
@@ -225,6 +236,6 @@ export function rosterFoldsMember(settled: boolean, status: RoomMemberStatus): b
 }
 
 /** Whom the user's message wakes when it mentions no one. */
-export function composerAudience(memberCount: number, resolve: M = mFallback): string {
+export function composerAudience(memberCount: number, resolve: M = mSource): string {
   return memberCount === 0 ? resolve(msg("No members yet")) : resolve(msg("Wakes every member"));
 }

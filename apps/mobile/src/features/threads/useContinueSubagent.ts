@@ -5,11 +5,10 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useRef } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { m } from "../../i18n/messages";
 import { uuidv4 } from "../../lib/uuid";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -22,6 +21,7 @@ import { useOpenLinkedThread } from "./useOpenLinkedThread";
  */
 export function useContinueSubagent() {
   const gt = useGT();
+  const m = useMessages();
   const continueSubagent = useAtomCommand(threadEnvironment.continueSubagent, {
     reportFailure: false,
   });

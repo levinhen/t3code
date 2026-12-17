@@ -8,7 +8,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Atom, type AtomRegistry } from "effect/reactivity";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -268,7 +268,7 @@ export function turnTranslationFailureReason(failure: unknown): string | undefin
 }
 
 /** A failed translation for the UI: the server's reason when it gave one. */
-export function turnTranslationFailureMessage(failure: unknown, resolve: M = mFallback): string {
+export function turnTranslationFailureMessage(failure: unknown, resolve: M = mSource): string {
   return (
     turnTranslationFailureReason(failure) ??
     resolve(msg("Could not translate this turn. Try again."))

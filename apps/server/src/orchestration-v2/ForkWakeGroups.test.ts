@@ -19,14 +19,14 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 // Remote tasks finish by one command and need no child thread, so they drive the parent's wakes
@@ -38,10 +38,10 @@ const modelSelection = { instanceId, model: "gpt-5.4" };
 const adapter = {
   instanceId,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for delegated task records"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as ProviderAdapter.ProviderAdapter["Service"];
 
 class Offers extends Context.Service<
   Offers,
@@ -58,23 +58,22 @@ const layerTest = Layer.mergeAll(
   ProviderReplayHarness.layerWithRegistry(
     { name: "fork-wake-groups" },
     ProviderAdapterRegistry.layerFromAdapters([adapter]),
-    { databaseLayer: layerDatabase, runEffectWorker: false },
+    {
+      databaseLayer: layerDatabase,
+      runEffectWorker: false,
+      continuationRequests: Layer.effect(
+        ProviderContinuationRequests.ProviderContinuationRequests,
+        Offers.pipe(
+          Effect.map((offers) => ({
+            offer: (request: ProviderContinuationRequests.ProviderContinuationRequest) =>
+              Ref.update(offers, (seen) => [...seen, request]),
+            take: Effect.never,
+          })),
+        ),
+      ).pipe(Layer.provide(layerOffers)),
+    },
   ),
-).pipe(
-  Layer.provide(
-    Layer.effect(
-      ProviderContinuationRequests.ProviderContinuationRequests,
-      Offers.pipe(
-        Effect.map((offers) => ({
-          offer: (request: ProviderContinuationRequests.ProviderContinuationRequest) =>
-            Ref.update(offers, (seen) => [...seen, request]),
-          take: Effect.never,
-        })),
-      ),
-    ),
-  ),
-  Layer.provideMerge(layerOffers),
-);
+).pipe(Layer.provideMerge(layerOffers));
 
 const seedLiveParent = (name: string) =>
   Effect.gen(function* () {

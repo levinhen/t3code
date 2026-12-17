@@ -6,11 +6,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { useRef } from "react";
 
 import { toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
 import { newThreadId } from "../lib/utils";
 import { waitForThreadShell } from "../state/entities";
 import { threadEnvironment } from "../state/threads";
@@ -23,6 +22,7 @@ import { useStableCallback } from "./useStableCallback";
  * talking to the work the subagent did. The subagent stays under its parent.
  */
 export function useContinueSubagent() {
+  const m = useMessages();
   const navigate = useNavigate();
   const continueSubagent = useAtomCommand(threadEnvironment.continueSubagent, {
     reportFailure: false,

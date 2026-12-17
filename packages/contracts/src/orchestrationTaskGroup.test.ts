@@ -4,7 +4,8 @@ import {
   ApplicationTaskGroupEvent,
   AuthOrchestrationOperateScope,
   CLIENT_GUARDED_RPC_SCOPES,
-  ClientSettingsPatch,
+  ClientSettingsSchema,
+  type ClientSettingsPatch,
   DEFAULT_CLIENT_SETTINGS,
   OrchestrationTaskGroupShell,
   OrchestrationV2Command,
@@ -21,7 +22,7 @@ const decodeUnknownShell = Schema.decodeUnknownSync(OrchestrationTaskGroupShell)
 const decodeEvent = Schema.decodeSync(ApplicationTaskGroupEvent);
 const decodeCommand = Schema.decodeSync(OrchestrationV2Command);
 const decodeCreateInput = Schema.decodeSync(TaskGroupCreateInput);
-const decodeSettingsPatch = Schema.decodeSync(ClientSettingsPatch);
+const decodeSettings = Schema.decodeSync(ClientSettingsSchema);
 
 const now = "2026-11-26T00:00:00.000Z";
 const shell = {
@@ -87,7 +88,8 @@ it("decodes task group events, nullable membership commands, and create inputs",
     title: "Export improvements",
   });
   expect(DEFAULT_CLIENT_SETTINGS.taskGroupDirectoryGroupingEnabled).toBe(false);
-  expect(decodeSettingsPatch({ taskGroupDirectoryGroupingEnabled: true })).toMatchObject({
+  const patch: ClientSettingsPatch = { taskGroupDirectoryGroupingEnabled: true };
+  expect(decodeSettings({ ...DEFAULT_CLIENT_SETTINGS, ...patch })).toMatchObject({
     taskGroupDirectoryGroupingEnabled: true,
   });
   expect(

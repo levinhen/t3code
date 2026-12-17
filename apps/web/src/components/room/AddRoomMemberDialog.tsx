@@ -7,7 +7,7 @@ import {
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
-import { useThreadShells } from "../../state/entities";
+import { useVisibleThreadShells } from "../../state/entities";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -29,7 +29,7 @@ export function AddRoomMemberDialog(props: {
 }) {
   const gt = useGT();
   const [query, setQuery] = useState("");
-  const shells = useThreadShells(props.open);
+  const shells = useVisibleThreadShells(props.open);
   const needle = query.trim().toLowerCase();
   const candidates = shells
     .filter(

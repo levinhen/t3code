@@ -16,7 +16,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import { messageSearchText } from "./messageSearchIndex.ts";
 
 export class TaskGroupStoreError extends Schema.TaggedError<TaskGroupStoreError>()(
   "TaskGroupStoreError",
@@ -184,7 +183,9 @@ const make = Effect.gen(function* () {
   const readTitleContext = Effect.fn("TaskGroupStore.readTitleContext")(function* (
     taskGroupId: TaskGroupId,
   ) {
-    const messageText = messageSearchText(sql);
+    const messageText = sql.literal(
+      "COALESCE(messages.search_text, json_extract(messages.payload_json, '$.text'))",
+    );
     const rows = yield* sql<{
       readonly project_id: string;
       readonly title: string;

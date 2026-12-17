@@ -5,7 +5,7 @@ import { useCallback, useMemo } from "react";
 
 import { useTaskGroups } from "../../state/taskGroups";
 import { useThreadListTaskGroupUi } from "./thread-list-task-group-ui";
-import type { ThreadListV2ListItem } from "./threadListV2";
+import type { ThreadListRowItem } from "./threadList";
 import { insertThreadListTaskGroupItems, layoutThreadListTaskGroups } from "./threadListTaskGroups";
 
 /** The thread list's task group blocks, derived once per list rebuild rather than per row. */
@@ -71,7 +71,7 @@ export function useThreadListTaskGroups(input: {
   );
   const snoozeLabelNow = `${input.now.slice(0, 16)}:00.000Z`;
   const insert = useCallback(
-    (items: ThreadListV2ListItem[]) =>
+    (items: ThreadListRowItem[]) =>
       insertThreadListTaskGroupItems(items, layout, {
         snoozeLabelNow,
         snoozeEnvironmentIds,

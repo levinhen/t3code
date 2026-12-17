@@ -11,7 +11,7 @@ import {
   formatComposerContextReference,
 } from "@t3tools/shared/composerContextReferences";
 import * as Haptics from "expo-haptics";
-import { msg, T, useGT } from "gt-react-native";
+import { type M, msg, T, useGT, useMessages } from "gt-react-native";
 import { createContext, use, useRef, useState, type ReactNode } from "react";
 import { Platform, ScrollView, View, type ColorValue, type TextInputInstance } from "react-native";
 
@@ -23,7 +23,6 @@ import { ListSection } from "../../components/ui/ListSection";
 import { Menu } from "../../components/ui/Menu";
 import { SearchField } from "../../components/ui/SearchField";
 import { Sheet } from "../../components/ui/Sheet";
-import { m } from "../../i18n/messages";
 import { mobileAssistantMessageOpening } from "../../lib/assistantCitationSelection";
 import {
   appendQuoteToDraft,
@@ -70,7 +69,7 @@ const PICKER_ROW_LIMIT = 50;
  * Adds the quote to a draft: an excerpt after what the user wrote, a whole response as a chip in
  * front, as web sends a reply. False when the draft cannot take it; the user has been told.
  */
-function deliverQuote(draftKey: string, payload: QuotePayload): boolean {
+function deliverQuote(draftKey: string, payload: QuotePayload, m: M): boolean {
   const { text } = getComposerDraftSnapshot(draftKey);
   if (payload.kind === "response") {
     const { response } = payload;
@@ -117,6 +116,7 @@ export function QuoteElsewhereProvider(props: {
   readonly children: ReactNode;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const selectDetail = useSelectWorkspaceDetail();
   const [picking, setPicking] = useState<QuotePayload | null>(null);
   const toNewThread = (payload: QuotePayload) => {
@@ -131,7 +131,7 @@ export function QuoteElsewhereProvider(props: {
     if (source.taskGroupId) {
       setNewTaskGroupChoice(draftKey, { kind: "existing", taskGroupId: source.taskGroupId });
     }
-    if (!deliverQuote(draftKey, payload)) return;
+    if (!deliverQuote(draftKey, payload, m)) return;
     selectDetail({
       name: "Thread",
       params: {
@@ -145,7 +145,7 @@ export function QuoteElsewhereProvider(props: {
   };
   const toThread = (payload: QuotePayload, environmentId: EnvironmentId, threadId: ThreadId) => {
     setPicking(null);
-    if (!deliverQuote(scopedThreadKey(environmentId, threadId), payload)) return;
+    if (!deliverQuote(scopedThreadKey(environmentId, threadId), payload, m)) return;
     selectDetail({ name: "Thread", params: { environmentId, threadId } });
   };
   return (

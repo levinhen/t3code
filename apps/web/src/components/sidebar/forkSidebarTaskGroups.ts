@@ -10,7 +10,7 @@ import {
   type TaskGroupUpdateInput,
 } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import {
@@ -20,7 +20,6 @@ import {
 import type { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { showThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { m } from "../../i18n/messages";
 import { readLocalApi } from "../../localApi";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import type { useProjects } from "../../state/entities";
@@ -51,6 +50,7 @@ export function useForkSidebarTaskGroups(input: {
   const { taskGroupBlocks, projects, newThreadContext } = input;
   const { handleNewThread } = newThreadContext;
   const gt = useGT();
+  const m = useMessages();
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const setThreadSubtreeExpanded = useUiStateStore((store) => store.setThreadSubtreeExpanded);

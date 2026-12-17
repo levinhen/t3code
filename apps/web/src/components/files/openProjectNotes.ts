@@ -6,9 +6,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedProjectRef, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
-import { m } from "~/i18n/messages";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
@@ -31,6 +30,7 @@ export async function openProjectNotes(input: {
   });
   if (result._tag === "Failure") {
     if (isAtomCommandInterrupted(result)) return;
+    const m = await getMessages();
     toastManager.add({
       type: "error",
       title: m(msg("Could not open the project's notes")),

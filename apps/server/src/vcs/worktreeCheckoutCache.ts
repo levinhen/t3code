@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Git index stat data needs bigint lstat, which FileSystem lacks.
+// oxlint-disable effecttsgo/node-builtin-import -- Git index stat data needs bigint lstat, which FileSystem lacks.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 
@@ -128,6 +128,9 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
   let generation = 0;
   const { cacheDir, execute } = input;
 
+  const completeStdout = (result: GitVcsDriver.ExecuteGitResult) =>
+    result.exitCode === 0 && !result.stdoutTruncated ? result.stdout : null;
+
   const git = (
     operation: string,
     cwd: string,
@@ -140,9 +143,10 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
       args,
       allowNonZeroExit: true,
       timeoutMs: null,
+      maxOutputBytes: MAX_LIST_BYTES,
       ...(env ? { env } : {}),
     }).pipe(
-      Effect.map((result) => (result.exitCode === 0 ? result.stdout : null)),
+      Effect.map(completeStdout),
       Effect.orElseSucceed(() => null),
     );
 
@@ -300,6 +304,7 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
       try: async () => {
         const stats: Array<IndexEntryStat | undefined> = [];
         for (let start = 0; start < paths.length; start += STAT_BATCH) {
+          // oxlint-disable-next-line effecttsgo/promise-all-in-effect -- one stat per tracked file; a fiber each is too slow here
           const batch = await Promise.all(
             paths.slice(start, start + STAT_BATCH).map((entryPath) =>
               NodeFSP.lstat(`${root}/${entryPath}`, { bigint: true }).then(
@@ -352,6 +357,7 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
   ) {
     return yield* Effect.tryPromise({
       try: () =>
+        // oxlint-disable-next-line effecttsgo/promise-all-in-effect -- one stat per tracked file; a fiber each is too slow here
         Promise.all(
           directories.map((directory) =>
             NodeFSP.lstat(directory === "" ? root : `${root}/${directory}`, { bigint: true }).then(
@@ -387,6 +393,7 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
     const root = path.join(entryDirectory, "files");
     yield* Effect.tryPromise({
       try: () =>
+        // oxlint-disable-next-line effecttsgo/promise-all-in-effect -- one stat per tracked file; a fiber each is too slow here
         Promise.all(
           list.map((directory) =>
             NodeFSP.utimes(directory === "" ? root : `${root}/${directory}`, 1_000_000, 1_000_000),
@@ -471,7 +478,7 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
         allowNonZeroExit: true,
         maxOutputBytes: MAX_LIST_BYTES,
         ...(stdin === undefined ? {} : { stdin }),
-      }).pipe(Effect.map((result) => (result.exitCode === 0 ? result.stdout : null)));
+      }).pipe(Effect.map(completeStdout));
     return yield* Effect.gen(function* () {
       if ((yield* run([...CACHE_INDEX_CONFIG, "read-tree", tree])) === null) return null;
       const files = yield* run(["ls-files", "-z"]);
@@ -502,7 +509,7 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
       allowNonZeroExit: true,
       maxOutputBytes: MAX_LIST_BYTES,
     }).pipe(
-      Effect.map((result) => (result.exitCode === 0 ? result.stdout : null)),
+      Effect.map(completeStdout),
       Effect.orElseSucceed(() => null),
     );
     return output === null ? null : lfsFiles(output, gitLfs);

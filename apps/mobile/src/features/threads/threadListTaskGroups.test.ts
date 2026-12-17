@@ -9,7 +9,7 @@ import {
   layoutThreadListTaskGroups,
   type ThreadListTaskGroupUi,
 } from "./threadListTaskGroups";
-import { buildThreadListV2ListItems, type ThreadListV2ListItem } from "./threadListV2";
+import { buildThreadListRowItems, type ThreadListRowItem } from "./threadList";
 
 const environmentId = EnvironmentId.make("environment-1");
 const projectId = ProjectId.make("project-test");
@@ -175,7 +175,7 @@ describe("insertThreadListTaskGroupItems", () => {
         makeGroup(groupB, { archivedAt: "2026-06-01T12:00:00.000Z" }),
       ],
     );
-    const items = buildThreadListV2ListItems({
+    const items = buildThreadListRowItems({
       items: [
         {
           thread: pinned,
@@ -197,22 +197,22 @@ describe("insertThreadListTaskGroupItems", () => {
       pendingTasks: [],
     });
     const placed = insertThreadListTaskGroupItems(items, result, {});
-    const summary = placed.map((item: ThreadListV2ListItem) =>
-      item.type === "v2-thread" ? `${item.type}:${item.item.thread.id}` : item.type,
+    const summary = placed.map((item: ThreadListRowItem) =>
+      item.type === "list-thread" ? `${item.type}:${item.item.thread.id}` : item.type,
     );
     expect(summary).toEqual([
-      "v2-thread:pinned",
+      "list-thread:pinned",
       "v2-task-group",
-      "v2-thread:member",
-      "v2-thread:loose",
+      "list-thread:member",
+      "list-thread:loose",
       "v2-task-groups-completed",
     ]);
     const memberRow = placed[2]!;
-    expect(memberRow.type === "v2-thread" ? memberRow.taskGroupRail : null).toBe("green");
+    expect(memberRow.type === "list-thread" ? memberRow.taskGroupRail : null).toBe("green");
   });
 
   it("returns the items themselves when there is nothing to place", () => {
-    const items = buildThreadListV2ListItems({ items: [], pendingTasks: [] });
+    const items = buildThreadListRowItems({ items: [], pendingTasks: [] });
     expect(insertThreadListTaskGroupItems(items, { rest: [], blocks: [], completed: [] }, {})).toBe(
       items,
     );

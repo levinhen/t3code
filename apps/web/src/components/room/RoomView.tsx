@@ -24,7 +24,7 @@ import {
   roomRunOwner,
 } from "@t3tools/contracts";
 import { resolveSavedDefaultModelOptions } from "@t3tools/shared/projectSettings";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   FolderIcon,
@@ -40,7 +40,6 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { isElectron } from "~/env";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
-import { m } from "~/i18n/messages";
 import { randomUUID } from "~/lib/utils";
 import { getAppModelOptionsForInstance } from "~/modelSelection";
 import { deriveProviderInstanceEntries, providerInstanceEntriesFor } from "~/providerInstances";
@@ -48,7 +47,7 @@ import { matchComposerModelItems } from "../chat/composerModelMentions";
 import { useEnvironmentProviders } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
-import { useThreadShells } from "../../state/entities";
+import { useVisibleThreadShells } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import {
@@ -216,6 +215,7 @@ function LoadedRoomView(props: {
 }) {
   const { environmentId, roomId, canOperate, folder } = props;
   const gt = useGT();
+  const m = useMessages();
   const [older, setOlder] = useState<ReadonlyArray<RoomHistoryResult>>([]);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [reply, setReply] = useState<RoomComposerReply | null>(null);
@@ -227,7 +227,7 @@ function LoadedRoomView(props: {
   const composerRef = useRef<RoomComposerHandle | null>(null);
   const room = older.reduce(mergeRoomHistory, props.room);
   const { state } = room;
-  const shells = useThreadShells();
+  const shells = useVisibleThreadShells();
   const memberThreads = useRoomMemberThreads(
     environmentId,
     room.members.map((member) => member.threadId),

@@ -59,7 +59,10 @@ type FieldName = string | undefined;
 const fieldNames = (item: SecretRequestItem): ReadonlyArray<FieldName> =>
   item.fields?.map((field) => field.name) ?? [undefined];
 
-/** The answer's value per field, or undefined when it does not answer exactly those fields. */
+/**
+ * The answer's value per answered field, or undefined unless it answers every required field,
+ * no unknown ones, and at least one.
+ */
 function answerValues(
   item: SecretRequestItem,
   answer: Exclude<SecretRequestAnswerInput["answer"], { readonly type: "decline" }>,
@@ -68,14 +71,13 @@ function answerValues(
     return "secret" in answer ? [[undefined, answer.secret]] : undefined;
   if (!("values" in answer)) return undefined;
   const { values } = answer;
-  if (Object.keys(values).length !== item.fields.length) return undefined;
   const entries: Array<readonly [string, string]> = [];
   for (const field of item.fields) {
     const value = Object.hasOwn(values, field.name) ? values[field.name] : undefined;
-    if (value === undefined) return undefined;
-    entries.push([field.name, value]);
+    if (value !== undefined) entries.push([field.name, value]);
+    else if (field.optional !== true) return undefined;
   }
-  return entries;
+  return entries.length > 0 && entries.length === Object.keys(values).length ? entries : undefined;
 }
 
 export class SecretRequests extends Context.Service<
@@ -205,23 +207,26 @@ const make = Effect.gen(function* () {
             : (answerValues(item, given) ??
               (yield* new SecretRequestError({ reason: "fields_mismatch" })));
     // A card from an older client answers with the value alone: it is used once, as asked.
-    const found =
-      item.vault === undefined || values === undefined
-        ? undefined
-        : given.type === "vault" && given.keep
-          ? yield* vault
-              .save({ value: given.secret, key: given.key ?? null, tags: given.tags })
-              .pipe(Effect.map((entry) => ({ key: entry.key, tags: entry.tags })))
-          : yield* Effect.gen(function* () {
-              const tags = SecretVault.normalizeTags(
-                given.type === "vault" ? given.tags : item.vault!.tags,
-              );
-              const key =
-                given.type === "vault" && given.key !== undefined
-                  ? given.key
-                  : yield* vault.previewKey(tags);
-              return { key, tags };
-            });
+    let found: { readonly key: string; readonly tags: ReadonlyArray<string> } | undefined;
+    if (item.vault !== undefined && values !== undefined) {
+      if (given.type === "vault" && given.keep) {
+        const entry = yield* vault.save({
+          value: given.secret,
+          key: given.key ?? null,
+          tags: given.tags,
+        });
+        found = { key: entry.key, tags: entry.tags };
+      } else {
+        const tags = SecretVault.normalizeTags(
+          given.type === "vault" ? given.tags : item.vault.tags,
+        );
+        const key =
+          given.type === "vault" && given.key !== undefined
+            ? given.key
+            : yield* vault.previewKey(tags);
+        found = { key, tags };
+      }
+    }
     if (values !== undefined) {
       const savedAt = yield* Clock.currentTimeMillis;
       // Cleared when interrupted too, or a retry would keep these values beside its own.
@@ -407,7 +412,16 @@ const make = Effect.gen(function* () {
         return { file, key: stored?.key, tags: stored?.tags };
       }
       const files: Record<string, string> = {};
-      for (const field of fields) files[field.name] = (yield* deliver(field.name)).file;
+      for (const field of fields) {
+        const delivered = yield* deliver(field.name).pipe(
+          // An optional field the user left empty was never stored.
+          Effect.catchIf(
+            (error) => field.optional === true && error.reason === "ref_unavailable",
+            () => Effect.undefined,
+          ),
+        );
+        if (delivered !== undefined) files[field.name] = delivered.file;
+      }
       return { files };
     }).pipe(consumeLock.withPermits(1));
   });

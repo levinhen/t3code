@@ -8,18 +8,18 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { AtomRegistry } from "effect/reactivity";
-import { msg } from "gt-react-native";
+import { getMessages, msg } from "gt-react-native";
 
-import { m } from "../../i18n/messages";
 import { projectEnvironment } from "../../state/projects";
 import { ENVIRONMENT_REQUEST_INTERRUPTED } from "../../state/query";
 import { type ProjectNotesIo, splitProjectNotesPath } from "./project-notes-session";
 
 const QUIET = { reportFailure: false, reportDefect: false } as const;
 
-function failure(
+async function failure(
   result: Extract<AtomCommandResult<unknown, unknown>, { readonly _tag: "Failure" }>,
-): Error {
+): Promise<Error> {
+  const m = await getMessages();
   if (isAtomCommandInterrupted(result)) return new Error(m(ENVIRONMENT_REQUEST_INTERRUPTED));
   const error = squashAtomCommandFailure(result);
   return new Error(errorDisplayMessage(error, m) ?? m(msg("An error occurred.")));
@@ -40,7 +40,7 @@ export function createProjectNotesIo(
       { environmentId, input: { projectId: project.projectId } },
       { label: "project notes open", ...QUIET },
     );
-    if (result._tag === "Failure") throw failure(result);
+    if (result._tag === "Failure") throw await failure(result);
     file = splitProjectNotesPath(result.value.path);
     return file;
   };
@@ -53,7 +53,7 @@ export function createProjectNotesIo(
         // Every read decides whether a save would overwrite someone else's change.
         { label: "project notes read", refresh: true, ...QUIET },
       );
-      if (result._tag === "Failure") throw failure(result);
+      if (result._tag === "Failure") throw await failure(result);
       return {
         contents: result.value.contents,
         locked: result.value.truncated ? "too-large" : result.value.readOnly ? "read-only" : null,
@@ -67,7 +67,7 @@ export function createProjectNotesIo(
         { environmentId, input: { ...input, contents } },
         { label: "project notes save", ...QUIET },
       );
-      if (result._tag === "Failure") throw failure(result);
+      if (result._tag === "Failure") throw await failure(result);
     },
   };
 }

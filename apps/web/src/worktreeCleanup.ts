@@ -1,13 +1,14 @@
 import type { VcsStatusLocalResult } from "@t3tools/contracts";
-import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
-import { msg, part, plural } from "gt-react";
+import { isSameOrInsideProjectPath } from "@t3tools/shared/path";
+import { mSource, msg, part, plural } from "gt-react";
 
-import { m, type MessageResolver } from "./i18n/messages";
-import type { ThreadShell } from "./types";
+import type { MessageResolver } from "./i18n/messages";
+import type { Project, ThreadShell } from "./types";
 
 export function getOrphanedWorktreePathForThread(
   threads: ReadonlyArray<Pick<ThreadShell, "id" | "worktreePath">>,
   threadId: ThreadShell["id"],
+  projects: ReadonlyArray<Pick<Project, "workspaceRoot">> = [],
 ): string | null {
   const targetThread = threads.find((thread) => thread.id === threadId);
   if (!targetThread) {
@@ -19,15 +20,18 @@ export function getOrphanedWorktreePathForThread(
     return null;
   }
 
-  // Threads can store one worktree as `/repo/wt` and `/repo/wt/`, and
-  // confirming deletion force-removes the checkout for every thread on it.
-  const targetKey = normalizeProjectPathForComparison(targetWorktreePath);
-  const isShared = threads.some(
-    (thread) =>
-      thread.id !== threadId &&
-      thread.worktreePath !== null &&
-      normalizeProjectPathForComparison(thread.worktreePath) === targetKey,
-  );
+  // Confirming deletion force-removes the folder, including any project or
+  // other thread's checkout inside it.
+  const isShared =
+    threads.some(
+      (thread) =>
+        thread.id !== threadId &&
+        thread.worktreePath !== null &&
+        isSameOrInsideProjectPath(targetWorktreePath, thread.worktreePath),
+    ) ||
+    projects.some((project) =>
+      isSameOrInsideProjectPath(targetWorktreePath, project.workspaceRoot),
+    );
 
   return isShared ? null : targetWorktreePath;
 }
@@ -50,7 +54,7 @@ export function describeWorktreeRemoval(
     readonly branch: string | null;
     readonly status: Pick<VcsStatusLocalResult, "hasWorkingTreeChanges" | "workingTree"> | null;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string[] {
   const lines: string[] = [];
   if (input.status?.hasWorkingTreeChanges) {

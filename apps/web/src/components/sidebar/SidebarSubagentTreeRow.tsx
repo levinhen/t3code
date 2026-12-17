@@ -51,11 +51,8 @@ import { textDirection } from "~/textDirection";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
-import {
-  resolveSidebarThreadStatus,
-  resolveWorkingStartedAt,
-  type SidebarDropVerb,
-} from "../Sidebar.logic";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
+import { resolveWorkingStartedAt, type SidebarDropVerb } from "../Sidebar.logic";
 import { ThreadHoverCard, ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
@@ -160,7 +157,7 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
     drag.setNodeRef(node);
     nest.setNodeRef(node);
   };
-  const status = resolveSidebarThreadStatus(thread);
+  const status = resolveThreadListStatus(thread);
   const isWorking = status === "working" || status === "preparing";
   const isSideChat = thread.lineage.sideChat === true;
 
@@ -178,7 +175,11 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
 
   const statusDotClass = isWorking
     ? "bg-info"
-    : status === "approval" || status === "input" || status === "request" || status === "limited"
+    : status === "approval" ||
+        status === "input" ||
+        status === "action" ||
+        status === "request" ||
+        status === "limited"
       ? "bg-warning"
       : status === "failed"
         ? "bg-error"

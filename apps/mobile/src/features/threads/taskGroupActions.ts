@@ -20,10 +20,9 @@ import type {
   TaskGroupUpdateInput,
 } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
-import { msg, type Msg } from "gt-react-native";
+import { getMessages, msg, type M, type Msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { readTaskGroups, taskGroupEnvironment } from "../../state/taskGroups";
 import { threadEnvironment } from "../../state/threads";
@@ -49,6 +48,7 @@ export async function runTaskGroupCommand<W, A, E>(
 ): Promise<AtomCommandResult<A, E>> {
   const result = await runAtomCommand(appAtomRegistry, command, input, { reportFailure: false });
   if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+    const m = await getMessages();
     const error = squashAtomCommandFailure(result);
     Dialog.alert(
       m(failureTitle),
@@ -138,7 +138,7 @@ function updateTaskGroup(
   );
 }
 
-export function renameTaskGroup(group: EnvironmentTaskGroupShell): void {
+export function renameTaskGroup(group: EnvironmentTaskGroupShell, m: M): void {
   Dialog.prompt({
     title: m(msg("Rename task group")),
     initialValue: group.title,

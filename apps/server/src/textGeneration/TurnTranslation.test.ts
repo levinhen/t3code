@@ -192,8 +192,10 @@ it.effect("refuses a turn too long to translate without calling a model", () =>
     const error = yield* withTranslation(
       calls,
       {},
-      translate({ texts: ["a".repeat(40_000), "b".repeat(40_000)], targetLocale: "zh" }),
-    ).pipe(Effect.flip);
+      translate({ texts: ["a".repeat(40_000), "b".repeat(40_000)], targetLocale: "zh" }).pipe(
+        Effect.flip,
+      ),
+    );
     assert.strictEqual(error.detail, "This turn is too long to translate at once.");
     assert.lengthOf(yield* Ref.get(calls.model), 0);
   }),
@@ -259,8 +261,8 @@ it.effect("reports every machine translator that failed", () =>
     const error = yield* withTranslation(
       calls,
       { translationEngine: "machine", machineTranslators: [AZURE, { ...AZURE, id: "azure-2" }] },
-      translate({ texts: ["Done."], targetLocale: "zh" }),
-    ).pipe(Effect.flip);
+      translate({ texts: ["Done."], targetLocale: "zh" }).pipe(Effect.flip),
+    );
     assert.strictEqual(
       error.detail,
       "Azure Translator rejected the key: Free quota exceeded. Azure Translator rejected the key: Free quota exceeded.",

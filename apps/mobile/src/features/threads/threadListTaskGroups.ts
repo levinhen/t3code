@@ -12,12 +12,12 @@ import type { EnvironmentId, ProjectId, TaskGroupColor } from "@t3tools/contract
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 
 import {
-  buildThreadListV2ListItems,
-  resolveThreadListV2RowStatus,
-  resolveThreadListV2WokeAt,
-  type ThreadListV2Item,
-  type ThreadListV2ListItem,
-} from "./threadListV2";
+  buildThreadListRowItems,
+  resolveThreadListRowStatus,
+  resolveThreadListWokeAt,
+  type ThreadListItem,
+  type ThreadListRowItem,
+} from "./threadList";
 import type {
   ThreadListCompletedTaskGroupsItem,
   ThreadListTaskGroupDot,
@@ -33,9 +33,9 @@ export interface ThreadListTaskGroupUi {
 
 interface TaskGroupBlockLayout {
   readonly header: ThreadListTaskGroupHeaderItem;
-  readonly members: ReadonlyArray<ThreadListV2Item>;
+  readonly members: ReadonlyArray<ThreadListItem>;
   readonly settledFold: ThreadListTaskGroupSettledItem | null;
-  readonly settledMembers: ReadonlyArray<ThreadListV2Item>;
+  readonly settledMembers: ReadonlyArray<ThreadListItem>;
 }
 
 export interface ThreadListTaskGroupLayout {
@@ -53,7 +53,7 @@ function hiddenMembersDot(
 ): ThreadListTaskGroupDot | null {
   let dot: ThreadListTaskGroupDot | null = null;
   for (const thread of threads) {
-    const status = resolveThreadListV2RowStatus(thread);
+    const status = resolveThreadListRowStatus(thread);
     if (status === "approval" || status === "input" || status === "request") return "attention";
     if (status === "failed") dot = "failed";
     else if (status === "working" && dot === null) dot = "working";
@@ -158,7 +158,7 @@ export function layoutThreadListTaskGroups(input: {
         variant: "card",
         snoozed: false,
         pinned: false,
-        wokeAt: resolveThreadListV2WokeAt(thread, { now: input.now }),
+        wokeAt: resolveThreadListWokeAt(thread, { now: input.now }),
         isLast: false,
       })),
       settledFold:
@@ -190,18 +190,18 @@ export function layoutThreadListTaskGroups(input: {
  * completed groups at the end. Returns `items` itself when there is nothing to place.
  */
 export function insertThreadListTaskGroupItems(
-  items: ThreadListV2ListItem[],
+  items: ThreadListRowItem[],
   layout: ThreadListTaskGroupLayout,
-  rowOptions: Omit<Parameters<typeof buildThreadListV2ListItems>[0], "items" | "pendingTasks">,
-): ThreadListV2ListItem[] {
+  rowOptions: Omit<Parameters<typeof buildThreadListRowItems>[0], "items" | "pendingTasks">,
+): ThreadListRowItem[] {
   if (layout.blocks.length === 0 && layout.completed.length === 0) return items;
-  const memberRows = (members: ReadonlyArray<ThreadListV2Item>, color: TaskGroupColor) =>
+  const memberRows = (members: ReadonlyArray<ThreadListItem>, color: TaskGroupColor) =>
     members.length === 0
       ? []
-      : buildThreadListV2ListItems({ ...rowOptions, items: members, pendingTasks: [] }).map((row) =>
-          row.type === "v2-thread" ? { ...row, taskGroupRail: color } : row,
+      : buildThreadListRowItems({ ...rowOptions, items: members, pendingTasks: [] }).map((row) =>
+          row.type === "list-thread" ? { ...row, taskGroupRail: color } : row,
         );
-  const groupItems = layout.blocks.flatMap((block): ThreadListV2ListItem[] => [
+  const groupItems = layout.blocks.flatMap((block): ThreadListRowItem[] => [
     block.header,
     ...memberRows(block.members, block.header.group.color),
     ...(block.settledFold === null ? [] : [block.settledFold]),
@@ -210,7 +210,7 @@ export function insertThreadListTaskGroupItems(
   let at = 0;
   while (at < items.length) {
     const item = items[at]!;
-    if (item.type !== "v2-pending" && !(item.type === "v2-thread" && item.item.pinned)) break;
+    if (item.type !== "list-pending" && !(item.type === "list-thread" && item.item.pinned)) break;
     at += 1;
   }
   const before = items.slice(0, at);
@@ -218,7 +218,7 @@ export function insertThreadListTaskGroupItems(
   if (
     groupItems.length > 0 &&
     last !== undefined &&
-    (last.type === "v2-thread" || last.type === "v2-pending") &&
+    (last.type === "list-thread" || last.type === "list-pending") &&
     last.showTrailingDivider
   ) {
     before[before.length - 1] = { ...last, showTrailingDivider: false };
