@@ -12596,10 +12596,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           if (message.type === "prompt_suggestion") {
             // Arrives after `result`; offer it only while the completed turn is still the latest.
             // A continuation can settle from buffered frames first, so its suggestion may be a user turn's.
+            // A compaction turn keeps the suggestion of the turn before it.
             const settled = settledTurnByNativeThread.get(liveQuery.nativeThreadId);
             if (
               settled === undefined ||
               isClaudeProviderContinuationTurn(settled.input) ||
+              parseCompactCommand(settled.input.message) !== null ||
               (yield* Ref.get(activeTurn)) !== null
             ) {
               return;

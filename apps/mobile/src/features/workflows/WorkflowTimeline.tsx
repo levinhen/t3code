@@ -30,7 +30,7 @@ type StepTone = "working" | "input" | "quiet" | "done" | "failed" | "ended";
 const ROW = 36;
 const SUB_ROW = 32;
 
-interface Palette {
+export interface Palette {
   readonly working: string;
   readonly input: string;
   readonly muted: string;
@@ -45,7 +45,7 @@ const colorOf = (
 ) => String((StyleSheet.flatten(style) as Record<string, unknown>)[key] ?? "transparent");
 
 /** The theme's colours for what is drawn rather than styled: marks and the branch. */
-function usePalette(): Palette {
+export function usePalette(): Palette {
   return {
     working: colorOf(useResolveClassNames("text-primary"), "color"),
     input: colorOf(useResolveClassNames("text-warning-foreground"), "color"),

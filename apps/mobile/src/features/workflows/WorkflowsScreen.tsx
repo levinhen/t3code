@@ -34,6 +34,7 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { WorkflowRunThumbnail } from "./WorkflowRunThumbnail";
 import { useWorkflowSubjectOpener, workflowSubjectLine } from "./WorkflowSubject";
 
 const TABS = [
@@ -94,47 +95,50 @@ function RunRow(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${run.title}, ${state.word}`}
-      className="gap-1 border-b border-border-subtle px-5 py-3 active:bg-subtle"
+      className="flex-row items-start gap-3 border-b border-border-subtle px-5 py-3 active:bg-subtle"
       onPress={props.onOpen}
     >
-      <View className="flex-row items-center gap-2">
-        <WorkflowChip name={run.workflow} />
-        <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
-          {run.workflow}
-        </Text>
-        <Text className={cn("font-t3-medium text-xs", WORKFLOW_TONE_CLASS[state.tone])}>
-          {state.word}
-        </Text>
-      </View>
-      <Text className="font-t3-medium text-base text-foreground" numberOfLines={1}>
-        {run.title}
-      </Text>
-      {run.subject === undefined ? null : (
-        <Pressable
-          accessibilityRole="link"
-          disabled={props.onOpenSubject === null}
-          onPress={props.onOpenSubject ?? undefined}
-          hitSlop={6}
-          className="self-start active:opacity-60"
-        >
-          <Text
-            className={cn(
-              "text-xs",
-              props.onOpenSubject === null ? "text-foreground-secondary" : "text-primary",
-            )}
-            numberOfLines={1}
-          >
-            {workflowSubjectLine(run.subject)}
+      <WorkflowRunThumbnail node={props.node} />
+      <View className="min-w-0 flex-1 gap-1">
+        <View className="flex-row items-center gap-2">
+          <WorkflowChip name={run.workflow} />
+          <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
+            {run.workflow}
           </Text>
-        </Pressable>
-      )}
-      <View className="flex-row items-center gap-2">
-        <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
-          {workflowRunNow(props.node, m)}
+          <Text className={cn("font-t3-medium text-xs", WORKFLOW_TONE_CLASS[state.tone])}>
+            {state.word}
+          </Text>
+        </View>
+        <Text className="font-t3-medium text-base text-foreground" numberOfLines={1}>
+          {run.title}
         </Text>
-        <Text className="text-xs text-foreground-muted">
-          <RelativeTime timestamp={run.updatedAt} />
-        </Text>
+        {run.subject === undefined ? null : (
+          <Pressable
+            accessibilityRole="link"
+            disabled={props.onOpenSubject === null}
+            onPress={props.onOpenSubject ?? undefined}
+            hitSlop={6}
+            className="self-start active:opacity-60"
+          >
+            <Text
+              className={cn(
+                "text-xs",
+                props.onOpenSubject === null ? "text-foreground-secondary" : "text-primary",
+              )}
+              numberOfLines={1}
+            >
+              {workflowSubjectLine(run.subject)}
+            </Text>
+          </Pressable>
+        )}
+        <View className="flex-row items-center gap-2">
+          <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
+            {workflowRunNow(props.node, m)}
+          </Text>
+          <Text className="text-xs text-foreground-muted">
+            <RelativeTime timestamp={run.updatedAt} />
+          </Text>
+        </View>
       </View>
     </Pressable>
   );

@@ -84,6 +84,7 @@ import {
   Workflows,
 } from "./Workflows.ts";
 import * as WorkflowStore from "./WorkflowStore.ts";
+import * as WorkflowRunOutlines from "./WorkflowRunOutlines.ts";
 import { routineSpan, withoutRoutineSpans } from "@t3tools/shared/observability";
 
 const SWEEP_EVERY = Duration.seconds(15);
@@ -1106,6 +1107,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
           ];
     },
   );
+  const withOutlines = yield* WorkflowRunOutlines.make(store.changes);
   const watch: Workflows["Service"]["watch"] = Stream.unwrap(
     Effect.gen(function* () {
       // Subscribed before the first look, so a change in between is not missed.
@@ -1130,12 +1132,14 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
           .map((row) => row.run_id);
         const fetched = missing.length > 0 ? yield* store.progress(missing) : undefined;
         const next = new Map<string, WorkflowRunProgress | undefined>();
-        const runs = rows.map((row) => {
-          const run = toRun(row);
-          const progress = progressByRun.get(row.run_id) ?? fetched?.get(row.run_id);
-          next.set(row.run_id, progress);
-          return progress === undefined ? run : { ...run, progress };
-        });
+        const runs = yield* withOutlines(
+          rows.map((row) => {
+            const run = toRun(row);
+            const progress = progressByRun.get(row.run_id) ?? fetched?.get(row.run_id);
+            next.set(row.run_id, progress);
+            return progress === undefined ? run : { ...run, progress };
+          }),
+        );
         progressByRun = next;
         const open = yield* questionsOf(yield* store.requestsOf(rows.map((row) => row.run_id)));
         const waiting = yield* store.waitingOnPerson;

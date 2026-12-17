@@ -511,6 +511,8 @@ export interface ChatComposerProps {
   activeThreadId: ThreadId | null;
   activeThread: Thread | undefined;
   activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
+  /** The latest run is a bare `/compact`, which keeps the suggestion of the turn before it. */
+  latestRunCompacts: boolean;
   readPromptHistory: () => ComposerPromptHistory;
   forceExpandedOnMobile: boolean;
   projectSelectionRequired: boolean;
@@ -748,6 +750,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadId,
     activeThread,
     activeThreadRuns,
+    latestRunCompacts,
     readPromptHistory,
     forceExpandedOnMobile,
     projectSelectionRequired,
@@ -3143,12 +3146,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     runId: promptNextStepsRunId,
     dismiss: dismissPromptSuggestion,
     recordNextStep,
-  } = usePromptSuggestion(environmentId, activeThread, activeThreadRuns);
+  } = usePromptSuggestion(environmentId, activeThread, activeThreadRuns, latestRunCompacts);
   // After /clear the next message starts a fresh session that cannot see what the suggestion refers to.
   const freshSessionArmed = useFreshSessionArmed(scopedThreadKey(routeThreadRef));
   // Offered only where the default placeholder would show, so it never hides a pending question.
+  // A bare `/compact` leaves it up while it runs; a step picked meanwhile queues behind it.
   const offeredPromptSuggestion =
-    phase !== "running" &&
+    (phase !== "running" || latestRunCompacts) &&
     !isSendBusy &&
     !freshSessionArmed &&
     !voiceInputActive &&

@@ -29,6 +29,10 @@
       "types": "./src/workflowScope.ts",
       "import": "./src/workflowScope.ts"
     },
+    "./workflowRunOutline": {
+      "types": "./src/workflowRunOutline.ts",
+      "import": "./src/workflowRunOutline.ts"
+    },
     "./changedFileKind": {
       "types": "./src/changedFileKind.ts",
       "import": "./src/changedFileKind.ts"

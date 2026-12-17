@@ -14,6 +14,8 @@ export interface AcpHandoffSnapshot {
   readonly sessions: ReadonlyArray<{
     readonly sessionId: string;
     readonly setup: Readonly<Record<string, unknown>>;
+    /** The agent's last `available_commands_update` line; agents send it once per session setup. */
+    readonly commands?: string;
   }>;
   /** Client requests the agent has not answered, by the id the agent saw. */
   readonly pendingOutgoing: ReadonlyArray<{
@@ -131,6 +133,11 @@ export function makeAcpHandoffShim(
   const sessions = new Map<string, JsonObject>(
     adopted?.sessions.map((session) => [session.sessionId, { ...session.setup }]) ?? [],
   );
+  const commands = new Map<string, string>(
+    adopted?.sessions.flatMap((session) =>
+      session.commands === undefined ? [] : [[session.sessionId, session.commands] as const],
+    ) ?? [],
+  );
   const outgoing = new Map<string, Outgoing>();
   const incoming = new Map<string, Incoming>();
   const orphans = new Map<string, Orphan>();
@@ -195,12 +202,17 @@ export function makeAcpHandoffShim(
     if (setup !== undefined) patch(setup);
   };
 
-  const recordAgentState = (message: JsonObject) => {
+  const recordAgentState = (message: JsonObject, line: string) => {
     if (message.method !== "session/update" || !isObject(message.params)) return;
     const update = message.params.update;
     if (!isObject(update)) return;
     const sessionId = sessionIdOf(message.params);
-    if (update.sessionUpdate === "config_option_update" && Array.isArray(update.configOptions)) {
+    if (update.sessionUpdate === "available_commands_update" && sessionId !== undefined) {
+      commands.set(sessionId, line);
+    } else if (
+      update.sessionUpdate === "config_option_update" &&
+      Array.isArray(update.configOptions)
+    ) {
       patchSession(sessionId, (setup) => {
         setup.configOptions = update.configOptions;
       });
@@ -346,7 +358,15 @@ export function makeAcpHandoffShim(
           restored.add(sessionId);
           const waiting = afterRestore.get(sessionId) ?? [];
           afterRestore.delete(sessionId);
-          return { toClient: [result(clientId, setup), ...waiting], toAgent: [] };
+          const announced = commands.get(sessionId);
+          return {
+            toClient: [
+              result(clientId, setup),
+              ...(announced === undefined ? [] : [announced]),
+              ...waiting,
+            ],
+            toAgent: [],
+          };
         }
       }
     }
@@ -413,7 +433,7 @@ export function makeAcpHandoffShim(
       orphan.promptKey = undefined;
       return NONE;
     }
-    recordAgentState(message);
+    recordAgentState(message, line);
     const sessionId = sessionIdOf(message.params);
     if (isId(message.id)) {
       incoming.set(idKey(message.id), { id: message.id, method, sessionId, line });
@@ -451,7 +471,10 @@ export function makeAcpHandoffShim(
       version: 1,
       nextAgentRequestId: nextAgentId,
       initialize,
-      sessions: [...sessions].map(([sessionId, setup]) => ({ sessionId, setup })),
+      sessions: [...sessions].map(([sessionId, setup]) => {
+        const announced = commands.get(sessionId);
+        return { sessionId, setup, ...(announced === undefined ? {} : { commands: announced }) };
+      }),
       pendingOutgoing: [...outgoing].map(([key, request]) => ({
         id: key.startsWith("number:")
           ? Number(key.slice("number:".length))
