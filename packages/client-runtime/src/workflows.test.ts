@@ -354,6 +354,11 @@ describe("the list of runs", () => {
     expect(workflowChip("𠮷野-report").letters).toBe("𠮷R");
     expect(workflowChip("a𝒜b").letters).toBe("A𝒜");
   });
+
+  it("takes the letters from the name inside a project folder, and the colour from the whole", () => {
+    expect(workflowChip("docx-online/mr-watch").letters).toBe("MW");
+    expect(workflowChip("docx-online/release").letters).toBe("RE");
+  });
 });
 
 describe("applyWorkflowRunsUpdate", () => {

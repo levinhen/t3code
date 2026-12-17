@@ -2,6 +2,7 @@ import type { WorkflowRun } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  groupWorkflowCatalog,
   parseWorkflowTrigger,
   workflowCatalog,
   workflowPayloadFields,
@@ -26,6 +27,32 @@ const run = (overrides: Partial<WorkflowRun> & Pick<WorkflowRun, "runId" | "work
     endedAt: null,
     ...overrides,
   }) satisfies WorkflowRun;
+
+describe("groupWorkflowCatalog", () => {
+  it("groups by project folder in the order folders first appear, each keeping its order", () => {
+    const entries = workflowCatalog({
+      workflows: [
+        { name: "release", version: 1, triggers: [] },
+        { name: "app/watch", version: 1, triggers: [] },
+        { name: "other/watch", version: 1, triggers: [] },
+        { name: "app/ship", version: 1, triggers: [] },
+        { name: "nightly", version: 1, triggers: [] },
+      ],
+      runs: [],
+      questions: [],
+    });
+    expect(
+      groupWorkflowCatalog(entries).map((group) => [
+        group.scope,
+        group.entries.map((entry) => entry.summary.name),
+      ]),
+    ).toEqual([
+      [null, ["release", "nightly"]],
+      ["app", ["app/watch", "app/ship"]],
+      ["other", ["other/watch"]],
+    ]);
+  });
+});
 
 describe("workflowCatalog", () => {
   it("counts what each workflow's runs are doing and finds its newest run", () => {

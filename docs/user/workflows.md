@@ -38,7 +38,7 @@ export default workflow(
 
 - `T3`, `Effect`, `Schema`, and `Option` are globals—no imports needed.
 - Filenames may use letters, digits, `-`, `_`, and `.`. Dot-files and dot-folders are ignored (put shared helpers in a dot-folder such as `.lib/`; edits to them reload the workflows that import them).
-- **Per-project folders**: A subfolder named after a project's own folder on disk (`~/.t3/workflows/docx-online/` for the project at `~/Code/docx-online`, matched ignoring case) holds that project's workflows. What a file there defines is named `<folder>/<name>` (`docx-online/release`), so two projects can each define a `release`, and an agent step there starts in that project unless it names another. Workflows at the top level are the server's own and keep their names.
+- **Per-project folders**: A subfolder named after a project's own folder on disk (`~/.t3/workflows/docx-online/` for the project at `~/Code/docx-online`, matched ignoring case) holds that project's workflows. What a file there defines is named `<folder>/<name>` (`docx-online/release`), so two projects can each define a `release`, and an agent step there starts in that project unless it names another. Workflows at the top level are the server's own and keep their names. The Workflows page groups the workflows by folder.
 - **Versioning**: Keep older workflow versions defined while they have unfinished runs; bump `version` to deploy new steps alongside active runs.
 
 ## CLI commands

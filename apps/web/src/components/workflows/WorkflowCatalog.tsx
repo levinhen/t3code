@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { WorkflowListTab } from "@t3tools/client-runtime/workflows";
 import {
+  groupWorkflowCatalog,
   parseWorkflowTrigger,
   workflowCatalog,
   type WorkflowCatalogEntry,
@@ -8,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/workflow-catalog";
 import type { EnvironmentId, WorkflowHook, WorkflowSummary } from "@t3tools/contracts";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import { workflowNameInScope } from "@t3tools/shared/workflowScope";
 import { Link } from "@tanstack/react-router";
 import { msg, T, useGT } from "gt-react";
 import {
@@ -69,6 +71,9 @@ export function WorkflowCatalog({
     serverEnvironment.workflowDefinition({ environmentId, input: {} }),
   );
   const entries = live.data === null ? [] : workflowCatalog(live.data);
+  const groups = groupWorkflowCatalog(entries);
+  // A heading names a folder, so one only shows once some workflow is in a folder.
+  const foldered = groups.some((group) => group.scope !== null);
   const hooked = entries.some((entry) =>
     entry.summary.triggers.some((text) => parseWorkflowTrigger(text).kind === "webhook"),
   );
@@ -151,23 +156,34 @@ export function WorkflowCatalog({
         </div>
       ) : (
         <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-          <ul className="mx-auto flex w-full max-w-3xl flex-col gap-2 p-3 sm:p-4">
-            {entries.map((entry) => (
-              <WorkflowCard
-                key={entry.summary.name}
-                entry={entry}
-                file={fileOf.get(entry.summary.name) ?? null}
-                hooks={(hooks.data?.hooks ?? []).filter(
-                  (hook) => hook.workflow === entry.summary.name,
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-3 sm:p-4">
+            {groups.map((group) => (
+              <section key={group.scope ?? ""} className="flex flex-col gap-2">
+                {!foldered ? null : (
+                  <h3 className="px-1 text-xs font-medium text-muted-foreground">
+                    {group.scope ?? gt`Not tied to a project`}
+                  </h3>
                 )}
-                httpBaseUrl={httpBaseUrl}
-                canStart={canStart}
-                onStart={() => setStarting(entry.summary)}
-                onOpenRuns={(tab) => onOpenRuns(entry.summary.name, tab)}
-                onOpenFile={onOpenFile}
-              />
+                <ul className="flex flex-col gap-2">
+                  {group.entries.map((entry) => (
+                    <WorkflowCard
+                      key={entry.summary.name}
+                      entry={entry}
+                      file={fileOf.get(entry.summary.name) ?? null}
+                      hooks={(hooks.data?.hooks ?? []).filter(
+                        (hook) => hook.workflow === entry.summary.name,
+                      )}
+                      httpBaseUrl={httpBaseUrl}
+                      canStart={canStart}
+                      onStart={() => setStarting(entry.summary)}
+                      onOpenRuns={(tab) => onOpenRuns(entry.summary.name, tab)}
+                      onOpenFile={onOpenFile}
+                    />
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         </div>
       )}
       {starting === null ? null : (
@@ -210,7 +226,9 @@ function WorkflowCard({
     <li className="flex flex-col gap-2 rounded-lg border bg-card px-3 py-2.5">
       <div className="flex min-w-0 items-center gap-2">
         <WorkflowChip name={summary.name} />
-        <span className="min-w-0 truncate text-sm font-medium">{summary.name}</span>
+        <span className="min-w-0 truncate text-sm font-medium" title={summary.name}>
+          {workflowNameInScope(summary.name)}
+        </span>
         <span className="shrink-0 truncate text-xs text-muted-foreground">
           {file === null ? `v${summary.version}` : `v${summary.version} · ${file}`}
         </span>

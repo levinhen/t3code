@@ -4,6 +4,7 @@ import type {
   WorkflowRunsSnapshot,
   WorkflowSummary,
 } from "@t3tools/contracts";
+import { workflowScopeOf } from "@t3tools/shared/workflowScope";
 
 export interface WorkflowCatalogEntry {
   readonly summary: WorkflowSummary;
@@ -50,6 +51,26 @@ export function workflowCatalog(
       lastRun,
     };
   });
+}
+
+export interface WorkflowCatalogGroup {
+  /** The project folder the workflows are defined in, or null for the server's own. */
+  readonly scope: string | null;
+  readonly entries: ReadonlyArray<WorkflowCatalogEntry>;
+}
+
+/** The catalog by project folder, in the order the folders first appear, each keeping its order. */
+export function groupWorkflowCatalog(
+  entries: ReadonlyArray<WorkflowCatalogEntry>,
+): ReadonlyArray<WorkflowCatalogGroup> {
+  const groups = new Map<string | null, Array<WorkflowCatalogEntry>>();
+  for (const entry of entries) {
+    const scope = workflowScopeOf(entry.summary.name) ?? null;
+    const group = groups.get(scope);
+    if (group === undefined) groups.set(scope, [entry]);
+    else group.push(entry);
+  }
+  return [...groups].map(([scope, grouped]) => ({ scope, entries: grouped }));
 }
 
 export type WorkflowTrigger =
