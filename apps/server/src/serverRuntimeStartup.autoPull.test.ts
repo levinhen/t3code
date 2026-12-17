@@ -69,6 +69,7 @@ it.effect("parks automatic pull until activation without delaying command readin
       closedRequests: 0,
       retiredEffects: 0,
       requeuedEffects: 0,
+      restartPreparations: [],
     };
     const importSummary = { importedThreadCount: 0, importedMessageCount: 0 };
     const dependencies: Layer.Layer<

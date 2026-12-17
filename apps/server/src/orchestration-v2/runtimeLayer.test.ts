@@ -12333,6 +12333,97 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       }),
   );
 
+  it.effect.each(["startup", "shutdown"] as const)(
+    "prepares a delegated task's workspace again after a %s cut its preparation",
+    (trigger) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const recovery = yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService;
+        const parentThreadId = ThreadId.make(`delegate-prepare-${trigger}`);
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${parentThreadId}:create`),
+          threadId: parentThreadId,
+          projectId: ProjectId.make(`${parentThreadId}:project`),
+          title: "Delegating parent",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: process.cwd(),
+        });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${parentThreadId}:message`),
+          threadId: parentThreadId,
+          messageId: MessageId.make(`${parentThreadId}:message`),
+          text: "Delegate a merge",
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "start_immediately" },
+        });
+        const parentRun = (yield* orchestrator.getThreadProjection(parentThreadId)).runs[0]!;
+        yield* orchestrator.dispatch({
+          type: "delegated_task.request",
+          commandId: CommandId.make(`${parentThreadId}:delegate`),
+          parentThreadId,
+          parentRunId: parentRun.id,
+          parentNodeId: parentRun.rootNodeId!,
+          task: "Merge the branch",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          workspaceStrategy: { type: "worktree", baseRef: "main" },
+          completionWake: "always",
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+        const threadId = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!
+          .childThreadId!;
+        const before = yield* orchestrator.getThreadProjection(threadId);
+        const run = before.runs[0]!;
+        assert.equal(run.status, "preparing");
+        const expectKept = Effect.gen(function* () {
+          const child = yield* orchestrator.getThreadProjection(threadId);
+          assert.deepEqual(
+            child.runs.map((row) => [row.id, row.status]),
+            [[run.id, "preparing"]],
+          );
+          assert.deepEqual(
+            child.turnItems.flatMap((item) =>
+              item.type === "command_execution" || item.type === "system_notice"
+                ? [[item.type, item.status]]
+                : [],
+            ),
+            [["command_execution", "running"]],
+          );
+        });
+        // Earlier cases share this database, so only this thread's preparations count.
+        const preparationsOf = (
+          summary: ProviderRuntimeRecoveryService.ProviderRuntimeReconciliationSummary,
+        ) => summary.restartPreparations.filter((preparation) => preparation.threadId === threadId);
+        const cut = preparationsOf(yield* recovery.reconcile(trigger));
+        assert.deepEqual(
+          cut.map((preparation) => preparation.runId),
+          [run.id],
+        );
+        yield* expectKept;
+        // The server stops again before the preparation finished.
+        yield* TestClock.adjust("1 second");
+        const recovered = preparationsOf(yield* recovery.reconcile("startup"));
+        assert.deepEqual(
+          recovered.map((preparation) => preparation.runId),
+          [run.id],
+        );
+        assert.notEqual(recovered[0]?.commandId, cut[0]?.commandId);
+        yield* expectKept;
+      }),
+  );
+
   it.effect("starts a provider wake queued beside a held queue", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

@@ -5,6 +5,7 @@ import {
   type OrchestrationV2DomainEvent,
   type ProviderThreadId,
   type RunAttemptId,
+  type RunId,
   type OrchestrationV2RestartCancelledBackgroundWork,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
@@ -61,12 +62,20 @@ const isProviderRuntimeRecoveryError = Schema.is(ProviderRuntimeRecoveryError);
 
 const MAX_RESENDS = 3;
 
+/** A run whose workspace preparation a restart cut short, for the next server to prepare again. */
+export interface RestartPreparation {
+  readonly commandId: CommandId;
+  readonly threadId: ThreadId;
+  readonly runId: RunId;
+}
+
 export interface ProviderRuntimeRecoverySummary {
   readonly terminalizedRuns: number;
   readonly stoppedSessions: number;
   readonly closedRequests: number;
   readonly retiredEffects: number;
   readonly requeuedEffects: number;
+  readonly restartPreparations: ReadonlyArray<RestartPreparation>;
 }
 
 export interface ProviderRuntimeReconciliationSummary {
@@ -75,6 +84,7 @@ export interface ProviderRuntimeReconciliationSummary {
   readonly closedRequests: number;
   readonly retiredEffects: number;
   readonly requeuedEffects: number;
+  readonly restartPreparations: ReadonlyArray<RestartPreparation>;
 }
 
 export class ProviderRuntimeRecoveryService extends Context.Service<
@@ -405,8 +415,13 @@ export const make = Effect.gen(function* () {
               projection.nodes.some((node) => node.id === request.nodeId && node.runId === run.id),
           ),
       );
+      // Preparing a workspace sends the provider nothing, so preparation can start over.
+      const preparingRuns = runs.filter(
+        (run) =>
+          run.status === "preparing" && neverStarted(run) && run.workspacePreparation !== undefined,
+      );
       const queuedRuns = projection.runs.filter((run) => run.status === "queued");
-      const pendingRuns = [...unstartedRuns, ...queuedRuns];
+      const pendingRuns = [...unstartedRuns, ...queuedRuns, ...preparingRuns];
       const queuedMessages =
         pendingRuns.length === 0
           ? []
@@ -447,7 +462,7 @@ export const make = Effect.gen(function* () {
       );
       // Nobody reviews a delegated, agent-sent or scheduled prompt, so it is sent again instead.
       const unattendedRuns = continueAfterRestart
-        ? unstartedRuns.filter((run) =>
+        ? [...unstartedRuns, ...preparingRuns].filter((run) =>
             queuedMessages.some(
               (message) =>
                 message.id === run.userMessageId &&
@@ -460,6 +475,7 @@ export const make = Effect.gen(function* () {
         : [];
       const resentRuns: Array<OrchestrationV2ThreadProjection["runs"][number]> = [];
       const resends: Array<EffectOutbox.PendingOrchestrationEffectV2> = [];
+      const repreparedRuns: Array<OrchestrationV2ThreadProjection["runs"][number]> = [];
       for (const run of unattendedRuns) {
         if (
           restartContinuationBlocked(projection, run, now, false) ||
@@ -475,6 +491,10 @@ export const make = Effect.gen(function* () {
           ))
         )
           continue;
+        if (run.status === "preparing") {
+          repreparedRuns.push(run);
+          continue;
+        }
         const resendCommandId = CommandId.make(`command:restart-resend:${run.id}`);
         const earlierResends = yield* outbox.listByCommandId(resendCommandId).pipe(
           Effect.mapError(
@@ -513,7 +533,7 @@ export const make = Effect.gen(function* () {
           payload: run,
         });
       }
-      const keptRuns = [...retryableRuns, ...resentRuns];
+      const keptRuns = [...retryableRuns, ...resentRuns, ...repreparedRuns];
       for (const run of keptRuns) {
         for (const attempt of projection.attempts.filter(
           (candidate) => candidate.id === run.activeAttemptId && candidate.status === "running",
@@ -862,7 +882,8 @@ export const make = Effect.gen(function* () {
           payload: { ...task, completionWake: "always", updatedAt: now },
         });
       }
-      const recoveredNonterminalRunIds = new Set(runs.map((run) => run.id));
+      // A reprepared run's preparation item stays running for the next preparation to update.
+      const recoveredNonterminalRunIds = new Set([...runs, ...repreparedRuns].map((run) => run.id));
       const cancelledStaleNodeIds = new Set<string>();
       for (const item of projection.turnItems ?? []) {
         if (item.runId !== null && recoveredNonterminalRunIds.has(item.runId)) {
@@ -1106,6 +1127,11 @@ export const make = Effect.gen(function* () {
         retiredEffects,
         cancelledEffectIds,
         resends,
+        restartPreparations: repreparedRuns.map((run): RestartPreparation => ({
+          commandId: CommandId.make(`${commandId}:prepare:${run.id}`),
+          threadId: projection.thread.id,
+          runId: run.id,
+        })),
       };
     },
   );
@@ -1126,6 +1152,7 @@ export const make = Effect.gen(function* () {
     let closedRequests = 0;
     let retiredEffects = 0;
     const resends: Array<EffectOutbox.PendingOrchestrationEffectV2> = [];
+    const restartPreparations: Array<RestartPreparation> = [];
     const stoppedThisPass = new Map<string, RecoverySession>();
     const grouped = trigger === "shutdown" && threadIds.length > 1;
     const groupSize = grouped ? 32 : 1;
@@ -1156,6 +1183,7 @@ export const make = Effect.gen(function* () {
           }
           cancelledEffectIds.push(...result.cancelledEffectIds);
           resends.push(...result.resends);
+          restartPreparations.push(...result.restartPreparations);
           terminalizedRuns += result.terminalizedRuns;
           stoppedSessions += result.stoppedSessions;
           closedRequests += result.closedRequests;
@@ -1194,6 +1222,7 @@ export const make = Effect.gen(function* () {
       closedRequests,
       retiredEffects: retiredEffects + outboxReconciliation.cancelled,
       requeuedEffects: outboxReconciliation.requeued,
+      restartPreparations,
     } satisfies ProviderRuntimeReconciliationSummary;
   });
 

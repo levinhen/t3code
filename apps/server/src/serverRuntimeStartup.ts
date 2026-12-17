@@ -580,6 +580,15 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       ).pipe(Effect.map((targets): AutoBootstrapWelcomeTargets => targets)),
     });
     yield* Effect.logInfo("V2 orchestration recovery completed", recovery);
+    const threadLaunch = yield* ThreadLaunch.ThreadLaunchService;
+    yield* runStartupPhase(
+      "orchestration-v2.preparations.restart",
+      Effect.forEach(
+        recovery.restartPreparations,
+        (preparation) => threadLaunch.prepareRun(preparation),
+        { discard: true },
+      ),
+    );
     // Runs after activation: the status check fetches every enabled project's
     // remote, and awaiting it here held command readiness for that long.
     const projectStore = yield* ProjectStore.ProjectStoreV2;

@@ -68,6 +68,7 @@ it.effect.each([
       closedRequests: 0,
       retiredEffects: 0,
       requeuedEffects: 0,
+      restartPreparations: [],
     };
     const imports = { importedThreadCount: 0, importedMessageCount: 0 };
     const dependencies = Layer.mergeAll(

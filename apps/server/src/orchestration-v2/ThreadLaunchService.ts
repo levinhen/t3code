@@ -332,7 +332,12 @@ const make = Effect.gen(function* () {
       : Effect.succeed(strategy.branch ?? null);
   const preparationScope = yield* Scope.make("sequential");
   const scheduledLaunches = yield* Ref.make<ReadonlySet<CommandId>>(new Set());
-  yield* Effect.addFinalizer(() => Scope.close(preparationScope, Exit.void));
+  const preparingRuns = yield* Ref.make<ReadonlySet<RunId>>(new Set());
+  // Shutdown leaves preparing runs to restart recovery, which prepares them again or ends them.
+  const shuttingDown = yield* Ref.make(false);
+  yield* Effect.addFinalizer(() =>
+    Ref.set(shuttingDown, true).pipe(Effect.andThen(Scope.close(preparationScope, Exit.void))),
+  );
 
   const mapError =
     (input: PreparationInput, operation: ThreadLaunchError["operation"], threadId?: ThreadId) =>
@@ -1243,6 +1248,8 @@ const make = Effect.gen(function* () {
       Effect.onError((cause) =>
         Effect.gen(function* () {
           const cancelled = Cause.hasInterruptsOnly(cause);
+          // The next server prepares the run again in the checkout its thread records.
+          const keepCheckout = cancelled && workspaceRecorded && (yield* Ref.get(shuttingDown));
           // Not yet handed to a rename, so nothing will use the name.
           if (branchRename === null) yield* stopBranchName;
           yield* setupTracker.finish(
@@ -1257,6 +1264,7 @@ const make = Effect.gen(function* () {
           if (
             tracked &&
             createdWorktreePath &&
+            !keepCheckout &&
             ((cancelled && !workspaceReleased) || !workspaceRecorded)
           ) {
             if (branchRename !== null) yield* Fiber.interrupt(branchRename);
@@ -1436,6 +1444,22 @@ const make = Effect.gen(function* () {
     threadId: ThreadId,
     runId: RunId | null,
   ) {
+    // Restart recovery and a replayed launch or dispatch can ask for the same run under
+    // different commands; one preparation runs.
+    const reservedRun =
+      runId === null ||
+      (yield* Ref.modify(preparingRuns, (running) =>
+        running.has(runId) ? [false, running] : [true, new Set(running).add(runId)],
+      ));
+    if (!reservedRun) return yield* releasePreparation(input.commandId);
+    const releaseRun =
+      runId === null
+        ? Effect.void
+        : Ref.update(preparingRuns, (running) => {
+            const next = new Set(running);
+            next.delete(runId);
+            return next;
+          });
     // Hold before forking, so a message sent once the launch returns sees the pending worktree.
     const releaseWorkspace =
       input.workspaceStrategy.type === "worktree" || input.reusedWorktree !== undefined
@@ -1469,15 +1493,20 @@ const make = Effect.gen(function* () {
     });
     yield* preparation.pipe(
       Effect.onError((cause) =>
-        failPreparedRun(
-          input,
-          threadId,
-          runId,
-          Cause.hasInterruptsOnly(cause) ? "Worktree setup cancelled." : Cause.squash(cause),
-        ),
+        Effect.gen(function* () {
+          if (!Cause.hasInterruptsOnly(cause)) {
+            return yield* failPreparedRun(input, threadId, runId, Cause.squash(cause));
+          }
+          if (yield* Ref.get(shuttingDown)) return;
+          yield* failPreparedRun(input, threadId, runId, "Worktree setup cancelled.");
+        }),
       ),
       Effect.ignoreCause,
-      Effect.ensuring(Effect.andThen(releaseWorkspace, releasePreparation(input.commandId))),
+      Effect.ensuring(
+        Effect.andThen(releaseRun, releaseWorkspace).pipe(
+          Effect.andThen(releasePreparation(input.commandId)),
+        ),
+      ),
       Effect.forkIn(preparationScope),
     );
   });

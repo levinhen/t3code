@@ -3273,6 +3273,72 @@ it.effect("cancels tracked setup before provider work is released", () =>
   }),
 );
 
+it.effect("leaves a recorded checkout and its preparing run to the next server on shutdown", () =>
+  Effect.gen(function* () {
+    const entered = yield* Deferred.make<void>();
+    const dispatched: Array<string> = [];
+    const harness = makeHarness({
+      runSetup: () => Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never)),
+      dispatch: (command, dispatch) => {
+        dispatched.push(command.type);
+        return dispatch(command);
+      },
+    });
+    yield* Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      yield* launches.launch(
+        launchInput({
+          command: "launch:shutdown-setup",
+          thread: "thread:shutdown-setup",
+          message: "Start",
+          workspace: { type: "worktree", baseRef: "main" },
+        }),
+      );
+      yield* Deferred.await(entered);
+    }).pipe(Effect.provide(harness.layer));
+    assert.isEmpty(harness.removeWorktree.mock.calls);
+    assert.notInclude(dispatched, "prepared-run.fail");
+  }),
+);
+
+it.effect("prepares a run once when another command asks for it mid-preparation", () =>
+  Effect.gen(function* () {
+    const entered = yield* Deferred.make<void>();
+    let setups = 0;
+    const harness = makeHarness({
+      runSetup: () =>
+        Effect.suspend(() => {
+          setups += 1;
+          return Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never));
+        }),
+    });
+    yield* Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const launched = yield* launches.launch(
+        launchInput({
+          command: "launch:prepare-once",
+          thread: "thread:prepare-once",
+          message: "Start",
+          workspace: { type: "worktree", baseRef: "main" },
+        }),
+      );
+      yield* Deferred.await(entered);
+      const run = (yield* threads.getThreadProjection(launched.threadId)).runs[0];
+      assert.equal(run?.status, "preparing");
+      if (run === undefined) return;
+      yield* launches.prepareRun({
+        commandId: CommandId.make("command:runtime-reconcile:prepare-once"),
+        threadId: launched.threadId,
+        runId: run.id,
+      });
+      yield* TestClock.adjust("1 second");
+      assert.equal(setups, 1);
+      assert.lengthOf(harness.createWorktree.mock.calls, 1);
+    }).pipe(Effect.provide(harness.layer));
+  }),
+);
+
 // A project whose approved layout command leaves a line in `ran` each time it runs.
 const withLayoutProject = <A, E>(
   test: (context: {
