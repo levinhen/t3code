@@ -2431,6 +2431,13 @@ it.effect("a watcher is sent the runs again when one changes", () =>
           Option.getOrThrow(seen).runs.map((run) => run.runId),
           [runId],
         );
+        // Each run carries its steps in miniature, kept current as the run moves: the sleep, the
+        // two quick checks folded into one place, and the wait under way.
+        const outlined = yield* Workflows.wholeLists(workflows.watch).pipe(
+          Stream.filter((snapshot) => snapshot.runs[0]?.outline?.endsWith("wr") === true),
+          Stream.runHead,
+        );
+        assert.strictEqual(Option.getOrThrow(outlined).runs[0]?.outline, "zc . wr");
       }),
     );
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),

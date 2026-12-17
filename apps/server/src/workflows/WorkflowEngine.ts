@@ -78,6 +78,7 @@ import {
   Workflows,
 } from "./Workflows.ts";
 import * as WorkflowStore from "./WorkflowStore.ts";
+import * as WorkflowRunOutlines from "./WorkflowRunOutlines.ts";
 import { routineSpan, withoutRoutineSpans } from "@t3tools/shared/observability";
 
 const SWEEP_EVERY = Duration.seconds(15);
@@ -981,9 +982,10 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
           ];
     },
   );
+  const withOutlines = yield* WorkflowRunOutlines.make(store.changes);
   const snapshot = Effect.all({
     workflows: Effect.succeed(summaries),
-    runs: Effect.map(store.runs(undefined), (rows) => rows.map(toRun)),
+    runs: Effect.flatMap(store.runs(undefined), (rows) => withOutlines(rows.map(toRun))),
     questions,
   });
   const watch: Workflows["Service"]["watch"] = Stream.unwrap(

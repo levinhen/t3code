@@ -52,6 +52,11 @@ export const WorkflowRun = Schema.Struct({
   tags: Schema.optional(Schema.Array(Schema.String)),
   /** What the run is about. Absent for a run that declared nothing. */
   subject: Schema.optional(WorkflowRunSubject),
+  /**
+   * Its steps in miniature, for a thumbnail: see `@t3tools/shared/workflowRunOutline`. Only the
+   * live runs list carries it; absent elsewhere and from servers that do not make one.
+   */
+  outline: Schema.optional(Schema.String),
   startedAt: Schema.String,
   updatedAt: Schema.String,
   endedAt: Schema.NullOr(Schema.String),

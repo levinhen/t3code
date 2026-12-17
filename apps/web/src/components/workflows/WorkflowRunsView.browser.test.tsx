@@ -408,6 +408,33 @@ describe("WorkflowRunsView", () => {
     await expect.element(screen.getByRole("article")).not.toBeInTheDocument();
   });
 
+  it("keeps the list one width beside the run, and draws each run's steps small in its row", async () => {
+    setup({
+      runs: [
+        run({ runId: "busy", title: "Nightly sync", outline: ". acar kr" }),
+        run({ runId: "older", title: "Weekly report", startedAt: at(-5) }),
+      ],
+      questions: [],
+    });
+    await using _desktop = await desktop();
+    using _panel = { [Symbol.dispose]: () => useRightPanelStore.setState({ byThreadKey: {} }) };
+    await using screen = await render(page(null));
+    await expect.element(screen.getByRole("article", { name: "Nightly sync" })).toBeVisible();
+    const runs = screen.getByRole("navigation", { name: "Workflow runs" });
+    const width = () => runs.element().getBoundingClientRect().width;
+    const beside = width();
+    expect(beside).toBeLessThanOrEqual(320);
+    // A quick fold, two steps at once, and a question; a run without an outline is one mark.
+    const marks = (title: RegExp) =>
+      runs.getByRole("button", { name: title }).element().querySelectorAll("circle").length;
+    expect(marks(/Nightly sync/)).toBe(4);
+    expect(marks(/Weekly report/)).toBe(1);
+
+    await screen.getByRole("button", { name: "Close Nightly sync" }).click();
+    await expect.element(screen.getByText("Pick a run to see its steps.")).toBeVisible();
+    expect(width()).toBe(beside);
+  });
+
   it("says a linked run is not here where nothing has run yet", async () => {
     setup({ runs: [], questions: [] });
     const select = vi.fn();

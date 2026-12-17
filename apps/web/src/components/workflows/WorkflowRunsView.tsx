@@ -37,6 +37,7 @@ import {
 } from "./WorkflowRunFeed";
 import type { WorkflowPaneTab } from "./workflowPane.logic";
 import { WorkflowReferenceChip } from "./WorkflowReferences";
+import { WorkflowRunThumbnail } from "./WorkflowRunThumbnail";
 import {
   allWorkflowRunNodes,
   defaultWorkflowListTab,
@@ -369,6 +370,10 @@ export function WorkflowRunsView({
   const currentRunId = listedFor(
     panelOpen || named ? shown : (all.find((node) => node.run.runId === rememberedRunId) ?? null),
   );
+  const runShown = !((shown === null && selectedRunId === null) || (selectedRunId === null && !wide));
+  const runPanelShows = runShown && panelOpen && panelRun !== null;
+  // The run is about to open in the panel, so nothing stands in for it meanwhile.
+  const syncing = rememberedRunId === null && targetRunId !== null && panelRun?.runId !== targetRunId;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {problemAlert}
@@ -378,7 +383,10 @@ export function WorkflowRunsView({
           className={cn(
             "min-h-0 min-w-0 flex-1 flex-col",
             selectedRunId === null || !panelOpen ? "flex" : "hidden",
-            paneOpen ? "xl:flex" : "md:flex",
+            // Beside the run the list keeps one width, whatever the run, the panes or the window do.
+            paneOpen
+              ? "xl:flex xl:w-80 xl:flex-none xl:border-e"
+              : "md:flex md:w-80 md:flex-none md:border-e",
           )}
         >
           <div className="space-y-2 p-2 pb-1">
@@ -504,12 +512,8 @@ export function WorkflowRunsView({
             </nav>
           </ScrollArea>
         </div>
-        {(shown === null && selectedRunId === null) || (selectedRunId === null && !wide) ? null : (
-          <WorkflowRunPanel
-            environmentId={environmentId}
-            mode={selectedRunId === null || listBeside ? "inline" : "embedded"}
-            onClose={() => onSelect(null)}
-          >
+        {!runShown ? null : (
+          <WorkflowRunPanel environmentId={environmentId} onClose={() => onSelect(null)}>
             <ScrollArea className="@container/feed min-h-0 min-w-0 flex-1">
               {shown === null ? (
                 notHere
@@ -530,6 +534,11 @@ export function WorkflowRunsView({
             </ScrollArea>
           </WorkflowRunPanel>
         )}
+        {listBeside && !runPanelShows && !syncing && listed.length > 0 ? (
+          <p className="flex min-w-0 flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
+            <T>Pick a run to see its steps.</T>
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -538,12 +547,10 @@ export function WorkflowRunsView({
 /** The app's right panel, holding the run shown as its one tab. */
 function WorkflowRunPanel({
   environmentId,
-  mode,
   onClose,
   children,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly mode: "inline" | "embedded";
   readonly onClose: () => void;
   readonly children: ReactNode;
 }) {
@@ -559,12 +566,11 @@ function WorkflowRunPanel({
   };
   return (
     <RightPanelTabs
-      mode={mode}
+      // It fills what the list leaves, so the list keeps its width.
+      mode="embedded"
       restoreFocusOnUnmount={runRowFocusOrigin}
       keybindings={keybindings}
       getShortcutContext={getWorkflowsShortcutContext}
-      widthStorageKey="t3code:workflow-run-panel-width"
-      defaultWidth={typeof window === "undefined" ? 640 : Math.floor(window.innerWidth / 2)}
       surfaces={panel.surfaces}
       environmentId={environmentId}
       activeSurfaceId={surface.id}
@@ -633,26 +639,30 @@ function WorkflowRunListItem({
         data-workflow-run-row
         aria-current={current ? "true" : undefined}
         className={cn(
-          "flex w-full cursor-pointer flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none focus-visible:ring-inset",
+          "flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none focus-visible:ring-inset",
           current ? undefined : "hover:bg-accent/50",
         )}
         onClick={() => onSelect(run.runId)}
       >
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <WorkflowChip name={run.workflow} />
-          <span className="min-w-0 flex-1 truncate">{run.workflow}</span>
-          <WorkflowStateWord node={node} />
-        </span>
-        <span className="truncate text-sm text-foreground">{run.title}</span>
-        <span className="flex min-w-0 gap-1.5 text-xs text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate">{workflowRunNow(node, m)}</span>
-          <span className="shrink-0">
-            <RelativeLabel value={run.updatedAt} />
+        <WorkflowRunThumbnail node={node} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <WorkflowChip name={run.workflow} />
+            <span className="min-w-0 flex-1 truncate">{run.workflow}</span>
+            <WorkflowStateWord node={node} />
+          </span>
+          <span className="truncate text-sm text-foreground">{run.title}</span>
+          <span className="flex min-w-0 gap-1.5 text-xs text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate">{workflowRunNow(node, m)}</span>
+            <span className="shrink-0">
+              <RelativeLabel value={run.updatedAt} />
+            </span>
           </span>
         </span>
       </button>
       {about === undefined ? null : (
-        <div className="flex min-w-0 px-2 pb-1.5">
+        // Lined up with the row's words: its padding, thumbnail and gap.
+        <div className="flex min-w-0 ps-20.5 pe-2 pb-1.5">
           <WorkflowReferenceChip
             reference={about}
             small
