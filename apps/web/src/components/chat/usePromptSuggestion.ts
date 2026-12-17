@@ -14,6 +14,7 @@ import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { announcedRun } from "@t3tools/client-runtime/state/thread-activity-announcement";
+import { asUnstarted } from "./compactionKeepsSuggestion";
 
 // Dismissed suggestions, keyed by environment and run, shared by every mounted composer and kept
 // across remounts. Run ids derive from thread ids, which can repeat across environments.
@@ -73,6 +74,8 @@ export function usePromptSuggestion(
   environmentId: EnvironmentId,
   thread: Thread | undefined,
   runs: ReadonlyArray<OrchestrationV2Run>,
+  /** The latest run is a bare `/compact`; see compactionsAsUnstarted. */
+  latestRunCompacts: boolean,
 ): {
   readonly suggestion: string | null;
   /** Steps an agent offered for the run, shown on a card; `suggestion` is then the first one. */
@@ -104,7 +107,9 @@ export function usePromptSuggestion(
     reportDefect: false,
   });
   const dismissed = useSyncExternalStore(subscribeDismissed, readDismissed);
-  const offered = offeredPromptSuggestion(data, thread?.latestRun, runs);
+  const latestRun =
+    latestRunCompacts && thread?.latestRun ? asUnstarted(thread.latestRun) : thread?.latestRun;
+  const offered = offeredPromptSuggestion(data, latestRun, runs);
   const shown =
     offered && !dismissed.has(dismissKey(environmentId, offered.runId)) ? offered : null;
   const recordNextStep = (activity: NextStepActivity, step?: number) => {

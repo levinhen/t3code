@@ -5603,6 +5603,131 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
+  it.effect("samples no suggestion for a compaction turn", () =>
+    Effect.gen(function* () {
+      const nativeThreadId = "compact-suggest-thread";
+      const nativeTurnId = "compact-suggest-turn";
+      const nextTurnId = "after-compact-turn";
+      const item = { type: "contextCompaction", id: "compact-suggest-item" };
+      const completed = (turnId: string): CodexReplay.CodexAppServerReplayEntry => ({
+        type: "emit_inbound",
+        label: `${turnId} completed`,
+        frame: {
+          method: "turn/completed",
+          params: {
+            threadId: nativeThreadId,
+            turn: makeCodexReplayTurn({ id: turnId, status: "completed" }),
+          },
+        },
+      });
+      // The next turn's sample is the barrier: a stray compaction sample would take its request id.
+      const transcript = makeCodexReplayTranscript({
+        scenario: "native-compaction-suggestion",
+        entries: [
+          ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "unused" }).slice(0, 5),
+          {
+            type: "expect_outbound",
+            label: "compact",
+            frame: { id: 3, method: "thread/compact/start", params: { threadId: nativeThreadId } },
+          },
+          { type: "emit_inbound", label: "compact", frame: { id: 3, result: {} } },
+          {
+            type: "emit_inbound",
+            label: "start",
+            frame: {
+              method: "turn/started",
+              params: {
+                threadId: nativeThreadId,
+                turn: makeCodexReplayTurn({ id: nativeTurnId, status: "inProgress" }),
+              },
+            },
+          },
+          ...(["item/started", "item/completed"] as const).map((method) => ({
+            type: "emit_inbound" as const,
+            label: method,
+            frame: { method, params: { threadId: nativeThreadId, turnId: nativeTurnId, item } },
+          })),
+          completed(nativeTurnId),
+          ...codexReplayPreamble({ nativeThreadId, nativeTurnId: nextTurnId, prompt: "Ship it." })
+            .slice(5, 7)
+            .map((entry) => withReplayRequestId(entry, 4)),
+          completed(nextTurnId),
+          {
+            type: "expect_outbound",
+            label: "thread/sample",
+            frame: {
+              id: 5,
+              method: "thread/sample",
+              params: {
+                threadId: nativeThreadId,
+                expectedTurnId: nextTurnId,
+                prompt: CodexAdapterV2.CODEX_PROMPT_SUGGESTION_PROMPT,
+                effort: "low",
+              },
+            },
+          },
+          {
+            type: "emit_inbound",
+            label: "thread/sample",
+            frame: { id: 5, result: { sourceTurnId: nextTurnId, text: "add tests for subtract" } },
+          },
+        ],
+      });
+      const harness = yield* makeCodexReplayHarness(
+        transcript,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        Effect.succeed(true),
+      );
+      const now = yield* DateTime.now;
+      yield* harness.runtime.compactThread!(
+        makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now,
+          attemptId: RunAttemptId.make("compact-suggest-attempt"),
+          text: "/compact",
+        }),
+      );
+      yield* harness.awaitTerminal(1);
+      yield* harness.runtime.startTurn({
+        ...makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now,
+          attemptId: RunAttemptId.make("after-compact-attempt"),
+          text: "Ship it.",
+        }),
+        runId: RunId.make("after-compact-run"),
+        rootNodeId: NodeId.make("after-compact-root"),
+        runOrdinal: 2,
+        providerTurnOrdinal: 2,
+      });
+      yield* harness.until(() =>
+        harness.events.some((event) => event.type === "prompt_suggestion.updated"),
+      );
+      assert.deepEqual(
+        harness.events.flatMap((event) =>
+          event.type === "prompt_suggestion.updated" ? [[event.runId, event.text]] : [],
+        ),
+        [[RunId.make("after-compact-run"), "add tests for subtract"]],
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   it.effect.each([
     { itemType: "contextCompaction", outcome: "failed" },
     { itemType: "contextCompaction", outcome: "interrupted" },

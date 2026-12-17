@@ -2823,7 +2823,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
         // Best effort: older Codex lacks thread/sample, and a sample fails once the user sends again.
-        // Delegated threads share this session but have no one typing, so they never sample.
+        // Delegated threads share this session but have no one typing, so they never sample. A
+        // compaction turn keeps the suggestion of the turn before it.
         const samplePromptSuggestion = Effect.fn("CodexAdapterV2.samplePromptSuggestion")(
           function* (
             context: ActiveCodexTurnContext,
@@ -2832,6 +2833,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ) {
             if (
               isDelegatedAppThread(context.input.appThread) ||
+              parseCompactCommand(context.input.message) !== null ||
               ProcessKeeper.isKeptIdleTurnId(nativeTurnId) ||
               !(yield* promptSuggestionsEnabled)
             ) {

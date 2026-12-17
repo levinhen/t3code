@@ -12451,6 +12451,104 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
+  it.effect("offers no suggestion for a /compact turn, keeping the turn before it", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarnessWithOptions({ promptSuggestions: true });
+      const now = yield* DateTime.now;
+      const suggest = (uuid: string, suggestion: string) =>
+        harness.offerAndWait(
+          claudeSdkFrame({
+            type: "prompt_suggestion",
+            suggestion,
+            uuid,
+            session_id: WAKE_NATIVE_SESSION,
+          }),
+        );
+      const turn = makeClaudeTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now,
+        attemptId: RunAttemptId.make("attempt-suggestion-before-compact"),
+        text: "Add a subtract function.",
+        attachments: [],
+      });
+      yield* harness.runtime.startTurn(turn);
+      yield* harness.offerAndWait(
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000695", result: "Done." }),
+      );
+      yield* Queue.take(harness.terminalReceipts);
+      yield* suggest("00000000-0000-4000-8000-000000000696", "add tests for subtract");
+
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now,
+          attemptId: RunAttemptId.make("attempt-suggestion-compact"),
+          text: "/compact",
+          attachments: [],
+          providerTurnOrdinal: 2,
+          nativeThreadHasTurns: true,
+        }),
+      );
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          ...makeResultFrame({
+            uuid: "00000000-0000-4000-8000-000000000697",
+            result: "",
+            numTurns: 0,
+            terminalReason: null,
+          }),
+          local_command: "compact",
+        }),
+      );
+      yield* Queue.take(harness.terminalReceipts);
+      yield* suggest("00000000-0000-4000-8000-000000000698", "run the tests");
+
+      // Events arrive in order, so the next turn's suggestion is the barrier.
+      const next = makeClaudeTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now,
+        attemptId: RunAttemptId.make("attempt-suggestion-after-compact"),
+        text: "Ship it.",
+        attachments: [],
+        providerTurnOrdinal: 3,
+        nativeThreadHasTurns: true,
+      });
+      yield* harness.runtime.startTurn(next);
+      yield* harness.offerAndWait(
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000699", result: "Shipped." }),
+      );
+      yield* Queue.take(harness.terminalReceipts);
+      yield* suggest("00000000-0000-4000-8000-00000000069a", "open the release notes");
+      yield* harness.until(() =>
+        harness.events.some(
+          (event) =>
+            event.type === "prompt_suggestion.updated" && event.text === "open the release notes",
+        ),
+      );
+      assert.deepEqual(
+        harness.events.flatMap((event) =>
+          event.type === "prompt_suggestion.updated" ? [[event.runId, event.text]] : [],
+        ),
+        [
+          [turn.runId, "add tests for subtract"],
+          [next.runId, "open the release notes"],
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   it.effect("merges cumulative stream usage into the message_start counts", () =>
     Effect.gen(function* () {
       const harness = yield* makeWakeHarnessWithOptions({
