@@ -82,6 +82,35 @@ describe("makeAcpHandoffShim", () => {
     ]);
   });
 
+  it("repeats the agent's commands to each successor, since the agent announces them once", () => {
+    const shim = runningTurn();
+    const commands = line({
+      method: "session/update",
+      params: {
+        sessionId: "s1",
+        update: {
+          sessionUpdate: "available_commands_update",
+          availableCommands: [{ name: "compact", description: "Compact the context" }],
+        },
+      },
+    });
+    expect(shim.fromAgent(commands).toClient).toEqual([commands]);
+    const resumeFrom = (previous: AcpHandoffShim) => {
+      const next = makeAcpHandoffShim(JSON.parse(JSON.stringify(previous.snapshot())));
+      next.fromClient(line({ id: 1, method: "initialize", params: {} }));
+      const resumed = next.fromClient(
+        line({ id: 2, method: "session/resume", params: { sessionId: "s1" } }),
+      );
+      expect(resumed.toAgent).toEqual([]);
+      expect(parsed(resumed.toClient)).toEqual([
+        { jsonrpc: "2.0", id: 2, result: { modes: { currentModeId: "code", availableModes: [] } } },
+        JSON.parse(commands),
+      ]);
+      return next;
+    };
+    resumeFrom(resumeFrom(shim));
+  });
+
   it("answers the continuation at once when the turn ended during the swap", () => {
     const next = adopt(runningTurn());
     expect(next.fromAgent(update("last")).toClient).toEqual([]);
