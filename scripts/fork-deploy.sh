@@ -17,6 +17,19 @@ app_name="T3 Code (Fork)"
 
 app_file_field() { sed -n "s/.*\"$1\":\"\{0,1\}\([^\",}]*\).*/\1/p" "$deploy_dir/app.json" 2>/dev/null || true; }
 
+installed_commit() {
+  /usr/libexec/PlistBuddy -c "Print :T3ForkCommit" "/Applications/${app_name}.app/Contents/Info.plist" \
+    2>/dev/null || true
+}
+
+installed_contains() {
+  # $1 commit. A build with uncommitted edits never counts.
+  local installed
+  installed="$(installed_commit)"
+  case "$installed" in "" | *-dirty) return 1 ;; esac
+  git -C "$repo" merge-base --is-ancestor "$1" "$installed" 2>/dev/null
+}
+
 take_lock() {
   mkdir -p -m 700 "$deploy_dir"
   if ! shlock -f "$lock" -p $$; then
@@ -62,7 +75,7 @@ prepare_worktree() {
 
 # Asks the running app to build and install $1. Returns 1 when the app does not take the request.
 deploy_through_app() {
-  local pid id request result status message
+  local pid id request result status message app gone=0 contained=""
   pid="$(app_file_field pid)"
   [ "$(app_file_field protocol)" -ge 3 ] 2>/dev/null && kill -0 "$pid" 2>/dev/null || return 1
   id="$(date +%Y%m%d%H%M%S)-$$"
@@ -82,16 +95,38 @@ deploy_through_app() {
   result="$deploy_dir/result-$id"
   for _ in $(seq 3600); do
     [ -e "$result" ] && break
+    # An app that quits (another deploy's restart, the user) drops the request with its build. A
+    # restart that installs this commit reports through the reopened app, so check the bundle first.
+    if ! kill -0 "$pid" 2>/dev/null; then
+      if installed_contains "$1"; then
+        contained=1
+        break
+      fi
+      app="$(app_file_field pid)"
+      if [ "$app" != "$pid" ] && kill -0 "$app" 2>/dev/null; then
+        echo "$app_name restarted before it built $1; asking again."
+        deploy_through_app "$1"
+        return
+      fi
+      gone=$((gone + 1))
+      if [ "$gone" -ge 300 ]; then
+        echo "$app_name quit before it built $1; building here instead."
+        return 1
+      fi
+    fi
     sleep 1
   done
-  if [ ! -e "$result" ]; then
+  if [ -n "$contained" ]; then
+    echo "The installed build ($(installed_commit)) already contains $1."
+  elif [ -e "$result" ]; then
+    read -r status message <"$result"
+    rm -f "$result"
+    echo "$message"
+    [ "$status" = ok ] || exit 1
+  else
     echo "No deploy result after an hour; see $HOME/.t3/userdata/logs/fork-deploy.log." >&2
     exit 1
   fi
-  read -r status message <"$result"
-  rm -f "$result"
-  echo "$message"
-  [ "$status" = ok ] || exit 1
   # A warm install keeps the app's process; a restart brings a new one, which rewrites app.json.
   for _ in $(seq 240); do
     if kill -0 "$(app_file_field pid)" 2>/dev/null; then
@@ -114,18 +149,11 @@ if [ "${1:-}" = build ]; then
 fi
 
 commit="$(git -C "$repo" rev-parse --verify "${1:-HEAD}^{commit}")"
-installed="$(/usr/libexec/PlistBuddy -c "Print :T3ForkCommit" \
-  "/Applications/${app_name}.app/Contents/Info.plist" 2>/dev/null || true)"
-case "$installed" in
-  "" | *-dirty) ;;
-  *)
-    if git -C "$repo" merge-base --is-ancestor "$commit" "$installed" 2>/dev/null; then
-      echo "The installed build ($installed) already contains $commit."
-      push_deployed "$commit"
-      exit 0
-    fi
-    ;;
-esac
+if installed_contains "$commit"; then
+  echo "The installed build ($(installed_commit)) already contains $commit."
+  push_deployed "$commit"
+  exit 0
+fi
 
 mkdir -p -m 700 "$deploy_dir"
 deploy_through_app "$commit" || true
