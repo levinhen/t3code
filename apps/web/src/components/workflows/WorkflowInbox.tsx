@@ -64,6 +64,7 @@ import {
   WorkflowReferencePanel,
 } from "./WorkflowReferences";
 import WorkflowThreadPane from "./WorkflowThreadPane";
+import { useWorkflowListWidth } from "./forkWorkflowListWidth";
 import {
   RelativeLabel,
   WorkflowChip,
@@ -240,6 +241,7 @@ export function WorkflowInbox({
 }) {
   const gt = useGT();
   const wide = useMediaQuery("md");
+  const listWidth = useWorkflowListWidth(wide);
   const live = useEnvironmentQuery(serverEnvironment.workflowsLive({ environmentId, input: {} }));
   const canAnswer = useAtomValue(
     serverEnvironment.answerWorkflowQuestion.permissionAtom(environmentId),
@@ -1124,8 +1126,11 @@ export function WorkflowInbox({
           aria-label={allRuns ? gt`Workflow runs` : gt`Questions waiting on you`}
           // An attribute, not a class: focus returns to the list once it is no longer hidden.
           hidden={listHidden}
-          className="flex min-h-0 w-full flex-col border-r md:w-[42%] md:max-w-[620px] md:min-w-[340px]"
+          ref={listWidth.ref}
+          style={listWidth.style}
+          className="relative flex min-h-0 w-full flex-col border-r"
         >
+          {listWidth.handle}
           <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5">
             <div className="relative min-w-36 flex-1">
               <Input
