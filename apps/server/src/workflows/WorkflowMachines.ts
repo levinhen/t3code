@@ -22,6 +22,15 @@ const STATE_KINDS: Readonly<Record<string, WorkflowMachineStateKind>> = {
   wait: "wait",
   invoke: "invoke",
 };
+/** Where each state's options are among its call's arguments, which may carry a `label`. */
+const OPTIONS_AT: Readonly<Record<string, number>> = {
+  step: 1,
+  agent: 1,
+  ask: 1,
+  sleep: 2,
+  wait: 1,
+  invoke: 3,
+};
 type Api = WorkflowMachineStateKind | "workflow" | "stop" | "skip" | "within";
 const API_NAMES: ReadonlyArray<string> = [
   ...Object.keys(STATE_KINDS),
@@ -250,6 +259,20 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
     return { name: text(node), match: null };
   };
 
+  const labelIn = (options: Babel.Node | undefined): string | undefined => {
+    if (options?.type !== "ObjectExpression") return undefined;
+    const value = options.properties.find(
+      (property): property is Babel.ObjectProperty =>
+        property.type === "ObjectProperty" &&
+        !property.computed &&
+        ((property.key.type === "Identifier" && property.key.name === "label") ||
+          (property.key.type === "StringLiteral" && property.key.value === "label")),
+    )?.value;
+    if (value === undefined) return undefined;
+    const label = named(value).name.trim();
+    return label === "" ? undefined : label;
+  };
+
   const workflowNameOf = (node: Babel.Node | undefined): string | undefined => {
     if (node?.type === "Identifier") return workflowBindings.get(node.name);
     if (
@@ -316,11 +339,13 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
     const kind = apiOf(node.callee);
     if (kind !== undefined && kind in STATE_KINDS) {
       const child = kind === "invoke" ? workflowNameOf(node.arguments[1]) : undefined;
+      const label = labelIn(node.arguments[OPTIONS_AT[kind]!]);
       return [
         {
           type: "state",
           kind: kind as WorkflowMachineStateKind,
           ...named(node.arguments[0]),
+          ...(label === undefined ? {} : { label }),
           line: lineOf(node),
           ...(child === undefined ? {} : { child }),
         },

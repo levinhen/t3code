@@ -151,6 +151,7 @@ Call these directly in the workflow body with `yield*`. Every named primitive st
 - **`Option` results:** `wait`, `ask` and `pullRequests.wait` always give an `Option`, with or without a `timeout`. Check `Option.isNone(result)` first, then read `result.value`. Never put the `Option` itself into a string or a return value.
 - **Concurrency:** Run steps or agents in parallel with `Effect.all([agent("a", …), agent("b", …)], { concurrency: 2 })`.
 - **Strict options:** Every call refuses an option it does not take, naming the ones it does, since workflow files are not type-checked. So does `every` under a minute and a `daily` time it cannot read.
+- **Labels:** `step`, `step.try`, `agent`, `agent.try`, `ask`, `wait` and `invoke` take `label: "…"` among their options, and `sleep` as a third argument (`sleep(name, duration, { label })`): a few words the Workflows page's diagram shows the state as, above its step name. The run never reads it, so adding or changing one needs no version bump.
 
 ## Agents (`agent` and `agent.try`)
 

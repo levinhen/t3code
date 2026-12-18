@@ -68,6 +68,32 @@ const watch = workflow("watch", { version: 1, payload: Schema.Struct({}) }, Effe
     expect(end).toMatchObject({ type: "end", outcome: "stop", detail: "gave up" });
   });
 
+  it("reads each state's label from its options, wherever its call takes them", () => {
+    const [read] = machine(`
+const CHECK = "查询状态";
+workflow("labelled", { version: 1, payload: Schema.Struct({}) }, Effect.fn(function* () {
+  for (let i = 1; i <= 3; i++) {
+    yield* step.try(\`poll-\${i}\`, { label: CHECK, returns: Schema.String }, Effect.succeed("x"));
+    yield* sleep(\`wait-\${i}\`, "1 minute", { label: \`第 \${i} 次等待\` });
+  }
+  yield* agent("fix", { brief: "fix it", "label": "修复" });
+  yield* ask("ship", { title: "Ship?", choices: ["Yes"], label: "  " });
+  yield* invoke("child", other, {}, { key: "k", label: "盯门禁" });
+  yield* step("plain", { returns: Schema.String }, Effect.succeed("x"));
+}));`);
+    const [loop, ...rest] = read!.body;
+    expect(loop?.type === "loop" ? loop.body : []).toMatchObject([
+      { name: "poll-{i}", label: "查询状态" },
+      { name: "wait-{i}", label: "第 {i} 次等待" },
+    ]);
+    expect(rest.map((state) => (state.type === "state" ? state.label : state.type))).toEqual([
+      "修复",
+      undefined,
+      "盯门禁",
+      undefined,
+    ]);
+  });
+
   it("names the workflow an invoke starts, behind its folder", () => {
     const machines = machine(
       `

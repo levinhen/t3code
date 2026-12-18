@@ -33,6 +33,8 @@ export interface WorkflowMachineState {
   readonly name: string;
   /** The step names it runs as, `*` standing for what a template fills in; null when unknown. */
   readonly match: string | null;
+  /** The call's `label` option, as written: what a person reads the state as. */
+  readonly label?: string;
   readonly line: number;
   /** For `invoke`, the workflow it starts, when the file says which. */
   readonly child?: string;
@@ -89,6 +91,7 @@ export const WorkflowMachineNode: Schema.Codec<WorkflowMachineNode> = Schema.Uni
     kind: WorkflowMachineStateKind,
     name: Schema.String,
     match: Schema.NullOr(Schema.String),
+    label: Schema.optionalKey(Schema.String),
     line: Schema.Number,
     child: Schema.optionalKey(Schema.String),
   }),

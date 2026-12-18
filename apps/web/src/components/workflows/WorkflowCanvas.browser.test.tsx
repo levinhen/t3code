@@ -18,6 +18,7 @@ const fixState: WorkflowMachineState = {
   kind: "agent",
   name: "fix",
   match: "fix",
+  label: "Repair it",
   line: 5,
 };
 const machine: WorkflowMachine = {
@@ -41,7 +42,7 @@ const machine: WorkflowMachine = {
   ],
 };
 
-it("draws a workflow's states as nodes that show their line in the file", async () => {
+it("draws a workflow's states as nodes, by their label if they have one, that show their line in the file", async () => {
   const onLine = vi.fn();
   await using screen = await render(<WorkflowCanvas machine={machine} onLine={onLine} />);
 
@@ -49,7 +50,8 @@ it("draws a workflow's states as nodes that show their line in the file", async 
   await expect.element(states.getByRole("button", { name: /^fetch / })).toBeVisible();
   await expect.element(states.getByText("!changed")).toBeVisible();
 
-  await states.getByRole("button", { name: /^fix / }).click();
+  await expect.element(states.getByText("Repair it")).toBeVisible();
+  await states.getByRole("button", { name: /^Repair it · fix / }).click();
   expect(onLine).toHaveBeenLastCalledWith(5);
   await states.getByRole("button", { name: /Condition/ }).click();
   expect(onLine).toHaveBeenLastCalledWith(4);
@@ -63,8 +65,8 @@ it("in a run, only the states that ran can be picked", async () => {
   );
 
   const states = screen.getByRole("group", { name: "States of nightly" });
-  await expect.element(states.getByText("fix")).toBeVisible();
-  expect(states.getByRole("button", { name: /^fix / }).elements()).toHaveLength(0);
+  await expect.element(states.getByText("Repair it")).toBeVisible();
+  expect(states.getByRole("button", { name: /^Repair it / }).elements()).toHaveLength(0);
 
   await states.getByRole("button", { name: /^fetch / }).click();
   expect(onState).toHaveBeenCalledWith(fetchState, ran);

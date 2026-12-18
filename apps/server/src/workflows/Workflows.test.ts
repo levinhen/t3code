@@ -200,7 +200,7 @@ const definitions = (
                 ),
               ),
             ),
-            ask("sure", { title: "Sure?", choices: ["Yes", "No"] }),
+            ask("sure", { label: "Confirm", title: "Sure?", choices: ["Yes", "No"] }),
           ],
           { concurrency: 2 },
         ),
@@ -217,15 +217,21 @@ const definitions = (
       (payload) =>
         Effect.gen(function* () {
           yield* title(`review of ${payload.change}`);
-          yield* sleep("settle", "1 millis");
+          // Every call a workflow's picture reads a label from takes one, and runs the same.
+          yield* sleep("settle", "1 millis", { label: "Settle" });
           const [a, b] = yield* Effect.all(
             [
-              step("check/a", { returns: Schema.Number, ...once }, count("check/a")),
+              step(
+                "check/a",
+                { label: "Check A", returns: Schema.Number, ...once },
+                count("check/a"),
+              ),
               step("check/b", { returns: Schema.Number, ...once }, count("check/b")),
             ],
             { concurrency: 2 },
           );
           const verdict = yield* wait("verdict", {
+            label: "Verdict",
             returns: Schema.Struct({ merge: Schema.Boolean }),
             channel: payload.change,
             ...(payload.timeout === undefined ? {} : { timeout: "0 millis" }),
@@ -319,7 +325,7 @@ const family = [
       returns: Schema.String,
     },
     (payload) =>
-      Effect.map(invoke("kid", kid, payload), (ended) =>
+      Effect.map(invoke("kid", kid, payload, { label: "Kid" }), (ended) =>
         ended.outcome === "completed" ? ended.value : `${ended.outcome}: ${ended.reason}`,
       ),
   ),
@@ -354,7 +360,7 @@ const family = [
     Effect.map(
       Effect.all(
         [
-          agent("left", { brief: "Left.", project: "p1" }),
+          agent("left", { label: "Left", brief: "Left.", project: "p1" }),
           agent("right", { brief: "Right.", project: "p1", timeout: "1 minute" }),
         ],
         { concurrency: 2 },

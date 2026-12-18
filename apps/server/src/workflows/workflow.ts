@@ -248,11 +248,21 @@ export interface StepRetry {
   readonly times: number;
   readonly schedule?: Schedule.Schedule<unknown, unknown>;
 }
+/** What the workflow's picture shows a step as; the run does not read it. */
+interface Labelled {
+  readonly label?: string;
+}
+
+interface StepOptions<A, I> extends Labelled {
+  readonly returns: Schema.Codec<A, I>;
+  readonly retry?: StepRetry;
+}
+
 // Once, unless asked: a step that posts or merges must not do it again after a lost reply.
 const DEFAULT_RETRY: StepRetry = { times: 0 };
 
 const checkStepOptions = (what: string, options: { readonly retry?: StepRetry | undefined }) => {
-  checkOptions(what, options, ["returns", "retry"]);
+  checkOptions(what, options, ["label", "returns", "retry"]);
   checkOptions(`${what}'s retry`, options?.retry, ["times", "schedule"]);
 };
 
@@ -277,7 +287,7 @@ const attemptOf = <A, I>(returns: Schema.Codec<A, I>) =>
 export const step = Object.assign(
   <A, I, E>(
     name: string,
-    options: { readonly returns: Schema.Codec<A, I>; readonly retry?: StepRetry },
+    options: StepOptions<A, I>,
     code: Effect.Effect<A, E, InStep>,
   ): Effect.Effect<A, never, InRun> => {
     checkStepOptions(`step("${name}")`, options);
@@ -287,7 +297,7 @@ export const step = Object.assign(
     /** As `step`, but a failure left after the retries comes back as `failed` with the reason. */
     try: <A, I, E>(
       name: string,
-      options: { readonly returns: Schema.Codec<A, I>; readonly retry?: StepRetry },
+      options: StepOptions<A, I>,
       code: Effect.Effect<A, E, InStep>,
     ): Effect.Effect<StepAttempt<A>, never, InRun> => {
       checkStepOptions(`step.try("${name}")`, options);
@@ -376,7 +386,9 @@ const stepAs = <A, I, X, E>(
 export const sleep = Effect.fn("workflow.sleep")(function* (
   name: string,
   duration: Duration.Input,
+  options?: Labelled,
 ): Effect.fn.Return<void, never, InRun> {
+  checkOptions(`sleep("${name}")`, options, ["label"]);
   const length = durationOf(`sleep("${name}")`, duration);
   if (!Duration.isFinite(length)) {
     throw new Error(
@@ -681,13 +693,13 @@ const waitClaimed = Effect.fnUntraced(function* <A, I>(
  */
 export const wait = <A, I>(
   name: string,
-  options: {
+  options: Labelled & {
     readonly returns: Schema.Codec<A, I>;
     readonly timeout?: Duration.Input;
     readonly channel?: string;
   },
 ): Effect.Effect<Option.Option<A>, never, InRun> => {
-  checkOptions(`wait("${name}")`, options, ["returns", "timeout", "channel"]);
+  checkOptions(`wait("${name}")`, options, ["label", "returns", "timeout", "channel"]);
   return Effect.orDie(waitAs("wait", name, options));
 };
 
@@ -924,7 +936,7 @@ export const invoke = <P, A>(
   name: string,
   workflow: WorkflowDefinition<P, A>,
   payload: P,
-  options?: { readonly key?: string },
+  options?: Labelled & { readonly key?: string },
 ): Effect.Effect<
   | { readonly outcome: "completed"; readonly value: A }
   | { readonly outcome: "stopped" | "skipped" | "cancelled"; readonly reason: string },
@@ -939,7 +951,7 @@ export const invoke = <P, A>(
       ),
     );
   }
-  checkOptions(`invoke("${name}")`, options, ["key"]);
+  checkOptions(`invoke("${name}")`, options, ["label", "key"]);
   return Effect.orDie(invokeAs(name, workflow, payload, options));
 };
 

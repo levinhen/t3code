@@ -467,7 +467,12 @@ function StateNode({ data }: NodeProps<FlowNode>) {
   const kind =
     state.child === undefined ? kindWord(state.kind) : `${kindWord(state.kind)}: ${state.child}`;
   const mark = data.tone === null || data.tone === "unvisited" ? null : TONE_MARK[data.tone];
-  const label = [state.name, kind, data.count > 1 ? gt`ran ${{ count: data.count }} times` : null]
+  const label = [
+    state.label ?? null,
+    state.name,
+    kind,
+    data.count > 1 ? gt`ran ${{ count: data.count }} times` : null,
+  ]
     .filter((part) => part !== null)
     .join(" · ");
   return (
@@ -487,10 +492,22 @@ function StateNode({ data }: NodeProps<FlowNode>) {
           <Icon aria-hidden className="size-4" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-3xs leading-3 tracking-wide text-muted-foreground uppercase">
-            {kind}
-          </span>
-          <span className="truncate font-mono text-xs leading-4 font-medium">{state.name}</span>
+          {state.label === undefined ? (
+            <>
+              <span className="truncate text-3xs leading-3 tracking-wide text-muted-foreground uppercase">
+                {kind}
+              </span>
+              <span className="truncate font-mono text-xs leading-4 font-medium">{state.name}</span>
+            </>
+          ) : (
+            <>
+              <span className="flex min-w-0 items-baseline gap-1 text-3xs leading-3 text-muted-foreground">
+                <span className="shrink-0 tracking-wide uppercase">{kindWord(state.kind)}</span>
+                <span className="min-w-0 truncate font-mono">{state.name}</span>
+              </span>
+              <span className="truncate text-xs leading-4 font-medium">{state.label}</span>
+            </>
+          )}
         </span>
         {mark === null ? null : (
           <mark.icon aria-hidden className={cn("size-3.5 shrink-0", mark.className)} />

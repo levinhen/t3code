@@ -40,6 +40,8 @@ export interface AgentThread {
 const CORRECTIONS = 2;
 
 export interface AgentOptions<A, I> extends AgentLaunch {
+  /** What the workflow's picture shows the step as; the run does not read it. */
+  readonly label?: string;
   readonly brief: string;
   /** The new thread's title. `<workflow>: <step>` by default. */
   readonly title?: string;
@@ -69,6 +71,7 @@ type Attempt<A> =
   | { readonly outcome: "failed"; readonly reason: string; readonly thread?: AgentThread };
 
 const AGENT_OPTIONS = [
+  "label",
   "brief",
   "returns",
   "model",
@@ -540,7 +543,7 @@ export type AskAnswer<Choice extends string> = {
   readonly answeredAt?: string;
 };
 
-const ASK_OPTIONS = ["title", "choices", "kind", "data", "links", "timeout"];
+const ASK_OPTIONS = ["label", "title", "choices", "kind", "data", "links", "timeout"];
 const ASK_CHOICE_OPTIONS = ["value", "description", "requireReason"];
 const ASK_LINK_OPTIONS = ["label", "url"];
 
@@ -596,6 +599,7 @@ const readLink = (name: string, link: unknown): AskLink => {
 export const ask = <const Choices extends ReadonlyArray<string | AskChoice>>(
   name: string,
   options: {
+    readonly label?: string;
     readonly title: string;
     readonly choices: Choices;
     readonly kind?: string;
