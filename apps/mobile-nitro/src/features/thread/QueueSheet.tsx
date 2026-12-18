@@ -275,9 +275,9 @@ function ThreadQueue(props: { readonly target: QueueTarget }) {
                       environmentId={target.environmentId}
                       scheduledTaskId={presentation?.scheduledTaskId}
                     />
-                  ) : attribution === "t3code" ? (
+                  ) : attribution === "t3code" || presentation?.agentLabel !== undefined ? (
                     <Text fontSize={11} fontWeight="medium" color={theme.muted}>
-                      {m(msg("Sent by T3 Code"))}
+                      {m(presentation?.agentLabel ?? msg("Sent by T3 Code"))}
                     </Text>
                   ) : null}
                   <Text

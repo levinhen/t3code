@@ -37,6 +37,7 @@ export const IDLE_COMPACTION_TITLES = {
 
 const LEGACY_AUTOMATION_PREFIX = /^\[Triggered by schedule task: [^\r\n]+\]\r?\n\r?\n/;
 const LEGACY_AUTOMATION_MESSAGE_ID = /^scheduled-task-message:(.+):\d+:(?:scheduled|manual)$/;
+const WORKTREE_CONTINUATION_MESSAGE_ID = /^message:mcp:[^:]+:worktree-continuation:[^:]+$/;
 
 /** A recording shown as a player already has a visible attachment. Hide its inline file reference. */
 export function withoutVoiceReferences(
@@ -146,6 +147,7 @@ export function resolveUserMessagePresentation(message: {
 }): {
   readonly text: string;
   readonly attribution: "automation" | "agent" | "t3code" | "guest" | null;
+  readonly agentLabel?: string;
   readonly scheduledTaskId: ScheduledTaskId | undefined;
   /** Set when `attribution` is "guest". */
   readonly guestName?: string;
@@ -168,6 +170,18 @@ export function resolveUserMessagePresentation(message: {
       text: message.text,
       attribution: "automation",
       scheduledTaskId: message.scheduledTaskId,
+    };
+  }
+  if (
+    message.createdBy === "agent" &&
+    message.creationSource === "mcp" &&
+    WORKTREE_CONTINUATION_MESSAGE_ID.test(message.id ?? "")
+  ) {
+    return {
+      text: message.text,
+      attribution: "agent",
+      agentLabel: msg("Handoff"),
+      scheduledTaskId: undefined,
     };
   }
   const legacyPrefix = LEGACY_AUTOMATION_PREFIX.exec(message.text);

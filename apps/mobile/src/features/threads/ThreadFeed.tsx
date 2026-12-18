@@ -1852,8 +1852,7 @@ const selectShellTitle = (shell: { readonly title: string } | null) =>
 function AgentMessageFoldHeader(props: {
   readonly environmentId: EnvironmentId;
   readonly senderThreadId?: ThreadId;
-  /** A linked environment's sender title, for when this client cannot reach it. */
-  readonly senderTitle?: string;
+  readonly senderTitle: string | undefined;
   readonly summary: string;
   readonly expanded: boolean;
   readonly onToggle: () => void;
@@ -3008,7 +3007,7 @@ function renderFeedEntry(
                 <AgentMessageFoldHeader
                   environmentId={senderRef?.environmentId ?? props.environmentId}
                   senderThreadId={senderRef?.threadId}
-                  {...(message.linkedSender ? { senderTitle: message.linkedSender.title } : {})}
+                  senderTitle={message.linkedSender?.title ?? m(presentation.agentLabel)}
                   summary={composerFileLinksToPlainText(
                     replaceComposerContextReferences(renderedText, (ref) => ref.label)
                       .split(/\r?\n/)

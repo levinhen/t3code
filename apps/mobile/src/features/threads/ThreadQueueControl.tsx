@@ -91,7 +91,10 @@ function QueuedRunSender(props: {
   readonly message: QueuedRunMessage;
 }) {
   const gt = useGT();
-  const { attribution, scheduledTaskId } = resolveUserMessagePresentation(props.message);
+  const m = useMessages();
+  const { attribution, scheduledTaskId, agentLabel } = resolveUserMessagePresentation(
+    props.message,
+  );
   const senderThreadId = attribution === "agent" ? props.message.senderThreadId : undefined;
   // A linked environment's agent sent it from a thread there.
   const linkedSender = attribution === "agent" ? props.message.linkedSender : undefined;
@@ -113,7 +116,8 @@ function QueuedRunSender(props: {
       : attribution === "agent"
         ? {
             icon: "bubble.left.and.bubble.right" as const,
-            label: senderShell?.title.trim() || linkedSender?.title.trim() || gt`Agent`,
+            label:
+              senderShell?.title.trim() || linkedSender?.title.trim() || m(agentLabel) || gt`Agent`,
           }
         : attribution === "t3code"
           ? { icon: null, label: gt`Sent by T3 Code` }
