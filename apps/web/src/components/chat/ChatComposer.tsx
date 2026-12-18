@@ -3019,6 +3019,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             filledIndex={filledNextStep}
             tabIndex={tabStepIndex(offeredNextSteps, composerSendState.trimmedPrompt)}
             environmentId={environmentId}
+            threadId={activeThreadId}
             projectId={activeProjectId}
             taskGroupId={activeTaskGroupId}
             onSend={(prompt) => {

@@ -6,6 +6,7 @@ import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-r
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 
 import {
+  scopedProjectKey,
   scopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
@@ -75,6 +76,7 @@ import {
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
+  ListPlusIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
   PaletteIcon,
@@ -1944,6 +1946,20 @@ function OpenCommandPaletteDialog(props: {
     icon: <SquareKanbanIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/status" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:backlog-add",
+    searchTerms: ["to start", "later", "backlog", "todo", "remember", "save", "capture"],
+    title: gt`Add to To start`,
+    icon: <ListPlusIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({
+        to: "/status",
+        search: { add: contextualProjectRef ? scopedProjectKey(contextualProjectRef) : "" },
+      });
     },
   });
 

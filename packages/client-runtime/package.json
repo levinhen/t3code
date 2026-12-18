@@ -494,6 +494,10 @@
       "types": "./src/state/statusBoard.ts",
       "default": "./src/state/statusBoard.ts"
     },
+    "./state/backlog": {
+      "types": "./src/state/backlog.ts",
+      "default": "./src/state/backlog.ts"
+    },
     "./state/thread-inbox": {
       "types": "./src/state/threadInbox.ts",
       "default": "./src/state/threadInbox.ts"

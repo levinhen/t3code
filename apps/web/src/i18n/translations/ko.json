@@ -10067,6 +10067,7 @@
   "c239ef746faef305": "다른 앱에서 T3 Code 사용(MCP)",
   "c4a57796810f295b": "워크플로 열기",
   "89c5937d397f44de": "Open status",
+  "d22b5cbb5ddb5949": "Add to To start",
   "cb786d50180baabf": "사용량 열기",
   "43bf8f748f083289": "다음 작업 영역으로 포커스 이동",
   "b67bb846c01caafa": "이전 작업 영역으로 포커스 이동",
@@ -15629,6 +15630,8 @@
   "893bb44a7b9c9094": "새로 고침",
   "9c1ae7fa9c9b2d0d": "이전 단계는 표시되지 않습니다.",
   "19074843c7d134dc": "아직 기록이 없습니다.",
+  "d4e0dfecb06af11b": "Saved to To start",
+  "559b9c2584333c37": "View",
   "00a269537268119c": "Suggested next steps",
   "aeb981d8559be27f": "Next step",
   "fb2d5977fa6e2ee3": "Next steps",
@@ -15653,6 +15656,12 @@
   ],
   "f1c20abd434d6dcd": [
     "Edit before sending: ",
+    [
+      "prompt"
+    ]
+  ],
+  "ec31b81b582edb83": [
+    "Save to To start: ",
     [
       "prompt"
     ]
@@ -33407,10 +33416,25 @@
     "을(를) 다시 설치하세요."
   ],
   "9e415f0ae5ad30e1": "제공자 업데이트가 중단되었습니다",
+  "4afadde233fc4014": "Could not save to To start",
+  "e49e7e2145142ca2": "Could not remove from To start",
+  "fed8f00fae64b275": "Moved to a new thread",
+  "caccd1a36049b630": "To start",
+  "40a3fdca9db01464": "Removed from To start",
+  "02ff753118ef0b2e": "What to start later",
+  "26abe4bd18904aa6": "What to start later, as you'd ask an agent",
+  "75caf74f220a8d5c": "Pick a project",
+  "e6a5bc95a3a456dc": "Project not found",
+  "647091ff0876af5b": "Start in a new thread",
+  "571b56b0ee3b48a9": "Remove from To start",
+  "96fb06ab09c21d64": "Nothing saved for later. Agents add here when you ask them to.",
   "cafe19d928e8b874": "Needs you",
   "2ce9690a1c23a660": "In progress",
   "0ca9ff57aa5549fd": "Just finished",
-  "ec87aff3e9d74764": "Idle",
+  "8d7fa850485d5d12": "To continue",
+  "bc81c9a11179455e": "Ready to settle",
+  "b27b42499eb1d00c": "Continue with the next step",
+  "c2fad966e46bc240": "Save the next step to To start",
   "d7d74ac6a9f96f6a": "중지",
   "48d13bc9ce37be5e": "Thread actions",
   "0d2a85d48239cedd": "Unknown thread",
@@ -33502,8 +33526,8 @@
       }
     ]
   ],
-  "2475acdf5490c3f7": "Status",
   "9aed628787e44f64": "Nothing here",
+  "2475acdf5490c3f7": "Status",
   "aed147971ae54e39": "복사하지 못했습니다",
   "6f1987ad33d55517": [
     [

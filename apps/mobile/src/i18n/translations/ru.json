@@ -23090,8 +23090,15 @@
   "cafe19d928e8b874": "Needs you",
   "2ce9690a1c23a660": "In progress",
   "0ca9ff57aa5549fd": "Just finished",
-  "ec87aff3e9d74764": "Idle",
+  "8d7fa850485d5d12": "To continue",
+  "caccd1a36049b630": "To start",
+  "bc81c9a11179455e": "Ready to settle",
+  "d22b5cbb5ddb5949": "Add to To start",
+  "26abe4bd18904aa6": "What to start later, as you'd ask an agent",
+  "21827046383a713a": "Could not start",
+  "bd3eb121e41826a9": "Не удалось загрузить черновики.",
   "40f3538d17142585": "T3 Code, Status",
+  "3ed80ac3f4ac6ccc": "Nothing saved for later. Agents add here when you ask them to.",
   "6fae1d766af8e4fd": "Nothing here",
   "7df416fb397adae1": [
     [
@@ -23115,8 +23122,13 @@
       }
     ]
   ],
+  "b27b42499eb1d00c": "Continue with the next step",
+  "c2fad966e46bc240": "Save the next step to To start",
   "d7d74ac6a9f96f6a": "Stop",
   "c83302e59dd9c71f": "Settle",
+  "647091ff0876af5b": "Start in a new thread",
+  "571b56b0ee3b48a9": "Remove from To start",
+  "e6a5bc95a3a456dc": "Project not found",
   "0d2a85d48239cedd": "Unknown thread",
   "5b15cc4a666cd28c": [
     [
@@ -26062,7 +26074,6 @@
   ],
   "6e01e12de3f3f856": "Эта машина не может начинать треды без проекта.",
   "94a98eaedcb11fe4": "Сервер не смог его подготовить.",
-  "bd3eb121e41826a9": "Не удалось загрузить черновики.",
   "2fb50136186574af": "Сортировка",
   "ca910cc23088a216": "Не удалось загрузить обновление.",
   "2c04f3c4fc32a199": "Не удалось сохранить состояние ожидания.",

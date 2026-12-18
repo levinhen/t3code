@@ -4,6 +4,7 @@ import {
   type OrchestrationV2NextStep,
   ProjectId,
   TaskGroupId,
+  ThreadId,
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -18,10 +19,16 @@ vi.mock(import("~/hooks/useHandleNewThread"), async (original) => ({
   ...(await original()),
   useNewThreadHandler: () => newThread,
 }));
+const addToBacklog = vi.fn(async () => true);
+vi.mock(import("../status/StatusBacklog"), async (original) => ({
+  ...(await original()),
+  useBacklogActions: () => ({ add: addToBacklog, remove: vi.fn(), start: vi.fn() }),
+}));
 
 const environmentId = EnvironmentId.make("environment-next-steps");
 const projectId = ProjectId.make("project-next-steps");
 const taskGroupId = TaskGroupId.make("task-group-next-steps");
+const threadId = ThreadId.make("thread-next-steps");
 
 function Card(props: {
   readonly steps: ReadonlyArray<OrchestrationV2NextStep>;
@@ -38,6 +45,7 @@ function Card(props: {
       filledIndex={filledStepIndex(props.steps, draft)}
       tabIndex={tabStepIndex(props.steps, draft)}
       environmentId={environmentId}
+      threadId={threadId}
       projectId={projectId}
       taskGroupId={taskGroupId}
       onSend={props.onSend ?? vi.fn()}
@@ -87,6 +95,32 @@ it("dismisses from its close button", async () => {
 
   await page.getByRole("button", { name: "Dismiss suggested next steps" }).click();
   expect(onDismiss).toHaveBeenCalledOnce();
+});
+
+it("saves a step to To start, then closes the card", async () => {
+  addToBacklog.mockClear();
+  const onDismiss = vi.fn();
+  const onActivity = vi.fn();
+  await using _screen = await render(
+    <Card
+      steps={[
+        { prompt: "做吧", newThread: false },
+        { prompt: "下周把导出改成 CSV", newThread: true },
+      ]}
+      onDismiss={onDismiss}
+      onActivity={onActivity}
+    />,
+  );
+
+  await page.getByRole("button", { name: "Save to To start: 下周把导出改成 CSV" }).click();
+  await vi.waitFor(() => expect(onDismiss).toHaveBeenCalledOnce());
+  expect(addToBacklog).toHaveBeenCalledWith(environmentId, {
+    text: "下周把导出改成 CSV",
+    projectId,
+    taskGroupId,
+    sourceThreadId: threadId,
+  });
+  expect(onActivity.mock.calls).toEqual([["shown"], ["later", 1]]);
 });
 
 it("puts a step in the composer from its edit button or an Option-click", async () => {

@@ -1,3 +1,4 @@
+import type { EnvironmentId, NextStepOffer } from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
@@ -12,9 +13,16 @@ import {
 } from "./threadShell.ts";
 import { resolveThreadActivityTimestamp } from "./threadSort.ts";
 
-export type StatusColumn = "attention" | "working" | "done" | "idle";
+/** `continue` is an idle thread whose latest run left a next step open; `idle` has none. */
+export type StatusColumn = "attention" | "working" | "done" | "continue" | "idle";
 
-export const STATUS_COLUMNS: ReadonlyArray<StatusColumn> = ["attention", "working", "done", "idle"];
+export const STATUS_COLUMNS: ReadonlyArray<StatusColumn> = [
+  "attention",
+  "working",
+  "done",
+  "continue",
+  "idle",
+];
 
 export interface StatusThreadCard {
   readonly kind: "thread";
@@ -22,6 +30,8 @@ export interface StatusThreadCard {
   readonly thread: EnvironmentThreadShell;
   /** The thread it is nested under, for a sub that is alone in its column. */
   readonly parent: EnvironmentThreadShell | null;
+  /** The next step the thread's latest run offered and the user has not acted on. */
+  readonly nextStep: NextStepOffer | null;
 }
 
 /** A parent's subs that share a column. */
@@ -46,6 +56,22 @@ export function statusCardCount(card: StatusCard): number {
 
 const keyOf = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+
+/** Each environment's open next-step offers, by scoped thread key, for `buildStatusBoard`. */
+export function nextStepOffersByThread(
+  environments: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly offers: ReadonlyArray<NextStepOffer>;
+  }>,
+): ReadonlyMap<string, NextStepOffer> {
+  return new Map(
+    environments.flatMap(({ environmentId, offers }) =>
+      offers.map(
+        (offer) => [scopedThreadKey(scopeThreadRef(environmentId, offer.threadId)), offer] as const,
+      ),
+    ),
+  );
+}
 
 const ACTIVE_RUNTIME_STATUSES: ReadonlySet<string> = new Set([
   "preparing",
@@ -122,6 +148,8 @@ export function buildStatusBoard(input: {
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly idleSubagents: ReadonlyMap<string, IdleSubagentChildren>;
   readonly hiddenThreadKeys: ReadonlySet<string>;
+  /** Open next-step offers by scoped thread key; one counts only for the thread's latest run. */
+  readonly nextSteps: ReadonlyMap<string, NextStepOffer>;
   readonly now: string;
 }): StatusBoard {
   const movedCopies = movedThreadCopyKeys(input.threads);
@@ -181,6 +209,7 @@ export function buildStatusBoard(input: {
     attention: [],
     working: [],
     done: [],
+    continue: [],
     idle: [],
   };
   const buckets = new Map<
@@ -203,16 +232,23 @@ export function buildStatusBoard(input: {
     return bucket;
   };
 
+  const nextStepOf = (thread: EnvironmentThreadShell) => {
+    const offer = input.nextSteps.get(keyOf(thread));
+    return offer !== undefined && offer.runId === thread.latestRun?.runId ? offer : null;
+  };
+
   for (const listedThread of listed) {
     const key = keyOf(listedThread);
     const thread = representedRequests.has(key)
       ? { ...listedThread, pendingSubagentRequest: null }
       : listedThread;
-    const column = resolveStatusColumn(thread);
+    const nextStep = nextStepOf(thread);
+    const resolved = resolveStatusColumn(thread);
+    const column = resolved === "idle" && nextStep !== null ? "continue" : resolved;
     if (column !== "attention" && !unparked(key)) continue;
     const parentKey = parentOf.get(key);
     if (parentKey === undefined) {
-      columns[column].push({ kind: "thread", key, thread, parent: null });
+      columns[column].push({ kind: "thread", key, thread, parent: null, nextStep });
     } else {
       bucketFor(column, parentKey).threads.push(thread);
     }
@@ -233,7 +269,7 @@ export function buildStatusBoard(input: {
     const [only] = bucket.threads;
     columns[bucket.column].push(
       bucket.threads.length === 1 && bucket.unloadedCount === 0 && only !== undefined
-        ? { kind: "thread", key: keyOf(only), thread: only, parent }
+        ? { kind: "thread", key: keyOf(only), thread: only, parent, nextStep: nextStepOf(only) }
         : {
             kind: "subs",
             key,
