@@ -404,6 +404,38 @@ it.effect("coalesces automatic titles and keeps a manual rename made while the p
   }),
 );
 
+it.effect("names a group once and keeps the name when more threads join", () =>
+  Effect.gen(function* () {
+    const titles = ["CSV Export Cleanup", "Broader Pipeline Overhaul"];
+    let calls = 0;
+    const generate = vi.fn<TextGeneration.TextGeneration["Service"]["generateThreadTitle"]>(() =>
+      Effect.succeed({ title: titles[calls++] ?? "Unexpected Extra Name" }),
+    );
+    yield* Effect.gen(function* () {
+      yield* seedProject;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const groups = yield* TaskGroupService.TaskGroupService;
+      const titleService = yield* TaskGroupTitleService.TaskGroupTitleService;
+      const store = yield* TaskGroupStore.TaskGroupStore;
+      const firstId = ThreadId.make("first-member");
+      yield* orchestrator.dispatch(createThread(firstId));
+      const { taskGroup } = yield* groups.create({ threadIds: [firstId] });
+      yield* titleService.drain;
+      assert.equal(Option.getOrNull(yield* store.getShell(taskGroup.id))?.title, titles[0]);
+
+      yield* orchestrator.dispatch(createThread(ThreadId.make("second-member"), taskGroup.id));
+      yield* titleService.request(taskGroup.id);
+      yield* titleService.drain;
+      assert.equal(generate.mock.calls.length, 1);
+      assert.equal(Option.getOrNull(yield* store.getShell(taskGroup.id))?.title, titles[0]);
+
+      yield* groups.regenerateTitle({ taskGroupId: taskGroup.id });
+      yield* titleService.drain;
+      assert.equal(Option.getOrNull(yield* store.getShell(taskGroup.id))?.title, titles[1]);
+    }).pipe(Effect.provide(makeHarness(generate)));
+  }),
+);
+
 it.effect("defers opt-out groups until a member receives its first user message", () =>
   Effect.gen(function* () {
     const started = yield* Deferred.make<void>();

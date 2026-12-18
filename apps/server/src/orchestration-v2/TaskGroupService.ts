@@ -119,7 +119,7 @@ const make = Effect.gen(function* () {
           const now = DateTime.formatIso(yield* DateTime.now);
           const taskGroup: OrchestrationTaskGroupShell = {
             id: taskGroupId,
-            title: input.title ?? "New task group",
+            title: input.title ?? TaskGroupTitleService.TASK_GROUP_PLACEHOLDER_TITLE,
             hasCustomTitle: input.title !== undefined,
             color: input.color ?? "slate",
             pinnedAt: null,
