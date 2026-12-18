@@ -181,6 +181,10 @@ const createFixtureSource = Effect.fn("createMigrateDevDbFixtureSource")(functio
       yield* sql`INSERT INTO auth_sessions (session_id, subject, scopes, method, issued_at, expires_at)
         VALUES ('session-1', 'user', '[]', 'pairing', '2026-08-01', '2027-08-01')`;
       if (toMigrationInclusive === undefined) yield* insertPeerLink(sql);
+      // The live server's claim on its path; a seed must not carry it.
+      if (toMigrationInclusive === undefined) {
+        yield* sql`INSERT INTO fork_database_home (id, path) VALUES (1, '/live/userdata/statev2.sqlite')`;
+      }
     }),
   );
   return databasePath;
@@ -224,6 +228,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
             webhooks: number;
             transfers: number;
             links: number;
+            homes: number;
           }>`
             SELECT
               (SELECT COUNT(*) FROM auth_sessions) AS auth,
@@ -231,7 +236,8 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
               (SELECT COUNT(*) FROM scheduled_task_webhook_replay_keys) +
                 (SELECT COUNT(*) FROM scheduled_task_webhook_pending) AS webhooks,
               (SELECT COUNT(*) FROM orchestration_v2_projection_context_transfers) AS transfers,
-              (SELECT COUNT(*) FROM peer_environment_links) AS links`;
+              (SELECT COUNT(*) FROM peer_environment_links) AS links,
+              (SELECT COUNT(*) FROM fork_database_home) AS homes`;
           return { threads, events, sessions, pullRequest, project, leftovers };
         }),
       );
@@ -278,6 +284,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
         webhooks: 0,
         transfers: 0,
         links: 0,
+        homes: 0,
       });
     }),
   );

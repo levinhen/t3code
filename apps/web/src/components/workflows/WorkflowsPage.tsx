@@ -45,8 +45,6 @@ const COPY_PATH = "copy-path";
 
 // The editor brings the code view's highlighter with it, which the run list has no use for.
 const WorkflowDefinitionEditor = lazy(() => import("./WorkflowDefinitionEditor"));
-// The form brings a TypeScript parser with it.
-const WorkflowEditDialog = lazy(() => import("./WorkflowEditDialog"));
 
 export interface WorkflowsSearch extends WorkflowPaneState {
   readonly env?: string | undefined;
@@ -64,7 +62,7 @@ export interface WorkflowsSearch extends WorkflowPaneState {
   readonly view?: "queue";
   /** The picked question's run shows in place of the question. */
   readonly detail?: "run";
-  /** The workflow whose options are open in a form over the runs or workflows. */
+  /** The workflow whose options are open in a form under its card. */
   readonly edit?: string | undefined;
 }
 
@@ -183,11 +181,9 @@ export function WorkflowsPage() {
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once per visit to Workflows
   }, []);
-  // An open file or form stays open while its environment is away, so a draft in it is not lost.
+  // An open file stays open while its environment is away, so a draft in it is not lost.
   const fileEnvironmentId =
     environmentId ?? (search.file === undefined || turnedOff ? null : asked);
-  const editEnvironmentId =
-    editing || search.edit === undefined ? null : (environmentId ?? (turnedOff ? null : asked));
   const [fileActions, setFileActions] = useState<HTMLElement | null>(null);
   const definitions = useEnvironmentQuery(
     fileEnvironmentId === null || search.file === undefined
@@ -460,7 +456,11 @@ export function WorkflowsPage() {
                 });
               }}
               onOpenFile={openDefinitions}
-              onEdit={(workflow) => select({ ...env, ...shown, edit: workflow })}
+              editing={search.edit ?? null}
+              onEdit={(workflow) =>
+                select({ ...env, ...shown, ...(workflow === null ? {} : { edit: workflow }) })
+              }
+              onShowCode={openDefinitions}
               onTemplate={() => go({ ...env, ...shown, definitions: true, create: true })}
             />
           ) : (
@@ -486,18 +486,6 @@ export function WorkflowsPage() {
             />
           )}
         </div>
-        {editEnvironmentId === null || search.edit === undefined ? null : (
-          <Suspense fallback={null}>
-            <WorkflowEditDialog
-              key={`${editEnvironmentId}:${search.edit}`}
-              environmentId={editEnvironmentId}
-              workflow={search.edit}
-              away={away}
-              onClose={() => select({ ...env, ...shown })}
-              onShowCode={(file, line) => openDefinitions(file, line)}
-            />
-          </Suspense>
-        )}
       </div>
     </SidebarInset>
   );
