@@ -100,9 +100,11 @@ The same `room_post` and `room_read` tools work between a main thread and its T3
 
 Members can wake each other at most a set number of times after each of your messages (8 by
 default; change it from the wake count in the room's header). Past that, the room pauses and asks
-you to **Continue**. Sending a message continues a paused room with a new round. **Pause** holds
-new messages back; **Stop room work** also stops the runs members are doing for the room, without
-touching their private turns.
+you to **Continue**. Sending a message continues a paused room with a new round.
+
+Choose **Pause** to let members finish their current replies and hold further messages.
+To interrupt the discussion immediately, use **Stop discussion** beside **Send** (the red square
+on mobile). This also pauses the room. Work you started in members' own threads keeps running.
 
 When a member runs with fewer permissions than the member it asks, the request waits for you:
 **Wake as me** sends it with your authority.

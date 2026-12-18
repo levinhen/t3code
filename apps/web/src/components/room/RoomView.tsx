@@ -10,7 +10,11 @@ import {
   type RoomMemberRuns,
 } from "@t3tools/client-runtime/state/room-timeline";
 import { roomSpeakerLabel } from "@t3tools/client-runtime/state/room-presentation";
-import { mergeRoomHistory, type RoomViewState } from "@t3tools/client-runtime/state/rooms";
+import {
+  hasStoppableRoomWork,
+  mergeRoomHistory,
+  type RoomViewState,
+} from "@t3tools/client-runtime/state/rooms";
 import {
   AuthOrchestrationOperateScope,
   type ChatAttachment,
@@ -26,15 +30,7 @@ import {
 import { resolveSavedDefaultModelOptions } from "@t3tools/shared/projectSettings";
 import { T, useGT, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  FolderIcon,
-  MegaphoneIcon,
-  PauseIcon,
-  PlayIcon,
-  SquareIcon,
-  UsersIcon,
-  XIcon,
-} from "lucide-react";
+import { FolderIcon, MegaphoneIcon, PauseIcon, PlayIcon, UsersIcon, XIcon } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
@@ -489,10 +485,6 @@ function LoadedRoomView(props: {
                   <T>Continue</T>
                 </Button>
               )}
-              <Button size="xs" variant="ghost" onClick={() => void runControl({ type: "stop" })}>
-                <SquareIcon aria-hidden />
-                <T>Stop room work</T>
-              </Button>
               <Button
                 size="xs"
                 variant="ghost"
@@ -621,6 +613,11 @@ function LoadedRoomView(props: {
           reply={reply}
           onCancelReply={() => setReply(null)}
           onContinue={() => void runControl({ type: "resume" })}
+          onStop={
+            canOperate && hasStoppableRoomWork(props.room)
+              ? () => runControl({ type: "stop" })
+              : undefined
+          }
           onSend={send}
         />
       </div>

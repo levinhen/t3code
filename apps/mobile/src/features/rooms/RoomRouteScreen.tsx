@@ -5,7 +5,11 @@ import {
   buildRoomTimeline,
   type RoomMemberRuns,
 } from "@t3tools/client-runtime/state/room-timeline";
-import { mergeRoomHistory, type RoomViewState } from "@t3tools/client-runtime/state/rooms";
+import {
+  hasStoppableRoomWork,
+  mergeRoomHistory,
+  type RoomViewState,
+} from "@t3tools/client-runtime/state/rooms";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -305,7 +309,7 @@ function LoadedRoom(props: {
               },
           {
             id: "stop",
-            title: gt`Stop room work`,
+            title: gt`Stop discussion`,
             onPress: () => void runControl({ type: "stop" }),
           },
           {
@@ -412,6 +416,9 @@ function LoadedRoom(props: {
         reply={reply}
         onCancelReply={() => setReply(null)}
         onContinue={() => void runControl({ type: "resume" })}
+        onStop={
+          canWrite && hasStoppableRoomWork(props.room) ? () => runControl({ type: "stop" }) : null
+        }
         onSend={send}
         bottomInset={bottomInset}
         onHeightChange={setComposerHeight}

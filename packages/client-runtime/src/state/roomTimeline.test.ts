@@ -20,7 +20,7 @@ import {
   roomRequestRecipients,
   type RoomTimelineEntry,
 } from "./roomTimeline.ts";
-import { reduceRoomStream, type RoomViewState } from "./rooms.ts";
+import { hasStoppableRoomWork, reduceRoomStream, type RoomViewState } from "./rooms.ts";
 
 const roomId = TaskGroupId.make("room");
 const codex = ThreadId.make("thread-codex");
@@ -178,6 +178,22 @@ describe("reduceRoomStream", () => {
     const newer = { text: "v3", revision: 3, updatedAt: at(3) };
     expect(reduceRoomStream(current, { type: "notice", notice: newer })!.notice).toEqual(newer);
   });
+});
+
+it("keeps stop available for turns still running after pause, but not for held work or former members", () => {
+  const pending = view({ wakes: [wake(1, codex)] });
+  expect(hasStoppableRoomWork(pending)).toBe(true);
+  const paused = { ...pending, state: { ...state, pausedAt: at(4), pauseReason: "user" as const } };
+  expect(hasStoppableRoomWork(paused)).toBe(false);
+  const active = { ...paused, deliveries: [delivery("d1", "consumed")] };
+  expect(hasStoppableRoomWork(active)).toBe(true);
+  expect(
+    hasStoppableRoomWork({
+      ...active,
+      members: members.map((member) => ({ ...member, generation: 2 })),
+    }),
+  ).toBe(false);
+  expect(hasStoppableRoomWork({ ...active, deliveries: [delivery("d1", "finished")] })).toBe(false);
 });
 
 describe("roomRequestRecipients", () => {

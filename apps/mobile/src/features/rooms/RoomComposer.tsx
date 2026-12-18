@@ -9,6 +9,7 @@ import { T, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
+import { ComposerActionButton } from "../../components/ComposerToolbar";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -46,6 +47,7 @@ export function RoomComposer(props: {
   readonly reply: RoomComposerReply | null;
   readonly onCancelReply: () => void;
   readonly onContinue: () => void;
+  readonly onStop: (() => Promise<void>) | null;
   readonly onSend: (text: string) => Promise<boolean>;
   readonly bottomInset: number;
   readonly onHeightChange: (height: number) => void;
@@ -94,6 +96,13 @@ export function RoomComposer(props: {
     if (sent) props.onDraftChange("");
   };
 
+  const [stopping, setStopping] = useState(false);
+  const stop = async () => {
+    if (props.onStop === null || stopping) return;
+    setStopping(true);
+    await props.onStop();
+    setStopping(false);
+  };
   const paused = props.state.status === "open" && props.state.pausedAt !== null;
   return (
     <View
@@ -243,6 +252,15 @@ export function RoomComposer(props: {
             onBlur={() => setSelection(null)}
             className="max-h-36 min-h-12 min-w-0 flex-1 rounded-[24px] border-0 bg-transparent px-3 py-3 text-base text-foreground"
           />
+          {props.onStop === null ? null : (
+            <ComposerActionButton
+              accessibilityLabel={gt`Stop discussion`}
+              icon="stop.fill"
+              variant="danger"
+              disabled={stopping}
+              onPress={() => void stop()}
+            />
+          )}
           <View>
             <Button
               label={sending ? gt`Sending…` : gt({ context: "verb, button" })`Send`}

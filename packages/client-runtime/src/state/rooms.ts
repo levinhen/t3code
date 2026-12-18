@@ -33,6 +33,26 @@ export interface RoomViewState {
   readonly hasEarlier: boolean;
 }
 
+/** Pausing holds pending wakes, but members already answering the room can still be stopped. */
+export function hasStoppableRoomWork(room: RoomViewState): boolean {
+  if (room.state.status !== "open") return false;
+  const currentMember = (work: RoomWake | RoomDelivery) =>
+    room.members.some(
+      (member) => member.threadId === work.threadId && member.generation === work.generation,
+    );
+  return (
+    room.deliveries.some(
+      (delivery) =>
+        (delivery.status === "claimed" ||
+          delivery.status === "sent" ||
+          delivery.status === "consumed") &&
+        currentMember(delivery),
+    ) ||
+    (room.state.pausedAt === null &&
+      room.wakes.some((wake) => wake.status === "reserved" && currentMember(wake)))
+  );
+}
+
 const wakeKey = (wake: Pick<RoomWake, "seq" | "threadId" | "generation">) =>
   `${wake.seq}:${wake.threadId}:${wake.generation}`;
 

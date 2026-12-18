@@ -24,6 +24,7 @@ import {
   PauseCircleIcon,
   PlusIcon,
   SendHorizontalIcon,
+  SquareIcon,
   XIcon,
 } from "lucide-react";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
@@ -46,6 +47,7 @@ import {
 import { ComposerBanner } from "../chat/ComposerBanner";
 import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   type RoomComposerInvite,
   type RoomModelCandidate,
@@ -268,6 +270,7 @@ export function RoomComposer({
   readonly reply: RoomComposerReply | null;
   readonly onCancelReply: () => void;
   readonly onContinue: () => void;
+  readonly onStop?: (() => Promise<boolean>) | undefined;
   readonly onSend: (input: {
     readonly text: string;
     readonly replyTo: number | null;
@@ -448,6 +451,13 @@ export function RoomComposer({
     },
   }));
 
+  const [stopping, setStopping] = useState(false);
+  const stop = async () => {
+    if (props.onStop === undefined || stopping) return;
+    setStopping(true);
+    await props.onStop();
+    setStopping(false);
+  };
   const paused = props.state.status === "open" && props.state.pausedAt !== null;
   return (
     <div className="shrink-0 border-t bg-background px-4 pt-2 pb-3">
@@ -649,7 +659,7 @@ export function RoomComposer({
             onRemove={removeFile}
           />
         )}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
           <input
             ref={fileInputRef}
             type="file"
@@ -671,18 +681,40 @@ export function RoomComposer({
           >
             <PaperclipIcon aria-hidden />
           </Button>
-          <Button
-            size="sm"
-            disabled={
-              props.disabled || sending || draft.text.trim().length === 0 || uploaded === null
-            }
-            onClick={() => {
-              if (editor !== null) void submit(editor.view);
-            }}
-          >
-            <SendHorizontalIcon aria-hidden />
-            <T>Send</T>
-          </Button>
+          <div className="ms-auto flex items-center gap-2">
+            {props.onStop === undefined ? null : (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      size="sm"
+                      variant="destructive-outline"
+                      disabled={stopping}
+                      onClick={() => void stop()}
+                    />
+                  }
+                >
+                  <SquareIcon aria-hidden fill="currentColor" />
+                  <T>Stop discussion</T>
+                </TooltipTrigger>
+                <TooltipPopup>
+                  <T>Stop current replies and pause the room. Private turns keep running.</T>
+                </TooltipPopup>
+              </Tooltip>
+            )}
+            <Button
+              size="sm"
+              disabled={
+                props.disabled || sending || draft.text.trim().length === 0 || uploaded === null
+              }
+              onClick={() => {
+                if (editor !== null) void submit(editor.view);
+              }}
+            >
+              <SendHorizontalIcon aria-hidden />
+              <T>Send</T>
+            </Button>
+          </div>
         </div>
       </div>
     </div>

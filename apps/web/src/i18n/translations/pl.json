@@ -32757,6 +32757,8 @@
   "a29a685f84b7eb2b": "To:",
   "4edb542f7a9a946d": "Everyone",
   "4319eda01f9e8643": "new member",
+  "3df31e0eae9a0b66": "Stop discussion",
+  "5584c66d5f4e9764": "Stop current replies and pause the room. Private turns keep running.",
   "ba7ceb9e3a4ce4f2": [
     [
       "name"
@@ -32944,7 +32946,6 @@
   "987796c2241442d7": "Closed",
   "ebaf0381e9fea19d": "Add notice",
   "6848686ec40ee487": "Pause",
-  "b4fa0fc40ded9597": "Stop room work",
   "456f24d15d3ee1d2": "Close room",
   "f1098ef6f9aac7e2": "Reopen room",
   "d9da831ffc38c61b": "Could not open the shared folder",
