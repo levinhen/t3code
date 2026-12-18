@@ -117,6 +117,9 @@ export default mergeConfig(
         // One non-ASCII character makes V8 store a chunk's whole source as UTF-16.
         charset: "ascii",
         keepNames: true,
+        // The release compile cache finds the server by its "server-" chunk; a shared chunk can take that name too.
+        chunkFileNames: (chunk) =>
+          `${chunk.name === "server" && !chunk.isDynamicEntry ? "shared-server" : "[name]"}-[hash].mjs`,
         // The SEA main can only resolve built-ins; bin.ts serves the CLI's chunks from SEA assets.
         ...(packBootstrap ? { codeSplitting: false } : {}),
       },
