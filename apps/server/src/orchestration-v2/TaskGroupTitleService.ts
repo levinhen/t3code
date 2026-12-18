@@ -1,4 +1,9 @@
-import { EventId, type OrchestrationV2StoredEvent, type TaskGroupId } from "@t3tools/contracts";
+import {
+  EventId,
+  TaskGroupError,
+  type OrchestrationV2StoredEvent,
+  type TaskGroupId,
+} from "@t3tools/contracts";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -22,7 +27,9 @@ export const TASK_GROUP_PLACEHOLDER_TITLE = "New task group";
 export class TaskGroupTitleService extends Context.Service<
   TaskGroupTitleService,
   {
-    readonly request: (taskGroupId: TaskGroupId, explicit?: boolean) => Effect.Effect<void>;
+    readonly request: (taskGroupId: TaskGroupId) => Effect.Effect<void>;
+    /** Names the group again now, even a renamed one, and returns once the name is saved. */
+    readonly regenerate: (taskGroupId: TaskGroupId) => Effect.Effect<void, TaskGroupError>;
     readonly drain: Effect.Effect<void>;
   }
 >()("t3/orchestration-v2/TaskGroupTitleService") {}
@@ -46,7 +53,7 @@ const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const textGeneration = yield* TextGeneration.TextGeneration;
   const events = yield* EventSink.EventSinkV2;
-  const pending = new Map<TaskGroupId, boolean>();
+  const pending = new Set<TaskGroupId>();
 
   const generate = Effect.fn("TaskGroupTitleService.generate")(function* (
     taskGroupId: TaskGroupId,
@@ -135,20 +142,21 @@ const make = Effect.gen(function* () {
 
   const worker = yield* makeDrainableWorker((taskGroupId: TaskGroupId) =>
     Effect.suspend(() => {
-      const explicit = pending.get(taskGroupId) === true;
       pending.delete(taskGroupId);
-      return generate(taskGroupId, explicit);
+      return generate(taskGroupId, false);
     }),
   );
 
-  const request = Effect.fn("TaskGroupTitleService.request")(function* (
-    taskGroupId: TaskGroupId,
-    explicit = false,
-  ) {
-    const queued = pending.get(taskGroupId);
-    pending.set(taskGroupId, explicit || queued === true);
-    if (queued === undefined) yield* worker.enqueue(taskGroupId);
+  const request = Effect.fn("TaskGroupTitleService.request")(function* (taskGroupId: TaskGroupId) {
+    if (pending.has(taskGroupId)) return;
+    pending.add(taskGroupId);
+    yield* worker.enqueue(taskGroupId);
   }, Effect.uninterruptible);
+
+  const regenerate = (taskGroupId: TaskGroupId) =>
+    generate(taskGroupId, true).pipe(
+      Effect.mapError((cause) => new TaskGroupError({ taskGroupId, reason: "unavailable", cause })),
+    );
 
   const observe = Effect.fn("TaskGroupTitleService.observe")(function* ({
     commandId,
@@ -188,7 +196,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return TaskGroupTitleService.of({ request, drain: worker.drain });
+  return TaskGroupTitleService.of({ request, regenerate, drain: worker.drain });
 });
 
 export const layer = Layer.effect(TaskGroupTitleService, make);

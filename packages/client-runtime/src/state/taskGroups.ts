@@ -240,11 +240,12 @@ export function createTaskGroupEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
+    // Waits for the new name, so it stays off the group's lane and repeat clicks share one run.
     regenerateTaskGroupTitle: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:commands:task-group:regenerate-title",
       tag: WS_METHODS.taskGroupRegenerateTitle,
       scheduler,
-      concurrency,
+      concurrency: { mode: "singleFlight", key: concurrency.key },
     }),
   };
 }

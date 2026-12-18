@@ -429,8 +429,8 @@ it.effect("names a group once and keeps the name when more threads join", () =>
       assert.equal(generate.mock.calls.length, 1);
       assert.equal(Option.getOrNull(yield* store.getShell(taskGroup.id))?.title, titles[0]);
 
+      // Regenerating answers once the new name is saved.
       yield* groups.regenerateTitle({ taskGroupId: taskGroup.id });
-      yield* titleService.drain;
       assert.equal(Option.getOrNull(yield* store.getShell(taskGroup.id))?.title, titles[1]);
     }).pipe(Effect.provide(makeHarness(generate)));
   }),

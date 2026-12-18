@@ -30,6 +30,7 @@ import { taskGroupColorClasses } from "../../taskGroupColors";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { Button } from "../ui/button";
+import { RefreshIcon } from "../ui/refresh-icon";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SortableSidebarMarker } from "./SidebarListMarkers";
@@ -94,6 +95,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
   /** A dragged thread from outside the group is over it. */
   readonly isDropTarget: boolean;
   readonly isRenaming: boolean;
+  readonly isRegenerating: boolean;
   readonly settledCount: number;
   readonly settledExpanded: boolean;
   readonly memberRows: readonly ReactNode[];
@@ -105,6 +107,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
   readonly onStartRename: (groupKey: string) => void;
   readonly onCommitRename: (group: EnvironmentTaskGroupShell, title: string) => void;
   readonly onCancelRename: () => void;
+  readonly onRegenerateName: (group: EnvironmentTaskGroupShell) => void;
   readonly onContextMenu: GroupMenuHandler;
 }) {
   const gt = useGT();
@@ -178,7 +181,12 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               props.onStartRename(groupKey);
             }}
             onContextMenu={openContextMenu}
-            className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md ps-1 pe-2 text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className={cn(
+              "flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md ps-1 pe-2 text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              // Keeps a long title clear of the action buttons while they show.
+              "group-hover/task-group:pe-21 group-has-[[data-sidebar-action-for]:focus]/task-group:pe-21 pointer-coarse:pe-21",
+              props.isRegenerating && "pe-21",
+            )}
           >
             <ChevronDownIcon
               aria-hidden
@@ -208,7 +216,12 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
                 <span className="sr-only">{m(GROUP_DOT_LABEL[dot])}</span>
               </span>
             ) : null}
-            <span className="ms-auto shrink-0 text-xs tabular-nums text-sidebar-muted-foreground group-hover/task-group:invisible group-has-[[data-sidebar-action-for]:focus]/task-group:invisible pointer-coarse:invisible">
+            <span
+              className={cn(
+                "ms-auto shrink-0 text-xs tabular-nums text-sidebar-muted-foreground group-hover/task-group:invisible group-has-[[data-sidebar-action-for]:focus]/task-group:invisible pointer-coarse:invisible",
+                props.isRegenerating && "invisible",
+              )}
+            >
               {isDropTarget ? (
                 <span className="font-medium text-primary">
                   <T>Add here</T>
@@ -220,7 +233,33 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
           </button>
         )}
         {props.isRenaming ? null : (
-          <span className="absolute inset-y-0 right-1 flex items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover/task-group:opacity-100 pointer-coarse:opacity-100">
+          <span
+            className={cn(
+              "absolute inset-y-0 right-1 flex items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover/task-group:opacity-100 pointer-coarse:opacity-100",
+              props.isRegenerating && "opacity-100",
+            )}
+          >
+            {props.canOperate ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      data-sidebar-action-for={rowId}
+                      size="icon-xs"
+                      variant="ghost-muted"
+                      aria-label={gt`Regenerate name`}
+                      aria-busy={props.isRegenerating || undefined}
+                      onClick={() => props.onRegenerateName(group)}
+                    />
+                  }
+                >
+                  <RefreshIcon refreshing={props.isRegenerating} />
+                </TooltipTrigger>
+                <TooltipPopup>
+                  <T>Regenerate name</T>
+                </TooltipPopup>
+              </Tooltip>
+            ) : null}
             {props.canStartThread ? (
               <Tooltip>
                 <TooltipTrigger
@@ -292,11 +331,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
             </div>
           ) : null}
           {hasMembers || showSettledFold ? (
-            <ul
-              ref={attachMembers}
-              role="presentation"
-              className="relative flex flex-col gap-px"
-            >
+            <ul ref={attachMembers} role="presentation" className="relative flex flex-col gap-px">
               {props.memberRows}
               {/* Inside the list, so the fold waits with the rows while a removed row exits. */}
               {showSettledFold ? (

@@ -70,6 +70,21 @@ export function useForkSidebarTaskGroups(input: {
   const roomEnvironmentIds = useRoomEnvironmentIds();
   const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
   const [renamingTaskGroupKey, setRenamingTaskGroupKey] = useState<string | null>(null);
+  const [regeneratingKeys, setRegeneratingKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const regenerateName = useStableCallback((group: EnvironmentTaskGroupShell) => {
+    const key = taskGroupKey(group.environmentId, group.id);
+    setRegeneratingKeys((keys) => new Set(keys).add(key));
+    void regenerateTaskGroupTitle({
+      environmentId: group.environmentId,
+      input: { taskGroupId: group.id },
+    }).finally(() =>
+      setRegeneratingKeys((keys) => {
+        const next = new Set(keys);
+        next.delete(key);
+        return next;
+      }),
+    );
+  });
   const [archivedExpanded, setArchivedExpanded] = useState(false);
   const archivedTaskGroups = input.taskGroups
     .filter((group) => group.archivedAt !== null)
@@ -264,10 +279,7 @@ export function useForkSidebarTaskGroups(input: {
             setRenamingTaskGroupKey(groupKey);
             return;
           case "regenerate":
-            void regenerateTaskGroupTitle({
-              environmentId: group.environmentId,
-              input: { taskGroupId: group.id },
-            });
+            regenerateName(group);
             return;
           case "pin":
           case "unpin":
@@ -312,6 +324,8 @@ export function useForkSidebarTaskGroups(input: {
     archivedExpanded,
     toggleArchived,
     renamingKey: renamingTaskGroupKey,
+    regeneratingKeys,
+    regenerateName,
     projectRef: taskGroupProjectRef,
     startThread: startThreadInTaskGroup,
     toggle: toggleTaskGroup,

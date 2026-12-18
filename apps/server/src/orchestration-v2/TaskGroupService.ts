@@ -372,7 +372,7 @@ const make = Effect.gen(function* () {
     readonly taskGroupId: TaskGroupId;
   }) {
     yield* requireGroup(taskGroupId).pipe(mapError(taskGroupId));
-    yield* titles.request(taskGroupId, true);
+    yield* titles.regenerate(taskGroupId);
     return { ok: true } as const;
   });
 

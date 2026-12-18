@@ -145,6 +145,7 @@ export function forkSidebarTaskGroupRegion(input: {
                 )
             }
             isRenaming={ui.renamingKey === block.key}
+            isRegenerating={ui.regeneratingKeys.has(block.key)}
             settledCount={block.settledThreads.length}
             settledExpanded={block.settledExpanded}
             memberRows={memberRows}
@@ -155,6 +156,7 @@ export function forkSidebarTaskGroupRegion(input: {
             onStartRename={ui.startRename}
             onCommitRename={ui.commitRename}
             onCancelRename={ui.cancelRename}
+            onRegenerateName={ui.regenerateName}
             onContextMenu={ui.openContextMenu}
           />
         );
