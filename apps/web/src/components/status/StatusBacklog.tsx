@@ -23,7 +23,6 @@ import { useState } from "react";
 
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { m } from "../../i18n/messages";
 import { backlogEnvironment, type EnvironmentBacklogItem } from "../../state/backlog";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -37,6 +36,7 @@ import { CardAction, CardToolbar } from "./statusCardParts";
 /** Saving to, starting from and removing from the To start list, with failure and undo toasts. */
 export function useBacklogActions() {
   const gt = useGT();
+  const m = useMessages();
   const newThread = useNewThreadHandler();
   const addItem = useAtomCommand(backlogEnvironment.add, { reportFailure: false });
   const removeItem = useAtomCommand(backlogEnvironment.remove, { reportFailure: false });

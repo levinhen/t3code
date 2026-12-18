@@ -386,11 +386,38 @@ function lockForReadOnly(
  * remove). Header-only actions such as New thread on branch and Auto-settle stay in the thread
  * header and command palette, and project settings and filters stay in the project controls.
  */
+function taskGroupChildren(
+  taskGroups: NonNullable<ThreadActionMenuState["taskGroups"]>,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return [
+    { id: "task-group:new" as const, label: resolve(msg("New task group")) },
+    ...taskGroups.options.map((option, index) => ({
+      id: `task-group:set:${option.id}` as const,
+      label: option.label,
+      checked: option.id === taskGroups.currentId,
+      separatorBefore: index === 0,
+    })),
+    ...(taskGroups.currentId !== null
+      ? [
+          {
+            id: "task-group:remove" as const,
+            label: resolve(msg("Remove from task group")),
+            separatorBefore: true,
+          },
+        ]
+      : []),
+  ];
+}
+
 export function buildSidebarThreadMenuItems(
   state: SidebarThreadMenuState,
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...(state.canPromote
+      ? [{ id: "promote" as const, label: resolve(msg("Move to top level")) }]
+      : []),
     ...(state.supports.pinning
       ? [
           state.isPinned
@@ -432,6 +459,15 @@ export function buildSidebarThreadMenuItems(
     ...(state.hasCompletedRun && !state.isRunning
       ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")) }]
       : []),
+    ...(state.autoTranslate !== undefined
+      ? [
+          {
+            id: "auto-translate" as const,
+            label: resolve(msg("Translate agent messages automatically")),
+            checked: state.autoTranslate,
+          },
+        ]
+      : []),
   ];
   const organize: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.grouped !== undefined
@@ -443,6 +479,15 @@ export function buildSidebarThreadMenuItems(
           ...(state.grouped
             ? [{ id: "ungroup" as const, label: resolve(msg("Remove from group")) }]
             : []),
+        ]
+      : []),
+    ...(state.taskGroups
+      ? [
+          {
+            id: "task-group" as const,
+            label: resolve(msg("Task group")),
+            children: taskGroupChildren(state.taskGroups, resolve),
+          },
         ]
       : []),
     ...(state.canMoveWorkspace
@@ -635,24 +680,7 @@ export function buildThreadActionMenuItems(
             id: "task-group" as const,
             label: resolve(msg("Task group")),
             icon: "folder-plus",
-            children: [
-              { id: "task-group:new" as const, label: resolve(msg("New task group")) },
-              ...state.taskGroups.options.map((option, index) => ({
-                id: `task-group:set:${option.id}` as const,
-                label: option.label,
-                checked: option.id === state.taskGroups?.currentId,
-                separatorBefore: index === 0,
-              })),
-              ...(state.taskGroups.currentId !== null
-                ? [
-                    {
-                      id: "task-group:remove" as const,
-                      label: resolve(msg("Remove from task group")),
-                      separatorBefore: true,
-                    },
-                  ]
-                : []),
-            ],
+            children: taskGroupChildren(state.taskGroups, resolve),
           },
         ]
       : []),

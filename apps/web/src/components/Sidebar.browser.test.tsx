@@ -1180,7 +1180,11 @@ describe("sidebar subagent tree", () => {
   });
 
   it("offers promotion for a nested thread without changing its runtime lineage", async () => {
-    const activeProject = project("active");
+    // Tests load no CSS: a monogram SVG would stretch the rows and push the target off the list.
+    const activeProject = {
+      ...project("active"),
+      projectIcon: { kind: "emoji" as const, emoji: "🧪" },
+    };
     const root = makeThreadFixture({
       id: ThreadId.make("promote-root"),
       environmentId: activeProject.environmentId,
@@ -1261,7 +1265,6 @@ describe("sidebar subagent tree", () => {
     );
     const destination = screen.getByText(target.title).element().closest("[data-sidebar-row]")!;
     const sourceBounds = row.element().getBoundingClientRect();
-    const destBounds = destination.getBoundingClientRect();
     const pointer = (type: string, x: number, y: number) =>
       new PointerEvent(type, {
         bubbles: true,
@@ -1275,15 +1278,17 @@ describe("sidebar subagent tree", () => {
       });
     const x = sourceBounds.left + sourceBounds.width / 2;
     const y = sourceBounds.top + sourceBounds.height / 2;
-    // The covered row splits: its left half groups the threads, its right half nests.
-    const groupX = destBounds.left + destBounds.width / 4;
-    const nestX = destBounds.left + (destBounds.width * 3) / 4;
-    const targetY = destBounds.top + destBounds.height / 2;
     using _release = {
       [Symbol.dispose]: () => document.dispatchEvent(pointer("pointerup", -100, 100)),
     };
     await act(() => row.element().dispatchEvent(pointer("pointerdown", x, y)));
     await act(() => document.dispatchEvent(pointer("pointermove", x + 12, y)));
+    // The section labels open once the drag starts and move the rows below them.
+    const destBounds = destination.getBoundingClientRect();
+    // The covered row splits: its left half groups the threads, its right half nests.
+    const groupX = destBounds.left + destBounds.width / 4;
+    const nestX = destBounds.left + (destBounds.width * 3) / 4;
+    const targetY = destBounds.top + destBounds.height / 2;
     await act(() => document.dispatchEvent(pointer("pointermove", groupX, targetY)));
     const card = screen.getByTestId("sidebar-row-drop-card");
     await expect.element(card).toHaveAttribute("data-drop-target", "join");
@@ -1995,8 +2000,10 @@ describe("sidebar thread hover card", () => {
     const machineName = "حاسوب المكتب الرئيسي في الطابق الثاني";
     vi.mocked(useProjects).mockReturnValue([activeProject]);
     vi.mocked(useQuietThreadShells).mockReturnValue([threadShell(activeProject.id, 0)]);
+    // Rows name the machine only once a second one is known.
     vi.mocked(useEnvironmentIdentities).mockReturnValue([
       { environmentId: activeProject.environmentId, label: machineName },
+      { environmentId: EnvironmentId.make("remote"), label: "Laptop" },
     ]);
     stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
     await using screen = await render(

@@ -43,10 +43,9 @@ it("shows neither view until it knows whether any runs exist", async () => {
 
   await expect.element(screen.getByRole("button", { name: "New", exact: true })).toBeVisible();
   await expect.element(screen.getByText("Loading workflow runs…")).toBeVisible();
-  await expect
-    .element(screen.getByRole("button", { name: "Runs", exact: true }))
-    .toHaveAttribute("aria-pressed", "false");
-  await expect
-    .element(screen.getByRole("button", { name: "Workflows", exact: true }))
-    .toHaveAttribute("aria-pressed", "false");
+  for (const view of ["Needs you", "All runs", "Workflows"]) {
+    await expect
+      .element(screen.getByRole("button", { name: view, exact: true }))
+      .toHaveAttribute("aria-pressed", "false");
+  }
 });

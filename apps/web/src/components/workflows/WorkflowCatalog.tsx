@@ -21,6 +21,7 @@ import {
   FileCode2Icon,
   HandIcon,
   HistoryIcon,
+  PencilIcon,
   PlayIcon,
   WebhookIcon,
   WorkflowIcon,
@@ -56,6 +57,7 @@ export function WorkflowCatalog({
   onStarted,
   onOpenRuns,
   onOpenFile,
+  onEdit,
   onTemplate,
 }: {
   readonly environmentId: EnvironmentId;
@@ -63,6 +65,8 @@ export function WorkflowCatalog({
   readonly onOpenRuns: (workflow: string, tab: WorkflowListTab) => void;
   /** A definitions file in the editor, or the list of them. */
   readonly onOpenFile: (file: string | null) => void;
+  /** One workflow's options, in a form over the file that defines it. */
+  readonly onEdit: (workflow: string) => void;
   readonly onTemplate: () => void;
 }) {
   const gt = useGT();
@@ -175,7 +179,9 @@ export function WorkflowCatalog({
                       )}
                       httpBaseUrl={httpBaseUrl}
                       canStart={canStart}
+                      canEdit={canWrite}
                       onStart={() => setStarting(entry.summary)}
+                      onEdit={() => onEdit(entry.summary.name)}
                       onOpenRuns={(tab) => onOpenRuns(entry.summary.name, tab)}
                       onOpenFile={onOpenFile}
                     />
@@ -207,7 +213,9 @@ function WorkflowCard({
   hooks,
   httpBaseUrl,
   canStart,
+  canEdit,
   onStart,
+  onEdit,
   onOpenRuns,
   onOpenFile,
 }: {
@@ -216,7 +224,9 @@ function WorkflowCard({
   readonly hooks: ReadonlyArray<WorkflowHook>;
   readonly httpBaseUrl: string | null;
   readonly canStart: boolean;
+  readonly canEdit: boolean;
   readonly onStart: () => void;
+  readonly onEdit: () => void;
   readonly onOpenRuns: (tab: WorkflowListTab) => void;
   readonly onOpenFile: (file: string) => void;
 }) {
@@ -253,6 +263,19 @@ function WorkflowCard({
             {gt`${{ count: active }} open`}
           </button>
         )}
+        {file === null || !canEdit ? null : (
+          <Button
+            size="xs"
+            variant="outline"
+            aria-label={gt({ context: "verb, change a workflow's options" })`Edit`}
+            onClick={onEdit}
+          >
+            <PencilIcon />
+            <span className="hidden sm:inline">
+              <T context="verb, change a workflow's options">Edit</T>
+            </span>
+          </Button>
+        )}
         <Button size="xs" variant="outline" disabled={!canStart} onClick={onStart}>
           <PlayIcon />
           <T context="start a workflow run">Run</T>
@@ -284,7 +307,7 @@ function WorkflowCard({
               {file === null ? null : (
                 <MenuItem onClick={() => onOpenFile(file)}>
                   <FileCode2Icon />
-                  {gt`Edit ${{ file }}`}
+                  {gt`Open ${{ file }}`}
                 </MenuItem>
               )}
             </MenuPopup>

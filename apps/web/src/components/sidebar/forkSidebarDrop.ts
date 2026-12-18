@@ -1,16 +1,38 @@
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 
 import type { useTaskGroupActions } from "../../hooks/useTaskGroupActions";
+import { useDelegatedUnderParent } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useUiStateStore } from "../../uiStateStore";
 import { sidebarNestKey } from "../Sidebar.drag";
 import type { SidebarRowDropHint } from "./SidebarThreadRow";
-import { canNestSidebarThread } from "./subagentTree";
+import { buildSidebarChildThreadsByParent, canNestSidebarThread } from "./subagentTree";
 import { sidebarJoinKey, sidebarTaskGroupDropKey } from "./taskGroups.logic";
+
+/** Every listed thread by key, and the threads each parent shows under it. */
+export function useForkSidebarThreadMaps(
+  listedThreads: readonly EnvironmentThreadShell[],
+  promotingKey: string | null,
+) {
+  // Built here, not inline in Sidebar: the compiler then treats both maps as frozen. Inline maps
+  // stretched a mutable range across Sidebar's hooks and left its list ref uncached, which cancels drags.
+  const delegatedUnderParent = useDelegatedUnderParent();
+  const keyOf = (thread: EnvironmentThreadShell) =>
+    scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+  const childThreadsByParent = buildSidebarChildThreadsByParent(
+    promotingKey === null
+      ? listedThreads
+      : listedThreads.filter((thread) => keyOf(thread) !== promotingKey),
+    delegatedUnderParent,
+  );
+  const allThreadsByKey = new Map(listedThreads.map((thread) => [keyOf(thread), thread] as const));
+  return { childThreadsByParent, allThreadsByKey };
+}
 
 /** What a dragged sidebar thread may drop onto besides the list: a row to nest under or group with, or a task group. */
 export function useForkSidebarDrop(input: {

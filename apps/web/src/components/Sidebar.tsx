@@ -317,15 +317,12 @@ import {
 } from "./sidebar/taskGroups.logic";
 import { useForkSidebarTaskGroups } from "./sidebar/forkSidebarTaskGroups";
 import { forkSidebarTaskGroupRegion } from "./sidebar/forkSidebarTaskGroupRegion";
-import { useForkSidebarDrop } from "./sidebar/forkSidebarDrop";
+import { useForkSidebarDrop, useForkSidebarThreadMaps } from "./sidebar/forkSidebarDrop";
 import { useForkSidebarQuickDelete } from "./sidebar/forkSidebarQuickDelete";
 import { DraggableThreadRow } from "./sidebar/forkDraggableThreadRow";
 import { forkLabeledEnvironments } from "./sidebar/forkSidebarEnvironmentLabels";
 import { SidebarSubagentTreeRow, SidebarThreadFamilyMount } from "./sidebar/SidebarSubagentTreeRow";
-import {
-  buildSidebarChildThreadsByParent,
-  collectVisibleSidebarDescendants,
-} from "./sidebar/subagentTree";
+import { collectVisibleSidebarDescendants } from "./sidebar/subagentTree";
 import {
   draftTerminalLabel,
   SidebarDraftBlock,
@@ -1373,14 +1370,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? asLaunchingThread(thread)
             : thread,
         );
-  const childThreadsByParent = buildSidebarChildThreadsByParent(
-    optimisticDrop?.promoting
-      ? listedThreads.filter((thread) => threadShellKey(thread) !== optimisticDrop.key)
-      : listedThreads,
-    delegatedUnderParent,
-  );
-  const allThreadsByKey = new Map(
-    listedThreads.map((thread) => [threadShellKey(thread), thread] as const),
+  const { childThreadsByParent, allThreadsByKey } = useForkSidebarThreadMaps(
+    listedThreads,
+    optimisticDrop?.promoting ? optimisticDrop.key : null,
   );
   const routeRowThreadKey =
     routeThreadRef === null
@@ -2794,7 +2786,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const shelvesUnchanged = previousShelfLayoutKeyRef.current === shelfLayoutKey;
     previousShelfLayoutKeyRef.current = shelfLayoutKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
-  }, [listMotionPass, listMotionRef, previousShelfLayoutKeyRef, shelfLayoutKey, shiftGuardRef]);
+  }, [listMotionPass, shelfLayoutKey]);
   const dropItems = (key: string) =>
     sidebarListItems.some((item) => item.kind !== "marker" && item.key === key)
       ? sidebarListItems

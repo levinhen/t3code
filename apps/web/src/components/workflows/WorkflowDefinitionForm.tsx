@@ -1,13 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ProviderInstanceId, RuntimeMode } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
-import { scopedWorkflowName } from "@t3tools/shared/workflowScope";
-import { T, useGT, useLocale, Var } from "gt-react";
+import { T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { CodeIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
-import { m } from "../../i18n/messages";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
 import {
   getDefaultProviderInstanceModel,
@@ -25,7 +23,6 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Textarea } from "../ui/textarea";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import {
-  readDefinitionForm,
   setOption,
   setTriggers,
   sourceOf,
@@ -36,42 +33,6 @@ import {
   type FormWorkflow,
   type OptionsObject,
 } from "./workflowFields";
-import { WorkflowChip } from "./WorkflowRunFeed";
-
-export type DefinitionView = "form" | "code";
-
-/** The form, unless the file has no workflow it can show. */
-export const firstDefinitionView = (source: string): DefinitionView => {
-  const form = readDefinitionForm(source);
-  return form.ok && form.workflows.length > 0 ? "form" : "code";
-};
-
-/** Settings or Code, for the open definitions file. */
-export function WorkflowDefinitionViews({
-  view,
-  onView,
-}: {
-  readonly view: DefinitionView;
-  readonly onView: (view: DefinitionView) => void;
-}) {
-  const gt = useGT();
-  return (
-    <ToggleGroup
-      aria-label={gt`How to edit this file`}
-      value={[view]}
-      onValueChange={(next) => {
-        if (next[0] === "form" || next[0] === "code") onView(next[0]);
-      }}
-    >
-      <Toggle value="form">
-        <T context="edit a workflow file through a form">Settings</T>
-      </Toggle>
-      <Toggle value="code">
-        <T context="edit a workflow file as source code">Code</T>
-      </Toggle>
-    </ToggleGroup>
-  );
-}
 
 // Durations as a workflow file writes them, which stay in English in every language.
 const DURATION_EXAMPLE = "1 hour";
@@ -88,77 +49,16 @@ const byName = <A extends { readonly name: string }>(items: ReadonlyArray<A>) =>
   });
 };
 
-interface Edit {
+export interface DefinitionEdit {
   readonly source: string;
   readonly editable: boolean;
   readonly onChange: (next: string) => void;
-  /** Leave the form for the code, at `line`. */
+  /** Leave the form for the file's code, at `line`. */
   readonly onShowCode: (line: number) => void;
 }
+type Edit = DefinitionEdit;
 
-/**
- * The standard options of the workflows in one definitions file, as a form. Each change is
- * written into the file's text, where the code view shows it, and saved with it.
- */
-export function WorkflowDefinitionForm({
-  environmentId,
-  file,
-  ...edit
-}: Edit & { readonly environmentId: EnvironmentId; readonly file: string }) {
-  const form = readDefinitionForm(edit.source);
-  if (!form.ok) {
-    return (
-      <Notice>
-        <T>
-          The form cannot read this file until it parses: <Var>{form.message}</Var>
-        </T>
-        {form.line === null ? null : <ShowCode line={form.line} onShowCode={edit.onShowCode} />}
-      </Notice>
-    );
-  }
-  if (form.workflows.length === 0) {
-    return (
-      <Notice>
-        <T>This file declares no workflows. Edit it in Code.</T>
-      </Notice>
-    );
-  }
-  const scope = file.includes("/") ? file.slice(0, file.indexOf("/")) : undefined;
-  return (
-    <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto">
-      <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
-        <p className="text-xs text-muted-foreground">
-          <T>
-            A change here rewrites that value in the file. Values the file works out in code stay
-            there: open them in Code.
-          </T>
-        </p>
-        {byName(form.workflows).map(({ key, item: workflow }) => (
-          <WorkflowSection
-            key={key}
-            environmentId={environmentId}
-            fullName={scopedWorkflowName(scope, workflow.name)}
-            workflow={workflow}
-            inFolder={scope !== undefined}
-            {...edit}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Notice({ children }: { readonly children: ReactNode }) {
-  return (
-    <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function ShowCode({
+export function ShowCode({
   line,
   onShowCode,
 }: {
@@ -170,7 +70,7 @@ function ShowCode({
     <Button
       size="xs"
       variant="ghost"
-      aria-label={gt`Open line ${{ line }} in Code`}
+      aria-label={gt`Open line ${{ line }} in the code`}
       onClick={() => onShowCode(line)}
     >
       <CodeIcon />
@@ -181,33 +81,30 @@ function ShowCode({
   );
 }
 
-function WorkflowSection({
+/**
+ * The standard options of one workflow in a definitions file, as a form. Each change is written
+ * into the file's text and saved with it.
+ */
+export function WorkflowSettings({
   environmentId,
-  fullName,
   workflow,
   inFolder,
   ...edit
 }: Edit & {
   readonly environmentId: EnvironmentId;
-  readonly fullName: string;
   readonly workflow: FormWorkflow;
   readonly inFolder: boolean;
 }) {
   const { options } = workflow;
   return (
-    <section className="rounded-lg border bg-card">
-      <header className="flex min-w-0 items-center gap-2 border-b px-4 py-2.5">
-        <WorkflowChip name={fullName} />
-        <h2 className="min-w-0 truncate text-sm font-medium">{workflow.name}</h2>
-        <span className="flex-1" />
-        <ShowCode line={workflow.line} onShowCode={edit.onShowCode} />
-      </header>
+    <div className="space-y-5">
       {options === null ? (
-        <p className="px-4 py-3 text-xs text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <T>Its options are worked out in code.</T>
+          <ShowCode line={workflow.line} onShowCode={edit.onShowCode} />
         </p>
       ) : (
-        <div className="space-y-3 px-4 py-3">
+        <div className="space-y-3">
           <Row label={<T>Triggers</T>}>
             <Triggers workflow={workflow} options={options} {...edit} />
           </Row>
@@ -237,7 +134,7 @@ function WorkflowSection({
         </div>
       )}
       {workflow.agents.length === 0 ? null : (
-        <div className="space-y-2 border-t px-4 py-3">
+        <section className="space-y-2 border-t pt-4">
           <h3 className="text-xs font-medium text-muted-foreground">
             <T>Agent steps</T>
           </h3>
@@ -250,9 +147,9 @@ function WorkflowSection({
               {...edit}
             />
           ))}
-        </div>
+        </section>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -785,6 +682,7 @@ function AgentStep({
   readonly inFolder: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { options } = step;
   const continues = options?.fields.thread !== undefined;
   return (
