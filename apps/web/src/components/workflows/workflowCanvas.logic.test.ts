@@ -7,6 +7,7 @@ import {
   initialCanvasViewport,
   layoutWorkflowCanvas,
   READABLE_ZOOM,
+  withoutCode,
   type CanvasLayout,
 } from "./workflowCanvas.logic";
 
@@ -28,14 +29,14 @@ const nightly: WorkflowMachineNode[] = [
     line: 4,
     arms: [
       {
-        label: "!changed",
+        condition: "!changed",
         body: [{ type: "end", line: 4, outcome: "skip", detail: "nothing new" }],
       },
-      { label: null, body: [] },
+      { condition: null, body: [] },
     ],
   },
   fix,
-  { type: "loop", line: 6, label: "i < 3", body: [poll] },
+  { type: "loop", line: 6, condition: "i < 3", body: [poll] },
 ];
 
 const nodeOf = (layout: CanvasLayout, kind: string, name?: string) =>
@@ -162,8 +163,8 @@ describe("canvasRunPath ends", () => {
         type: "branch",
         line: 4,
         arms: [
-          { label: "a", body: [{ type: "end", line: 4, outcome: "stop", detail: "a" }] },
-          { label: null, body: [{ type: "end", line: 5, outcome: "stop", detail: "b" }] },
+          { condition: "a", body: [{ type: "end", line: 4, outcome: "stop", detail: "a" }] },
+          { condition: null, body: [{ type: "end", line: 5, outcome: "stop", detail: "b" }] },
         ],
       },
     ]);
@@ -171,5 +172,13 @@ describe("canvasRunPath ends", () => {
     expect(
       layout.nodes.filter((node) => path.nodes.has(node.id)).map((node) => node.data.kind),
     ).toEqual(["start", "state"]);
+  });
+});
+
+describe("withoutCode", () => {
+  it("reads what a template fills in as an ellipsis, however deep its braces go", () => {
+    expect(withoutCode("MR !{payload.mr} 没有合入：{merged.reason}")).toBe("MR !… 没有合入：…");
+    expect(withoutCode('预检没过：{plan.blockers.join("；") || ({ a: 1 }).a}')).toBe("预检没过：…");
+    expect(withoutCode("plain")).toBe("plain");
   });
 });

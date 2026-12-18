@@ -40,13 +40,17 @@ export type CanvasNodeData =
   | {
       readonly kind: "branch";
       readonly line: number;
-      /** In the order they are tried; null is the way taken when no other is. */
-      readonly arms: ReadonlyArray<string | null>;
+      /** In the order they are tried; a null condition is the way taken when no other is. */
+      readonly arms: ReadonlyArray<{
+        readonly condition: string | null;
+        readonly label: string | null;
+      }>;
     }
   | {
       readonly kind: "group";
       readonly group: "loop" | "parallel" | "each";
       /** A loop's condition, as written. */
+      readonly condition: string | null;
       readonly label: string | null;
       readonly line: number;
     };
@@ -159,7 +163,11 @@ export function layoutWorkflowCanvas(body: ReadonlyArray<WorkflowMachineNode>): 
         add(
           id,
           parentId,
-          { kind: "branch", line: node.line, arms: node.arms.map((arm) => arm.label) },
+          {
+            kind: "branch",
+            line: node.line,
+            arms: node.arms.map((arm) => ({ condition: arm.condition, label: arm.label ?? null })),
+          },
           BRANCH_WIDTH,
           BRANCH_HEADER + BRANCH_ROW * node.arms.length + BRANCH_FOOT,
         );
@@ -177,7 +185,13 @@ export function layoutWorkflowCanvas(body: ReadonlyArray<WorkflowMachineNode>): 
         return { entry: id, exits };
       }
       case "loop": {
-        add(id, parentId, { kind: "group", group: "loop", label: node.label, line: node.line });
+        add(id, parentId, {
+          kind: "group",
+          group: "loop",
+          condition: node.condition,
+          label: node.label ?? null,
+          line: node.line,
+        });
         sequence(node.body, id, id);
         return { entry: id, exits: [{ node: id, handle: null }] };
       }
@@ -185,6 +199,7 @@ export function layoutWorkflowCanvas(body: ReadonlyArray<WorkflowMachineNode>): 
         add(id, parentId, {
           kind: "group",
           group: node.each ? "each" : "parallel",
+          condition: null,
           label: null,
           line: node.line,
         });
@@ -405,4 +420,21 @@ export function initialCanvasViewport(
     y: along(box.height, layout.height, focus?.y ?? null),
     zoom,
   };
+}
+
+/** What a template fills in, `{expression}` in text as written, read as "…". */
+export function withoutCode(text: string): string {
+  let shown = "";
+  let depth = 0;
+  for (const char of text) {
+    if (char === "{") {
+      if (depth === 0) shown += "…";
+      depth += 1;
+    } else if (char === "}" && depth > 0) {
+      depth -= 1;
+    } else if (depth === 0) {
+      shown += char;
+    }
+  }
+  return shown;
 }

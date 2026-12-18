@@ -31,10 +31,10 @@ export default workflow("release", { version: 2, payload: Schema.Struct({}) },
           line: 8,
           arms: [
             {
-              label: 'Option.isNone(go) || go.value.choice === "Hold"',
+              condition: 'Option.isNone(go) || go.value.choice === "Hold"',
               body: [{ type: "end", line: 8, outcome: "stop", detail: "held back" }],
             },
-            { label: null, body: [] },
+            { condition: null, body: [] },
           ],
         },
         { type: "state", kind: "agent", name: "announce", match: "announce", line: 9 },
@@ -57,7 +57,7 @@ const watch = workflow("watch", { version: 1, payload: Schema.Struct({}) }, Effe
   return yield* stop("gave up");
 }));`);
     const [loop, end] = read!.body;
-    expect(loop).toMatchObject({ type: "loop", label: "i <= 72" });
+    expect(loop).toMatchObject({ type: "loop", condition: "i <= 72" });
     expect(loop?.type === "loop" ? loop.body : []).toMatchObject([
       { type: "state", name: "poll-{i}", match: "poll-*" },
       { type: "branch", arms: [{ body: [{ type: "end", outcome: "done" }] }, { body: [] }] },
@@ -92,6 +92,51 @@ workflow("labelled", { version: 1, payload: Schema.Struct({}) }, Effect.fn(funct
       "盯门禁",
       undefined,
     ]);
+  });
+
+  it("reads a way's or a loop's label from an @label comment before it", () => {
+    const [read] = machine(`
+workflow("ways", { version: 1, payload: Schema.Struct({}) }, Effect.fn(function* (payload) {
+  // @label 最多查 3 轮
+  for (let i = 1; i <= 3; i++) {
+    const now = yield* step(\`poll-\${i}\`, { returns: Schema.String }, Effect.succeed("x"));
+    // A note that is not a label.
+    // @label 已合入
+    if (now === "merged") return now;
+    else if (/* @label 已关闭 */ now === "closed") return yield* stop("closed");
+    else if (now === "gone") return yield* stop("gone");
+  }
+  /** @label 复核完成 */
+  if (payload.review) {
+    // @label 有异议
+    if (payload.strict) yield* step("strict", { returns: Schema.String }, Effect.succeed("x"));
+  }
+  if (payload.a) {
+    if (payload.b) yield* step("both", { returns: Schema.String }, Effect.succeed("x"));
+  }
+}));`);
+    const [loop, labelled, plain] = read!.body;
+    expect(loop).toMatchObject({ type: "loop", condition: "i <= 3", label: "最多查 3 轮" });
+    const ways = loop?.type === "loop" ? loop.body[1] : undefined;
+    expect(ways?.type === "branch" ? ways.arms : []).toMatchObject([
+      { condition: 'now === "merged"', label: "已合入" },
+      { condition: 'now === "closed"', label: "已关闭" },
+      { condition: 'now === "gone"' },
+      { condition: null },
+    ]);
+    expect(ways?.type === "branch" ? ways.arms[2] : undefined).not.toHaveProperty("label");
+    expect(labelled).toMatchObject({
+      type: "branch",
+      arms: [
+        { condition: "payload.review && payload.strict", label: "复核完成 · 有异议" },
+        { condition: null },
+      ],
+    });
+    expect(plain).toMatchObject({
+      type: "branch",
+      arms: [{ condition: "payload.a && payload.b" }, { condition: null }],
+    });
+    expect(plain?.type === "branch" ? plain.arms[0] : undefined).not.toHaveProperty("label");
   });
 
   it("names the workflow an invoke starts, behind its folder", () => {
@@ -154,10 +199,10 @@ workflow("nested", { version: 1, payload: Schema.Struct({}) }, Effect.fn(functio
       type: "branch",
       arms: [
         {
-          label: "review.ok && (review.value.changes || review.value.blocking)",
+          condition: "review.ok && (review.value.changes || review.value.blocking)",
           body: [{ name: "revise" }],
         },
-        { label: null, body: [] },
+        { condition: null, body: [] },
       ],
     });
   });

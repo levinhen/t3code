@@ -34,7 +34,7 @@ describe("workflowMachineProgress", () => {
   const wait = state("mr-wait-*", "sleep");
   const ship = state("ship", "ask");
   const body: WorkflowMachineNode[] = [
-    { type: "loop", line: 1, label: "i <= 3", body: [poll, wait] },
+    { type: "loop", line: 1, condition: "i <= 3", body: [poll, wait] },
     ship,
     state("release", "agent"),
   ];

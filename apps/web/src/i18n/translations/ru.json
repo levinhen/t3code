@@ -33008,6 +33008,12 @@
   "0328e9ea92f795c5": "Wait",
   "650c7408ad850184": "Another workflow",
   "5e99505822076595": "Function with steps",
+  "c5288f51ebeda20b": [
+    "Runs ",
+    [
+      "workflow"
+    ]
+  ],
   "ad738dd4087644b2": "Start",
   "f5b66c481aa3e4df": "Изменить",
   "6d4047bd64dd1cd8": "Too long for every thread to get whole. Move details into notes in the shared folder and link them here.",

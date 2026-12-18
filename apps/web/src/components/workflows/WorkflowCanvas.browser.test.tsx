@@ -32,10 +32,11 @@ const machine: WorkflowMachine = {
       line: 4,
       arms: [
         {
-          label: "!changed",
-          body: [{ type: "end", line: 4, outcome: "skip", detail: "nothing new" }],
+          condition: "!changed",
+          label: "Nothing new",
+          body: [{ type: "end", line: 4, outcome: "skip", detail: "nothing since {since}" }],
         },
-        { label: null, body: [] },
+        { condition: null, body: [] },
       ],
     },
     fixState,
@@ -48,12 +49,15 @@ it("draws a workflow's states as nodes, by their label if they have one, that sh
 
   const states = screen.getByRole("group", { name: "States of nightly" });
   await expect.element(states.getByRole("button", { name: /^fetch / })).toBeVisible();
-  await expect.element(states.getByText("!changed")).toBeVisible();
+  // Labels stand in for the code they name, which the tooltip and accessible name keep.
+  await expect.element(states.getByText("Nothing new")).toBeVisible();
+  expect(states.getByText("!changed").elements()).toHaveLength(0);
+  await expect.element(states.getByText("nothing since …")).toBeVisible();
 
   await expect.element(states.getByText("Repair it")).toBeVisible();
   await states.getByRole("button", { name: /^Repair it · fix / }).click();
   expect(onLine).toHaveBeenLastCalledWith(5);
-  await states.getByRole("button", { name: /Condition/ }).click();
+  await states.getByRole("button", { name: /^Condition · Nothing new: !changed/ }).click();
   expect(onLine).toHaveBeenLastCalledWith(4);
 });
 

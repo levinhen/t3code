@@ -43,9 +43,12 @@ export interface WorkflowMachineState {
 export interface WorkflowMachineBranch {
   readonly type: "branch";
   readonly line: number;
-  /** In the order they are tried. A null label is the way taken when no other is. */
+  /** In the order they are tried. A null condition is the way taken when no other is. */
   readonly arms: ReadonlyArray<{
-    readonly label: string | null;
+    /** As written. */
+    readonly condition: string | null;
+    /** From a `// @label …` comment before it: what a person reads the way as. */
+    readonly label?: string;
     readonly body: ReadonlyArray<WorkflowMachineNode>;
   }>;
 }
@@ -54,7 +57,9 @@ export interface WorkflowMachineLoop {
   readonly type: "loop";
   readonly line: number;
   /** What keeps it going, as written. */
-  readonly label: string;
+  readonly condition: string;
+  /** From a `// @label …` comment before it. */
+  readonly label?: string;
   readonly body: ReadonlyArray<WorkflowMachineNode>;
 }
 
@@ -98,12 +103,19 @@ export const WorkflowMachineNode: Schema.Codec<WorkflowMachineNode> = Schema.Uni
   Schema.Struct({
     type: Schema.Literal("branch"),
     line: Schema.Number,
-    arms: Schema.Array(Schema.Struct({ label: Schema.NullOr(Schema.String), body: Body })),
+    arms: Schema.Array(
+      Schema.Struct({
+        condition: Schema.NullOr(Schema.String),
+        label: Schema.optionalKey(Schema.String),
+        body: Body,
+      }),
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("loop"),
     line: Schema.Number,
-    label: Schema.String,
+    condition: Schema.String,
+    label: Schema.optionalKey(Schema.String),
     body: Body,
   }),
   Schema.Struct({

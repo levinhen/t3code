@@ -97,10 +97,23 @@ const lineOf = (node: Babel.Node) => node.loc?.start.line ?? 0;
 const clip = (text: string) =>
   text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1).trimEnd()}…` : text;
 
+/** The words of an `@label …` comment, line or block, just before the first of `nodes` with one. */
+function labelBefore(...nodes: ReadonlyArray<Babel.Node | null | undefined>) {
+  for (const node of nodes) {
+    for (const comment of (node?.leadingComments ?? []).toReversed()) {
+      const label = /^[\s*]*@label[ \t]+([^\n]*)/.exec(comment.value)?.[1]?.trim();
+      if (label) return clip(label);
+    }
+  }
+  return undefined;
+}
+const labelled = (label: string | undefined) => (label === undefined ? {} : { label });
+
 type Arms = WorkflowMachineBranch["arms"];
 const lone = (arms: Arms) =>
-  arms.length === 2 && arms[0]!.label !== null && arms[1]!.body.length === 0 ? arms[0]! : null;
-const grouped = (label: string) => (/ \|\| | \? /.test(label) ? `(${label})` : label);
+  arms.length === 2 && arms[0]!.condition !== null && arms[1]!.body.length === 0 ? arms[0]! : null;
+const grouped = (condition: string) =>
+  / \|\| | \? /.test(condition) ? `(${condition})` : condition;
 
 /** `if (a) { if (b) { … } }` with nothing else in either is one way in: `a && b`. */
 function merged(arms: Arms): Arms {
@@ -108,9 +121,14 @@ function merged(arms: Arms): Arms {
   const only = outer?.body.length === 1 ? outer.body[0] : undefined;
   const inner = only?.type === "branch" ? lone(only.arms) : null;
   if (outer === null || inner === null) return arms;
+  const labels = [outer.label, inner.label].filter((label) => label !== undefined);
   return [
-    { label: clip(`${grouped(outer.label!)} && ${grouped(inner.label!)}`), body: inner.body },
-    { label: null, body: [] },
+    {
+      condition: clip(`${grouped(outer.condition!)} && ${grouped(inner.condition!)}`),
+      ...labelled(labels.length === 0 ? undefined : clip(labels.join(" · "))),
+      body: inner.body,
+    },
+    { condition: null, body: [] },
   ];
 }
 
@@ -327,8 +345,8 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
           type: "branch",
           line: lineOf(node),
           arms: [
-            { label: text(node.test), body: yes },
-            { label: null, body: no },
+            { condition: text(node.test), ...labelled(labelBefore(node, node.test)), body: yes },
+            { condition: null, body: no },
           ],
         },
       ];
@@ -345,7 +363,7 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
           type: "state",
           kind: kind as WorkflowMachineStateKind,
           ...named(node.arguments[0]),
-          ...(label === undefined ? {} : { label }),
+          ...labelled(label),
           line: lineOf(node),
           ...(child === undefined ? {} : { child }),
         },
@@ -405,7 +423,7 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
       const items = first === undefined ? "?" : text(first);
       return atOnce
         ? [{ type: "parallel", line: lineOf(node), each: true, arms: [body] }]
-        : [{ type: "loop", line: lineOf(node), label: `${item} of ${items}`, body }];
+        : [{ type: "loop", line: lineOf(node), condition: `${item} of ${items}`, body }];
     }
     if (!atOnce) return childrenOf(node).flatMap((child) => expression(child, walk));
     const elements =
@@ -429,14 +447,17 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
 
   const loop = (
     node: Babel.Node,
-    label: string,
+    condition: string,
     inner: Babel.Statement,
     before: Body,
     walk: Walk,
   ): Body => {
     const body = block([inner], { ...walk, loop: true, depth: walk.depth + 1 });
     if (body.length === 0) return before;
-    return [...before, { type: "loop", line: lineOf(node), label, body }];
+    return [
+      ...before,
+      { type: "loop", line: lineOf(node), condition, ...labelled(labelBefore(node)), body },
+    ];
   };
 
   const statement = (node: Babel.Statement, walk: Walk): Body => {
@@ -468,13 +489,17 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
           : [];
       case "IfStatement": {
         const before = expression(node.test, deeper);
-        const arms: Array<{ label: string | null; body: Body }> = [];
+        const arms: Array<Arms[number]> = [];
         let current: Babel.Statement | null | undefined = node;
         while (current?.type === "IfStatement") {
-          arms.push({ label: text(current.test), body: statement(current.consequent, deeper) });
+          arms.push({
+            condition: text(current.test),
+            ...labelled(labelBefore(current, current.test)),
+            body: statement(current.consequent, deeper),
+          });
           current = current.alternate;
         }
-        arms.push({ label: null, body: current ? statement(current, deeper) : [] });
+        arms.push({ condition: null, body: current ? statement(current, deeper) : [] });
         if (arms.every((arm) => arm.body.length === 0)) return before;
         return [...before, { type: "branch", line: lineOf(node), arms: merged(arms) }];
       }
@@ -495,8 +520,8 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
           node.left.type === "VariableDeclaration"
             ? (node.left.declarations[0]?.id ?? node.left)
             : node.left;
-        const label = `${text(left)} ${node.type === "ForOfStatement" ? "of" : "in"} ${text(node.right)}`;
-        return loop(node, label, node.body, expression(node.right, deeper), walk);
+        const condition = `${text(left)} ${node.type === "ForOfStatement" ? "of" : "in"} ${text(node.right)}`;
+        return loop(node, condition, node.body, expression(node.right, deeper), walk);
       }
       case "TryStatement": {
         const tried = block(node.block.body, deeper);
@@ -508,8 +533,8 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
             type: "branch",
             line: lineOf(node),
             arms: [
-              { label: null, body: tried },
-              { label: "catch", body: caught },
+              { condition: null, body: tried },
+              { condition: "catch", body: caught },
             ],
           },
           ...after,
@@ -518,17 +543,18 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
       case "SwitchStatement": {
         const before = expression(node.discriminant, deeper);
         const subject = text(node.discriminant);
-        const arms = node.cases.map((entry) => {
+        const arms: Array<Arms[number]> = node.cases.map((entry) => {
           const consequent =
             entry.consequent.at(-1)?.type === "BreakStatement"
               ? entry.consequent.slice(0, -1)
               : entry.consequent;
           return {
-            label: entry.test ? `${subject} === ${text(entry.test)}` : null,
+            condition: entry.test ? `${subject} === ${text(entry.test)}` : null,
+            ...labelled(labelBefore(entry, entry.test)),
             body: block(consequent, deeper),
           };
         });
-        if (!arms.some((arm) => arm.label === null)) arms.push({ label: null, body: [] });
+        if (!arms.some((arm) => arm.condition === null)) arms.push({ condition: null, body: [] });
         if (arms.every((arm) => arm.body.length === 0)) return before;
         return [...before, { type: "branch", line: lineOf(node), arms }];
       }

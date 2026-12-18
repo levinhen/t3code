@@ -64,6 +64,7 @@ import {
   initialCanvasViewport,
   layoutWorkflowCanvas,
   READABLE_ZOOM,
+  withoutCode,
   type CanvasLayout,
   type CanvasNodeData,
 } from "./workflowCanvas.logic";
@@ -393,12 +394,16 @@ const TONE_MARK: Record<WorkflowRunTone, { icon: typeof BotIcon; className: stri
 /** A node's box: a button when picking it does something. */
 function NodeBox({
   data,
-  label,
+  title,
+  detail = null,
   className,
   children,
 }: {
   readonly data: FlowData;
-  readonly label: string;
+  /** What the node is, first in its tooltip and its accessible name. */
+  readonly title: string;
+  /** The rest, smaller under it: what the file says, how often it ran. */
+  readonly detail?: string | null;
   readonly className: string;
   readonly children: ReactNode;
 }) {
@@ -407,16 +412,24 @@ function NodeBox({
     data.tone === null ? null : TONE_CARD[data.tone],
     className,
   );
+  const name = detail === null ? title : `${title} · ${detail}`;
   return (
     <SharedTooltipTrigger
-      label={label}
+      label={
+        <span className="flex flex-col gap-0.5">
+          <span className="font-medium">{title}</span>
+          {detail === null ? null : (
+            <span className="whitespace-pre-line text-muted-foreground">{detail}</span>
+          )}
+        </span>
+      }
       render={
         data.onPick === null ? (
           <div className={shared} />
         ) : (
           <button
             type="button"
-            aria-label={label}
+            aria-label={name}
             onClick={data.onPick}
             className={cn(
               shared,
@@ -464,13 +477,16 @@ function StateNode({ data }: NodeProps<FlowNode>) {
   if (data.node.kind !== "state") return null;
   const { state } = data.node;
   const Icon = KIND_ICON[state.kind];
-  const kind =
-    state.child === undefined ? kindWord(state.kind) : `${kindWord(state.kind)}: ${state.child}`;
   const mark = data.tone === null || data.tone === "unvisited" ? null : TONE_MARK[data.tone];
-  const label = [
-    state.label ?? null,
-    state.name,
-    kind,
+  const what =
+    state.child === undefined
+      ? kindWord(state.kind)
+      : gt({ context: "a workflow state that runs another workflow, named" })`Runs ${{
+          workflow: state.child.slice(state.child.lastIndexOf("/") + 1),
+        }}`;
+  const detail = [
+    state.label === undefined ? null : state.name,
+    what,
     data.count > 1 ? gt`ran ${{ count: data.count }} times` : null,
   ]
     .filter((part) => part !== null)
@@ -480,9 +496,17 @@ function StateNode({ data }: NodeProps<FlowNode>) {
       <Ports />
       <NodeBox
         data={data}
-        label={label}
+        title={state.label ?? state.name}
+        detail={detail}
         className="flex items-center gap-2.5 rounded-xl border bg-card px-2.5 shadow-xs"
       >
+        {state.kind === "invoke" ? (
+          // A card with another behind it: a state that is a whole workflow of its own.
+          <span
+            aria-hidden
+            className="absolute inset-0 -z-10 translate-x-1 translate-y-1 rounded-xl border bg-card"
+          />
+        ) : null}
         <span
           className={cn(
             "flex size-8 shrink-0 items-center justify-center rounded-lg",
@@ -491,23 +515,13 @@ function StateNode({ data }: NodeProps<FlowNode>) {
         >
           <Icon aria-hidden className="size-4" />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {state.label === undefined ? (
-            <>
-              <span className="truncate text-3xs leading-3 tracking-wide text-muted-foreground uppercase">
-                {kind}
-              </span>
-              <span className="truncate font-mono text-xs leading-4 font-medium">{state.name}</span>
-            </>
-          ) : (
-            <>
-              <span className="flex min-w-0 items-baseline gap-1 text-3xs leading-3 text-muted-foreground">
-                <span className="shrink-0 tracking-wide uppercase">{kindWord(state.kind)}</span>
-                <span className="min-w-0 truncate font-mono">{state.name}</span>
-              </span>
-              <span className="truncate text-xs leading-4 font-medium">{state.label}</span>
-            </>
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate text-xs leading-4 font-medium",
+            state.label === undefined && "font-mono",
           )}
+        >
+          {state.label ?? state.name}
         </span>
         {mark === null ? null : (
           <mark.icon aria-hidden className={cn("size-3.5 shrink-0", mark.className)} />
@@ -530,7 +544,7 @@ function StartNode({ data }: NodeProps<FlowNode>) {
       <Handle type="source" position={Position.Right} isConnectable={false} className={HANDLE} />
       <NodeBox
         data={data}
-        label={word}
+        title={word}
         className="flex items-center justify-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 text-xs font-medium text-primary"
       >
         <PlayIcon aria-hidden className="size-3 fill-current" />
@@ -565,13 +579,14 @@ function EndNode({ data }: NodeProps<FlowNode>) {
       <Ports source={false} />
       <NodeBox
         data={data}
-        label={detail === null ? word : `${word}: ${detail}`}
+        title={word}
+        detail={detail}
         className="flex items-center gap-1.5 rounded-full border bg-card px-3 text-xs shadow-xs"
       >
         <look.icon aria-hidden className={cn("size-3.5 shrink-0", look.className)} />
         <span className="shrink-0 font-medium">{word}</span>
         {detail === null ? null : (
-          <span className="min-w-0 truncate text-muted-foreground">{detail}</span>
+          <span className="min-w-0 truncate text-muted-foreground">{withoutCode(detail)}</span>
         )}
       </NodeBox>
     </>
@@ -586,6 +601,15 @@ function BranchNode({ data }: NodeProps<FlowNode>) {
     context: "the way a workflow takes when no condition before it holds",
   })`otherwise`;
   const title = gt({ context: "a point where a workflow takes one of several ways" })`Condition`;
+  const detail = arms
+    .map((arm) =>
+      arm.condition === null
+        ? otherwise
+        : arm.label === null
+          ? arm.condition
+          : `${arm.label}: ${arm.condition}`,
+    )
+    .join("\n");
   return (
     <>
       <Handle type="target" position={Position.Left} isConnectable={false} className={HANDLE} />
@@ -603,7 +627,8 @@ function BranchNode({ data }: NodeProps<FlowNode>) {
       ))}
       <NodeBox
         data={data}
-        label={[title, ...arms.map((arm) => arm ?? otherwise)].join("\n")}
+        title={title}
+        detail={detail}
         className="flex flex-col rounded-xl border bg-card shadow-xs"
       >
         <span className="flex h-7 shrink-0 items-center gap-1.5 border-b px-2.5 text-3xs tracking-wide text-muted-foreground uppercase">
@@ -616,10 +641,12 @@ function BranchNode({ data }: NodeProps<FlowNode>) {
             key={index}
             className={cn(
               "flex h-6 shrink-0 items-center truncate px-2.5 text-2xs",
-              arm === null ? "text-muted-foreground italic" : "font-mono",
+              arm.condition === null
+                ? "text-muted-foreground italic"
+                : arm.label === null && "font-mono",
             )}
           >
-            <span className="truncate">{arm ?? otherwise}</span>
+            <span className="truncate">{arm.label ?? arm.condition ?? otherwise}</span>
           </span>
         ))}
       </NodeBox>
@@ -630,7 +657,7 @@ function BranchNode({ data }: NodeProps<FlowNode>) {
 function GroupNode({ data }: NodeProps<FlowNode>) {
   const gt = useGT();
   if (data.node.kind !== "group") return null;
-  const { group, label } = data.node;
+  const { group, condition, label } = data.node;
   const Icon = group === "loop" ? RepeatIcon : SplitIcon;
   const word =
     group === "loop"
@@ -638,19 +665,25 @@ function GroupNode({ data }: NodeProps<FlowNode>) {
       : group === "each"
         ? gt({ context: "a workflow step run once for every item of a list, at once" })`each item`
         : gt({ context: "workflow steps that run at the same time" })`In parallel`;
+  const shown = label ?? condition;
   return (
     <>
       <Ports />
       <NodeBox
         data={data}
-        label={label === null ? word : `${word} · ${label}`}
+        title={shown === null ? word : `${word} · ${shown}`}
+        detail={label === null ? null : condition}
         className="rounded-2xl border border-dashed border-muted-foreground/35 bg-muted/40"
       >
         <span className="absolute top-0 right-0 left-0 flex h-8 items-center gap-1.5 px-3 text-2xs text-muted-foreground">
           <Icon aria-hidden className="size-3.5 shrink-0" />
           <span className="shrink-0 font-medium">{word}</span>
-          {label === null ? null : (
-            <span className="min-w-0 truncate font-mono text-foreground/80">{label}</span>
+          {shown === null ? null : (
+            <span
+              className={cn("min-w-0 truncate text-foreground/80", label === null && "font-mono")}
+            >
+              {shown}
+            </span>
           )}
         </span>
       </NodeBox>
