@@ -70,6 +70,7 @@ import {
   removeLinkedWorktree,
   WORKTREE_REMOVE_TIMEOUT_MS,
 } from "./vcs/worktreeRemoval.ts";
+import * as WorktreeRemoveHook from "./project/WorktreeRemoveHook.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -363,6 +364,9 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const taskFolders = yield* TaskFolders.TaskFolders;
+  const beforeRemove = WorktreeRemoveHook.beforeRemoveWith(
+    yield* Effect.serviceOption(WorktreeRemoveHook.WorktreeRemoveHook),
+  );
   const orphanSizes = new Map<string, number | null>();
 
   const isWindows = yield* HostProcess.isWindows;
@@ -2397,6 +2401,11 @@ const make = Effect.gen(function* () {
             }
             const repository = yield* worktreeRepository(worktreePath);
             const adminDir = yield* worktreeAdminDir(worktreePath);
+            yield* beforeRemove({
+              projectRoot: project.workspaceRoot,
+              worktreePath,
+              projectCommands: TaskFolders.projectCommandsForLink(thread.linkOrigin),
+            });
             yield* removeLinkedWorktree({
               operation: "StorageCleanup.cleanupGit",
               cwd: repository,

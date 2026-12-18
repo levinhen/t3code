@@ -10,5 +10,6 @@ export function projectScriptMenuLabel(script: ProjectScript, resolve: M = mSour
   }
   if (script.runOnWorktreeCreate) return resolve(msg`${{ name }} (setup)`);
   if (script.runOnSettle) return resolve(msg`${{ name }} (on settle)`);
+  if (script.runOnWorktreeRemove) return resolve(msg`${{ name }} (before worktree deletion)`);
   return name;
 }

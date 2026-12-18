@@ -89,6 +89,7 @@ export interface NewProjectScriptInput {
   waitForSetup: boolean;
   runOnSettle: boolean;
   stopOnSettle?: boolean;
+  runOnWorktreeRemove?: boolean;
   /** Omit to preserve the current shortcut when the form did not edit it. */
   keybinding?: string | null;
   previewUrl: string | null;
@@ -144,6 +145,7 @@ export function editorRequestForScript(
       waitForSetup: script.runOnWorktreeCreate && script.async === false,
       runOnSettle: script.runOnSettle ?? false,
       stopOnSettle: script.stopOnSettle ?? false,
+      runOnWorktreeRemove: script.runOnWorktreeRemove ?? false,
       keybinding: keybindingValueForCommand(keybindings, commandForProjectScript(script.id)),
       previewUrl: script.previewUrl ?? null,
       autoOpenPreview: script.autoOpenPreview ?? false,
@@ -315,6 +317,9 @@ function ProjectScriptEditorForm({
   const [waitForSetup, setWaitForSetup] = useState(request.initial.waitForSetup);
   const [runOnSettle, setRunOnSettle] = useState(request.initial.runOnSettle);
   const [stopOnSettle, setStopOnSettle] = useState(request.initial.stopOnSettle ?? false);
+  const [runOnWorktreeRemove, setRunOnWorktreeRemove] = useState(
+    request.initial.runOnWorktreeRemove ?? false,
+  );
   const [keybinding, setKeybinding] = useState(request.initial.keybinding ?? "");
   const [previewUrl, setPreviewUrl] = useState(request.initial.previewUrl ?? "");
   const [autoOpenPreview, setAutoOpenPreview] = useState(request.initial.autoOpenPreview);
@@ -431,6 +436,7 @@ function ProjectScriptEditorForm({
         waitForSetup: runsForNewWorktrees && waitForSetup,
         runOnSettle,
         stopOnSettle,
+        runOnWorktreeRemove,
         ...((request.scriptId === null && canChangeKeybinding) || changesKeybinding
           ? { keybinding: keybindingRule?.key ?? null }
           : {}),
@@ -680,6 +686,15 @@ function ProjectScriptEditorForm({
               <Switch
                 checked={stopOnSettle}
                 onCheckedChange={(checked) => setStopOnSettle(Boolean(checked))}
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
+              <span>
+                <T>Run in the worktree before T3 Code deletes it</T>
+              </span>
+              <Switch
+                checked={runOnWorktreeRemove}
+                onCheckedChange={(checked) => setRunOnWorktreeRemove(Boolean(checked))}
               />
             </label>
             <label

@@ -46,6 +46,7 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as WorktreeRemoveHook from "../project/WorktreeRemoveHook.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import {
@@ -438,6 +439,9 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const store = yield* TaskFolderStore.TaskFolderStore;
   const processes = yield* VcsProcess.VcsProcess;
+  const beforeRemove = WorktreeRemoveHook.beforeRemoveWith(
+    yield* Effect.serviceOption(WorktreeRemoveHook.WorktreeRemoveHook),
+  );
   const hostEnvironment = yield* HostProcess.Environment;
   const hostPlatform = yield* HostProcess.Platform;
   const onWindows = yield* HostProcess.isWindows;
@@ -1100,6 +1104,11 @@ const make = Effect.gen(function* () {
         kept.push({ path: checkout.worktreePath, reason: keep });
         return false;
       }
+      yield* beforeRemove({
+        projectRoot: checkout.repositoryPath,
+        worktreePath: checkout.worktreePath,
+        projectCommands: input.projectCommands,
+      });
       return yield* removeCheckout(
         checkout,
         force,
@@ -1857,6 +1866,11 @@ const make = Effect.gen(function* () {
       }
     }
     if (taskFolder === null) {
+      yield* beforeRemove({
+        projectRoot: input.cwd,
+        worktreePath: target,
+        projectCommands: input.projectCommands,
+      });
       return yield* git.removeWorktree({ cwd: input.cwd, path: input.path, force: input.force });
     }
     const { kept } = yield* removeLocked(taskFolder, {

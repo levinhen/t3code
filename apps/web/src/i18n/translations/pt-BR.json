@@ -10581,6 +10581,12 @@
     ],
     " (ao concluir)"
   ],
+  "9a2309327e128bbd": [
+    [
+      "name"
+    ],
+    " (before worktree deletion)"
+  ],
   "1d532ae8b2574e59": [
     "Este prompt tem mais de ",
     [
@@ -15354,6 +15360,7 @@
   "14b0d0551eb4b4dc": "Aguardar o término antes de o agente começar",
   "7f8696ec0b38b0db": "Executar no worktree da thread quando ela for concluída",
   "0396d0a4da08cc4f": "Parar esta ação quando a thread for concluída",
+  "e69c7ebc8795202a": "Run in the worktree before T3 Code deletes it",
   "186de0880630db0b": "Abrir a pré-visualização automaticamente quando a ação for executada",
   "f02cb349294e714e": "Excluir",
   "7c785ec68fc205f5": "Salvando…",
@@ -31265,6 +31272,7 @@
   "1a63f2163cf122a4": "setup",
   "cb07d6a2663a0d1d": "Nenhuma ação configurada.",
   "b6153d9339da71e2": "ao concluir",
+  "1c7a1d8dd80909a7": "before worktree deletion",
   "bb6cd3da051f9de8": "pré-visualização · só desktop",
   "53504c3ce6a2d7d3": "Ações padrão",
   "863dde9b86f04626": "Herdadas por todo projeto deste ambiente, a menos que sejam substituídas.",

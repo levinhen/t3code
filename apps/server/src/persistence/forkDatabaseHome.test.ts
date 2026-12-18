@@ -26,6 +26,13 @@ const addLiveWork = Effect.gen(function* () {
       icon: "configure",
       runOnSettle: true,
     },
+    {
+      id: "clean",
+      name: "Clean",
+      command: "./clean",
+      icon: "configure",
+      runOnWorktreeRemove: true,
+    },
   ]);
   yield* sql`INSERT INTO projection_projects
     (project_id, title, workspace_root, scripts_json, created_at, updated_at, deleted_at)
@@ -56,13 +63,14 @@ const readState = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const threads = yield* sql<{ thread_id: string }>`
     SELECT thread_id FROM orchestration_v2_projection_threads ORDER BY thread_id`;
-  const [counts] = yield* sql<{ tasks: number; watches: number; settles: number }>`
+  const [counts] = yield* sql<{ tasks: number; watches: number; hooks: number }>`
     SELECT
       (SELECT COUNT(*) FROM scheduled_tasks) AS tasks,
       (SELECT COUNT(*) FROM orchestration_v2_projection_threads
         WHERE json_extract(payload_json, '$.pullRequests[0].watch') IS NOT NULL) AS watches,
-      (SELECT COUNT(*) FROM projection_projects
-        WHERE json_extract(scripts_json, '$[0].runOnSettle') IS NOT NULL) AS settles`;
+      (SELECT COUNT(*) FROM projection_projects, json_each(scripts_json) AS script
+        WHERE json_extract(script.value, '$.runOnSettle') IS NOT NULL
+          OR json_extract(script.value, '$.runOnWorktreeRemove') IS NOT NULL) AS hooks`;
   const [home] = yield* sql<{ path: string }>`SELECT path FROM fork_database_home`;
   return { threads: threads.map((row) => row.thread_id), ...counts, home: home?.path };
 });
@@ -89,14 +97,14 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("fork database
         threads: ["stopped-thread"],
         tasks: 0,
         watches: 0,
-        settles: 0,
+        hooks: 0,
         home: copy,
       });
       assert.deepStrictEqual(yield* withDatabase(live, readState), {
         threads: ["running-thread", "stopped-thread"],
         tasks: 1,
         watches: 1,
-        settles: 1,
+        hooks: 2,
         home: live,
       });
     }),
@@ -122,7 +130,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("fork database
         threads: ["running-thread", "stopped-thread"],
         tasks: 1,
         watches: 1,
-        settles: 1,
+        hooks: 2,
         home: after,
       });
     }),

@@ -19,6 +19,7 @@ export interface ProjectScriptInput {
   readonly waitForSetup: boolean;
   readonly runOnSettle: boolean;
   readonly stopOnSettle?: boolean;
+  readonly runOnWorktreeRemove?: boolean;
   readonly previewUrl: Exclude<ProjectScript["previewUrl"], undefined> | null;
   readonly autoOpenPreview: boolean;
   readonly prewarm?: ProjectScriptPrewarm | null;
@@ -34,6 +35,7 @@ export function buildProjectScript(id: string, input: ProjectScriptInput): Proje
     ...((input.runOnWorktreeCreate || input.prewarm) && input.waitForSetup ? { async: false } : {}),
     ...(input.runOnSettle ? { runOnSettle: true } : {}),
     ...(input.stopOnSettle ? { stopOnSettle: true } : {}),
+    ...(input.runOnWorktreeRemove ? { runOnWorktreeRemove: true } : {}),
     ...(input.previewUrl === null
       ? {}
       : {
@@ -127,6 +129,10 @@ export function nextProjectScriptId(name: string, existingIds: Iterable<string>)
 }
 
 export function primaryProjectScript(scripts: ReadonlyArray<ProjectScript>): ProjectScript | null {
-  const regular = scripts.find((script) => !script.runOnWorktreeCreate && !script.runOnSettle);
-  return regular ?? scripts.find((script) => !script.runOnSettle) ?? null;
+  const regular = scripts.find(
+    (script) => !script.runOnWorktreeCreate && !script.runOnSettle && !script.runOnWorktreeRemove,
+  );
+  return (
+    regular ?? scripts.find((script) => !script.runOnSettle && !script.runOnWorktreeRemove) ?? null
+  );
 }

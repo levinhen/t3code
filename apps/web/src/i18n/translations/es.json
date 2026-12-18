@@ -10589,6 +10589,12 @@
     ],
     " (al resolver)"
   ],
+  "9a2309327e128bbd": [
+    [
+      "name"
+    ],
+    " (before worktree deletion)"
+  ],
   "1d532ae8b2574e59": [
     "Este prompt tiene más de ",
     [
@@ -15361,6 +15367,7 @@
   "14b0d0551eb4b4dc": "Esperar a que termine antes de que empiece el agente",
   "7f8696ec0b38b0db": "Ejecutar en el worktree del hilo cuando el hilo se resuelva",
   "0396d0a4da08cc4f": "Detener esta acción cuando el hilo se resuelva",
+  "e69c7ebc8795202a": "Run in the worktree before T3 Code deletes it",
   "186de0880630db0b": "Abrir la vista previa automáticamente cuando se ejecute esta acción",
   "f02cb349294e714e": "Eliminar",
   "7c785ec68fc205f5": "Guardando…",
@@ -31321,6 +31328,7 @@
   "1a63f2163cf122a4": "configuración",
   "cb07d6a2663a0d1d": "No hay acciones configuradas.",
   "b6153d9339da71e2": "al resolver",
+  "1c7a1d8dd80909a7": "before worktree deletion",
   "bb6cd3da051f9de8": "vista previa · solo escritorio",
   "53504c3ce6a2d7d3": "Acciones predeterminadas",
   "863dde9b86f04626": "Las heredan todos los proyectos de este entorno, salvo que las sobrescriban.",

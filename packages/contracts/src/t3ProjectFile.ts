@@ -53,6 +53,12 @@ export const T3ProjectFileScript = Schema.Struct({
         "When true, T3 stops this action's terminal and child processes when its thread settles.",
     }),
   ),
+  runOnWorktreeRemove: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "When true, the script runs in a worktree just before T3 deletes it, with T3CODE_WORKTREE_PATH and T3CODE_PROJECT_ROOT set, for example to delete build output kept outside the worktree. A failure never stops the deletion.",
+    }),
+  ),
   async: Schema.optionalKey(
     Schema.Boolean.annotate({
       description:

@@ -74,6 +74,7 @@ Import `t3.json` scripts or define local actions in **Settings → Projects → 
 | `async`               | For `runOnWorktreeCreate` only: `true` (default) starts the agent immediately; `false` waits for the script to finish first.                                                                  |
 | `stopOnSettle`        | Stops this action's terminal and child processes when its thread settles.                                                                                                                     |
 | `runOnSettle`         | Runs in the thread's worktree whenever the thread settles (skipped in main checkouts). Settle scripts run one at a time across the server. Terminal closes on success, stays open on failure. |
+| `runOnWorktreeRemove` | Runs in a worktree just before T3 Code deletes it, with `T3CODE_WORKTREE_PATH` and `T3CODE_PROJECT_ROOT` set, e.g. to delete build output kept elsewhere. Failures don't stop the deletion.   |
 | `previewUrl`          | Opens this URL in the in-app browser when the script runs (desktop only).                                                                                                                     |
 | `autoOpenPreview`     | Automatically opens the browser panel at `previewUrl` on script start.                                                                                                                        |
 

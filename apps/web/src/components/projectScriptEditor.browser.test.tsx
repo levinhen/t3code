@@ -191,3 +191,25 @@ describe("project action editor removed elsewhere", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
+
+describe("project action editor worktree delete switch", () => {
+  it("saves the switch on a new action", async () => {
+    setup();
+    onSubmit.mockResolvedValue(true);
+    await using screen = await render(null);
+    await open(screen, {
+      scriptId: null,
+      initial: { ...EMPTY_PROJECT_SCRIPT_INPUT, name: "Clean", command: "./clean.sh" },
+    });
+    const toggle = page.getByRole("switch", {
+      name: "Run in the worktree before T3 Code deletes it",
+    });
+    await expect.element(toggle).not.toBeChecked();
+    (toggle.element() as HTMLElement).click();
+    await expect.element(toggle).toBeChecked();
+    (page.getByRole("button", { name: "Save action" }).element() as HTMLElement).click();
+
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]![1]).toMatchObject({ runOnWorktreeRemove: true });
+  });
+});

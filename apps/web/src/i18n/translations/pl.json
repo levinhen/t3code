@@ -14387,6 +14387,12 @@
     ],
     " (po zakończeniu)"
   ],
+  "9a2309327e128bbd": [
+    [
+      "name"
+    ],
+    " (before worktree deletion)"
+  ],
   "1d532ae8b2574e59": [
     "Ten prompt jest dłuższy niż ",
     [
@@ -19727,6 +19733,7 @@
   "14b0d0551eb4b4dc": "Czekaj na zakończenie przed startem agenta",
   "7f8696ec0b38b0db": "Uruchom w worktree wątku, gdy wątek zostanie dokończony",
   "0396d0a4da08cc4f": "Zatrzymaj to działanie, gdy wątek zostanie dokończony",
+  "e69c7ebc8795202a": "Run in the worktree before T3 Code deletes it",
   "186de0880630db0b": "Otwieraj podgląd automatycznie, gdy to działanie się uruchamia",
   "f02cb349294e714e": "Usuń",
   "7c785ec68fc205f5": "Zapisywanie…",
@@ -37538,6 +37545,7 @@
   "1a63f2163cf122a4": "setup",
   "cb07d6a2663a0d1d": "Brak skonfigurowanych akcji.",
   "b6153d9339da71e2": "po zakończeniu",
+  "1c7a1d8dd80909a7": "before worktree deletion",
   "bb6cd3da051f9de8": "podgląd · tylko na pulpicie",
   "53504c3ce6a2d7d3": "Domyślne akcje",
   "863dde9b86f04626": "Dziedziczy je każdy projekt w tym środowisku, chyba że je nadpisze.",

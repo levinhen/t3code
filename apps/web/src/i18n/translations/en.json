@@ -10587,6 +10587,12 @@
     ],
     " (on settle)"
   ],
+  "9a2309327e128bbd": [
+    [
+      "name"
+    ],
+    " (before worktree deletion)"
+  ],
   "1d532ae8b2574e59": [
     "This prompt is longer than ",
     [
@@ -15347,6 +15353,7 @@
   "14b0d0551eb4b4dc": "Wait for it to finish before the agent starts",
   "7f8696ec0b38b0db": "Run in the thread's worktree when the thread settles",
   "0396d0a4da08cc4f": "Stop this action when the thread settles",
+  "e69c7ebc8795202a": "Run in the worktree before T3 Code deletes it",
   "186de0880630db0b": "Open preview automatically when this action runs",
   "f02cb349294e714e": "Delete",
   "7c785ec68fc205f5": "Saving…",
@@ -31302,6 +31309,7 @@
   "1a63f2163cf122a4": "setup",
   "cb07d6a2663a0d1d": "No actions configured.",
   "b6153d9339da71e2": "on settle",
+  "1c7a1d8dd80909a7": "before worktree deletion",
   "bb6cd3da051f9de8": "preview · desktop only",
   "53504c3ce6a2d7d3": "Default actions",
   "863dde9b86f04626": "Inherited by every project on this environment unless overridden.",

@@ -10584,6 +10584,12 @@
     ],
     " (när klar)"
   ],
+  "9a2309327e128bbd": [
+    [
+      "name"
+    ],
+    " (before worktree deletion)"
+  ],
   "1d532ae8b2574e59": [
     "Den här prompten är längre än ",
     [
@@ -15333,6 +15339,7 @@
   "14b0d0551eb4b4dc": "Vänta tills den är klar innan agenten startar",
   "7f8696ec0b38b0db": "Kör i trådens worktree när tråden blir klar",
   "0396d0a4da08cc4f": "Stoppa den här åtgärden när tråden blir klar",
+  "e69c7ebc8795202a": "Run in the worktree before T3 Code deletes it",
   "186de0880630db0b": "Öppna förhandsvisningen automatiskt när åtgärden körs",
   "f02cb349294e714e": "Ta bort",
   "7c785ec68fc205f5": "Sparar…",
@@ -31263,6 +31270,7 @@
   "1a63f2163cf122a4": "konfiguration",
   "cb07d6a2663a0d1d": "Inga åtgärder konfigurerade.",
   "b6153d9339da71e2": "vid klar",
+  "1c7a1d8dd80909a7": "before worktree deletion",
   "bb6cd3da051f9de8": "förhandsvisning · endast skrivbord",
   "53504c3ce6a2d7d3": "Standardåtgärder",
   "863dde9b86f04626": "Ärvs av varje projekt i den här miljön om de inte åsidosätts.",
