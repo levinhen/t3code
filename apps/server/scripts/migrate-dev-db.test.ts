@@ -152,7 +152,7 @@ const createFixtureSource = Effect.fn("createMigrateDevDbFixtureSource")(functio
       yield* sql`INSERT INTO auth_sessions (session_id, subject, scopes, method, issued_at, expires_at)
         VALUES ('session-1', 'user', '[]', 'pairing', '2026-08-01', '2027-08-01')`;
       if (toMigrationInclusive === undefined) yield* insertPeerLink(sql);
-      // The live server's claim on its path; a copy that kept it would refuse to start.
+      // The live server's claim on its path; a seed must not carry it.
       if (toMigrationInclusive === undefined) {
         yield* sql`INSERT INTO fork_database_home (id, path) VALUES (1, '/live/userdata/statev2.sqlite')`;
       }
@@ -268,7 +268,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
       const database = yield* createFixtureSource(dir);
 
       assert.equal(yield* dropResumableFamilies(database, { sharedHome }), 4);
-      const { threads, sessions, homes } = yield* withDatabase(
+      const { threads, sessions } = yield* withDatabase(
         database,
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
@@ -277,11 +277,9 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
               SELECT thread_id FROM orchestration_v2_projection_threads ORDER BY thread_id`,
             sessions: yield* sql<{ provider_session_id: string }>`
               SELECT provider_session_id FROM orchestration_v2_projection_provider_sessions`,
-            homes: yield* sql`SELECT path FROM fork_database_home`,
           };
         }),
       );
-      assert.lengthOf(homes, 0, "the next server to open the copy claims it");
       assert.deepStrictEqual(
         threads.map((row) => row.thread_id),
         [

@@ -50,6 +50,7 @@ it.effect(
       const config = yield* ServerConfig.ServerConfig;
       const layerDatabase = SqlitePersistence.layerConfig.pipe(
         Layer.provide(ServerConfig.layer({ ...config, dbPath: destinationPath })),
+        Layer.provide(NodeCrypto.layerDigest),
       );
       const layerStores = Layer.mergeAll(
         EventStore.layer,
@@ -168,6 +169,7 @@ it.effect("starts fresh without V1 and never imports over existing V2 state", ()
     const config = yield* ServerConfig.ServerConfig;
     const layerDatabase = SqlitePersistence.layerConfig.pipe(
       Layer.provide(ServerConfig.layer({ ...config, dbPath: destinationPath })),
+      Layer.provide(NodeCrypto.layerDigest),
     );
     yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

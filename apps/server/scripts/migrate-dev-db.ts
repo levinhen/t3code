@@ -19,7 +19,13 @@ import { Command, Flag } from "effect/cli";
 
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import { rebuildMessageSearch } from "../src/orchestration-v2/messageSearchIndex.ts";
-import { forgetDatabaseHome } from "../src/persistence/forkDatabaseHome.ts";
+import {
+  CLEARED_TABLES,
+  PROVIDER_SESSIONS_TABLE,
+  dropFamilies,
+  resumableThreadIds,
+  stopCopiedWork,
+} from "../src/persistence/forkDatabaseHome.ts";
 import { runMigrations } from "../src/persistence/Migrations.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -202,33 +208,6 @@ const ensureNotInUse = Effect.fn("ensureDevDbNotInUse")(function* (databasePath:
   }
 });
 
-// Every kind startup recovery resumes, so a copied family never starts work by itself. The record
-// fails typecheck when a kind is added and not listed here.
-const RECOVERY_KIND_SET = {
-  "queued-runs": true,
-  runtime: true,
-  "restart-continuations": true,
-  "subagent-results": true,
-  "delegated-completions": true,
-  "unread-steers": true,
-} satisfies Record<ProjectionStore.ProjectionRecoveryKind, true>;
-const RECOVERY_KINDS = Object.keys(
-  RECOVERY_KIND_SET,
-) as ReadonlyArray<ProjectionStore.ProjectionRecoveryKind>;
-
-const CLEARED_TABLES: ReadonlyArray<string> = [
-  "scheduled_tasks",
-  "orchestration_v2_effect_outbox",
-  "orchestration_v2_thread_launch_workflows",
-  "orchestration_command_receipts",
-  "provider_session_runtime",
-  "fork_database_home",
-  "auth_sessions",
-  "auth_pairing_links",
-  "peer_environment_links",
-];
-
-const PROVIDER_SESSIONS_TABLE = "orchestration_v2_projection_provider_sessions";
 const FTS5_SHADOW_SUFFIXES = ["_data", "_idx", "_content", "_docsize", "_config"];
 
 // Settled threads stay: they are most of real history, and the UI shows them.
@@ -337,29 +316,6 @@ const copySourceSlice = Effect.fn("copyDevDbSourceSlice")(function* (sourcePath:
   yield* sql`DETACH DATABASE src`;
 });
 
-/**
- * Threads a server started on this database would resume by itself: every startup recovery kind,
- * plus latest-run failures and recovery choices, which usage-limit recovery can resume.
- */
-export const resumableThreadIds = Effect.fn("resumableDevDbThreadIds")(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const projections = yield* ProjectionStore.ProjectionStoreV2;
-  const recovery = yield* Effect.forEach(RECOVERY_KINDS, (kind) =>
-    projections.getRecoveryThreadIds(kind),
-  );
-  const failedOrRecovering = yield* sql<{ thread_id: string }>`
-    SELECT r.thread_id FROM orchestration_v2_projection_runs r
-    WHERE r.status = 'failed' AND r.ordinal = (
-      SELECT MAX(latest.ordinal) FROM orchestration_v2_projection_runs latest
-      WHERE latest.thread_id = r.thread_id)
-    UNION
-    SELECT thread_id FROM orchestration_v2_projection_threads
-    WHERE json_extract(payload_json, '$.limitRecovery') IS NOT NULL`;
-  return [
-    ...new Set<string>([...recovery.flat(), ...failedOrRecovering.map((row) => row.thread_id)]),
-  ];
-});
-
 export class MigrateDevDbResumableWorkError extends Schema.TaggedError<MigrateDevDbResumableWorkError>()(
   "MigrateDevDbResumableWorkError",
   { databasePath: Schema.String, threads: Schema.Number },
@@ -418,44 +374,12 @@ export const dropResumableFamilies = Effect.fn("dropResumableDevDbFamilies")(fun
   // Beside the real file, where a running server keeps its runtime state.
   yield* ensureNotInUse(target);
   return yield* Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const resumable = yield* resumableThreadIds();
-    if (resumable.length > 0) {
-      yield* sql`CREATE TEMP TABLE resumable_families (thread_id TEXT PRIMARY KEY)`;
-      yield* sql`INSERT OR IGNORE INTO resumable_families
-        SELECT family.thread_id FROM orchestration_v2_projection_threads family
-        WHERE COALESCE(json_extract(family.payload_json, '$.lineage.rootThreadId'), family.thread_id) IN (
-          SELECT COALESCE(json_extract(payload_json, '$.lineage.rootThreadId'), thread_id)
-          FROM orchestration_v2_projection_threads WHERE thread_id IN ${sql.in(resumable)})`;
-      yield* sql.withTransaction(
-        Effect.gen(function* () {
-          for (const { name } of yield* sql<{ name: string }>`
-            SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) c
-            WHERE m.type = 'table' AND c.name = 'thread_id'
-              AND m.name <> ${PROVIDER_SESSIONS_TABLE}`) {
-            yield* sql`DELETE FROM ${sql(name)}
-              WHERE thread_id IN (SELECT thread_id FROM resumable_families)`;
-          }
-          // A session a kept thread still binds stays, as pruning keeps it.
-          yield* sql`DELETE FROM ${sql(PROVIDER_SESSIONS_TABLE)}
-            WHERE thread_id IN (SELECT thread_id FROM resumable_families)
-              AND provider_session_id NOT IN (
-                SELECT provider_session_id FROM orchestration_v2_projection_provider_session_bindings
-                WHERE thread_id NOT IN (SELECT thread_id FROM resumable_families)
-              )`;
-          yield* sql`DELETE FROM orchestration_v2_projection_context_transfers
-            WHERE source_thread_id IN (SELECT thread_id FROM resumable_families)
-               OR target_thread_id IN (SELECT thread_id FROM resumable_families)`;
-          yield* sql`DELETE FROM orchestration_events WHERE aggregate_kind = 'thread'
-            AND stream_id IN (SELECT thread_id FROM resumable_families)`;
-        }),
-      );
-    }
+    yield* dropFamilies(resumable);
     const left = yield* resumableThreadIds();
     if (left.length > 0) {
       return yield* new MigrateDevDbResumableWorkError({ databasePath, threads: left.length });
     }
-    yield* forgetDatabaseHome;
     return resumable.length;
   }).pipe(
     Effect.provide(
@@ -546,24 +470,7 @@ const pruneSnapshot = Effect.fn("pruneDevDbSnapshot")(function* (input: RunMigra
             AND stream_id NOT IN (SELECT thread_id FROM kept_threads))
            OR (aggregate_kind = 'project'
             AND stream_id NOT IN (SELECT project_id FROM kept_projects))`;
-      yield* sql`UPDATE orchestration_v2_projection_threads
-        SET payload_json = json_set(payload_json, '$.pullRequests', json((
-          SELECT json_group_array(json_remove(link.value, '$.watch') ORDER BY link.key)
-          FROM json_each(payload_json, '$.pullRequests') AS link)))
-        WHERE EXISTS (
-          SELECT 1 FROM json_each(payload_json, '$.pullRequests') AS link
-          WHERE json_extract(link.value, '$.watch') IS NOT NULL)`;
-      // Copied threads keep their real worktree paths, where a settle script would run.
-      yield* sql`UPDATE projection_projects
-        SET scripts_json = (
-          SELECT json_group_array(json_remove(script.value, '$.runOnSettle') ORDER BY script.key)
-          FROM json_each(scripts_json) AS script)
-        WHERE EXISTS (
-          SELECT 1 FROM json_each(scripts_json) AS script
-          WHERE json_extract(script.value, '$.runOnSettle') IS NOT NULL)`;
-      for (const table of CLEARED_TABLES) {
-        yield* sql`DELETE FROM ${sql(table)}`;
-      }
+      yield* stopCopiedWork();
     }),
   );
 

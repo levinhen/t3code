@@ -676,7 +676,7 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
       !(yield* exists(path.join(stateDir, "state.sqlite")))
     ) {
       const info = yield* fs.stat(source).pipe(Effect.option);
-      // Whatever its size: an empty database pushes agents to copy the live one, and a server on that copy refuses to start.
+      // Whatever its size: an empty database pushes agents to copy the live one.
       if (Option.isSome(info)) {
         yield* Effect.logInfo(
           `[dev-runner] seeding ${input.worktreeHome} from ${source} (read-only). --no-seed or T3CODE_DEV_SEED=0 skips this.`,
