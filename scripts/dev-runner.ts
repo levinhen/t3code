@@ -43,7 +43,7 @@ const FETCH_BAD_PORTS = new Set([
 ]);
 // Dev binds loopback; other interfaces cannot establish port availability.
 const DEV_PORT_PROBE_HOSTS = ["127.0.0.1", "::1"] as const;
-// Migration prunes after copying, so large sources also need an automatic-seeding limit.
+// Seeds stay well under this; a larger worktree database was most likely copied whole.
 const LARGE_DEV_DATABASE_BYTES = 500 * 1024 * 1024;
 
 /** Only loopback and wildcard binds keep the loopback proxy target reachable. */
@@ -676,21 +676,16 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
       !(yield* exists(path.join(stateDir, "state.sqlite")))
     ) {
       const info = yield* fs.stat(source).pipe(Effect.option);
+      // Whatever its size: an empty database pushes agents to copy the live one, and a server on that copy refuses to start.
       if (Option.isSome(info)) {
-        if (Number(info.value.size) > LARGE_DEV_DATABASE_BYTES) {
-          yield* Effect.logWarning(
-            `[dev-runner] ${source} exceeds 500 MiB; skipping automatic database seeding and starting with an empty database. Run \`vp run migrate-dev-db\` manually with dev stopped if needed; it may use substantial disk space before pruning.`,
-          );
-        } else {
-          yield* Effect.logInfo(
-            `[dev-runner] seeding ${input.worktreeHome} from ${source} (read-only). --no-seed or T3CODE_DEV_SEED=0 skips this.`,
-          );
-          yield* runRepoScript(
-            "apps/server/scripts/migrate-dev-db.ts",
-            ["--base-dir", input.worktreeHome, "--source", source],
-            input.env,
-          );
-        }
+        yield* Effect.logInfo(
+          `[dev-runner] seeding ${input.worktreeHome} from ${source} (read-only). --no-seed or T3CODE_DEV_SEED=0 skips this.`,
+        );
+        yield* runRepoScript(
+          "apps/server/scripts/migrate-dev-db.ts",
+          ["--base-dir", input.worktreeHome, "--source", source],
+          input.env,
+        );
       }
     }
   }
@@ -1060,7 +1055,7 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   seed: Flag.Boolean("seed").pipe(
     Flag.withDescription(
-      "Seed an empty worktree database from ~/.t3 on first start (read-only, via migrate-dev-db) if the source is at most 500 MiB. On by default; --no-seed or T3CODE_DEV_SEED=0 skips it.",
+      "Seed an empty worktree database from ~/.t3 on first start (read-only, via migrate-dev-db). On by default; --no-seed or T3CODE_DEV_SEED=0 skips it.",
     ),
     Flag.withFallbackConfig(optionalBooleanConfig("T3CODE_DEV_SEED")),
   ),

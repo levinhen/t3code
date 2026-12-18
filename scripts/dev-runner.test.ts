@@ -970,13 +970,9 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         }).pipe(Effect.scoped),
       );
 
-      it.effect.each([
-        { sourceBytes: 500 * 1024 * 1024 - 1, shouldSeed: true },
-        { sourceBytes: 500 * 1024 * 1024, shouldSeed: true },
-        { sourceBytes: 500 * 1024 * 1024 + 1, shouldSeed: false },
-      ])(
-        "checks source size before seeding an empty worktree: $sourceBytes bytes",
-        ({ sourceBytes, shouldSeed }) =>
+      it.effect.each([{ sourceBytes: 1024 }, { sourceBytes: 2 * 1024 * 1024 * 1024 }])(
+        "seeds an empty worktree whatever the source size: $sourceBytes bytes",
+        ({ sourceBytes }) =>
           Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             const path = yield* Path.Path;
@@ -1023,9 +1019,8 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
               Effect.provideService(HostProcess.Environment, {}),
             );
 
-            assert.equal(
+            assert.isTrue(
               spawned.some((args) => args.some((arg) => arg.endsWith("migrate-dev-db.ts"))),
-              shouldSeed,
             );
             assert.deepStrictEqual(spawned.at(-1), [
               "run",
@@ -1033,14 +1028,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
               "dev",
               ...devServerInput.runArgs,
             ]);
-            if (shouldSeed) {
-              assert.deepStrictEqual(warnings, []);
-            } else {
-              assert.lengthOf(warnings, 1);
-              assert.include(warnings[0]!, source);
-              assert.include(warnings[0]!, "skipping automatic database seeding");
-              assert.include(warnings[0]!, "vp run migrate-dev-db");
-            }
+            assert.deepStrictEqual(warnings, []);
           }).pipe(Effect.scoped),
       );
 

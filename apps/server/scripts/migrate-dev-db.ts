@@ -19,6 +19,7 @@ import { Command, Flag } from "effect/cli";
 
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import { rebuildMessageSearch } from "../src/orchestration-v2/messageSearchIndex.ts";
+import { forgetDatabaseHome } from "../src/persistence/forkDatabaseHome.ts";
 import { runMigrations } from "../src/persistence/Migrations.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -221,6 +222,7 @@ const CLEARED_TABLES: ReadonlyArray<string> = [
   "orchestration_v2_thread_launch_workflows",
   "orchestration_command_receipts",
   "provider_session_runtime",
+  "fork_database_home",
   "auth_sessions",
   "auth_pairing_links",
   "peer_environment_links",
@@ -453,6 +455,7 @@ export const dropResumableFamilies = Effect.fn("dropResumableDevDbFamilies")(fun
     if (left.length > 0) {
       return yield* new MigrateDevDbResumableWorkError({ databasePath, threads: left.length });
     }
+    yield* forgetDatabaseHome;
     return resumable.length;
   }).pipe(
     Effect.provide(
