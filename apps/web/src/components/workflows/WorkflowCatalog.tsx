@@ -11,6 +11,7 @@ import type {
   EnvironmentId,
   WorkflowDefinitionFile,
   WorkflowHook,
+  WorkflowMachine,
   WorkflowSummary,
 } from "@t3tools/contracts";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
@@ -52,6 +53,7 @@ import { Spinner } from "../ui/spinner";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { weekdayShortLabel } from "../settings/scheduledTasksSettings.logic";
 import { useAskAgentForWorkflow } from "./WorkflowCreateMenu";
+import { WorkflowMachineDiagram } from "./WorkflowMachineDiagram";
 import { RelativeLabel, WorkflowChip, WorkflowStateWord } from "./WorkflowRunFeed";
 import { WorkflowsEmpty } from "./WorkflowsEmpty";
 import { WorkflowStartDialog } from "./WorkflowStartDialog";
@@ -201,6 +203,15 @@ export function WorkflowCatalog({
                         onEdit={() => onEdit(open ? null : name)}
                         onOpenRuns={(tab) => onOpenRuns(name, tab)}
                         onOpenFile={onOpenFile}
+                        machine={
+                          defining?.machines?.find(
+                            (machine) =>
+                              machine.workflow === name &&
+                              (machine.version === null ||
+                                machine.version === entry.summary.version),
+                          ) ?? null
+                        }
+                        onShowCode={onShowCode}
                       >
                         {!open || defining === null ? null : (
                           <Suspense fallback={null}>
@@ -251,6 +262,8 @@ function WorkflowCard({
   onEdit,
   onOpenRuns,
   onOpenFile,
+  machine,
+  onShowCode,
   children,
 }: {
   readonly entry: WorkflowCatalogEntry;
@@ -265,6 +278,8 @@ function WorkflowCard({
   readonly onEdit: () => void;
   readonly onOpenRuns: (tab: WorkflowListTab) => void;
   readonly onOpenFile: (file: string) => void;
+  readonly machine: WorkflowMachine | null;
+  readonly onShowCode: (file: string, line?: number) => void;
   /** The form, while it is open. */
   readonly children: ReactNode;
 }) {
@@ -382,6 +397,13 @@ function WorkflowCard({
           )}
         </span>
       </div>
+      {machine === null || machine.body.length === 0 ? null : (
+        <WorkflowMachineDiagram
+          machine={machine}
+          className="-mx-1"
+          {...(file === null ? {} : { onState: (state) => onShowCode(file, state.line) })}
+        />
+      )}
       {hooks.map((hook) => (
         <HookAddress key={hook.name} hook={hook} httpBaseUrl={httpBaseUrl} />
       ))}

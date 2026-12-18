@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { IssueRef } from "./issue.ts";
 import { PullRequestRef } from "./pullRequest.ts";
+import { WorkflowMachine } from "./workflowMachine.ts";
 
 export const WorkflowRunStatus = Schema.Literals([
   "running",
@@ -166,6 +167,8 @@ export const WorkflowDefinitionFile = Schema.Struct({
   source: Schema.String,
   /** The workflows its last good version defines, each as `name@version`. */
   workflows: Schema.Array(Schema.String),
+  /** The workflows the file on disk defines, as the states each can go through. */
+  machines: Schema.optional(Schema.Array(WorkflowMachine)),
   problems: Schema.Array(WorkflowDefinitionProblem),
 });
 export type WorkflowDefinitionFile = typeof WorkflowDefinitionFile.Type;

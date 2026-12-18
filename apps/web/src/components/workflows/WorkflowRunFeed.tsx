@@ -83,6 +83,7 @@ import {
   type WorkflowRunTone,
 } from "@t3tools/client-runtime/workflows";
 import type { WorkflowPaneTab } from "./workflowPane.logic";
+import { WorkflowRunMachine } from "./WorkflowMachineDiagram";
 import { WorkflowReferenceChip } from "./WorkflowReferences";
 import { useWorkflowThreadOpen } from "./useWorkflowThreadOpen";
 
@@ -631,6 +632,19 @@ export function WorkflowRunFeed({
             )}
           </div>
         ))}
+        {steps === undefined ? null : (
+          <WorkflowRunMachine
+            environmentId={environmentId}
+            run={run}
+            steps={steps}
+            onStep={(name) => {
+              const quick = (feed ?? []).find(
+                (row) => row.kind === "quick" && row.steps.some((each) => each.name === name),
+              );
+              pick(quick?.kind === "quick" ? `quick:${quick.steps[0]?.name}` : `step:${name}`);
+            }}
+          />
+        )}
         {withoutSteps ? null : (
           <div className="mt-4 flex flex-col gap-4 @2xl/feed:flex-row @2xl/feed:items-start">
             <WorkflowTimeline

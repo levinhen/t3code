@@ -87,6 +87,10 @@
       "types": "./src/workflowRunThumbnail.ts",
       "default": "./src/workflowRunThumbnail.ts"
     },
+    "./workflowMachine": {
+      "types": "./src/workflowMachine.ts",
+      "default": "./src/workflowMachine.ts"
+    },
     "./locales": {
       "types": "./src/locales.ts",
       "default": "./src/locales.ts"

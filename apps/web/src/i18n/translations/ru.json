@@ -32996,6 +32996,16 @@
   "e5f0a740f34abf81": "открыть запуск",
   "b64bad46b0393fcc": "читать запуск",
   "8779da9f65deb1b4": "фильтр",
+  "7a06f5ece7f8001f": "otherwise",
+  "696c286c59b62c83": "each item",
+  "b44536346655286d": "Code step",
+  "be4fc73a11fbb41c": "Agent",
+  "f8b24b3ea13997d5": "Question",
+  "0c9ca6814110651b": "Sleep",
+  "0328e9ea92f795c5": "Wait",
+  "650c7408ad850184": "Another workflow",
+  "5e99505822076595": "Function with steps",
+  "ad738dd4087644b2": "Start",
   "f5b66c481aa3e4df": "Изменить",
   "6d4047bd64dd1cd8": "Too long for every thread to get whole. Move details into notes in the shared folder and link them here.",
   "9893e634e3b54b33": "Threads in the task group get the notice on their next turn. Saving wakes no one.",
@@ -46826,6 +46836,21 @@
   "99703b94c6899d04": "Завершён",
   "68bbd009a6d1b2d9": "Остановлен",
   "e7306bac986e531e": "Пропущен",
+  "8ffb1304f91440d4": "Leaves the loop",
+  "721fac9ca45bbb6b": "Next round",
+  "a4c5bb9665712034": [
+    "States of ",
+    [
+      "name"
+    ]
+  ],
+  "bc9f856739678c2c": [
+    "ran ",
+    [
+      "count"
+    ],
+    " times"
+  ],
   "381cb077d77f652c": "Отменён",
   "44d2da5f43eb82da": "Назад к списку запусков",
   "653d4c0672c71cf7": "Отменить запуск",

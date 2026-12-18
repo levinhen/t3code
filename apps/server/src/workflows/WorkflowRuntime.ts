@@ -39,6 +39,7 @@ import { engineTag, text, type WorkflowDefinition } from "./workflow.ts";
 import type * as WorkflowEngine from "./WorkflowEngine.ts";
 import * as WorkflowAgentThreads from "./WorkflowAgentThreads.ts";
 import * as WorkflowForge from "./WorkflowForge.ts";
+import { cachedWorkflowMachines } from "./WorkflowMachines.ts";
 import * as Workflows from "./Workflows.ts";
 
 /** A folder of definition files, or one file, in place of the folder in the T3 home. */
@@ -371,6 +372,7 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
   const seen = new Map<string, string>();
   /** The local files each file imported when it last loaded. */
   const helpers = new Map<string, ReadonlyArray<string>>();
+  const machinesOf = cachedWorkflowMachines();
   const snapshot = (source: string, files: ReadonlyArray<string>) =>
     Effect.map(
       Effect.forEach(files, (file) =>
@@ -517,10 +519,13 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
   const load = Effect.fn("WorkflowRuntime.load")(function* (from: string, name: string) {
     const load = ++loads;
     const imports = new Set<string>();
-    const definitions = yield* loadDefinitions(from, load, imports, undefined, workflowScopeOf(name)).pipe(
-      Effect.provideContext(services),
-      Effect.result,
-    );
+    const definitions = yield* loadDefinitions(
+      from,
+      load,
+      imports,
+      undefined,
+      workflowScopeOf(name),
+    ).pipe(Effect.provideContext(services), Effect.result);
     const helpers = [...imports].toSorted();
     if (definitions._tag === "Failure") {
       return { problem: loadProblem(definitions.failure, from, name), helpers } as const;
@@ -907,6 +912,7 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
                       good.get(name) ??
                       []
                     ).map(engineTag),
+                    machines: machinesOf(name, source),
                     problems: [
                       ...(problem === undefined ? [] : [problem]),
                       ...(held.get(name) ?? []),
