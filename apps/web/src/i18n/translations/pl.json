@@ -44654,6 +44654,116 @@
   "8e97cf734b4463e7": "Utwórz",
   "2ec0d5108fd6cebe": "Nie ma jeszcze workflowów. Utwórz tu pierwszy plik albo poproś agenta, żeby napisał jeden w tym folderze.",
   "5601350626e8cfe9": "Nie wczytuje się",
+  "f80f95ceab583204": "How to edit this file",
+  "df8b80b8ffb3d67e": [
+    "Open line ",
+    [
+      "line"
+    ],
+    " in Code"
+  ],
+  "66819e17b556b48d": "None",
+  "a01ebe6aa7210305": "Remove this trigger",
+  "420d6223a90d1083": "Unit",
+  "21beda4e14f1c956": "Time of day",
+  "08c2af20686b3157": "Days of the week",
+  "2c38212ad1855947": "Webhook name",
+  "c8622caa3df4b4ae": "Default",
+  "67c9bd2275813f35": "Plan",
+  "a2f9edecde8e4007": "Workflow and step name",
+  "db652d07ec7e2086": "Project default",
+  "d9fde661006436df": "This folder's project",
+  "50bf966c3b00e06c": "Not set",
+  "ee5e6fe77937ad66": "Project default",
+  "3079611f0353811f": "minutes",
+  "54cfc941ce5eb384": "hours",
+  "aba3f673b73d9a9a": "days",
+  "89d648b839899f03": "Settings",
+  "dc61148209eba474": "Code",
+  "6503ed83357232b0": [
+    "The form cannot read this file until it parses: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "08cc3b2887a684ed": "This file declares no workflows. Edit it in Code.",
+  "d10818aebcff0572": "A change here rewrites that value in the file. Values the file works out in code stay there: open them in Code.",
+  "cfd554d31abcd2e4": "Its options are worked out in code.",
+  "0c82c03b03c7dccb": "Triggers",
+  "71c7632091df8a35": "Concurrency",
+  "91acff1853c3f424": "Runs past this many wait in line. Empty: no limit.",
+  "e38cbdf6b7f08b91": "Version",
+  "67745b53547b1727": "A run keeps the version it started with, and cannot go on once no file defines that version.",
+  "16168e5d507b925b": "Retry a failed step after",
+  "e6b5bb23c7ee3c42": "Comma-separated. Empty: 5 minutes, 20 minutes, 80 minutes.",
+  "fc699524c7fe8823": "Agent steps",
+  "5b403d36a18bbb6c": [
+    "From",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    ", used in ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    " places. A change here changes them all."
+  ],
+  "1169b90981ce1893": [
+    "From",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
+  "eb2b59825207abab": "Change only here",
+  "8dade5716055d39f": "None. It runs when started by hand.",
+  "41a720816caee324": "Every…",
+  "97f1bb5bc6003a8b": "Daily at…",
+  "e8020e194fef6c8c": "Webhook",
+  "b72dfe1c1b1bf1e8": [
+    "A schedule needs the payload to be ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "T3.Tick"
+    },
+    ", and a webhook ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "T3.WebhookRequest"
+    },
+    ". This one takes its own fields, so change the payload in Code first."
+  ],
+  "70d02038fd0c892b": "Every",
+  "aff9b41e546eb219": "Daily at",
+  "c414222059ce47ad": "continues an earlier thread",
+  "4e264fc5656cb486": "Some of its options come from an object spread into it in code.",
+  "532d2c8776a8d589": "Workspace",
+  "1a55f927d7a93a14": "Permissions",
+  "e75058309e5c9d47": "Mode",
+  "6ebe188795a1ee03": "Time limit",
+  "837eb089d0f92fcd": "Past it the thread is stopped and the step fails. Empty: none.",
+  "cfd648e64550c63a": "Quiet for",
+  "6cbfbf61ebea345d": "Lets it end turns and answer later, asking for the result only after this long with nothing happening. Empty: asks at once.",
+  "e2183a2470a8edb2": "Title",
+  "2202e04d87a21214": "Brief",
+  "e4cfa74abcc688de": "from",
+  "e2000340ba860b66": "Use the project default",
   "eea8f9ab48458d90": "Otwórz obok uruchomienia",
   "fde4e843d123ffe2": "Zamknij kartę",
   "4d5b104acfa26dae": "Otwórz jako pełny wątek",
