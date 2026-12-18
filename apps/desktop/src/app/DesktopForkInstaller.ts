@@ -32,6 +32,7 @@ const PROTOCOL_VERSION = 3;
 const HOT_SWAP_REQUEST_TTL_MS = 2 * 60 * 1_000;
 const BACKEND_READY_TIMEOUT = Duration.minutes(2);
 const RENDERER_READY_TIMEOUT = Duration.minutes(1);
+const SLEEP_BRIDGE_SECONDS = 180;
 
 const { logInfo, logWarning } = makeComponentLogger("fork-installer");
 
@@ -122,6 +123,18 @@ export const watchInstallRequests = Effect.gen(function* () {
     });
   });
 
+  // The backend's sleep hold (caffeinate -w <backend pid>) ends with the old backend, and an idle
+  // Mac sleeps in the seconds before the next backend holds again. Detached, so it outlives a quit.
+  const bridgeSleepHold = Effect.sync(() => {
+    const child = NodeChildProcess.spawn(
+      "/usr/bin/caffeinate",
+      ["-i", "-t", String(SLEEP_BRIDGE_SECONDS)],
+      { detached: true, stdio: "ignore" },
+    );
+    child.on("error", () => {});
+    child.unref();
+  });
+
   const spawnHelper = (args: ReadonlyArray<string>, options: { readonly detached: boolean }) => {
     const log = NodeFS.openSync(NodePath.join(environment.logDir, "fork-deploy.log"), "a");
     try {
@@ -148,6 +161,7 @@ export const watchInstallRequests = Effect.gen(function* () {
     if (Option.isSome(url))
       yield* DesktopForkDeploy.saveRestoreUrl(environment.stateDir, url.value);
     yield* requestHotSwap;
+    yield* bridgeSleepHold;
     yield* Effect.sync(() => {
       // Detached, so it outlives this process and replaces the bundle once the app has quit.
       const child = spawnHelper(
@@ -186,6 +200,7 @@ export const watchInstallRequests = Effect.gen(function* () {
       );
     }
     yield* requestHotSwap;
+    yield* bridgeSleepHold;
     yield* backend.stop();
     yield* backend.start;
     if (yield* backend.waitForReady(BACKEND_READY_TIMEOUT)) {
