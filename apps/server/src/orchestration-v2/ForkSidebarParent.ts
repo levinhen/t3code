@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import type * as SqlClient from "effect/sql/SqlClient";
 
 const invalidSidebarParent = (candidate: OrchestrationV2AppThread) =>
   candidate.deletedAt !== null ||
@@ -72,4 +73,26 @@ export function withSidebarParent(
         }
       : {}),
   };
+}
+
+/**
+ * A thread row upsert's payload_json that keeps the row's task group, and its sidebar parent
+ * unless the event moves it: a bulk task-group move can commit after a thread command has read
+ * its payload.
+ */
+export function preservedSidebarPayload(sql: SqlClient.SqlClient, eventType: string) {
+  const withMembership = sql`CASE
+    WHEN json_extract(payload_json, '$.taskGroupId')
+      IS NOT json_extract(excluded.payload_json, '$.taskGroupId')
+    THEN json_set(excluded.payload_json, '$.taskGroupId', json_extract(payload_json, '$.taskGroupId'))
+    ELSE excluded.payload_json
+  END`;
+  return eventType === "thread.sidebar-parent-updated"
+    ? withMembership
+    : sql`CASE
+        WHEN json_extract(payload_json, '$.sidebarParent')
+          IS NOT json_extract(excluded.payload_json, '$.sidebarParent')
+        THEN json_set(${withMembership}, '$.sidebarParent', json_extract(payload_json, '$.sidebarParent'))
+        ELSE ${withMembership}
+      END`;
 }

@@ -6,6 +6,13 @@ import * as Digest from "effect/crypto/Digest";
 import * as Stream from "effect/Stream";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { makeThreadFind } from "./ThreadFind.ts";
+import { threadTouchFor, writeThreadTouches, type ThreadTouch } from "./ForkThreadTouches.ts";
+import {
+  countShellRuns,
+  selectShellRunCounts as selectForkShellRunCounts,
+  shellRunCountMap,
+} from "./ForkShellRunCount.ts";
+import { preservedSidebarPayload } from "./ForkSidebarParent.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import { truncatedCommandNotificationPrefix } from "@t3tools/shared/toolActivity";
 import type {
@@ -89,7 +96,6 @@ import {
   NodeId,
   ProjectId,
   ProviderInstanceId,
-  THREAD_SHELL_RUN_COUNT_CAP,
 } from "@t3tools/contracts";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
 import {
@@ -942,11 +948,6 @@ export class ProjectionStoreV2 extends Context.Service<ProjectionStoreV2, Projec
 ) {}
 
 // The provider batch owns the writer, so no other write can change these rows before it commits.
-export interface ThreadTouch {
-  readonly updatedAt: string;
-  /** Streaming snapshots skip the bump while `updated_at` is under THREAD_TOUCH_THROTTLE_MS old. */
-  readonly throttled: boolean;
-}
 export interface ProviderBatchProjection {
   readonly nodeReads: Map<NodeId, string | undefined>;
   /** Thread `updated_at` bumps, written once by `writeThreadTouches` before the batch commits. */
@@ -958,45 +959,7 @@ export class ProviderBatchProjectionState extends Context.Reference<
   defaultValue: () => undefined,
 }) {}
 
-// Runs per projected event or once per batch; the projection or batch commit span traces it.
-export const writeThreadTouches = Effect.fnUntraced(function* (
-  sql: SqlClient.SqlClient,
-  touches: ReadonlyMap<ThreadId, ThreadTouch>,
-) {
-  for (const [threadId, { updatedAt, throttled }] of touches) {
-    const floorMs = throttled ? Date.parse(updatedAt) - THREAD_TOUCH_THROTTLE_MS : Number.NaN;
-    yield* Number.isNaN(floorMs)
-      ? sql`
-        UPDATE orchestration_v2_projection_threads
-        SET
-          updated_at = ${updatedAt},
-          payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
-        WHERE thread_id = ${threadId}
-      `
-      : sql`
-        UPDATE orchestration_v2_projection_threads
-        SET
-          updated_at = ${updatedAt},
-          payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
-        WHERE thread_id = ${threadId}
-          AND (updated_at IS NULL OR updated_at <= ${DateTime.formatIso(DateTime.makeUnsafe(floorMs))})
-      `;
-  }
-});
-
-// Rewriting payload_json rewrites every thread index built on it, and shells already hold
-// updatedAt-only changes for this long, so streaming snapshots bump the thread at most this often.
-const THREAD_TOUCH_THROTTLE_MS = 5_000;
-const THROTTLED_TOUCH_EVENTS: ReadonlySet<string> = new Set([
-  "turn-item.updated",
-  "message.updated",
-  "node.updated",
-  "plan.updated",
-  "provider-turn.updated",
-  "provider-thread.updated",
-  "provider-session.updated",
-  "subagent.updated",
-]);
+export { writeThreadTouches };
 
 export const ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION = 2;
 
@@ -1397,11 +1360,6 @@ type ShellItemCountRow = {
   readonly thread_id: string;
   readonly item_count: number;
   readonly runless_item_count: number;
-};
-
-type ShellRunCountRow = {
-  readonly thread_id: string;
-  readonly run_count: number;
 };
 
 const encodeTimelineSources = Schema.encodeEffect(
@@ -1944,30 +1902,6 @@ const waitsOnUser = (
 
 const linkCardStillAsks = (item: OrchestrationV2TurnItem, movedOnAt: DateTime.Utc | null) =>
   movedOnAt === null || !DateTime.isGreaterThan(movedOnAt, item.startedAt ?? item.updatedAt);
-
-// Restarts, Resume, usage-limit retries and background or delegated task wake-ups carry on a
-// turn rather than start a new one, so they stay out of the shell's run count.
-function countShellRuns(
-  runs: OrchestrationV2ThreadProjection["runs"],
-  messages: OrchestrationV2ThreadProjection["messages"],
-): number {
-  const automaticPromptIds = new Set(
-    messages
-      .filter(
-        (message) =>
-          message.notification !== undefined || message.delegatedCompletion !== undefined,
-      )
-      .map((message) => message.id),
-  );
-  const count = runs.filter(
-    (run) =>
-      run.status !== "rolled_back" &&
-      !(run.status === "cancelled" && run.startedAt === null) &&
-      run.usageLimitContinuationOfRunId === undefined &&
-      !automaticPromptIds.has(run.userMessageId),
-  ).length;
-  return Math.min(count, THREAD_SHELL_RUN_COUNT_CAP);
-}
 
 export function threadShellFromProjection(
   projection: OrchestrationV2ThreadProjection,
@@ -2646,11 +2580,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             : event.type === "provider-thread.updated"
               ? event.payload.appThreadId
               : null;
-          const deferredTouch =
+          const deferredUpdatedAt =
             rewrittenThreadId === null ? undefined : batch?.threadTouches.get(rewrittenThreadId);
-          if (batch !== undefined && rewrittenThreadId !== null && deferredTouch !== undefined) {
+          if (
+            batch !== undefined &&
+            rewrittenThreadId !== null &&
+            deferredUpdatedAt !== undefined
+          ) {
             batch.threadTouches.delete(rewrittenThreadId);
-            yield* writeThreadTouches(sql, new Map([[rewrittenThreadId, deferredTouch]]));
+            yield* writeThreadTouches(sql, new Map([[rewrittenThreadId, deferredUpdatedAt]]));
           }
           switch (event.type) {
             case "thread.pull-request-link-updated": {
@@ -2715,22 +2653,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             case "thread.guest-share-updated": {
               const payloadJson = yield* encodeThreadPayload(event.payload);
               const payload = parseEncodedPayload(payloadJson);
-              // A bulk task-group move can commit after a thread command has read its payload.
-              const withMembership = sql`CASE
-                WHEN json_extract(payload_json, '$.taskGroupId')
-                  IS NOT json_extract(excluded.payload_json, '$.taskGroupId')
-                THEN json_set(excluded.payload_json, '$.taskGroupId', json_extract(payload_json, '$.taskGroupId'))
-                ELSE excluded.payload_json
-              END`;
-              const withSidebarParent =
-                event.type === "thread.sidebar-parent-updated"
-                  ? withMembership
-                  : sql`CASE
-                      WHEN json_extract(payload_json, '$.sidebarParent')
-                        IS NOT json_extract(excluded.payload_json, '$.sidebarParent')
-                      THEN json_set(${withMembership}, '$.sidebarParent', json_extract(payload_json, '$.sidebarParent'))
-                      ELSE ${withMembership}
-                    END`;
               yield* sql`
               INSERT INTO orchestration_v2_projection_threads (
                 thread_id,
@@ -2775,7 +2697,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 updated_at = excluded.updated_at,
                 archived_at = excluded.archived_at,
                 deleted_at = excluded.deleted_at,
-                payload_json = ${withSidebarParent}
+                payload_json = ${preservedSidebarPayload(sql, event.type)}
             `;
               // EventSink applies committed events serially; retries retain the original membership.
               if (event.type === "thread.created" && event.payload.forkedFrom?.type === "run") {
@@ -3637,10 +3559,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             event.type !== "thread.guest-share-updated"
           ) {
             const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt);
-            const throttled =
-              THROTTLED_TOUCH_EVENTS.has(event.type) &&
-              (batch?.threadTouches.get(event.threadId)?.throttled ?? true);
-            const touch = { updatedAt, throttled };
+            const touch = threadTouchFor(
+              event.type,
+              updatedAt,
+              batch?.threadTouches.get(event.threadId),
+            );
             if (batch !== undefined) batch.threadTouches.set(event.threadId, touch);
             else yield* writeThreadTouches(sql, new Map([[event.threadId, touch]]));
           }
@@ -9282,37 +9205,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         WHERE totals.thread_id IN (SELECT value FROM json_each(${encodeIdList(threadIds)}))
       `;
 
-    // Mirrors countShellRuns.
     const selectShellRunCounts = (threadIds: ReadonlyArray<ThreadId>) =>
-      sql<ShellRunCountRow>`
-        SELECT ids.value AS thread_id, (
-          SELECT COUNT(*) FROM (
-            SELECT 1
-            FROM orchestration_v2_projection_runs r
-              INDEXED BY orchestration_v2_projection_runs_thread_status_idx
-            WHERE r.thread_id = ids.value
-              AND r.status <> 'rolled_back'
-              AND NOT (
-                r.status = 'cancelled' AND json_extract(r.payload_json, '$.startedAt') IS NULL
-              )
-              AND json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') IS NULL
-              AND NOT EXISTS (
-                SELECT 1 FROM orchestration_v2_projection_messages prompt
-                WHERE prompt.message_id = json_extract(r.payload_json, '$.userMessageId')
-                  AND (
-                    json_extract(prompt.payload_json, '$.notification') IS NOT NULL
-                    OR json_extract(prompt.payload_json, '$.delegatedCompletion') IS NOT NULL
-                  )
-              )
-              AND NOT ${isSilentShellRun("r")}
-            LIMIT ${THREAD_SHELL_RUN_COUNT_CAP}
-          )
-        ) AS run_count
-        FROM json_each(${encodeIdList(threadIds)}) ids
-      `;
-
-    const shellRunCountMap = (rows: ReadonlyArray<ShellRunCountRow>) =>
-      new Map(rows.map((row) => [ThreadId.make(row.thread_id), row.run_count] as const));
+      selectForkShellRunCounts(sql, threadIds, isSilentShellRun("r"));
 
     const selectShellProviderThreadRows = (threadIds?: ReadonlyArray<ThreadId>) =>
       threadIds === undefined

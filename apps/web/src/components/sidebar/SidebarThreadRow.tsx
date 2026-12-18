@@ -8,10 +8,9 @@ import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../CustomSnoozeDialog";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
-import { useStableCallback } from "~/hooks/useStableCallback";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
-import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { useDraggable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
@@ -46,7 +45,6 @@ import {
   ArrowUpIcon,
   BotIcon,
   CheckIcon,
-  ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -60,7 +58,6 @@ import {
   ShieldQuestionIcon,
   SquarePenIcon,
   TerminalIcon,
-  Trash2Icon,
   Undo2Icon,
   UnplugIcon,
   UserRoundIcon,
@@ -139,10 +136,15 @@ import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
-import { SIDEBAR_DRAG_Y_PROPERTY, sidebarNestId } from "../Sidebar.drag";
-import { sidebarJoinId } from "./taskGroups.logic";
+import { SIDEBAR_DRAG_Y_PROPERTY } from "../Sidebar.drag";
 import { SidebarRowDropCard } from "./SidebarRowDropCard";
 import { SidebarSubtreeCounts } from "./SidebarSubtreeCounts";
+import {
+  ForkSidebarInsertLine,
+  ForkSidebarQuickDeleteButton,
+  ForkSidebarSubtreeToggle,
+  useForkCoveredRowBag,
+} from "./forkSidebarRowParts";
 import type { SidebarSubtreeSummary } from "./subagentTree";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
@@ -620,119 +622,35 @@ export function SortableThreadRow(
         : SIDEBAR_SORTABLE_DRAG_ENABLED,
     animateLayoutChanges: animateSidebarLayoutChanges,
   });
-  const coverDisabled =
-    !canOperateThread ||
-    rowProps.thread.archivedAt !== null ||
-    rowProps.thread.lineage.sideChat === true ||
-    rowProps.thread.lineage.workflowStep === true;
-  const {
-    setNodeRef: setCoveredNodeRef,
-    nestOver,
-    joinOver,
-  } = useCoveredRowDroppables(sortableId, coverDisabled);
-  const setRowNodeRef = useStableCallback((node: HTMLElement | null) => {
-    setNodeRef(node);
-    setCoveredNodeRef(node);
-  });
   // dnd-kit memoizes each field but not the bag, so the memoized row would
   // rerender on every shell update without this.
   const bag = {
     listeners,
-    setNodeRef: setRowNodeRef,
-    nestOver: nestOver && !contextDrag,
-    joinOver: joinOver && !contextDrag,
+    setNodeRef,
     transform: contextDrag ? null : transform,
     transition: contextDrag && isDragging ? "transform 150ms ease-out" : transition,
     isDragging: isDragging && !contextDrag,
   };
-  const thread = useArrangedLiveThread(rowProps.thread);
-  // Keyed by variant so a card/slim switch remounts the row.
-  return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
-}
-
-/**
- * A row inside a task group. The group owns its order, so the row drags freely instead of
- * sorting; the list's sortable strategy only arranges top-level rows.
- */
-export function DraggableThreadRow(
-  props: Omit<SidebarThreadRowProps, "sortable"> & {
-    sortableId: string;
-    sortableDisabled: boolean;
-    contextDrag: boolean;
-  },
-) {
-  const { sortableId, sortableDisabled, contextDrag, ...rowProps } = props;
-  const canOperateThread = useEnvironmentScope(
-    rowProps.thread.environmentId,
-    AuthOrchestrationOperateScope,
+  const drag = useForkCoveredRowBag(bag, {
+    sortableId,
+    thread: rowProps.thread,
+    canOperateThread,
+    contextDrag,
+  });
+  // The sidebar arranges rows from quiet shells, which hold still while a
+  // thread streams; reading the live shell here re-renders only this row.
+  const liveThread = useThreadShell(
+    scopeThreadRef(rowProps.thread.environmentId, rowProps.thread.id),
   );
-  const {
-    listeners,
-    setNodeRef: setDragNodeRef,
-    transform,
-    isDragging: rawIsDragging,
-  } = useDraggable({ id: sortableId, disabled: sortableDisabled || !canOperateThread });
-  const coverDisabled =
-    !canOperateThread ||
-    rowProps.thread.archivedAt !== null ||
-    rowProps.thread.lineage.sideChat === true ||
-    rowProps.thread.lineage.workflowStep === true;
-  const {
-    setNodeRef: setCoveredNodeRef,
-    nestOver,
-    joinOver,
-  } = useCoveredRowDroppables(sortableId, coverDisabled);
-  const setRowNodeRef = useStableCallback((node: HTMLElement | null) => {
-    setDragNodeRef(node);
-    setCoveredNodeRef(node);
-  });
-  const isDragging = rawIsDragging && !contextDrag;
-  const bag = {
-    listeners,
-    setNodeRef: setRowNodeRef,
-    nestOver: nestOver && !contextDrag,
-    joinOver: joinOver && !contextDrag,
-    transform: isDragging ? transform : null,
-    transition: undefined,
-    isDragging,
-  };
-  const thread = useArrangedLiveThread(rowProps.thread);
-  return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
-}
-
-/** The two halves a dragged thread can land on: group with this row (left) or nest under it. */
-function useCoveredRowDroppables(threadKey: string, disabled: boolean) {
-  const { setNodeRef: setNestNodeRef, isOver: nestOver } = useDroppable({
-    id: sidebarNestId(threadKey),
-    disabled,
-  });
-  const { setNodeRef: setJoinNodeRef, isOver: joinOver } = useDroppable({
-    id: sidebarJoinId(threadKey),
-    disabled,
-  });
-  const setNodeRef = useStableCallback((node: HTMLElement | null) => {
-    setNestNodeRef(node);
-    setJoinNodeRef(node);
-  });
-  return {
-    setNodeRef,
-    nestOver,
-    joinOver,
-  };
-}
-
-/**
- * The sidebar arranges rows from quiet shells, which hold still while a
- * thread streams; reading the live shell here re-renders only this row.
- */
-function useArrangedLiveThread(arranged: SidebarThreadSummary): SidebarThreadSummary {
-  const liveThread = useThreadShell(scopeThreadRef(arranged.environmentId, arranged.id));
   // A runtime on the arranged copy but not the run-less live shell is the list's launch overlay.
-  return liveThread === null
-    ? arranged
-    : arranged.runtime !== null
-      ? asLaunchingThread(liveThread)
-      : liveThread;
+  const thread =
+    liveThread === null
+      ? rowProps.thread
+      : rowProps.thread.runtime !== null
+        ? asLaunchingThread(liveThread)
+        : liveThread;
+  // Keyed by variant so a card/slim switch remounts the row.
+  return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={drag} />;
 }
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
 export const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
@@ -1229,11 +1147,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.stopPropagation();
     onSettle(threadRef);
   };
-  const handleDeleteClick = (event: ReactMouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    onDelete?.(threadRef);
-  };
   const handleActionPointerDown = (event: ReactPointerEvent) => {
     if (!event.isPrimary || event.button !== 0) return;
     event.stopPropagation();
@@ -1360,17 +1273,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         canNest={props.dropHint?.canNest ?? sortable.nestOver === true}
       />
     ) : null;
-  const insertIndicator =
-    props.insertEdge != null ? (
-      <span
-        aria-hidden
-        data-testid="sidebar-insert-line"
-        className={cn(
-          "pointer-events-none absolute inset-x-1.5 z-20 h-0.5 rounded-full bg-primary",
-          props.insertEdge === "before" ? "top-0" : "bottom-0",
-        )}
-      />
-    ) : null;
+  const insertIndicator = <ForkSidebarInsertLine edge={props.insertEdge} />;
   const dragDestination =
     destinationVerb !== null ? (
       <span
@@ -1590,48 +1493,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : null;
 
   const subtree = props.subagentTree;
-  const subtreeLabel =
-    subtree === undefined
-      ? ""
-      : gt`${plural(
-          { count: subtree.totalCount },
-          {
-            one: part`${n} nested thread`,
-            other: part`${n} nested threads`,
-          },
-        )}`;
   const subtreeCounts = subtree === undefined ? null : <SidebarSubtreeCounts summary={subtree} />;
-  // Folder rows have an empty gutter left of the title, so the chevron sits there like a tree's.
-  const subtreeToggle = (inGutter: boolean) =>
-    subtree !== undefined ? (
-      <button
-        type="button"
-        data-sidebar-tree-toggle
-        data-testid="sidebar-subagent-tree-toggle"
-        aria-expanded={subtree.expanded}
-        aria-label={
-          subtree.expanded
-            ? gt`Collapse ${{ label: subtreeLabel }}`
-            : gt`Expand ${{ label: subtreeLabel }}`
-        }
-        onPointerDown={(event) => event.stopPropagation()}
-        onDoubleClick={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          subtree.onToggle(threadKey, subtree.expanded);
-        }}
-        className={cn(
-          "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-sidebar-muted-foreground transition-colors hover:bg-sidebar-control-surface hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          inGutter && "absolute start-4 top-2.5",
-        )}
-      >
-        <ChevronRightIcon
-          aria-hidden
-          className={cn("size-3.5 transition-transform", subtree.expanded && "rotate-90")}
-        />
-      </button>
-    ) : null;
 
   const hostPressureIcon = (
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
@@ -1853,7 +1715,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "title":
         return (
           <>
-            {subtreeToggle(false)}
+            <ForkSidebarSubtreeToggle subtree={subtree} threadKey={threadKey} inGutter={false} />
             {title}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
@@ -2066,7 +1928,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               }
             >
               {draftIndicator}
-              {subtreeToggle(inFolder)}
+              <ForkSidebarSubtreeToggle
+                subtree={subtree}
+                threadKey={threadKey}
+                inGutter={inFolder}
+              />
               {title}
               {multiline ? (
                 <>
@@ -2165,24 +2031,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   )}
                 </span>
                 {variantAction !== "settle" && showDeleteButton ? (
-                  <SharedTooltipTrigger
-                    side="top"
-                    render={
-                      <button
-                        type="button"
-                        aria-label={gt`Delete thread`}
-                        onClick={handleDeleteClick}
-                        className="pointer-events-none absolute inset-y-0 right-0 inline-flex cursor-pointer items-center self-stretch rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-destructive-foreground focus-visible:pointer-events-auto focus-visible:static focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100"
-                      />
-                    }
-                    label={
-                      <>
-                        <T>Delete thread</T>
-                      </>
-                    }
-                  >
-                    <Trash2Icon className="size-3" />
-                  </SharedTooltipTrigger>
+                  <ForkSidebarQuickDeleteButton
+                    threadRef={threadRef}
+                    onDelete={onDelete}
+                    className="pointer-events-none absolute inset-y-0 right-0 inline-flex cursor-pointer items-center self-stretch rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-destructive-foreground focus-visible:pointer-events-auto focus-visible:static focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100"
+                  />
                 ) : null}
                 {variantAction === "unsnooze" ? (
                   !props.snoozeSupported ? null : (
@@ -2247,24 +2100,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       />
                     ) : null}
                     {showDeleteButton ? (
-                      <SharedTooltipTrigger
-                        side="top"
-                        render={
-                          <button
-                            type="button"
-                            aria-label={gt`Delete thread`}
-                            onClick={handleDeleteClick}
-                            className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-destructive-foreground"
-                          />
-                        }
-                        label={
-                          <>
-                            <T>Delete thread</T>
-                          </>
-                        }
-                      >
-                        <Trash2Icon className="size-3" />
-                      </SharedTooltipTrigger>
+                      <ForkSidebarQuickDeleteButton threadRef={threadRef} onDelete={onDelete} />
                     ) : null}
                     {props.settlementSupported ? (
                       <SharedTooltipTrigger
@@ -2442,24 +2278,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       />
                     ) : null}
                     {showDeleteButton ? (
-                      <SharedTooltipTrigger
-                        side="top"
-                        render={
-                          <button
-                            type="button"
-                            aria-label={gt`Delete thread`}
-                            onClick={handleDeleteClick}
-                            className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-destructive-foreground"
-                          />
-                        }
-                        label={
-                          <>
-                            <T>Delete thread</T>
-                          </>
-                        }
-                      >
-                        <Trash2Icon className="size-3.5" />
-                      </SharedTooltipTrigger>
+                      <ForkSidebarQuickDeleteButton
+                        threadRef={threadRef}
+                        onDelete={onDelete}
+                        iconClassName="size-3.5"
+                      />
                     ) : null}
                     {props.settlementSupported ? (
                       <SharedTooltipTrigger
