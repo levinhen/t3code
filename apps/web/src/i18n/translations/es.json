@@ -26968,7 +26968,10 @@
   "b64bad46b0393fcc": "leer la ejecución",
   "8779da9f65deb1b4": "filtrar",
   "7a06f5ece7f8001f": "otherwise",
+  "4b7fc83e414e04da": "Condition",
+  "859177612f3aa73a": "Loop",
   "696c286c59b62c83": "each item",
+  "af95eb2f68037b7e": "In parallel",
   "b44536346655286d": "Code step",
   "be4fc73a11fbb41c": "Agent",
   "f8b24b3ea13997d5": "Question",
@@ -39349,6 +39352,8 @@
       "name"
     ]
   ],
+  "41e72031f8769e7b": "Reset view",
+  "0559468628fb94ad": "Open larger",
   "bc9f856739678c2c": [
     "ran ",
     [

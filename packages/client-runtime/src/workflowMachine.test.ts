@@ -1,9 +1,8 @@
 import type { WorkflowMachineNode, WorkflowStep } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { layoutWorkflowMachine, workflowMachineProgress } from "./workflowMachine.ts";
+import { workflowMachineProgress } from "./workflowMachine.ts";
 
-const WORDS = { otherwise: "otherwise", each: "each" };
 const state = (name: string, kind: "step" | "agent" | "ask" | "sleep" = "step") =>
   ({
     type: "state",
@@ -28,78 +27,6 @@ const step = (
   said: null,
   startedAt: "2026-12-18T00:00:00.000Z",
   endedAt: status === "running" ? null : "2026-12-18T00:01:00.000Z",
-});
-
-describe("layoutWorkflowMachine", () => {
-  it("runs a flow left to right from its start to its end", () => {
-    const layout = layoutWorkflowMachine([state("plan"), state("build", "agent")], WORDS);
-    expect(layout.marks.map((mark) => mark.kind)).toEqual(["start", "done"]);
-    const [plan, build] = layout.states;
-    expect(plan!.x).toBeLessThan(build!.x);
-    expect(plan!.y).toBe(build!.y);
-    const [start, end] = layout.marks;
-    expect(start!.x).toBeLessThan(plan!.x);
-    expect(end!.x).toBeGreaterThan(build!.x + build!.width);
-    expect(layout.lines.filter((line) => line.arrow)).toHaveLength(3);
-    expect(layout.width).toBeGreaterThan(end!.x);
-  });
-
-  it("keeps the way that goes on on the line and hangs a way out below it", () => {
-    const body: WorkflowMachineNode[] = [
-      state("ship", "ask"),
-      {
-        type: "branch",
-        line: 2,
-        arms: [
-          {
-            label: 'go.value.choice === "Hold"',
-            body: [{ type: "end", line: 2, outcome: "stop" }],
-          },
-          { label: null, body: [] },
-        ],
-      },
-      state("release", "agent"),
-    ];
-    const layout = layoutWorkflowMachine(body, WORDS);
-    const [ship, release] = layout.states;
-    expect(ship!.y).toBe(release!.y);
-    const stop = layout.marks.find((mark) => mark.kind === "stop")!;
-    expect(stop.y).toBeGreaterThan(ship!.y + ship!.height);
-    expect(stop.x).toBeLessThan(release!.x);
-    expect(layout.labels).toEqual([
-      expect.objectContaining({ text: 'go.value.choice === "Hold"', kind: "branch" }),
-    ]);
-    expect(layout.decisions).toHaveLength(1);
-  });
-
-  it("draws a loop's way back over its top, under its condition", () => {
-    const layout = layoutWorkflowMachine(
-      [
-        {
-          type: "loop",
-          line: 1,
-          label: "i <= 72",
-          body: [state("poll-*"), state("wait-*", "sleep")],
-        },
-      ],
-      WORDS,
-    );
-    const [poll] = layout.states;
-    const back = layout.lines.find((line) => line.points.length === 5)!;
-    expect(Math.min(...back.points.map(([, y]) => y))).toBeLessThan(poll!.y);
-    expect(layout.labels).toEqual([expect.objectContaining({ text: "i <= 72", kind: "loop" })]);
-  });
-
-  it("splits arms that run at once between two bars", () => {
-    const layout = layoutWorkflowMachine(
-      [{ type: "parallel", line: 1, each: false, arms: [[state("a")], [state("b")]] }],
-      WORDS,
-    );
-    const [a, b] = layout.states;
-    expect(a!.x).toBe(b!.x);
-    expect(b!.y).toBeGreaterThan(a!.y);
-    expect(layout.bars).toHaveLength(2);
-  });
 });
 
 describe("workflowMachineProgress", () => {

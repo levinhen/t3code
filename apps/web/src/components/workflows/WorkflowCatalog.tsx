@@ -176,7 +176,7 @@ export function WorkflowCatalog({
         </div>
       ) : (
         <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-3 sm:p-4">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-3 sm:p-4">
             {groups.map((group) => (
               <section key={group.scope ?? ""} className="flex flex-col gap-2">
                 {!foldered ? null : (
@@ -400,8 +400,8 @@ function WorkflowCard({
       {machine === null || machine.body.length === 0 ? null : (
         <WorkflowMachineDiagram
           machine={machine}
-          className="-mx-1"
-          {...(file === null ? {} : { onState: (state) => onShowCode(file, state.line) })}
+          className="rounded-lg border bg-muted/25"
+          {...(file === null ? {} : { onLine: (line) => onShowCode(file, line) })}
         />
       )}
       {hooks.map((hook) => (
