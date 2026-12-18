@@ -125,6 +125,10 @@ export async function startNewThreadFromContext(
   }
 
   const taskGroupId = resolveThreadActionTaskGroupId(context);
-  await context.handleNewThread(projectRef, taskGroupId === null ? undefined : { taskGroupId });
+  if (taskGroupId !== null) {
+    await context.handleNewThread(projectRef, { taskGroupId });
+    return true;
+  }
+  await context.handleNewThread(projectRef);
   return true;
 }

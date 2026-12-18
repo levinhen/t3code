@@ -90,7 +90,7 @@ describe("chatThreadActions", () => {
           taskGroups: [openGroup],
         },
       ]) {
-        expect(await start(input)).toEqual([scopeProjectRef(environmentId, projectId), undefined]);
+        expect(await start(input)).toStrictEqual([scopeProjectRef(environmentId, projectId)]);
       }
     });
   });
