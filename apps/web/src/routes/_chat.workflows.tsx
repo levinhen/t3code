@@ -10,6 +10,11 @@ const sliceParam = (value: unknown) => {
   return sliced.trim() ? sliced : undefined;
 };
 
+const readLine = (value: unknown) => {
+  const line = typeof value === "string" ? Number(value) : value;
+  return typeof line === "number" && Number.isSafeInteger(line) && line > 0 ? line : undefined;
+};
+
 export const Route = createFileRoute("/_chat/workflows")({
   validateSearch: (raw: Record<string, unknown>): WorkflowsSearch => ({
     // Always set so a number or blank in the URL cannot fall through from the unvalidated search.
@@ -19,6 +24,9 @@ export const Route = createFileRoute("/_chat/workflows")({
     ...(raw.definitions === true || raw.definitions === "true" ? { definitions: true } : {}),
     // Kept whole: a cut name would open, and save over, a different file.
     file: typeof raw.file === "string" && raw.file.trim() ? raw.file : undefined,
+    line: readLine(raw.line),
+    // Kept whole too: a cut name would match no workflow.
+    edit: typeof raw.edit === "string" && raw.edit.trim() ? raw.edit : undefined,
     show: raw.show === "runs" || raw.show === "workflows" ? raw.show : undefined,
     create: raw.create === true || raw.create === "true" ? true : undefined,
   }),

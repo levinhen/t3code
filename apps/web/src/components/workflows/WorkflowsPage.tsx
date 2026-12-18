@@ -65,6 +65,8 @@ const COPY_PATH = "copy-path";
 
 // The editor brings the code view's highlighter with it, which the run list has no use for.
 const WorkflowDefinitionEditor = lazy(() => import("./WorkflowDefinitionEditor"));
+// The form brings a TypeScript parser with it.
+const WorkflowEditDialog = lazy(() => import("./WorkflowEditDialog"));
 
 export interface WorkflowsSearch extends WorkflowPaneState {
   readonly env?: string | undefined;
@@ -72,10 +74,14 @@ export interface WorkflowsSearch extends WorkflowPaneState {
   /** Show the definition files instead of the runs: all of them, or `file` in the editor. */
   readonly definitions?: boolean;
   readonly file?: string | undefined;
+  /** The line the open file's cursor starts on. */
+  readonly line?: number | undefined;
   /** The runs, or every workflow with its Run button. Unset, the workflows show until one has run. */
   readonly show?: "runs" | "workflows" | undefined;
   /** The definitions list opens asking for a new file's name. */
   readonly create?: boolean | undefined;
+  /** The workflow whose options are open in a form over the runs or workflows. */
+  readonly edit?: string | undefined;
 }
 
 export function WorkflowsPage() {
@@ -150,9 +156,11 @@ export function WorkflowsPage() {
     readonly workflow: string;
     readonly tab: WorkflowListTab;
   } | null>(null);
-  // An open file stays open while its environment is away, so a draft in it is not lost.
+  // An open file or form stays open while its environment is away, so a draft in it is not lost.
   const fileEnvironmentId =
     environmentId ?? (search.file === undefined || turnedOff ? null : asked);
+  const editEnvironmentId =
+    editing || search.edit === undefined ? null : (environmentId ?? (turnedOff ? null : asked));
   const wide = useMediaQuery("md");
   const [fileActions, setFileActions] = useState<HTMLElement | null>(null);
   const definitions = useEnvironmentQuery(
@@ -181,8 +189,15 @@ export function WorkflowsPage() {
       });
   };
   // The run stays in the address, so the breadcrumb back to the runs reopens it.
-  const openDefinitions = (file: string | null) =>
-    go({ ...env, ...run, ...shown, definitions: true, ...(file === null ? {} : { file }) });
+  const openDefinitions = (file: string | null, line?: number) =>
+    go({
+      ...env,
+      ...run,
+      ...shown,
+      definitions: true,
+      ...(file === null ? {} : { file }),
+      ...(file === null || line === undefined ? {} : { line }),
+    });
   // What is open beside the run, which belongs to the run: picking another one closes it.
   const pane: WorkflowPaneState =
     environmentId === null || editing || catalog || search.pane === undefined
@@ -443,6 +458,7 @@ export function WorkflowsPage() {
                 onOpen={openDefinitions}
                 actions={fileActions}
                 naming={search.create === true}
+                line={search.line}
               />
             </Suspense>
           ) : starting ? (
@@ -475,6 +491,7 @@ export function WorkflowsPage() {
                 go({ ...env, show: "runs" });
               }}
               onOpenFile={openDefinitions}
+              onEdit={(workflow) => select({ ...env, ...shown, edit: workflow })}
               onTemplate={() => go({ ...env, ...shown, definitions: true, create: true })}
             />
           ) : (
@@ -508,6 +525,18 @@ export function WorkflowsPage() {
             />
           )}
         </div>
+        {editEnvironmentId === null || search.edit === undefined ? null : (
+          <Suspense fallback={null}>
+            <WorkflowEditDialog
+              key={`${editEnvironmentId}:${search.edit}`}
+              environmentId={editEnvironmentId}
+              workflow={search.edit}
+              away={away}
+              onClose={() => select({ ...env, ...shown })}
+              onShowCode={(file, line) => openDefinitions(file, line)}
+            />
+          </Suspense>
+        )}
         {environmentId === null || !paneOpen ? null : (
           <PreviewPanelShell
             mode={wide ? "inline" : "embedded"}

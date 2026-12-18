@@ -42464,22 +42464,6 @@
     ]
   ],
   "5d951bbad16901a1": "Przypięty",
-  "0b5bf0a8cb3d63c3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          0,
-          " nested thread"
-        ],
-        "other": [
-          0,
-          " nested threads"
-        ]
-      }
-    ]
-  ],
   "c44f94c59e5d5430": [
     [
       "count",
@@ -42505,7 +42489,6 @@
     ]
   ],
   "4eee0e126aaba815": "Ukryj powiadomienie o obudzeniu",
-  "db54c53b467c8bd7": "Delete thread",
   "2e39e8c8279662d7": "Obudź wątek teraz",
   "a8f30f631e2b010e": "Oczekiwanie na synchronizację ze swoim środowiskiem",
   "374dac09151d4578": "Oczekujące",
@@ -42530,7 +42513,6 @@
   "4851fe12e61ec84b": "Ukryj powiadomienie o obudzeniu",
   "4fca00950ff1db87": "Ponowne generowanie tytułu",
   "6bf3499c98fc67f2": "Obudzony",
-  "190f901b8540f02f": "Delete thread",
   "467c8192b9726ba6": "Cofnij dokończenie wątku",
   "9e8470dfcf1004d6": "Dokończ wątek",
   "a50ebf873ed7e8af": [
@@ -43042,6 +43024,24 @@
       "group"
     ]
   ],
+  "db54c53b467c8bd7": "Delete thread",
+  "0b5bf0a8cb3d63c3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          0,
+          " nested thread"
+        ],
+        "other": [
+          0,
+          " nested threads"
+        ]
+      }
+    ]
+  ],
+  "190f901b8540f02f": "Delete thread",
   "016a8894ec3445da": "Ungroup threads",
   "3ad0bed813601676": "New thread in task group",
   "59e4961dfcd1bb69": "Open room chat",
@@ -44514,14 +44514,15 @@
     ],
     " open"
   ],
+  "811b9948b4a9cf88": "Edit",
   "fdcf26a33767bef3": [
     "More for ",
     [
       "name"
     ]
   ],
-  "0c03bc558e0e0f29": [
-    "Edit ",
+  "6a746aa9bdcc992c": [
+    "Open ",
     [
       "file"
     ]
@@ -44580,6 +44581,7 @@
   "165293383174febb": "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. It can start on a schedule, from a webhook, on new issues or pull requests, or when you press Run here.",
   "c27e676bef7b3f36": "Ask an agent to write one",
   "f5989c53ed3ea9e9": "Start from a template",
+  "f73a383f6869e2d5": "Edit",
   "6588876b82826752": "Run",
   "91fa90bd19ab44e4": "View its runs",
   "080803590858bef4": "By hand",
@@ -44647,14 +44649,6 @@
   "975bae8637348e11": "Te pliki nie pasują do siebie. To, co działało wcześniej, nadal działa.",
   "f1b07f6969cbae2f": "Nazwa pliku",
   "3a7cb50c01031bdc": "Nie definiuje workflowów",
-  "40fb3e84f3a54aca": [
-    "Wiersz ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ":"
-  ],
   "d94eb9ab3201b641": "Usuń",
   "84c900d1ae72adc6": "Zapisz",
   "5912d817be03247a": "Plik zmienił się na dysku podczas edycji. Zapisanie nadpisze tę zmianę.",
@@ -44678,13 +44672,12 @@
   "8e97cf734b4463e7": "Utwórz",
   "2ec0d5108fd6cebe": "Nie ma jeszcze workflowów. Utwórz tu pierwszy plik albo poproś agenta, żeby napisał jeden w tym folderze.",
   "5601350626e8cfe9": "Nie wczytuje się",
-  "f80f95ceab583204": "How to edit this file",
-  "df8b80b8ffb3d67e": [
+  "545ab9d09a70f191": [
     "Open line ",
     [
       "line"
     ],
-    " in Code"
+    " in the code"
   ],
   "66819e17b556b48d": "None",
   "a01ebe6aa7210305": "Remove this trigger",
@@ -44702,17 +44695,6 @@
   "3079611f0353811f": "minutes",
   "54cfc941ce5eb384": "hours",
   "aba3f673b73d9a9a": "days",
-  "89d648b839899f03": "Settings",
-  "dc61148209eba474": "Code",
-  "6503ed83357232b0": [
-    "The form cannot read this file until it parses: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "08cc3b2887a684ed": "This file declares no workflows. Edit it in Code.",
-  "d10818aebcff0572": "A change here rewrites that value in the file. Values the file works out in code stay there: open them in Code.",
   "cfd554d31abcd2e4": "Its options are worked out in code.",
   "0c82c03b03c7dccb": "Triggers",
   "71c7632091df8a35": "Concurrency",
@@ -44788,6 +44770,36 @@
   "2202e04d87a21214": "Brief",
   "e4cfa74abcc688de": "from",
   "e2000340ba860b66": "Use the project default",
+  "98887816e1dccd1e": [
+    "No file defines ",
+    [
+      "name"
+    ],
+    " any more."
+  ],
+  "cffdc2b20cace254": "Loading the workflow files…",
+  "c191df8132b2e0b2": [
+    "A change here rewrites that value in",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    ". Values the file works out in code stay there."
+  ],
+  "6503ed83357232b0": [
+    "The form cannot read this file until it parses: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "16dbbc125468db97": "The form cannot find this workflow in the file. Its name may be worked out in code.",
+  "529c1f85a142abc1": "Open the code",
   "eea8f9ab48458d90": "Otwórz obok uruchomienia",
   "fde4e843d123ffe2": "Zamknij kartę",
   "4d5b104acfa26dae": "Otwórz jako pełny wątek",
@@ -44795,6 +44807,14 @@
   "8d190462c2dd9550": "Zamknij panel",
   "cfb5a6c51e948b3f": "Ten link nie wskazuje, z którego uruchomienia to pochodzi.",
   "c39d3d15fe08b066": "To uruchomienie już go nie listuje.",
+  "40fb3e84f3a54aca": [
+    "Wiersz ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ":"
+  ],
   "115c69de3202f664": "Otwórz",
   "a7cada74ffde72c4": [
     [

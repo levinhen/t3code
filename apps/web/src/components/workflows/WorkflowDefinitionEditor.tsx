@@ -26,12 +26,7 @@ import { useEditableAfterHighlight } from "../files/useEditableAfterHighlight";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { type DiskChange, diskChange, staleAfterSave } from "./WorkflowDefinitionEditor.logic";
-import {
-  type DefinitionView,
-  firstDefinitionView,
-  WorkflowDefinitionForm,
-  WorkflowDefinitionViews,
-} from "./WorkflowDefinitionForm";
+import { WorkflowProblemList } from "./WorkflowProblemList";
 import { WorkflowsEmpty } from "./WorkflowRunsView";
 import { workflowTemplate } from "./workflowTemplate";
 
@@ -61,34 +56,6 @@ const markersOf = (problems: ReadonlyArray<WorkflowDefinitionProblem>): Array<Ma
         ],
   );
 
-function ProblemList({
-  title,
-  problems,
-}: {
-  readonly title: string;
-  readonly problems: ReadonlyArray<WorkflowDefinitionProblem>;
-}) {
-  return (
-    <div role="alert" className="shrink-0 border-b bg-destructive/4 px-4 py-2 text-xs">
-      <p className="font-medium text-destructive-foreground">{title}</p>
-      <ul className="mt-1 max-h-32 space-y-1 overflow-auto text-muted-foreground">
-        {problems.map((problem) => (
-          <li key={`${problem.line}:${problem.message}`} className="whitespace-pre-wrap">
-            {problem.line === undefined ? null : (
-              <span className="font-mono text-foreground">
-                <T>
-                  Line <Var>{problem.line}</Var>:
-                </T>{" "}
-              </span>
-            )}
-            {problem.message}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 function Surface({
   environmentId,
   name,
@@ -101,6 +68,7 @@ function Surface({
   onDelete,
   onClose,
   actions,
+  line,
 }: {
   readonly environmentId: EnvironmentId;
   readonly name: string;
@@ -119,6 +87,8 @@ function Surface({
   readonly onClose: () => void;
   /** Where in the page's header the file's status and its actions go. */
   readonly actions: HTMLElement | null;
+  /** The line the cursor starts on. */
+  readonly line?: number | undefined;
 }) {
   const { resolvedTheme } = useTheme();
   const diffThemeName = useDiffThemeName(resolvedTheme);
@@ -161,9 +131,7 @@ function Surface({
   }, []);
   const [seenRevision, setSeenRevision] = useState(revision);
   const editorRef = useRef<DefinitionEditor | null>(null);
-  const [view, setView] = useState(() => firstDefinitionView(draft ?? source));
-  const codeLine = useRef<number | null>(null);
-  const formDrafts = useRef(0);
+  const startLine = useRef(line ?? null);
   // The editor can emit uniform line endings when Undo restores text from a mixed-ending file.
   const normalizedBaseline = normalizeLineBreaks(baseline);
   const matchesBaseline = (text: string) => normalizeLineBreaks(text) === normalizedBaseline;
@@ -189,23 +157,6 @@ function Surface({
     if (written && onDisk.length === 0) setProblems([]);
   }
   const { ready: editable, onPostRender } = useEditableAfterHighlight(shown);
-  const draftText = edited ?? baseline;
-  const editFromForm = (next: string) => {
-    if (stale && !saving && matchesBaseline(next)) adopt();
-    else setEdited(next);
-  };
-  const openView = (next: DefinitionView, line?: number) => {
-    if (next === "code" && shown.contents !== draftText) {
-      // A key of its own: a form edit can leave the text as long as one already highlighted.
-      formDrafts.current += 1;
-      setShown({
-        ...fileOf(path, draftText, revision),
-        cacheKey: `workflow-definition-form:${path}:${formDrafts.current}`,
-      });
-    }
-    codeLine.current = line ?? null;
-    setView(next);
-  };
 
   const saveNow = async () => {
     if (!dirty || saving || deleting || offline || !canSave || edited === null) return;
@@ -263,8 +214,8 @@ function Surface({
     onAttach: (editor) => {
       editorRef.current = editor;
       editor.setMarkers(markersOf(problems));
-      if (codeLine.current !== null) editor.focus({ lineNumber: codeLine.current });
-      codeLine.current = null;
+      if (startLine.current !== null) editor.focus({ lineNumber: startLine.current });
+      startLine.current = null;
     },
     onComplete: () => {
       editorRef.current = null;
@@ -286,7 +237,6 @@ function Surface({
         ? null
         : createPortal(
             <>
-              <WorkflowDefinitionViews view={view} onView={openView} />
               <span className="shrink-0 text-xs text-muted-foreground" role="status">
                 {canSave || offline ? status : gt`Read-only`}
               </span>
@@ -323,13 +273,13 @@ function Surface({
         </div>
       ) : null}
       {onDisk.length > 0 && problems.length === 0 ? (
-        <ProblemList
+        <WorkflowProblemList
           title={gt`The file on disk does not load. The last version that did keeps running.`}
           problems={onDisk}
         />
       ) : null}
       {problems.length > 0 ? (
-        <ProblemList
+        <WorkflowProblemList
           title={
             written
               ? gt`Saved, but it does not run yet.`
@@ -339,47 +289,36 @@ function Surface({
         />
       ) : null}
       {failure === null ? null : (
-        <ProblemList title={gt`Could not save`} problems={[{ message: failure }]} />
+        <WorkflowProblemList title={gt`Could not save`} problems={[{ message: failure }]} />
       )}
-      {view === "form" ? (
-        <WorkflowDefinitionForm
-          environmentId={environmentId}
-          file={name}
-          source={draftText}
-          editable={canSave || dirty}
-          onChange={editFromForm}
-          onShowCode={(line) => openView("code", line)}
-        />
-      ) : (
-        <EditProvider createEditor={createEditor}>
-          <Virtualizer
-            className="min-h-0 flex-1 overflow-auto"
-            config={{ overscrollSize: 600, intersectionObserverMargin: 1200 }}
-          >
-            <File
-              file={shown}
-              // A draft stays editable while the permission is briefly unknown, so it is not lost.
-              edit={editable && (canSave || dirty)}
-              editorOptions={editorOptions}
-              onEditChange={({ file }) => {
-                // Undoing every edit over a change on disk leaves nothing of the person's own, so
-                // the editor takes up the file as it is now.
-                if (stale && !saving && matchesBaseline(file.contents)) adopt();
-                else setEdited(file.contents);
-              }}
-              options={{
-                disableFileHeader: true,
-                overflow: "scroll",
-                theme: diffThemeName,
-                preferredHighlighter: PREFERRED_HIGHLIGHTER,
-                themeType: resolvedTheme,
-                onPostRender: (_container, instance, phase) => onPostRender(instance.file, phase),
-              }}
-              className="min-h-full"
-            />
-          </Virtualizer>
-        </EditProvider>
-      )}
+      <EditProvider createEditor={createEditor}>
+        <Virtualizer
+          className="min-h-0 flex-1 overflow-auto"
+          config={{ overscrollSize: 600, intersectionObserverMargin: 1200 }}
+        >
+          <File
+            file={shown}
+            // A draft stays editable while the permission is briefly unknown, so it is not lost.
+            edit={editable && (canSave || dirty)}
+            editorOptions={editorOptions}
+            onEditChange={({ file }) => {
+              // Undoing every edit over a change on disk leaves nothing of the person's own, so
+              // the editor takes up the file as it is now.
+              if (stale && !saving && matchesBaseline(file.contents)) adopt();
+              else setEdited(file.contents);
+            }}
+            options={{
+              disableFileHeader: true,
+              overflow: "scroll",
+              theme: diffThemeName,
+              preferredHighlighter: PREFERRED_HIGHLIGHTER,
+              themeType: resolvedTheme,
+              onPostRender: (_container, instance, phase) => onPostRender(instance.file, phase),
+            }}
+            className="min-h-full"
+          />
+        </Virtualizer>
+      </EditProvider>
     </div>
   );
 }
@@ -395,6 +334,7 @@ export default function WorkflowDefinitionEditor({
   onOpen,
   actions,
   naming: startNaming = false,
+  line,
 }: {
   readonly environmentId: EnvironmentId;
   readonly file: string | null;
@@ -404,6 +344,8 @@ export default function WorkflowDefinitionEditor({
   readonly actions: HTMLElement | null;
   /** Open on the list with a new file's name being asked for. */
   readonly naming?: boolean;
+  /** The line the open file's cursor starts on. */
+  readonly line?: number | undefined;
 }) {
   const query = useEnvironmentQuery(
     serverEnvironment.workflowDefinition({ environmentId, input: {} }),
@@ -488,13 +430,13 @@ export default function WorkflowDefinitionEditor({
         </div>
       )}
       {query.error === null || away !== null ? null : (
-        <ProblemList
+        <WorkflowProblemList
           title={gt`Could not read the workflow files`}
           problems={[{ message: query.error }]}
         />
       )}
       {problems.length === 0 && refused === null ? null : (
-        <ProblemList
+        <WorkflowProblemList
           title={
             refused !== null
               ? refused.deleted
@@ -527,6 +469,7 @@ export default function WorkflowDefinitionEditor({
             onDelete={single || shown === null ? undefined : () => removeFile(file)}
             onClose={() => onOpen(null)}
             actions={actions}
+            line={line}
           />
         </DiffWorkerPoolProvider>
       </div>

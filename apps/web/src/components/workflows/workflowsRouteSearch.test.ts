@@ -56,6 +56,17 @@ describe("workflows route search", () => {
     expect(matchedSearch(`/workflows?${new URLSearchParams({ file: long })}`)?.file).toBe(long);
   });
 
+  it("keeps a positive whole line and a whole workflow name to edit", () => {
+    const name = `docx-online/${"a".repeat(200)}`;
+    expect(
+      matchedSearch(`/workflows?${new URLSearchParams({ file: "a.ts", line: "12", edit: name })}`),
+    ).toMatchObject({ line: 12, edit: name });
+    for (const line of ["0", "-3", "1.5", "abc", ""]) {
+      expect(matchedSearch(`/workflows?${new URLSearchParams({ line })}`)?.line).toBeUndefined();
+    }
+    expect(matchedSearch("/workflows?edit=%20")?.edit).toBeUndefined();
+  });
+
   it("keeps only a known view and a true create", () => {
     expect(matchedSearch("/workflows?show=workflows&create=true")).toMatchObject({
       show: "workflows",
