@@ -4664,6 +4664,7 @@ export const NextStepActivity = Schema.Literals([
   "new_thread",
   "tab",
   "dismissed",
+  "later",
 ]);
 export type NextStepActivity = typeof NextStepActivity.Type;
 

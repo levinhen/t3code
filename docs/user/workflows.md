@@ -14,6 +14,7 @@ Place `.ts` files in `~/.t3/workflows/` (or the path in `T3CODE_WORKFLOWS`). The
 
 - **With an agent (recommended)**: On the Workflows page, choose **New → Ask an agent to write one**, say what to automate, and send. It works best when the agent has the [`t3-workflows` skill](https://github.com/pingdotgg/t3code/blob/main/skills/t3-workflows/SKILL.md) in its skills folder (e.g. `~/.claude/skills/` or `~/.agents/skills/`).
 - **Directly**: Choose **New → Start from a template**, edit files in `~/.t3/workflows/`, or use **Definitions** on the Workflows page (saving/deleting in the app requires terminal access).
+- **Through a form**: A file opened in **Definitions** starts on **Settings**, a form for triggers, concurrency, and each agent step's model, project, workspace, permissions, limits and brief. A change there rewrites that value in the file itself. A value kept in a shared constant changes everywhere the constant is used, unless you pick **Change only here**. Values the file works out in code stay in **Code**.
 
 Example (`~/.t3/workflows/release.ts`):
 

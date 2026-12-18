@@ -31,6 +31,12 @@ import {
   isSaveChord,
   staleAfterSave,
 } from "./WorkflowDefinitionEditor.logic";
+import {
+  type DefinitionView,
+  firstDefinitionView,
+  WorkflowDefinitionForm,
+  WorkflowDefinitionViews,
+} from "./WorkflowDefinitionForm";
 import { WorkflowsEmpty } from "./WorkflowsEmpty";
 import { workflowTemplate } from "./workflowTemplate";
 
@@ -160,6 +166,9 @@ function Surface({
   }, []);
   const [seenRevision, setSeenRevision] = useState(revision);
   const editorRef = useRef<DefinitionEditor | null>(null);
+  const [view, setView] = useState(() => firstDefinitionView(draft ?? source));
+  const codeLine = useRef<number | null>(null);
+  const formDrafts = useRef(0);
   // The editor can emit uniform line endings when Undo restores text from a mixed-ending file.
   const normalizedBaseline = normalizeLineBreaks(baseline);
   const matchesBaseline = (text: string) => normalizeLineBreaks(text) === normalizedBaseline;
@@ -187,6 +196,23 @@ function Surface({
     if (written && onDisk.length === 0) setProblems([]);
   }
   const { ready: editable, onPostRender } = useEditableAfterHighlight(shown);
+  const draftText = edited ?? baseline;
+  const editFromForm = (next: string) => {
+    if (stale && !saving && matchesBaseline(next)) adopt();
+    else setEdited(next);
+  };
+  const openView = (next: DefinitionView, line?: number) => {
+    if (next === "code" && shown.contents !== draftText) {
+      // A key of its own: a form edit can leave the text as long as one already highlighted.
+      formDrafts.current += 1;
+      setShown({
+        ...fileOf(path, draftText, revision),
+        cacheKey: `workflow-definition-form:${path}:${formDrafts.current}`,
+      });
+    }
+    codeLine.current = line ?? null;
+    setView(next);
+  };
 
   const saveNow = async () => {
     if (!dirty || saving || deleting || offline || !canSave || edited === null) return;
@@ -244,6 +270,8 @@ function Surface({
     onAttach: (editor) => {
       editorRef.current = editor;
       editor.setMarkers(markersOf(problems));
+      if (codeLine.current !== null) editor.focus({ lineNumber: codeLine.current });
+      codeLine.current = null;
     },
     onComplete: () => {
       editorRef.current = null;
@@ -265,6 +293,7 @@ function Surface({
         ? null
         : createPortal(
             <>
+              <WorkflowDefinitionViews view={view} onView={openView} />
               <span className="shrink-0 text-xs text-muted-foreground" role="status">
                 {canSave || offline ? status : gt`Read-only`}
               </span>
@@ -319,34 +348,45 @@ function Surface({
       {failure === null ? null : (
         <ProblemList title={gt`Could not save`} problems={[{ message: failure }]} />
       )}
-      <EditProvider createEditor={createEditor}>
-        <Virtualizer
-          className="min-h-0 flex-1 overflow-auto"
-          config={{ overscrollSize: 600, intersectionObserverMargin: 1200 }}
-        >
-          <File
-            file={shown}
-            // A draft stays editable while the permission is briefly unknown, so it is not lost.
-            edit={editable && (canSave || dirty)}
-            editorOptions={editorOptions}
-            onEditChange={({ file }) => {
-              // Undoing every edit over a change on disk leaves nothing of the person's own, so
-              // the editor takes up the file as it is now.
-              if (stale && !saving && matchesBaseline(file.contents)) adopt();
-              else setEdited(file.contents);
-            }}
-            options={{
-              disableFileHeader: true,
-              overflow: "scroll",
-              theme: diffThemeName,
-              preferredHighlighter: PREFERRED_HIGHLIGHTER,
-              themeType: resolvedTheme,
-              onPostRender: (_container, instance, phase) => onPostRender(instance.file, phase),
-            }}
-            className="min-h-full"
-          />
-        </Virtualizer>
-      </EditProvider>
+      {view === "form" ? (
+        <WorkflowDefinitionForm
+          environmentId={environmentId}
+          file={name}
+          source={draftText}
+          editable={canSave || dirty}
+          onChange={editFromForm}
+          onShowCode={(line) => openView("code", line)}
+        />
+      ) : (
+        <EditProvider createEditor={createEditor}>
+          <Virtualizer
+            className="min-h-0 flex-1 overflow-auto"
+            config={{ overscrollSize: 600, intersectionObserverMargin: 1200 }}
+          >
+            <File
+              file={shown}
+              // A draft stays editable while the permission is briefly unknown, so it is not lost.
+              edit={editable && (canSave || dirty)}
+              editorOptions={editorOptions}
+              onEditChange={({ file }) => {
+                // Undoing every edit over a change on disk leaves nothing of the person's own, so
+                // the editor takes up the file as it is now.
+                if (stale && !saving && matchesBaseline(file.contents)) adopt();
+                else setEdited(file.contents);
+              }}
+              options={{
+                disableFileHeader: true,
+                overflow: "scroll",
+                theme: diffThemeName,
+                preferredHighlighter: PREFERRED_HIGHLIGHTER,
+                themeType: resolvedTheme,
+                onPostRender: (_container, instance, phase) => onPostRender(instance.file, phase),
+              }}
+              className="min-h-full"
+            />
+          </Virtualizer>
+        </EditProvider>
+      )}
     </div>
   );
 }

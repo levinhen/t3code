@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { LegendList } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { EnvironmentBacklogItem } from "@t3tools/client-runtime/state/backlog";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -16,6 +17,8 @@ import {
 } from "@t3tools/client-runtime/state/status-board";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import type { MenuAction } from "@react-native-menu/menu";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { NextStepOffer } from "@t3tools/contracts";
 import { msg, part, plural, useGT, useMessages, type Msg } from "gt-react-native";
 import { memo, use, useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -25,6 +28,7 @@ import { RelativeTime } from "../../components/RelativeTime";
 import { ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import * as Dialog from "../../components/ui/Dialog";
 import { Menu } from "../../components/ui/Menu";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -35,10 +39,18 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { backlogEnvironment } from "../../state/backlog";
 import { useProjects } from "../../state/entities";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
+import { orchestrationEnvironment } from "../../state/orchestration";
 import { environmentThreadShells, threadEnvironment, threadFamilies } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  createNewTaskDraft,
+  getComposerDraftSnapshot,
+  setComposerDraftText,
+  waitForComposerDraftsLoaded,
+} from "../../state/use-composer-drafts";
 import { useWorkspaceState } from "../../state/workspace";
 import { useAtomValueWhileVisible, useHomeRouteVisible } from "../home/home-route-visibility";
 import { useThreadListActions } from "../home/useThreadListActions";
@@ -51,6 +63,7 @@ import {
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { openSettings } from "../settings/settings-navigation";
+import { setNewTaskGroupChoice } from "../threads/new-task-group-choice";
 import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-items";
 import {
   selectedThreadRowColors,
@@ -63,28 +76,52 @@ import {
 } from "../threads/thread-provider-instance";
 import { resolveThreadListRowStatus, threadHasUnseenCompletion } from "../threads/threadList";
 
-const COLUMN_TITLES: Readonly<Record<StatusColumn, string | Msg>> = {
+/** The board's columns, with the To start list before the long tail of threads ready to settle. */
+type StatusSection = StatusColumn | "backlog";
+
+const SECTIONS: ReadonlyArray<StatusSection> = [
+  "attention",
+  "working",
+  "done",
+  "continue",
+  "backlog",
+  "idle",
+];
+
+const COLUMN_TITLES: Readonly<Record<StatusSection, string | Msg>> = {
   attention: msg({ context: "status board column: threads waiting on the user" })`Needs you`,
   working: msg({ context: "status board column: threads at work" })`In progress`,
   done: msg({ context: "status board column: finished threads not yet read" })`Just finished`,
-  idle: msg({ context: "status board column: threads with nothing going on" })`Idle`,
+  continue: msg({
+    context: "status board column: threads whose agent offered a next step the user has not taken",
+  })`To continue`,
+  backlog: msg({ context: "status board column: work the user means to start later" })`To start`,
+  idle: msg({
+    context: "status board column: threads with nothing left to do, ready to settle",
+  })`Ready to settle`,
 };
 
-const COLUMN_TINT: Readonly<Record<StatusColumn, string>> = {
+const COLUMN_TINT: Readonly<Record<StatusSection, string>> = {
   attention: "accent-warning-foreground",
   working: "accent-adaptive-sky-600-400",
   done: "accent-adaptive-emerald-700-300",
+  continue: "accent-primary",
+  backlog: "accent-foreground-muted",
   idle: "accent-foreground-muted",
 };
+
+/** Projects a new To start item can go under, the ones with the latest threads first. */
+const RECENT_PROJECT_CHOICES = 8;
 
 type StatusItem =
   | {
       readonly kind: "header";
       readonly key: string;
-      readonly column: StatusColumn;
+      readonly column: StatusSection;
       readonly count: number;
     }
-  | { readonly kind: "empty"; readonly key: string }
+  | { readonly kind: "empty"; readonly key: string; readonly column: StatusSection }
+  | { readonly kind: "backlog"; readonly key: string; readonly entry: EnvironmentBacklogItem }
   | {
       readonly kind: "thread";
       readonly key: string;
@@ -111,6 +148,8 @@ interface StatusRowHandlers {
   readonly onSettle: (thread: EnvironmentThreadShell) => void;
   readonly onStop: (threads: ReadonlyArray<EnvironmentThreadShell>) => void;
   readonly onToggle: (card: StatusSubGroupCard) => void;
+  readonly onContinue: (thread: EnvironmentThreadShell, step: NextStepOffer) => void;
+  readonly onPutOff: (thread: EnvironmentThreadShell, step: NextStepOffer) => void;
 }
 
 /** A turn Stop can interrupt. */
@@ -183,6 +222,14 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
     environmentThreadShells.hiddenThreadKeysAtom,
     visible,
   );
+  const nextSteps = useAtomValueWhileVisible(backlogEnvironment.allNextStepOffersAtom, visible);
+  const backlogItems = useAtomValueWhileVisible(backlogEnvironment.allItemsAtom, visible);
+  const addBacklogItem = useAtomCommand(backlogEnvironment.add, "save to To start");
+  const removeBacklogItem = useAtomCommand(backlogEnvironment.remove, "remove from To start");
+  const recordNextStep = useAtomCommand(orchestrationEnvironment.v2.recordNextStepActivity, {
+    reportFailure: false,
+    reportDefect: false,
+  });
   const nowMs = useNowMinuteMs(visible);
   const { providersByEnvironmentId } = useAtomValue(threadListEnvironmentsAtom);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
@@ -211,15 +258,33 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
       delegatedUnderParent,
       idleSubagents,
       hiddenThreadKeys,
+      nextSteps,
       now: new Date(nowMs).toISOString(),
     }),
     query,
   );
+  const needle = query.trim().toLocaleLowerCase();
+  const backlog =
+    needle === ""
+      ? backlogItems
+      : backlogItems.filter((entry) => entry.item.text.toLocaleLowerCase().includes(needle));
   const projectTitles = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project.title] as const),
   );
   const items: StatusItem[] = [];
-  for (const column of STATUS_COLUMNS) {
+  for (const column of SECTIONS) {
+    if (column === "backlog") {
+      items.push({ kind: "header", key: "header:backlog", column, count: backlog.length });
+      if (backlog.length === 0) items.push({ kind: "empty", key: "empty:backlog", column });
+      for (const entry of backlog) {
+        items.push({
+          kind: "backlog",
+          key: `backlog:${entry.environmentId}:${entry.item.id}`,
+          entry,
+        });
+      }
+      continue;
+    }
     const cards = board[column];
     items.push({
       kind: "header",
@@ -227,7 +292,7 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
       column,
       count: cards.reduce((total, card) => total + statusCardCount(card), 0),
     });
-    if (cards.length === 0) items.push({ kind: "empty", key: `empty:${column}` });
+    if (cards.length === 0) items.push({ kind: "empty", key: `empty:${column}`, column });
     for (const card of cards) {
       if (card.kind === "thread") {
         items.push({ kind: "thread", key: `${column}:${card.key}`, column, card });
@@ -250,12 +315,38 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
     }
   }
 
+  const openThread = (thread: EnvironmentThreadShell) =>
+    selectDetail({
+      name: "Thread",
+      params: { environmentId: String(thread.environmentId), threadId: String(thread.id) },
+    });
   const handlers: StatusRowHandlers = {
-    onOpen: (thread) =>
-      selectDetail({
-        name: "Thread",
-        params: { environmentId: String(thread.environmentId), threadId: String(thread.id) },
-      }),
+    onOpen: openThread,
+    // Puts the step in the thread's composer, unless the user already wrote something there.
+    onContinue: async (thread, step) => {
+      await waitForComposerDraftsLoaded().catch(() => undefined);
+      const draftKey = scopedThreadKey(thread.environmentId, thread.id);
+      if (getComposerDraftSnapshot(draftKey).text.trim() === "") {
+        setComposerDraftText(draftKey, step.prompt);
+      }
+      openThread(thread);
+    },
+    onPutOff: async (thread, step) => {
+      const result = await addBacklogItem({
+        environmentId: thread.environmentId,
+        input: {
+          text: step.prompt,
+          projectId: thread.projectId,
+          taskGroupId: thread.taskGroupId ?? null,
+          sourceThreadId: thread.id,
+        },
+      });
+      if (result._tag !== "Success") return;
+      void recordNextStep({
+        environmentId: thread.environmentId,
+        input: { threadId: thread.id, runId: step.runId, activity: "later", step: 0 },
+      });
+    },
     onSettle: (thread) => void settleThread(thread),
     onStop: (stopping) => {
       for (const thread of stopping) {
@@ -277,6 +368,56 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
     scopedThreadKey(thread.environmentId, thread.id) === selectedThreadKey;
   const projectTitleOf = (thread: EnvironmentThreadShell) =>
     projectTitles.get(`${thread.environmentId}:${thread.projectId}`) ?? null;
+  const latestActivity = new Map<string, string>();
+  for (const thread of threads) {
+    const key = `${thread.environmentId}:${thread.projectId}`;
+    const at = activityTimestamp(thread);
+    if ((latestActivity.get(key) ?? "") < at) latestActivity.set(key, at);
+  }
+  const projectChoices = projects
+    .filter((project) => !project.archivedAt)
+    .map((project) => ({
+      project,
+      at: latestActivity.get(`${project.environmentId}:${project.id}`) ?? "",
+    }))
+    .sort((left, right) => right.at.localeCompare(left.at))
+    .slice(0, RECENT_PROJECT_CHOICES)
+    .map(({ project }) => project);
+  const captureInto = (project: EnvironmentProject) =>
+    Dialog.prompt({
+      title: gt`Add to To start`,
+      message: project.title,
+      placeholder: gt`What to start later, as you'd ask an agent`,
+      initialValue: "",
+      confirmText: gt`Add`,
+      onConfirm: (value) => {
+        const text = value.trim();
+        if (text === "") return;
+        void addBacklogItem({
+          environmentId: project.environmentId,
+          input: { text, projectId: project.id },
+        });
+      },
+    });
+  // Opens a new thread with the item in its composer, and takes it off the list.
+  const startBacklogItem = async ({ environmentId, item }: EnvironmentBacklogItem) => {
+    try {
+      await waitForComposerDraftsLoaded();
+    } catch {
+      Dialog.alert(gt`Could not start`, gt`Drafts could not be loaded.`);
+      return;
+    }
+    const draftKey = createNewTaskDraft({ environmentId, projectId: item.projectId });
+    if (item.taskGroupId !== null) {
+      setNewTaskGroupChoice(draftKey, { kind: "existing", taskGroupId: item.taskGroupId });
+    }
+    setComposerDraftText(draftKey, item.text);
+    selectDetail({
+      name: "Thread",
+      params: { draft: { environmentId, projectId: item.projectId, draftId: draftKey } },
+    });
+    void removeBacklogItem({ environmentId, input: { id: item.id } });
+  };
 
   return (
     <View className={sidebar ? "flex-1 bg-drawer" : "flex-1 bg-screen"}>
@@ -337,6 +478,36 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                   >
                     {item.count}
                   </Text>
+                  {item.column === "backlog" && projectChoices.length > 0 ? (
+                    <>
+                      <View className="flex-1" />
+                      <Menu
+                        title={gt`Add to To start`}
+                        actions={projectChoices.map((project) => ({
+                          id: `${project.environmentId}:${project.id}`,
+                          title: project.title,
+                        }))}
+                        onPressAction={({ nativeEvent }) => {
+                          const project = projectChoices.find(
+                            (each) => `${each.environmentId}:${each.id}` === nativeEvent.event,
+                          );
+                          if (project) captureInto(project);
+                        }}
+                      >
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={gt`Add to To start`}
+                          hitSlop={8}
+                        >
+                          <SymbolView
+                            name="plus"
+                            size={16}
+                            tintColorClassName="accent-icon-muted"
+                          />
+                        </Pressable>
+                      </Menu>
+                    </>
+                  ) : null}
                 </View>
               );
             case "empty":
@@ -347,14 +518,34 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                     sidebar ? "text-drawer-foreground-muted" : "text-foreground-muted",
                   )}
                 >
-                  {gt({ context: "empty status board column" })`Nothing here`}
+                  {item.column === "backlog"
+                    ? gt({
+                        context: "empty To start column on the status board",
+                      })`Nothing saved for later. Agents add here when you ask them to.`
+                    : gt({ context: "empty status board column" })`Nothing here`}
                 </Text>
+              );
+            case "backlog":
+              return (
+                <StatusBacklogRow
+                  entry={item.entry}
+                  projectTitle={
+                    projectTitles.get(`${item.entry.environmentId}:${item.entry.item.projectId}`) ??
+                    null
+                  }
+                  sidebar={sidebar}
+                  onStart={(entry) => void startBacklogItem(entry)}
+                  onRemove={({ environmentId, item: removed }) =>
+                    void removeBacklogItem({ environmentId, input: { id: removed.id } })
+                  }
+                />
               );
             case "thread":
               return (
                 <StatusThreadRow
                   thread={item.card.thread}
                   parent={item.card.parent}
+                  nextStep={item.card.nextStep}
                   column={item.column}
                   nested={false}
                   projectTitle={projectTitleOf(item.card.thread)}
@@ -369,6 +560,7 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                 <StatusThreadRow
                   thread={item.thread}
                   parent={null}
+                  nextStep={null}
                   column={item.column}
                   nested
                   projectTitle={null}
@@ -487,6 +679,7 @@ function StatusRowFrame(props: {
 const StatusThreadRow = memo(function StatusThreadRow(props: {
   readonly thread: EnvironmentThreadShell;
   readonly parent: EnvironmentThreadShell | null;
+  readonly nextStep: NextStepOffer | null;
   readonly column: StatusColumn;
   readonly nested: boolean;
   readonly projectTitle: string | null;
@@ -497,7 +690,7 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { thread, handlers } = props;
+  const { thread, nextStep, handlers } = props;
   const { foreground, muted } = rowColors(props.selected, props.sidebar);
   const status = resolveThreadListRowStatus(thread);
   const statusLabel = threadRowStatusLabel(status, {
@@ -511,6 +704,16 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
     props.column !== "working" &&
     thread.settledOverride !== "settled";
   const actions: MenuAction[] = [
+    ...(nextStep
+      ? [
+          {
+            id: "continue",
+            title: gt`Continue with the next step`,
+            image: "arrow.turn.down.right",
+          },
+          { id: "put-off", title: gt`Save the next step to To start`, image: "text.badge.plus" },
+        ]
+      : []),
     ...(canStop ? [{ id: "stop", title: gt`Stop`, image: "stop.fill" }] : []),
     ...(canSettle ? [{ id: "settle", title: gt`Settle`, image: "checkmark.circle" }] : []),
   ];
@@ -536,6 +739,8 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
       onAction={(id) => {
         if (id === "stop") handlers.onStop([thread]);
         if (id === "settle") handlers.onSettle(thread);
+        if (id === "continue" && nextStep) handlers.onContinue(thread, nextStep);
+        if (id === "put-off" && nextStep) handlers.onPutOff(thread, nextStep);
       }}
       onPress={() => handlers.onOpen(thread)}
     >
@@ -598,6 +803,84 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
             ) : null}
           </View>
         ) : null}
+        {nextStep ? (
+          <View className="flex-row items-start gap-1.5">
+            <View className="pt-0.5">
+              <SymbolView
+                name="arrow.uturn.forward"
+                size={12}
+                tintColorClassName="accent-icon-muted"
+              />
+            </View>
+            <Text className={cn("min-w-0 flex-1 text-xs", foreground)} numberOfLines={2}>
+              {nextStep.prompt}
+            </Text>
+            {nextStep.stepCount > 1 ? (
+              <Text className={cn("text-xs tabular-nums", muted)}>+{nextStep.stepCount - 1}</Text>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+    </StatusRowFrame>
+  );
+});
+
+const StatusBacklogRow = memo(function StatusBacklogRow(props: {
+  readonly entry: EnvironmentBacklogItem;
+  readonly projectTitle: string | null;
+  readonly sidebar: boolean;
+  readonly onStart: (entry: EnvironmentBacklogItem) => void;
+  readonly onRemove: (entry: EnvironmentBacklogItem) => void;
+}) {
+  const gt = useGT();
+  const { entry } = props;
+  const { foreground, muted } = rowColors(false, props.sidebar);
+  const canStart = props.projectTitle !== null;
+  const actions: MenuAction[] = [
+    ...(canStart ? [{ id: "start", title: gt`Start in a new thread`, image: "play" }] : []),
+    {
+      id: "remove",
+      title: gt`Remove from To start`,
+      image: "trash",
+      attributes: { destructive: true },
+    },
+  ];
+  return (
+    <StatusRowFrame
+      accessibilityLabel={[entry.item.text, props.projectTitle].filter(Boolean).join(", ")}
+      selected={false}
+      sidebar={props.sidebar}
+      nested={false}
+      menuTitle={entry.item.text}
+      actions={actions}
+      onAction={(id) => {
+        if (id === "start") props.onStart(entry);
+        if (id === "remove") props.onRemove(entry);
+      }}
+      onPress={() => {
+        if (canStart) props.onStart(entry);
+      }}
+    >
+      <View className={cn("self-start", props.sidebar ? "pt-0.5" : "pt-3")}>
+        <SymbolView name="circle.dashed" size={18} tintColorClassName="accent-icon-muted" />
+      </View>
+      <View
+        className={cn(
+          "min-w-0 flex-1 gap-1",
+          !props.sidebar && "border-b border-border-subtle py-2.5",
+        )}
+      >
+        <View className="flex-row items-center gap-1.5">
+          <Text className={cn("min-w-0 flex-1 text-base leading-5", foreground)} numberOfLines={3}>
+            {entry.item.text}
+          </Text>
+          <Text className={cn("self-start pt-0.5 text-2xs tabular-nums", muted)}>
+            <RelativeTime timestamp={entry.item.createdAt} />
+          </Text>
+        </View>
+        <Text className={cn("text-xs", muted)} numberOfLines={1}>
+          {props.projectTitle ?? gt`Project not found`}
+        </Text>
       </View>
     </StatusRowFrame>
   );

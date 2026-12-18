@@ -269,7 +269,9 @@
     " en el servidor."
   ],
   "a279312cbf1d834e": "En espera en el hilo original",
-  "d9fb5f81e4193e31": "No enviado",
+  "a88a5f313dac798f": "Guardado",
+  "58f04cd10c2f65f4": "Not saved",
+  "caa7bb4d9b65d133": "Closed without saving",
   "d71f604a01deec35": "Error",
   "000365af57580164": "Confuso",
   "a76918a50ac00025": "Función ausente",
@@ -668,9 +670,6 @@
     ],
     " desactivado"
   ],
-  "b6bcd5a674924f68": "Pull requests",
-  "b1b6544a2908aef6": "Incidencias",
-  "883cb1fd1467ce6f": "Uso",
   "a4656c0da1840e7b": [
     "Usar ",
     [
@@ -1025,37 +1024,6 @@
   ],
   "2dd1b3ac133792fd": [
     "Autenticado · ",
-    [
-      "detail"
-    ]
-  ],
-  "ba513bd51a61d626": "Autenticado",
-  "c00323370f90cbca": [
-    "Disponible. ",
-    [
-      "hint"
-    ]
-  ],
-  "42ea98e35c9634c1": [
-    "Todos los hosts de ",
-    [
-      "provider"
-    ],
-    " están desactivados."
-  ],
-  "b614bcadc63db44f": [
-    "No autenticado en este servidor. Inicia sesión con la herramienta ",
-    [
-      "tool"
-    ],
-    " en el host del servidor o guarda un token aquí."
-  ],
-  "98ab3de98919a4ea": [
-    "No se pudo verificar ",
-    [
-      "provider"
-    ],
-    ". ",
     [
       "detail"
     ]
@@ -5735,14 +5703,6 @@
   "bbb06b41a032f146": "Subagentes en ejecución",
   "62d0b7045746d0a3": "Hora y estado",
   "064952735a6b1186": "Espaciador",
-  "671bbeb40c37e051": "Añadir flujos de trabajo dinámicos a la app móvil",
-  "2e109cbe2e177777": "Pregunta rápida sobre la barra lateral",
-  "a8c4fb20a2f35c12": "Arreglar la comprobación de despliegue inestable",
-  "d55514f06c3526dd": "Renombrar las secciones de ajustes",
-  "5a71c832489d5820": "Acelerar la caché de compilación",
-  "b069ded57ef01684": "Revisar los textos de bienvenida",
-  "01f591cca48d38b4": "Actualizar el editor a la nueva API",
-  "10205cfa484b5416": "Averiguar por qué la barra lateral salta al cambiar el tamaño de la ventana en vista dividida",
   "df4fdf30955a7955": "Compactando antes de que caduque la caché…",
   "01072a167f10eb08": "Compactando…",
   "cd7b04b6cf312a8e": "Compactado automáticamente antes de que caducara la caché",
@@ -6696,19 +6656,20 @@
     ],
     " didn't respond. Check that it's set up, then try again."
   ],
+  "0f6d03b1323bca27": "Algo salió mal. Vuelve a intentarlo.",
   "2682ac8c9cb59733": "Error al subir. Toca para reintentar.",
   "e8e07f50232cd188": "0 bytes",
-  "355422b3b11276a5": [
-    [
-      "size"
-    ],
-    " KB"
-  ],
   "afdd4f7405c2b82b": [
     [
       "size"
     ],
     " MB"
+  ],
+  "355422b3b11276a5": [
+    [
+      "size"
+    ],
+    " KB"
   ],
   "de748d475a22455f": [
     [
@@ -7411,6 +7372,11 @@
   "cfa7ba33d0501542": "Working for the room",
   "388cfe41ea03bc3e": "In a private turn",
   "f797e44c61aaaad8": "Queued",
+  "8f87dd57633cf866": "Necesita aprobación",
+  "4209b50bf1ef8475": "Asking a question",
+  "e6b57abcbbe34c37": "Failed",
+  "eea70653672817f0": "No members yet",
+  "306761208fe4685c": "Wakes every member",
   "bc5b3e98befaf0e5": [
     "El entorno ",
     [
@@ -7651,11 +7617,6 @@
     ]
   ],
   "f5655e9e3559a718": "Trabajando",
-  "8f87dd57633cf866": "Necesita aprobación",
-  "4209b50bf1ef8475": "Asking a question",
-  "e6b57abcbbe34c37": "Failed",
-  "eea70653672817f0": "No members yet",
-  "306761208fe4685c": "Wakes every member",
   "775c4a4f12684201": "Necesita tu respuesta",
   "0a85b907cb9dc873": "Terminado",
   "7648cd8201317d85": "Falló",
@@ -8366,20 +8327,6 @@
       }
     ]
   ],
-  "db330a304b3c7a17": "Sin conexión",
-  "5bd53cc3c8ecec50": "Cargando entornos",
-  "06a6837ef2355d03": "Comprobando los entornos guardados en este dispositivo.",
-  "476fd625ccf17b09": "No hay entornos conectados",
-  "e5739bec88e46560": "Añade un entorno para cargar proyectos e iniciar sesiones de código.",
-  "b0a2aea74890dbd9": "Entorno no disponible",
-  "a1b1ad7638c27b05": "El entorno guardado está sin conexión. Revisa la URL o inicia el entorno y vuelve a intentarlo.",
-  "4232ec1946495fe2": "Cargando hilos",
-  "45309e4e87cd56db": "Conectando con el entorno",
-  "552e6bb504844616": "Cargando proyectos e hilos del entorno guardado.",
-  "78ae0b1006dcefe8": "No se encontraron proyectos",
-  "f5fc4bc69775b43d": "El entorno conectado no informó de ningún proyecto.",
-  "2451a27fb2dd15e8": "Aún no hay hilos",
-  "7c2012f984145017": "Crea una tarea para iniciar un nuevo entorno de código en uno de tus proyectos conectados.",
   "693b52d94887fcc3": "La entrada de voz necesita acceso al micrófono. Permite el acceso en los ajustes del navegador o del sistema y vuelve a intentarlo.",
   "32797e6594b78e39": "La transcripción de voz aún está terminando. Vuelve a intentarlo en breve.",
   "e0296e22375fb2af": "La transcripción de voz no está disponible para este idioma.",
@@ -10520,143 +10467,6 @@
       }
     ]
   ],
-  "946012c2d263ccd3": "Pensando",
-  "e9425ec49c42b470": "Razonamiento",
-  "547f96861c267f10": "Archivo leído",
-  "7e2c9d593ebbeb07": [
-    [
-      "path"
-    ],
-    " y ",
-    [
-      "count"
-    ],
-    " más"
-  ],
-  "571efb12978c1c17": [
-    "Contexto compactado tras ",
-    [
-      "age"
-    ],
-    " de inactividad"
-  ],
-  "c2c58c0234355f79": "Subagente",
-  "812f4df4864ba0f4": "Comando",
-  "2f7cc468e7ae06d8": [
-    "Se cambió ",
-    [
-      "fileName"
-    ]
-  ],
-  "d4471bc42477dbff": "Se buscó en la web",
-  "9e804a6f336ca577": "Aprobación solicitada",
-  "07f0df035a3cea89": "Respuesta solicitada",
-  "8ddb4a77c3d05bb4": "Punto de control capturado",
-  "e2927f34730718d0": "Interrupción solicitada",
-  "bd4f319919f61b8c": "Ejecución interrumpida",
-  "499d4cb718be8538": "Límite de uso alcanzado",
-  "257edec5a125ff6e": "Error del proveedor",
-  "dd4c9171aa1932db": "Contexto traspasado",
-  "93518930036bf744": "Hilo bifurcado",
-  "680804065f42e3a9": "Hilo creado",
-  "fd895c390f33d87d": "Mover este hilo",
-  "804788512db53b4b": [
-    "Vincular ",
-    [
-      "target"
-    ]
-  ],
-  "3731506899160dae": "Llamada a herramienta",
-  "16f96e4020f1904a": "Plan propuesto",
-  "91fd96002f12aebc": "Plan actualizado",
-  "dcd6d2153897f9d9": "Mensaje del usuario",
-  "f43267cdde770d6a": "Mensaje del asistente",
-  "9e04b82c3fc2dbe5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " archivo modificado"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " archivos modificados"
-        ]
-      }
-    ]
-  ],
-  "1b8bff3c6b607a41": [
-    [
-      "completed"
-    ],
-    "/",
-    [
-      "total"
-    ],
-    " completados"
-  ],
-  "765df8cc0e8f9ddd": "Cambio de archivo",
-  "91c3bfc16eff1f65": "Búsqueda de archivos",
-  "eb3d2650a8b6632a": "Búsqueda web",
-  "1f04bb13e0cc55da": "Herramienta",
-  "58f82f7100dc158f": [
-    "Lo detuviste tras ",
-    [
-      "duration"
-    ]
-  ],
-  "78c7ab410041fdc3": "Detuviste esta respuesta",
-  "5adf4a9b90f2f182": [
-    "Trabajó durante ",
-    [
-      "duration"
-    ]
-  ],
-  "29b81a372276b911": "Trabajó",
-  "dcfb78b72269e855": [
-    "Continuó durante ",
-    [
-      "duration"
-    ]
-  ],
-  "01d648b9b0fedad7": "Continuó",
-  "5ede12d8455e7071": "Trabajo anterior",
-  "01a5a4203bb508e0": [
-    "Ejecutando ",
-    [
-      "program"
-    ]
-  ],
-  "d0afd5296ea5b685": [
-    "Falló ",
-    [
-      "program"
-    ]
-  ],
-  "fa8fc2599c4baea4": [
-    "Se rechazó ",
-    [
-      "program"
-    ]
-  ],
-  "9381c8db61c7b0d4": [
-    "Se detuvo ",
-    [
-      "program"
-    ]
-  ],
-  "2916e741be39d31d": [
-    "Se ejecutó ",
-    [
-      "program"
-    ]
-  ],
   "49b406b255637447": "Vista previa limitada a archivos de menos de 50 MB.",
   "ad271893f311ae30": "Este archivo comprimido contiene más de 2048 entradas.",
   "81cddad25a0e45f4": "Una ruta del archivo comprimido es demasiado larga para previsualizarla.",
@@ -11030,6 +10840,17 @@
   ],
   "68a6002c522ab033": [
     "Leyó un archivo y ",
+    [
+      "count"
+    ],
+    " más"
+  ],
+  "547f96861c267f10": "Archivo leído",
+  "7e2c9d593ebbeb07": [
+    [
+      "path"
+    ],
+    " y ",
     [
       "count"
     ],
@@ -11422,6 +11243,11 @@
   "6e4e458bf87aab2f": "Vuelve al proveedor e inténtalo de nuevo.",
   "6201064c845571c1": "Vuelve a conectarte al entorno e inténtalo de nuevo.",
   "973ddef4f49f2163": "Dispositivo",
+  "499d4cb718be8538": "Límite de uso alcanzado",
+  "257edec5a125ff6e": "Error del proveedor",
+  "dd4c9171aa1932db": "Contexto traspasado",
+  "93518930036bf744": "Hilo bifurcado",
+  "680804065f42e3a9": "Hilo creado",
   "8d7d4c2cb1e435e6": [
     "Reintentando con el proveedor (",
     [
@@ -11519,9 +11345,18 @@
   "47f95f4de9ad6ad4": "Hilo creado",
   "087a8b438583ce99": "Pensando",
   "506b8c7398c3eba8": "Comando",
+  "2f7cc468e7ae06d8": [
+    "Se cambió ",
+    [
+      "fileName"
+    ]
+  ],
   "3e46100a6e6ab6cf": "Cambio de archivo",
   "6e56a289346003a5": "Búsqueda de archivos",
+  "d4471bc42477dbff": "Se buscó en la web",
   "c88c197f21703ff3": "Búsqueda web",
+  "8ddb4a77c3d05bb4": "Punto de control capturado",
+  "e2927f34730718d0": "Interrupción solicitada",
   "35856b73c20c09cc": "Llamada a herramienta",
   "2f0365a92862cf13": "Herramienta",
   "9d13b8d79d337e93": [
@@ -11548,7 +11383,9 @@
       "total"
     ]
   ],
+  "9e804a6f336ca577": "Aprobación solicitada",
   "2f4fd2c1c3dd6a80": "Preguntas respondidas",
+  "07f0df035a3cea89": "Respuesta solicitada",
   "e3da1d6d6694b748": "Agrupar por repositorio",
   "36831bc0db6942ef": "Agrupar por ruta del repositorio",
   "8d8e2265dc1a2795": "Mantener separados",
@@ -12371,27 +12208,6 @@
   "04c97ae61f290b83": "Los chats laterales empiezan después del primer mensaje.",
   "48b6684ebd5e0190": "Disponible cuando el worktree del hilo esté configurado.",
   "f8abce94738017ae": "No se pudo compactar el contexto.",
-  "b5c3bd0f05b3cde3": "El chat no está listo para aceptar entradas ahora mismo.",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " en cola"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " en cola"
-        ]
-      }
-    ]
-  ],
   "e45dcf348dd8213e": "Esta conexión no puede cambiar hilos.",
   "4cf9f622f256004d": "Falta la carpeta de trabajo",
   "4a57287a5c4bd4c6": "Preparando la máquina",
@@ -12458,6 +12274,15 @@
   ],
   "7de91e99c8908488": "Abre Ajustes -> Control de versiones e issues para configurar este proveedor.",
   "98192642bb3e48bc": "Orígenes",
+  "b0a2aea74890dbd9": "Entorno no disponible",
+  "a1b1ad7638c27b05": "El entorno guardado está sin conexión. Revisa la URL o inicia el entorno y vuelve a intentarlo.",
+  "4232ec1946495fe2": "Cargando hilos",
+  "45309e4e87cd56db": "Conectando con el entorno",
+  "552e6bb504844616": "Cargando proyectos e hilos del entorno guardado.",
+  "78ae0b1006dcefe8": "No se encontraron proyectos",
+  "f5fc4bc69775b43d": "El entorno conectado no informó de ningún proyecto.",
+  "2451a27fb2dd15e8": "Aún no hay hilos",
+  "7c2012f984145017": "Crea una tarea para iniciar un nuevo entorno de código en uno de tus proyectos conectados.",
   "caa7eab3d2b45bf3": [
     [
       "environment"
@@ -12499,6 +12324,7 @@
   "c239ef746faef305": "Usar T3 Code en otra app (MCP)",
   "c4a57796810f295b": "Abrir flujos de trabajo",
   "89c5937d397f44de": "Open status",
+  "d22b5cbb5ddb5949": "Add to To start",
   "cb786d50180baabf": "Abrir uso",
   "43bf8f748f083289": "Enfocar la siguiente área de trabajo",
   "b67bb846c01caafa": "Enfocar el área de trabajo anterior",
@@ -12888,14 +12714,10 @@
       "count"
     ]
   ],
+  "3731506899160dae": "Llamada a herramienta",
   "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Último turno",
   "44ef16f15cee8fc2": "Carpeta del proyecto",
-  "e1672565cc9545a3": "Cargando el diff de la llamada a herramienta...",
-  "fe4b289ff5686116": "Cargando el diff del punto de control...",
-  "8fa199f02cb1cd36": "Cargando cambios sin commit...",
-  "77db329b7ed9ed27": "Cargando commit...",
-  "3f0383fb3807f7e0": "Cargando cambios...",
   "6a04fa75dce373d6": "El contenido de los archivos del diff no está disponible para esta selección.",
   "9f481f15058d36fd": [
     "Alcance del diff: ",
@@ -13017,6 +12839,11 @@
     " de ellos."
   ],
   "89a9b0978998f956": "Contenido vacío.",
+  "e1672565cc9545a3": "Cargando el diff de la llamada a herramienta...",
+  "fe4b289ff5686116": "Cargando el diff del punto de control...",
+  "8fa199f02cb1cd36": "Cargando cambios sin commit...",
+  "77db329b7ed9ed27": "Cargando commit...",
+  "3f0383fb3807f7e0": "Cargando cambios...",
   "86baff2955934c9e": "No hay cambios netos en esta selección.",
   "0c034466ee848dbd": "No hay ningún parche disponible para esta selección.",
   "3305c46717f8dac4": [
@@ -14546,25 +14373,6 @@
   "109d9b2e249f0b3b": "No se pudieron actualizar algunos hilos",
   "44ef83b3044fe629": "No se pudo actualizar el grupo del hilo",
   "69b4919df47f81df": "Comprueba la conexión e inténtalo de nuevo.",
-  "016a8894ec3445da": "Desagrupar hilos",
-  "3ad0bed813601676": "New thread in task group",
-  "59e4961dfcd1bb69": "Open room chat",
-  "992dae4ffa83adfe": "Turn on room chat",
-  "e7b777b3860884a8": "Open shared folder",
-  "fda0c26a68e3a31c": "Rename task group",
-  "9bf6f795bccf18ce": "Regenerate name",
-  "b67bfec99e65dbbb": "Color",
-  "7b1e6fcaf31d45ff": "Unpin task group",
-  "20b0ba4904b0f5cb": "Pin task group",
-  "4210355b2482d06d": "Complete task group",
-  "19deb8760543be48": "Settles threads, deletes the folder",
-  "9eb0ebbaaf683c8a": "Deletes the shared folder",
-  "f145b91065e70786": "Failed to undo ungroup",
-  "3f6d72fd4277b411": "Añadir a un grupo",
-  "1d712cbfb1c36bc6": "Nombre del grupo",
-  "91dd9851247de1ac": "este entorno",
-  "02158996aa76f7f1": "Buscando…",
-  "4fb8f22ba6bb3b31": "Falló la búsqueda",
   "06bdcfa05cbfd906": "Elige un hilo",
   "113f80410a1d881b": "Buscar hilos o proyectos...",
   "06a8cac168bb5f7d": [
@@ -16440,6 +16248,11 @@
   "a00152beb1dfb9b0": "Tipo de imagen no compatible",
   "945fc37af717d8d2": "El archivo original ya no está disponible",
   "9b2c37550a7641c3": "No se pudo iniciar la subida",
+  "db330a304b3c7a17": "Sin conexión",
+  "5bd53cc3c8ecec50": "Cargando entornos",
+  "06a6837ef2355d03": "Comprobando los entornos guardados en este dispositivo.",
+  "476fd625ccf17b09": "No hay entornos conectados",
+  "e5739bec88e46560": "Añade un entorno para cargar proyectos e iniciar sesiones de código.",
   "387850e113c7c8fc": [
     [
       "reason"
@@ -17149,20 +16962,6 @@
   "d3287679a6193a80": "En ejecución",
   "2188eee8f81b0f51": "Abrir subagente",
   "b90e87f4b7125237": "Detalles",
-  "d95c0ec500affcbd": "Ocultar",
-  "5002519b0c881703": "Show",
-  "040c4ff1f68297da": "Restore this version",
-  "1e864fc3edba2a0b": [
-    "Wake @",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " as me"
-  ],
-  "8430a67a5b574a68": "Notify",
-  "a3a757da09429992": "Trabajo en segundo plano",
-  "cd4d7b3556bc9fdf": "La imagen pegada aún no ha terminado de copiarse. Vuelve a pegarla en un momento.",
   "3a630343c380cc91": "La salida de la terminal no se puede añadir a la respuesta de una pregunta.",
   "f18898795b277134": "Responde o descarta primero la pregunta y luego añádelo al chat.",
   "8178a60ae9696668": "Actualiza este servidor para enviar archivos con las respuestas a preguntas",
@@ -17421,6 +17220,7 @@
   "62e73a0258ffec13": "Buscar lenguajes",
   "71d8b593668d2106": "No hay lenguajes que coincidan.",
   "f7ac5250636f5042": "Mentions",
+  "b6bcd5a674924f68": "Pull requests",
   "a1959ad320a84f28": "Comandos",
   "3625049ca3119da9": "Skills",
   "8f8e68974908693e": "App",
@@ -17521,6 +17321,13 @@
   "e7bc4bcbd3a22324": "Detener la generación",
   "5274e0fdc6fa45c5": "Deteniendo…",
   "54ecd49e45235577": "Interrumpir",
+  "a082cfba804653ff": [
+    "Contexto: ",
+    [
+      "used"
+    ],
+    " % usado"
+  ],
   "b81daff902d87761": "Pregunta anterior",
   "786e36352b17e2bf": "Anterior",
   "1c536540feb64924": "Actualizar mensaje en cola",
@@ -17805,6 +17612,80 @@
   "5c40f1cc9782862d": "Clic para mostrar la cuenta",
   "e8077c880effb48e": "Clic para ocultar la cuenta",
   "6df4c22a9ae17336": "Gestionar uso",
+  "b00acc791a8e0a29": "Por encima del ritmo",
+  "552e139c0166cffe": "Al ritmo",
+  "e9a32d3bc6c4b17d": "Por debajo del ritmo",
+  "386db21ccdd57560": [
+    "Usage limits: ",
+    [
+      "label"
+    ],
+    " ",
+    [
+      "left"
+    ],
+    "% left"
+  ],
+  "37ec49b86ec4eba9": [
+    "Updated ",
+    [
+      "ago"
+    ]
+  ],
+  "db3d4a89e99b008e": "Forecasts follow the hours you usually work, from the last 4 weeks.",
+  "fddeb97815510bb5": "Forecasts assume weekday office hours (9–18) until there is a week of your turns.",
+  "fc4d22d805be5987": "Cuenta",
+  "8b4a9395322e3100": "Pace",
+  "95937b8d260b6a03": [
+    "Queda un ",
+    [
+      "timeLeft"
+    ],
+    "% de la ventana"
+  ],
+  "8e3bdf76bd97ef90": "Cuentas con sesión iniciada",
+  "99dc2bc33b72657d": "Accounts",
+  "8ca5f594819e6803": "Next refill",
+  "f6729ad1815600e9": [
+    "+",
+    [
+      "percent"
+    ],
+    " % en ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "542b6cc324265cb6": "Vía",
+  "d842db45f35ec58e": "Se restablece",
+  "6b07674f91625b46": "Forecast",
+  "7f3bbdc0064e8c6b": [
+    "About ",
+    [
+      "percent"
+    ],
+    "% used by reset"
+  ],
+  "e93f56d3395fb701": [
+    "Runs out in ",
+    [
+      "duration"
+    ],
+    " · ",
+    [
+      "time"
+    ]
+  ],
+  "97e259062514b692": [
+    [
+      "left"
+    ],
+    " % restante"
+  ],
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -17850,20 +17731,12 @@
   "2b36dc7c5be8ad4e": "Elemento siguiente",
   "49e543f73bb88d18": "Vuelve a conectarte a este entorno y abre de nuevo el contenido.",
   "d6b607cda6d4b09c": "El entorno devolvió una URL de contenido no válida.",
+  "81db114dcfa23e26": "Comentarios de agentes",
+  "8cb5c5ab32411710": "Save this report?",
+  "26c8a7078f8f1b51": "It stays on this machine for an agent to analyze. Nothing is saved unless you press Save.",
   "bf19826f81484328": "Incluir la conversación",
   "f5e92a88c1752e57": "Only someone who can run agents on this machine can save or discard it.",
-  "653405e4ed498d9f": "Enviar",
-  "a2d36524ccd2b5fb": [
-    "Líneas ",
-    [
-      "lineStart"
-    ],
-    "–",
-    [
-      "lineEnd"
-    ]
-  ],
-  "f63fb71a692af97e": "Contenido del archivo",
+  "97585565390197f6": "Descartar",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -17938,6 +17811,14 @@
   "abd89e9eefedf11b": "Listo",
   "18d166056c1ab6ff": "Dejar de compartir",
   "7a2d510eac9e4587": "El enlace de invitado caducó",
+  "653405e4ed498d9f": "Enviar",
+  "fd895c390f33d87d": "Mover este hilo",
+  "804788512db53b4b": [
+    "Vincular ",
+    [
+      "target"
+    ]
+  ],
   "a43197fc01c3931b": "No se pudo mover el hilo.",
   "f8aff030f772cdeb": "Máquina en la que continuar",
   "95aa1ee493ef0d9d": "Consultando las máquinas vinculadas…",
@@ -18084,6 +17965,7 @@
       "via"
     ]
   ],
+  "91dd9851247de1ac": "este entorno",
   "6e7b13e85e075f50": [
     "Conectado a ",
     [
@@ -18247,6 +18129,19 @@
       "v": "v"
     }
   ],
+  "03266c0790a8be16": [
+    "Sesión iniciada en ",
+    [
+      "server"
+    ]
+  ],
+  "f52e87345a345e4a": [
+    [
+      "server"
+    ],
+    " necesita un inicio de sesión en T3 Code"
+  ],
+  "40444c5493b45927": "El agente necesita este inicio de sesión para usar el servidor. Lo terminarás en tu navegador.",
   "247271111f0b1553": [
     "Iniciar sesión en ",
     [
@@ -18277,19 +18172,6 @@
     " para los agentes en T3 Code"
   ],
   "6e033e6754f40bdd": "Activar",
-  "03266c0790a8be16": [
-    "Sesión iniciada en ",
-    [
-      "server"
-    ]
-  ],
-  "f52e87345a345e4a": [
-    [
-      "server"
-    ],
-    " necesita un inicio de sesión en T3 Code"
-  ],
-  "40444c5493b45927": "El agente necesita este inicio de sesión para usar el servidor. Lo terminarás en tu navegador.",
   "8aecbd38f1facf71": "Aprueba el acceso en tu navegador. Después abrirá una página que puede no cargar: copia la dirección de esa página y pégala aquí.",
   "2281dc87b05d4a4c": "Iniciando sesión…",
   "f91296e641fed934": "Abrir la página de inicio de sesión",
@@ -18315,6 +18197,9 @@
   ],
   "9bbecec926c3b695": "Reintentar",
   "de5331276861cb54": "Copiar mensaje",
+  "e9425ec49c42b470": "Razonamiento",
+  "eb3d2650a8b6632a": "Búsqueda web",
+  "1f04bb13e0cc55da": "Herramienta",
   "4e61e6a74e395adc": [
     [
       "count",
@@ -18342,6 +18227,66 @@
         ]
       }
     ]
+  ],
+  "946012c2d263ccd3": "Pensando",
+  "01a5a4203bb508e0": [
+    "Ejecutando ",
+    [
+      "program"
+    ]
+  ],
+  "d0afd5296ea5b685": [
+    "Falló ",
+    [
+      "program"
+    ]
+  ],
+  "fa8fc2599c4baea4": [
+    "Se rechazó ",
+    [
+      "program"
+    ]
+  ],
+  "9381c8db61c7b0d4": [
+    "Se detuvo ",
+    [
+      "program"
+    ]
+  ],
+  "2916e741be39d31d": [
+    "Se ejecutó ",
+    [
+      "program"
+    ]
+  ],
+  "58f82f7100dc158f": [
+    "Lo detuviste tras ",
+    [
+      "duration"
+    ]
+  ],
+  "78c7ab410041fdc3": "Detuviste esta respuesta",
+  "5adf4a9b90f2f182": [
+    "Trabajó durante ",
+    [
+      "duration"
+    ]
+  ],
+  "29b81a372276b911": "Trabajó",
+  "dcfb78b72269e855": [
+    "Continuó durante ",
+    [
+      "duration"
+    ]
+  ],
+  "01d648b9b0fedad7": "Continuó",
+  "5ede12d8455e7071": "Trabajo anterior",
+  "571efb12978c1c17": [
+    "Contexto compactado tras ",
+    [
+      "age"
+    ],
+    " de inactividad"
   ],
   "42b5d2e261922d73": "Intento reemplazado",
   "c2cd1abeed1da46d": "Compactación del contexto",
@@ -18517,6 +18462,8 @@
   ],
   "c77fb2068a5a56ec": "Proveedores",
   "3b205a1c17c06fbd": "Favoritos",
+  "c2c58c0234355f79": "Subagente",
+  "812f4df4864ba0f4": "Comando",
   "d567966a45ff32be": "Trabajo del subagente",
   "4740c38b2edd194d": "Solo lectura. Estos subagentes no pueden recibir mensajes.",
   "5a0125dd9241cdec": "Cargando…",
@@ -18524,6 +18471,8 @@
   "893bb44a7b9c9094": "Actualizar",
   "9c1ae7fa9c9b2d0d": "No se muestran los pasos anteriores.",
   "19074843c7d134dc": "Aún no hay transcripción.",
+  "d4e0dfecb06af11b": "Saved to To start",
+  "559b9c2584333c37": "View",
   "00a269537268119c": "Suggested next steps",
   "aeb981d8559be27f": "Next step",
   "fb2d5977fa6e2ee3": "Next steps",
@@ -18548,6 +18497,12 @@
   ],
   "f1c20abd434d6dcd": [
     "Edit before sending: ",
+    [
+      "prompt"
+    ]
+  ],
+  "ec31b81b582edb83": [
+    "Save to To start: ",
     [
       "prompt"
     ]
@@ -18639,6 +18594,8 @@
   "b2087513c8c98673": "No se pudo copiar el plan al portapapeles.",
   "4ec45d8f95fdcfe2": "No se pudo copiar el plan",
   "80a67966e7dfb289": "Se produjo un error al copiar.",
+  "16f96e4020f1904a": "Plan propuesto",
+  "91fd96002f12aebc": "Plan actualizado",
   "6daa4fed550a9d8e": "La ruta del espacio de trabajo no está disponible",
   "59b1319c8aabaa79": "Este hilo no tiene una ruta de espacio de trabajo en la que guardar.",
   "6000c9d9d237a5f1": "Introduce una ruta del espacio de trabajo",
@@ -18743,33 +18700,6 @@
     ],
     " tiene disponibilidad limitada."
   ],
-  "5361d09fdf72c0cd": "este equipo",
-  "54fa0bbc8be95432": [
-    [
-      "provider"
-    ],
-    " no está configurado en ",
-    [
-      "computer"
-    ]
-  ],
-  "6b73fbb752c59656": [
-    [
-      "provider"
-    ],
-    " no tiene la sesión iniciada en ",
-    [
-      "computer"
-    ]
-  ],
-  "4a14ba73f6dafbae": "Instálalo e inicia sesión. Tarda aproximadamente un minuto.",
-  "dee784c753004b05": "Inicia sesión para usarlo aquí.",
-  "c363944848453019": [
-    "Descartar la configuración de ",
-    [
-      "provider"
-    ]
-  ],
   "dce129cd3f56619c": [
     [
       "provider"
@@ -18868,6 +18798,26 @@
             "count"
           ],
           " mensajes en cola"
+        ]
+      }
+    ]
+  ],
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " en cola"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " en cola"
         ]
       }
     ]
@@ -19052,6 +19002,16 @@
     "Línea ",
     [
       "lineStart"
+    ]
+  ],
+  "a2d36524ccd2b5fb": [
+    "Líneas ",
+    [
+      "lineStart"
+    ],
+    "–",
+    [
+      "lineEnd"
     ]
   ],
   "5ab46cb99970414f": "Salida de terminal capturada",
@@ -19517,28 +19477,6 @@
   "b8f42fefd0e997c3": "Skills",
   "bbd15bf854b4551a": "Messages",
   "33ca2955ef490a23": "Free space",
-  "b00acc791a8e0a29": "Por encima del ritmo",
-  "552e139c0166cffe": "Al ritmo",
-  "e9a32d3bc6c4b17d": "Por debajo del ritmo",
-  "386db21ccdd57560": [
-    "Usage limits: ",
-    [
-      "label"
-    ],
-    " ",
-    [
-      "left"
-    ],
-    "% left"
-  ],
-  "37ec49b86ec4eba9": [
-    "Updated ",
-    [
-      "ago"
-    ]
-  ],
-  "db3d4a89e99b008e": "Forecasts follow the hours you usually work, from the last 4 weeks.",
-  "fddeb97815510bb5": "Forecasts assume weekday office hours (9–18) until there is a week of your turns.",
   "0424f7ef1bbd30f8": "Límites",
   "4dd4656ecbf1e048": "Configurar",
   "f70dcd91536eb023": "Ventana de contexto",
@@ -19554,13 +19492,6 @@
       "usedTokens"
     ],
     " tokens usados"
-  ],
-  "a082cfba804653ff": [
-    "Contexto: ",
-    [
-      "used"
-    ],
-    " % usado"
   ],
   "c881c77ced4aa81e": [
     "Contexto: ",
@@ -19579,13 +19510,6 @@
     ],
     " tokens"
   ],
-  "95937b8d260b6a03": [
-    "Queda un ",
-    [
-      "timeLeft"
-    ],
-    "% de la ventana"
-  ],
   "faee49a94a7f52f7": [
     "Se restablece en ",
     [
@@ -19596,12 +19520,6 @@
       "time"
     ]
   ],
-  "97e259062514b692": [
-    [
-      "left"
-    ],
-    " % restante"
-  ],
   "b2623d5adf5b4887": [
     [
       "label"
@@ -19611,23 +19529,6 @@
       "left"
     ],
     " % restante"
-  ],
-  "8e3bdf76bd97ef90": "Cuentas con sesión iniciada",
-  "99dc2bc33b72657d": "Accounts",
-  "8ca5f594819e6803": "Next refill",
-  "f6729ad1815600e9": [
-    "+",
-    [
-      "percent"
-    ],
-    " % en ",
-    [
-      "duration"
-    ],
-    " · ",
-    [
-      "time"
-    ]
   ],
   "cc79e9adf707d227": [
     "De ",
@@ -19667,6 +19568,8 @@
   "eb14f029220a1981": "Descartar error",
   "e2dd1df33d37f171": "Se alcanzó el límite de uso de ChatGPT",
   "847d9f569fae7112": "Copiar solicitud para el administrador",
+  "02158996aa76f7f1": "Buscando…",
+  "4fb8f22ba6bb3b31": "Falló la búsqueda",
   "de15a761c845d969": "Coincidencia anterior",
   "0a64b8e3c2f85eed": "Coincidencia siguiente",
   "a5c773ea160bd33a": "Cerrar búsqueda",
@@ -20090,6 +19993,38 @@
       "text"
     ]
   ],
+  "dcd6d2153897f9d9": "Mensaje del usuario",
+  "f43267cdde770d6a": "Mensaje del asistente",
+  "9e04b82c3fc2dbe5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " archivo modificado"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " archivos modificados"
+        ]
+      }
+    ]
+  ],
+  "1b8bff3c6b607a41": [
+    [
+      "completed"
+    ],
+    "/",
+    [
+      "total"
+    ],
+    " completados"
+  ],
   "2e428efbedf8ca48": "Turno anterior",
   "97997b64983b4f64": "Turno siguiente",
   "570979af44ad1b2d": "Mensaje del usuario",
@@ -20098,6 +20033,8 @@
   "c9abb1f1d73b02f5": "Aprobación de comando",
   "7b3d8a0f4282aa0f": "Comando",
   "477d148a74f0ac47": "Aprobación de cambio de archivo",
+  "765df8cc0e8f9ddd": "Cambio de archivo",
+  "91c3bfc16eff1f65": "Búsqueda de archivos",
   "869abeccaab20e89": "Aprobación de lectura de archivo",
   "4c02201b4a55b4e9": "Archivo a leer",
   "aeb4576691e3b4e5": "Aprobación de permiso de app",
@@ -20517,6 +20454,7 @@
   "3bbfb30862ee6508": "Falló",
   "d4eb1f779523e500": "Detenido",
   "d7df88d3f5e7494c": "Actualizado",
+  "bd4f319919f61b8c": "Ejecución interrumpida",
   "cceac3a5f47e5ff0": "Bifurcado de la conversación",
   "8a30892cbcdde512": "Bifurcación de la conversación",
   "d62145682f19ece0": "Abrir la conversación original",
@@ -20566,7 +20504,6 @@
     ")"
   ],
   "670c758e070f7814": "No se pudieron listar los micrófonos. El predeterminado del sistema sigue funcionando.",
-  "fa38abe377bfcea4": "Micrófono guardado",
   "2d305326dda2e5da": "Del sistema",
   "0dc5834118cf4447": "Configurar la entrada de voz",
   "578735bb1c0efe74": "La entrada de voz está lista",
@@ -20662,7 +20599,6 @@
   "bfc21e2e57c739c5": "Permitir reintento",
   "63add4da61975ae9": "Puede que la solicitud anterior ya se esté ejecutando. Revisa primero su hilo. ¿Permitir otro envío que podría crear un hilo duplicado?",
   "a715ce72da3d53da": "Espera a que terminen de prepararse los adjuntos antes de volver atrás.",
-  "980cff31e6185c9d": "Haz sitio en el cuadro de mensaje para los adjuntos de este mensaje antes de volver atrás.",
   "102105bfd68eab6e": "Algunos repositorios no se revirtieron",
   "e93f78005207c7b9": [
     [
@@ -20685,6 +20621,7 @@
     ]
   ],
   "9148aa99d92e4736": "No se pudo revertir el estado del hilo.",
+  "980cff31e6185c9d": "Haz sitio en el cuadro de mensaje para los adjuntos de este mensaje antes de volver atrás.",
   "c1432981b7df3abf": [
     "El proveedor de ",
     [
@@ -20965,13 +20902,6 @@
   "0a58171324dc365f": "No se pudo abrir la vista previa",
   "d20f79d41609a48e": "Bloque de código del chat",
   "31b60d3150b19482": "Esta pregunta no admite adjuntos.",
-  "ae7c801438d57a3c": [
-    "'",
-    [
-      "name"
-    ],
-    "' no se pudo leer como imagen."
-  ],
   "422734bb99eac85f": [
     "Puedes adjuntar hasta ",
     [
@@ -21008,6 +20938,13 @@
       "shortcut"
     ],
     " para mantener en línea un texto pegado grande."
+  ],
+  "ae7c801438d57a3c": [
+    "'",
+    [
+      "name"
+    ],
+    "' no se pudo leer como imagen."
   ],
   "019717b4c58809c6": [
     "'",
@@ -22204,6 +22141,7 @@
   "6c987c36a20ce867": "Vuelve a intentarlo.",
   "e274c08be3f8a92b": "No se puede cargar el audio.",
   "54e576947cb7f528": "No se puede cargar el vídeo.",
+  "cc9dd50b81f36873": "No se puede cargar la imagen.",
   "516b62bc2668a2d5": "Adjunto",
   "2986641f41a54a69": "Desactivar ajuste de palabras",
   "cd5b9b44450869c0": "Activar ajuste de palabras",
@@ -22415,6 +22353,7 @@
   "9b06e8601b5b3727": "Copiar mención",
   "b0e67819483ba238": "No se pudo copiar la mención",
   "95acc5776c80a51d": "Abre un chat para este proyecto y vuelve a intentarlo.",
+  "b5c3bd0f05b3cde3": "El chat no está listo para aceptar entradas ahora mismo.",
   "da538f16f19de0d3": "Cargando…",
   "4a60f865b23293c1": [
     "Buscar archivos de ",
@@ -22441,7 +22380,6 @@
   "6e121d73fc197357": "Cambiar el tamaño del explorador de archivos",
   "d4f11bddd5433567": "Contraseña del archivo",
   "51cbb1c3dc221ce0": "Desbloquear",
-  "d3712f31ab236465": "Este archivo no está disponible.",
   "7cf00bd57f039338": "Archivo",
   "d78cfeb7477ba03b": "Esta conexión no puede leer archivos del host.",
   "9fff0b93f46f5dc7": "Abrir el archivo en el navegador de vista previa",
@@ -22470,6 +22408,7 @@
       }
     ]
   ],
+  "f63fb71a692af97e": "Contenido del archivo",
   "ae286e68c57057fb": "No se pudo leer el archivo",
   "ef170ae189520528": "No se puede cargar la vista previa del archivo.",
   "bc03e11dd5872fd5": "No se puede cargar la imagen del espacio de trabajo.",
@@ -22608,6 +22547,7 @@
   ],
   "d999fe8cc29e31e4": "Solo las salidas guardadas. El código nunca se ejecuta.",
   "c0dcfa827c8c6fc1": "Este notebook está vacío.",
+  "f1437ead1647b865": "No se pudo cargar el archivo. Ciérralo y vuelve a intentarlo.",
   "a58519defb2dad1b": "La vista previa de este documento tardó demasiado. Ábrelo en otra app.",
   "5ae735fc2dd948da": "No se pudo cargar el visor de Office. Cierra el archivo y vuelve a intentarlo.",
   "59328be299fd24dc": [
@@ -22763,7 +22703,6 @@
       "name"
     ]
   ],
-  "cc9dd50b81f36873": "No se puede cargar la imagen.",
   "7d1e0ed3a3316d2c": "Buscando archivos del espacio de trabajo…",
   "a0badd802045c16c": "Indexando archivos del espacio de trabajo…",
   "496930dfc50ced50": "No hay archivos que coincidan.",
@@ -22795,7 +22734,7 @@
   "ae5369a4ed8ad286": "Cargando el archivo",
   "1cde75a14b584e3f": "Could not open the project's notes",
   "e94ce5cca0d498b3": "Cargar de todos modos",
-  "f1437ead1647b865": "No se pudo cargar el archivo. Ciérralo y vuelve a intentarlo.",
+  "d3712f31ab236465": "Este archivo no está disponible.",
   "ff043b6f11a3c75e": "Este archivo es demasiado grande para previsualizarlo.",
   "f4e1658ddcf4dca4": "No se pudo previsualizar este archivo.",
   "cdf83c4264ef2b11": "No se pudo analizar este archivo.",
@@ -22914,8 +22853,8 @@
   "889dc706634b035f": "No se puede cargar la carpeta.",
   "5b1c5de444b1e917": "No se pudo descargar el archivo",
   "d498e8e9a32fe62b": "No se pudo acceder al servidor.",
-  "0f6d03b1323bca27": "Algo salió mal. Vuelve a intentarlo.",
   "7227c80299491e90": "Enviado",
+  "d9fb5f81e4193e31": "No enviado",
   "480022a9b9a61408": "Este enlace terminó o no es válido",
   "514428a5026a2e75": "Pide un enlace nuevo al propietario. Cada enlace funciona en un navegador.",
   "df5572b5037fcc00": "Este enlace terminó",
@@ -23476,152 +23415,35 @@
   "4591b4cd227d043e": "Instalado · a continuación",
   "0275eb1124b6ad4a": "A continuación",
   "8eacea665a81477b": "Sin configurar",
-  "2fd5c6bab62300f4": "Actualizar",
-  "c1e424b1544bf550": "Detalles",
-  "5104a3fd52b9baa2": [
-    "Configurar ",
-    [
-      "agent"
-    ]
-  ],
-  "263bbf1f89b24081": [
-    "Instalando · ",
-    [
-      "downloaded"
-    ],
-    " de ",
-    [
-      "total"
-    ],
-    " MB"
-  ],
-  "dda722035074c27b": [
-    "Paso ",
-    [
-      "step"
-    ],
-    " de ",
-    [
-      "total"
-    ]
-  ],
-  "b7a51955fca275ca": [
-    "Cancelar configuración: ",
-    [
-      "agent"
-    ]
-  ],
-  "c870f332717d2183": "No se pudo iniciar sesión. Inténtalo de nuevo.",
-  "8301f8ff80b05204": "No se pudo abrir la página de inicio de sesión. Copia el enlace y ábrelo en tu navegador.",
-  "fca4fee455eb9f83": [
-    "Instalado · ",
-    [
-      "version"
-    ]
-  ],
-  "621605b2a21e3ef5": "Instalado",
-  "f05e14274ba999ff": [
-    "Instalar ",
-    [
-      "agent"
-    ]
-  ],
-  "b9c52595a28114dd": "No se pudo instalar.",
-  "3cb18bcc0f51cfd2": "Iniciando el instalador oficial…",
-  "fafa2027faa4bc6f": "Se instala con el instalador oficial.",
-  "1f9bc880de61009e": "Instalar",
-  "f171602fc732804c": "Ocultar comando",
-  "baeff3aad0343559": "Mostrar comando",
-  "173661b658bcef5b": [
-    "Iniciar sesión en ",
-    [
-      "agent"
-    ]
-  ],
-  "80a8c489bfe923f6": "No se pudo iniciar sesión.",
-  "da3538849237eff4": "Comprobando el inicio de sesión…",
-  "30e0e6c6c14637ab": "Inicio de sesión detenido.",
-  "1dc0940634d324a9": "Preparando la página de inicio de sesión…",
-  "7b87ecd5d1497d56": "la página de inicio de sesión",
-  "e960190b2d7ffefd": [
-    [
-      "host"
-    ],
-    " abierto"
-  ],
-  "32f61b4fa30d9d3e": [
-    "Inicia sesión en ",
-    [
-      "host"
-    ]
-  ],
-  "f1163af4ee00a757": [
-    "Termina de iniciar sesión en ",
-    [
-      "host"
-    ],
-    ". Esta página se actualiza cuando termines."
-  ],
-  "2cf71d200399706e": [
-    "Esto abre ",
-    [
-      "host"
-    ],
-    " en una pestaña nueva. Inicia sesión con tu cuenta y vuelve aquí."
-  ],
-  "68cefbce5ffdea09": [
-    "Abrir ",
-    [
-      "host"
-    ]
-  ],
-  "d06020f3ae92e53d": [
-    [
-      "host"
-    ],
-    " muestra un código al terminar. Pégalo aquí."
-  ],
-  "f7fb3d2fbe739eec": "Finalizar",
-  "842e4cebfe93d23f": [
-    "Código de ",
-    [
-      "host"
-    ]
-  ],
-  "e59a86a0ed250222": [
-    "Introdúcelo en ",
-    [
-      "host"
-    ]
-  ],
-  "a8ada2e08c85bfec": [
-    "Termina en ",
-    [
-      "host"
-    ],
-    ". Esta página se actualiza cuando termines."
-  ],
-  "c5425ea5ecdf5fcf": [
-    "Esto abre ",
-    [
-      "host"
-    ],
-    " en una pestaña nueva. Pega allí tu código."
-  ],
-  "0c9ac171477867e2": "Tu código",
-  "38d0ce562f196c74": "Copia tu código",
-  "2eb756ce7da7d95d": "Listo",
-  "4ed27bf946e504db": "Configurar",
-  "c89526a757823139": "Este servidor no puede instalarlo por ti. Instálalo aquí en una terminal.",
-  "245104e37f2b1ee4": "Inicia sesión aquí desde una terminal. Esta página se actualiza cuando termines.",
-  "6a33b3b66c6e7b3a": "Empezar de nuevo",
-  "9f273d9038db2df4": "Abrir de nuevo",
-  "5925b078f4b29d31": "¿Primera vez? Activa el inicio de sesión con código de dispositivo en los ajustes de seguridad de ChatGPT.",
-  "be77eeb30301c795": "Copiar código",
-  "334f545e31230af8": "Otras formas de iniciar sesión",
-  "082d6b5048cbd8b4": "Usar una terminal",
   "d3552539c76d387a": "Se alcanzó el límite de escaneo. Puede que falten algunos proyectos o conversaciones.",
   "27e2c59b9e59f246": "Esta conexión no puede importar proyectos ni historial de hilos.",
+  "5361d09fdf72c0cd": "este equipo",
+  "54fa0bbc8be95432": [
+    [
+      "provider"
+    ],
+    " no está configurado en ",
+    [
+      "computer"
+    ]
+  ],
+  "6b73fbb752c59656": [
+    [
+      "provider"
+    ],
+    " no tiene la sesión iniciada en ",
+    [
+      "computer"
+    ]
+  ],
+  "4a14ba73f6dafbae": "Instálalo e inicia sesión. Tarda aproximadamente un minuto.",
+  "dee784c753004b05": "Inicia sesión para usarlo aquí.",
+  "c363944848453019": [
+    "Descartar la configuración de ",
+    [
+      "provider"
+    ]
+  ],
   "6ac430698dc9d51d": "Terminando la configuración",
   "a8ee96b0bd7d584c": "Un momento.",
   "b08f0a4eb88f4f02": "Parte del historial no se importó",
@@ -23728,7 +23550,43 @@
       "agent"
     ]
   ],
+  "2fd5c6bab62300f4": "Actualizar",
   "d2c60c72dce56502": "Iniciar sesión",
+  "c1e424b1544bf550": "Detalles",
+  "5104a3fd52b9baa2": [
+    "Configurar ",
+    [
+      "agent"
+    ]
+  ],
+  "263bbf1f89b24081": [
+    "Instalando · ",
+    [
+      "downloaded"
+    ],
+    " de ",
+    [
+      "total"
+    ],
+    " MB"
+  ],
+  "dda722035074c27b": [
+    "Paso ",
+    [
+      "step"
+    ],
+    " de ",
+    [
+      "total"
+    ]
+  ],
+  "b7a51955fca275ca": [
+    "Cancelar configuración: ",
+    [
+      "agent"
+    ]
+  ],
+  "c870f332717d2183": "No se pudo iniciar sesión. Inténtalo de nuevo.",
   "c3d8d2c3bec5635f": "Configurar",
   "5efc72c86adec3f5": "Esta conexión no puede controlar terminales.",
   "441292fac46ad155": "Esta conexión no puede gestionar agentes.",
@@ -23828,6 +23686,96 @@
   "cbd74fb932556cd7": "Revisa el comando y pulsa Enter para ejecutarlo.",
   "e0d076c5eb27f9e9": "No se pudo abrir la terminal de configuración.",
   "3bc215a0bf819a72": "Preparando el comando...",
+  "f05e14274ba999ff": [
+    "Instalar ",
+    [
+      "agent"
+    ]
+  ],
+  "b9c52595a28114dd": "No se pudo instalar.",
+  "3cb18bcc0f51cfd2": "Iniciando el instalador oficial…",
+  "fafa2027faa4bc6f": "Se instala con el instalador oficial.",
+  "1f9bc880de61009e": "Instalar",
+  "f171602fc732804c": "Ocultar comando",
+  "baeff3aad0343559": "Mostrar comando",
+  "173661b658bcef5b": [
+    "Iniciar sesión en ",
+    [
+      "agent"
+    ]
+  ],
+  "80a8c489bfe923f6": "No se pudo iniciar sesión.",
+  "da3538849237eff4": "Comprobando el inicio de sesión…",
+  "30e0e6c6c14637ab": "Inicio de sesión detenido.",
+  "1dc0940634d324a9": "Preparando la página de inicio de sesión…",
+  "7b87ecd5d1497d56": "la página de inicio de sesión",
+  "e960190b2d7ffefd": [
+    [
+      "host"
+    ],
+    " abierto"
+  ],
+  "32f61b4fa30d9d3e": [
+    "Inicia sesión en ",
+    [
+      "host"
+    ]
+  ],
+  "f1163af4ee00a757": [
+    "Termina de iniciar sesión en ",
+    [
+      "host"
+    ],
+    ". Esta página se actualiza cuando termines."
+  ],
+  "2cf71d200399706e": [
+    "Esto abre ",
+    [
+      "host"
+    ],
+    " en una pestaña nueva. Inicia sesión con tu cuenta y vuelve aquí."
+  ],
+  "68cefbce5ffdea09": [
+    "Abrir ",
+    [
+      "host"
+    ]
+  ],
+  "d06020f3ae92e53d": [
+    [
+      "host"
+    ],
+    " muestra un código al terminar. Pégalo aquí."
+  ],
+  "f7fb3d2fbe739eec": "Finalizar",
+  "842e4cebfe93d23f": [
+    "Código de ",
+    [
+      "host"
+    ]
+  ],
+  "e59a86a0ed250222": [
+    "Introdúcelo en ",
+    [
+      "host"
+    ]
+  ],
+  "a8ada2e08c85bfec": [
+    "Termina en ",
+    [
+      "host"
+    ],
+    ". Esta página se actualiza cuando termines."
+  ],
+  "c5425ea5ecdf5fcf": [
+    "Esto abre ",
+    [
+      "host"
+    ],
+    " en una pestaña nueva. Pega allí tu código."
+  ],
+  "0c9ac171477867e2": "Tu código",
+  "38d0ce562f196c74": "Copia tu código",
   "b4279af606b15e73": [
     [
       "count",
@@ -23916,6 +23864,13 @@
     ]
   ],
   "e91952ce5869d80c": "ahora",
+  "edf393ff951b533a": "Te damos la bienvenida a T3 Code",
+  "f932a5c20cca3fa7": "Inicia sesión abajo para disfrutar de la mejor experiencia",
+  "4ce0ed431793c08c": "Iniciar sesión con Google",
+  "ac1c9d60f51adb0b": "Iniciar sesión con correo electrónico",
+  "02b46c0369b573ca": "Iniciar sesión con una llave de acceso",
+  "0bf62ec4a057e34d": "No se pudo iniciar sesión",
+  "32597d36fc24d5f2": "Inténtalo de nuevo u omítelo por ahora.",
   "216ab7514aea1d61": "Empezar sin agente",
   "3ea437f214bc0c1d": "Volver",
   "b33f35083757b42c": [
@@ -23930,6 +23885,12 @@
   ],
   "f77d000c0710f066": "Activar",
   "867aad9fa51d58df": "Configurar todos",
+  "4ed27bf946e504db": "Configurar",
+  "c89526a757823139": "Este servidor no puede instalarlo por ti. Instálalo aquí en una terminal.",
+  "245104e37f2b1ee4": "Inicia sesión aquí desde una terminal. Esta página se actualiza cuando termines.",
+  "6a33b3b66c6e7b3a": "Empezar de nuevo",
+  "9f273d9038db2df4": "Abrir de nuevo",
+  "5925b078f4b29d31": "¿Primera vez? Activa el inicio de sesión con código de dispositivo en los ajustes de seguridad de ChatGPT.",
   "d45aa3e45e1f98e3": [
     "Comprobando ",
     {
@@ -23972,6 +23933,7 @@
   "7b10d40dd15938e5": "Tu teléfono puede acceder a este equipo. Inicia sesión en la app con la misma cuenta.",
   "8330812e7b81f020": "T3 Connect está activado en este equipo. Inicia sesión en la app con la misma cuenta.",
   "b625d6ba3be34a56": "Inicia sesión en T3 Connect aquí y luego en la app con la misma cuenta.",
+  "2eb756ce7da7d95d": "Listo",
   "fc05a3512bf05489": "Comprobando…",
   "8ea6b18a95b11d41": [
     "Ejecuta",
@@ -26871,6 +26833,251 @@
   "f52752fa2ecef485": "Actual",
   "1def7da6605df6de": "Hilos recientes",
   "8e36744e6d4d7f62": "Suelta para abrir",
+  "8b479a8cc85ec5d8": "Buscar hilos",
+  "fb165518c8601d59": "Add a thread to the room",
+  "30444f6aff062c78": "The thread joins with its own model, workspace and history. Members never see its private turns, and joining revokes any guest link it has.",
+  "d9973e8f0eb1f488": "No threads to add.",
+  "7ced308e8667cc0f": [
+    [
+      "granted"
+    ],
+    " wakes"
+  ],
+  "4de0062f710e69e4": [
+    [
+      "used"
+    ],
+    "/",
+    [
+      "granted"
+    ],
+    " wakes"
+  ],
+  "1da5390b7fc0b145": "Reducir",
+  "4b87789980ae6c17": "Wakes per message",
+  "fb81ab8ccef840ae": "Aumentar",
+  "ef343a110dab09eb": "Wake budget",
+  "21ccde6ebe80ea73": "After each of your messages, members may wake each other this many times. Past that the room pauses until you continue it.",
+  "457f5f3dc99a6a1c": [
+    "Members woke each other ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " of ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " times since your last message. Past that the room pauses until you continue it."
+  ],
+  "373af88e2457bcae": "A new budget applies from your next message, and to each Continue.",
+  "47eb7b9f037cff42": "Message the room",
+  "f5bca2b2fae4b6d0": "Members used this round's wakes. Continue, or send a message to start a new round.",
+  "ea8dcc268b4f3c74": "The room is paused. Continue, or send a message to start a new round.",
+  "d9c276ce7e9ee9d8": [
+    "Replying to #",
+    [
+      "seq"
+    ],
+    " from ",
+    [
+      "author"
+    ]
+  ],
+  "bc57b9ea45bec1ef": "everyone",
+  "7cbb077c92b90863": "Members",
+  "8780315df4406095": "This room is read-only.",
+  "f58d74f880f8760d": "Message the room. Type @ to ask a member or add a model.",
+  "a29a685f84b7eb2b": "To:",
+  "4edb542f7a9a946d": "Everyone",
+  "4319eda01f9e8643": "new member",
+  "ba7ceb9e3a4ce4f2": [
+    [
+      "name"
+    ],
+    "'s thread"
+  ],
+  "3ba20cb4979cec86": "Close the member's thread",
+  "a8b8a51f12a7ea63": "This member's thread is not loaded. Open the thread to see it.",
+  "7db633f58946587c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " is asking you"
+  ],
+  "74638a4213de219d": "Answer in its thread",
+  "7db56c470b20c642": "Send answers",
+  "cb83e14ad717d5f0": "Next question",
+  "44b7c08477214aeb": "Request",
+  "df77132908cf2e72": [
+    "Request → ",
+    [
+      "audience"
+    ]
+  ],
+  "efdc23cf2ed14a19": [
+    "Reply to #",
+    [
+      "seq"
+    ]
+  ],
+  "c87eec4260540827": "reminded",
+  "d95c0ec500affcbd": "Ocultar",
+  "5002519b0c881703": "Show",
+  "040c4ff1f68297da": "Restore this version",
+  "1e864fc3edba2a0b": [
+    "Wake @",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " as me"
+  ],
+  "8430a67a5b574a68": "Notify",
+  "a3a757da09429992": "Trabajo en segundo plano",
+  "cd4d7b3556bc9fdf": "La imagen pegada aún no ha terminado de copiarse. Vuelve a pegarla en un momento.",
+  "6bc7d41e095831d3": "Mostrar todo",
+  "3705ed35978f5ad6": "Wake as me",
+  "d646811566e6f952": "Wake again",
+  "92a18ee2341611a8": "Room notice",
+  "d4dba60ff41c1e5e": "Compact shared index: who does what, branches, key files, shared-folder notes.",
+  "fab2b840662befd1": "volver a la decisión",
+  "10adc9b6e0f77f91": "volver a la ejecución",
+  "63b70a451c08e1aa": "volver a la lista",
+  "0bfd940ca0057c26": "desplazar",
+  "4150fabf1c2ab1e0": "sus controles",
+  "80c048a9aa342fd6": "mover",
+  "ad54b42fb39e5444": "moverse entre controles",
+  "88e1a60a5763ae49": "pulsar",
+  "6ae2c21c8ce9a9be": "elegir una opción",
+  "ed21071d64e5b294": "confirmar",
+  "de36e8073b449873": "cancelar",
+  "de83551dc1d3e27f": "abrir elemento vinculado",
+  "0f2d3267c005ee86": "motivo",
+  "e5f0a740f34abf81": "abrir ejecución",
+  "b64bad46b0393fcc": "leer la ejecución",
+  "8779da9f65deb1b4": "filtrar",
+  "f5b66c481aa3e4df": "Editar",
+  "6d4047bd64dd1cd8": "Too long for every thread to get whole. Move details into notes in the shared folder and link them here.",
+  "9893e634e3b54b33": "Threads in the task group get the notice on their next turn. Saving wakes no one.",
+  "07439d910b017723": "Someone changed the notice while you edited it. Saving replaces their version.",
+  "e86d819e3d7f297a": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " / ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " bytes"
+  ],
+  "64256c074d922fe8": "Room members",
+  "d9eca1d1e2fff0e8": "project checkout",
+  "4bd0d6ea9765455c": [
+    "worktree ",
+    [
+      "branch"
+    ]
+  ],
+  "5d41f4af0a15dfc5": "Name, or empty for its model's",
+  "1381f649a54865d2": "Nombre",
+  "055ba2e55cd2d4a6": [
+    "Actions for @",
+    [
+      "handle"
+    ]
+  ],
+  "c2c5f08db72d615a": "read-only",
+  "987153067035b8ed": "writer",
+  "77778bad196b035f": "Members",
+  "e2f5a3551c85ac34": "You",
+  "0353e1f526a76b03": "can ask anyone; members see only what is posted to the room.",
+  "61a26b72c5d74244": "Add a thread",
+  "3056d088d2d717f7": "Start a new member thread",
+  "83e0fe8bd8718527": "Muted",
+  "7a6c8ece1104e29e": "Mention",
+  "d08409d8cb2bcc96": "Stop its room work",
+  "1b9dc3279d369c96": "Rename",
+  "d2696dcff738be0a": "Mute in broadcasts",
+  "6c8397d987f7219d": "Unmute",
+  "b0a68b455b9ffa2c": "Remove from room",
+  "5eaf5e70a90e66dd": "Show beside",
+  "29583ab22533308b": "working",
+  "4f8c0922b990d39f": "done",
+  "791165df56f427f7": "stopped",
+  "4de4a93291750dcd": "failed",
+  "208cff4b46dfbb2e": "Hide this run",
+  "810fcd938707a509": "Show this run",
+  "223f5255445fbe77": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "1 step",
+        "other": [
+          [
+            "count"
+          ],
+          " steps"
+        ]
+      }
+    ]
+  ],
+  "5e9ccef7d86f7e83": "Private",
+  "1e8f0ca1e2756ab3": "This run's thread is not loaded. Open the thread to see it.",
+  "31576ae26feab64e": "Only you see this run; other members see only room messages.",
+  "40df925a118e27a5": [
+    "Mention ",
+    [
+      "name"
+    ]
+  ],
+  "89e909a7c6d3981a": "Hide",
+  "0b5170da48556f5d": "Show",
+  "dcc777fc1bee54a4": "Load earlier messages",
+  "6dadef1e53007548": "Ask the room something. Your message wakes the members you mention at its start, or every member when it starts with no mention.",
+  "2cb8dac3fa962595": "Room",
+  "563a0beb4a272ad9": "Shared folder",
+  "75c788918b31135d": "waits for its current turn to end",
+  "2717996381df7830": "The room could not be changed. Try again.",
+  "cd9f8f72ab071e85": "The notice was not saved. Try again.",
+  "206d4f461eb27b34": "The message was not sent. Try again.",
+  "7e1d6c7d336c54f3": "The member could not be woken. Try again.",
+  "269887591fc6e261": "Paused at budget",
+  "93efe2d31392f93f": "En pausa",
+  "66cfcba82eec2afa": "The room could not be closed. Try again.",
+  "d3c7d3d7c457c952": "you",
+  "e8535d843a967620": "system",
+  "32dcfe2cd7abcbd1": "That name could not be used.",
+  "0fcdf5e684fd1e64": "Room chat is off for this task group",
+  "baa0e54fc04e0fd0": "Turn it on to let its threads talk to each other and to you in one place, under a notice they all read.",
+  "aac9b7879a16a0d5": "Turn on Rooms in Settings → Threads on this server first.",
+  "8c814e1dea04846f": "Turn on room chat",
+  "987796c2241442d7": "Closed",
+  "ebaf0381e9fea19d": "Add notice",
+  "6848686ec40ee487": "Pause",
+  "b4fa0fc40ded9597": "Stop room work",
+  "456f24d15d3ee1d2": "Close room",
+  "f1098ef6f9aac7e2": "Reopen room",
+  "d9da831ffc38c61b": "Could not open the shared folder",
+  "08948bcaac31e468": "Back to the shared folder",
+  "a0e2c87a480f721c": "Open in file manager",
+  "7ee538d81433b30d": "Close the shared folder",
+  "8e73efbc4cd40854": "Only the start of this file is shown.",
+  "0998f5cd003b6d23": "New room",
+  "d9d299053173c7c0": [
+    "Open room: ",
+    [
+      "title"
+    ]
+  ],
+  "5e718a373816b7bc": "Pause this room",
+  "03231809bd07e28c": "Continue this room",
+  "501cc533e77a2812": "Stop this room's work",
   "8ea93270a64cab1d": "Buscar en el contenido del proyecto…",
   "3a69e037cacc240b": [
     "Buscar en el contenido de los archivos de ",
@@ -27306,6 +27513,552 @@
   "b35256ca61016104": "Añadir origen",
   "52814dd6f7d0a15c": "Añadir hub",
   "27b770d3402abfa2": "Avanzado",
+  "30744965b7824336": "Desactivado",
+  "67b629d0f2dcabdb": "Cuando lo pida",
+  "7649181bd2173f19": "Automático",
+  "2d0840be06fb1203": "Agents save no feedback.",
+  "95dae6d4b713e580": "When you ask, agents show you a short report about T3 Code and save it on this machine if you approve. Nothing is sent anywhere.",
+  "662498954ae78172": "Agents also save reports about T3 Code problems they hit on their own, such as a T3 tool that failed. Nothing is sent anywhere.",
+  "1aba15d288267a0f": "Daily",
+  "b3f11f03195b5d6b": "Weekly",
+  "c883c4e2a030429c": "Las máquinas seleccionadas usan distintos modos de comentarios de agentes.",
+  "bb45f1f3e73b1a88": "Mixto",
+  "fc940b55431a3ecd": "Run the analysis in",
+  "36831f15d328ad94": "Reports from every project are analyzed. When there are new ones, an agent in this project reads them against T3 Code's source and replies in a new thread, so pick the project that holds T3 Code's source. Checking for reports starts no agent.",
+  "598e1d762c15c471": "Project that analyzes agent feedback",
+  "23a1f230b3409775": "Don't analyze",
+  "64542a9202f3447e": "Removed project",
+  "057d761b446f96f7": "How often to analyze",
+  "aaacccb9ccb081d2": "Starts at most one analysis per interval, and only when there are new reports. The first starts within an hour.",
+  "899d4e767f8698ca": "How often agent feedback is analyzed",
+  "b9c29d7a0dd37862": [
+    "Could not import ",
+    [
+      "name"
+    ]
+  ],
+  "bcba0547ff1ae132": [
+    "Imported as ",
+    [
+      "name"
+    ]
+  ],
+  "4d26eb2c9ad64469": [
+    "It left ",
+    [
+      "provider"
+    ],
+    "'s config, which now gets T3 Code's copy, so its switch here decides for ",
+    [
+      "provider"
+    ],
+    " too."
+  ],
+  "3790884e502099bd": [
+    [
+      "provider"
+    ],
+    " keeps its own copy, so T3 Code doesn't add it to its sessions."
+  ],
+  "80f2de3aaa011edd": [
+    [
+      "providers"
+    ],
+    " keep their own copy, so T3 Code doesn't add it to their sessions."
+  ],
+  "d20adadf1e712cf4": [
+    "In the providers' own configs (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "fe93fddbe62ad61b": [
+    "Could not copy servers into ",
+    [
+      "provider"
+    ],
+    "'s config"
+  ],
+  "32893fe56dfe22ed": [
+    "Could not remove the copies from ",
+    [
+      "provider"
+    ],
+    "'s config"
+  ],
+  "a0f7fb87691ec98a": "Could not update the copies",
+  "b968e9dafd7ddd49": [
+    "Not copied: ",
+    [
+      "servers"
+    ]
+  ],
+  "f1ed25df79a7dfa8": [
+    "Copy T3 Code's servers into ",
+    [
+      "provider"
+    ],
+    "'s config"
+  ],
+  "9b08f75a454662e6": [
+    [
+      "provider"
+    ],
+    " doesn't get it."
+  ],
+  "d67aa0c30b746154": [
+    [
+      "provider"
+    ],
+    " gets it."
+  ],
+  "cb006b85c5a1f14f": [
+    "Add ",
+    [
+      "name"
+    ],
+    " to agent sessions"
+  ],
+  "263a68303cccdf1c": [
+    "Actions for ",
+    [
+      "name"
+    ]
+  ],
+  "3d82e47755a19e14": [
+    "Remove ",
+    [
+      "name"
+    ],
+    "?"
+  ],
+  "4684d41a42f29f8e": "Environment variables",
+  "8c876bf61f962449": "Muestra un mensaje siguiente previsto en el cuadro de mensaje vacío tras un turno, en los proveedores que lo admiten. Tab lo usa en la web y el escritorio, y Espacio en el móvil. Cada uno es una solicitud extra en caché de tu plan. Los hilos abiertos pueden necesitar reiniciarse para aplicar un cambio.",
+  "35acdd5b785b9f56": "Encabezados",
+  "f59c4eab59b5c8dd": "Añadir un servidor MCP",
+  "9fdb76a30e103447": "How the server runs",
+  "e90a538c9d3133c3": "Saved; type to replace",
+  "0273024a54e261f4": [
+    "Value, or ",
+    [
+      "reference"
+    ]
+  ],
+  "d3262164682ff1f5": [
+    "Editar ",
+    [
+      "server"
+    ]
+  ],
+  "66436082d2f0231b": [
+    "Añadir ",
+    [
+      "server"
+    ],
+    " a T3 Code"
+  ],
+  "8c7e8e15a62e2dea": "Cómo lo alcanza T3 Code",
+  "b9c4c7d3dfe7987e": "Registro del cliente",
+  "e97d4e7821636f8b": "Guardado. Escribe para reemplazarlo.",
+  "29dd981bf838aad1": "Solo si el cliente tiene uno",
+  "a09e9567c6f08d66": [
+    "T3 Code no conserva estos ajustes: ",
+    [
+      "settings"
+    ],
+    "."
+  ],
+  "be21b2f58d2e4c60": "Nombre del encabezado",
+  "1894118c5ac15892": "Nombre de la variable",
+  "3bcdb4aa83c99ebf": "Valor",
+  "43d3b11c2d0aad98": [
+    [
+      "provider"
+    ],
+    " has its own"
+  ],
+  "6c4147035823d0ec": [
+    [
+      "provider"
+    ],
+    " can't read its variables"
+  ],
+  "3c9f198c41ce51dd": "uses an OAuth client",
+  "427ae6ae4b00ea39": [
+    "Valor del encabezado ",
+    [
+      "name"
+    ]
+  ],
+  "9d81377ebcc1ad8c": [
+    "Valor de ",
+    [
+      "name"
+    ]
+  ],
+  "305dbd9eab931373": "Quitar encabezado",
+  "a8f1086a51ee475d": "Quitar variable",
+  "6c0859dc1af3b156": "Todos los agentes lo reciben de T3 Code. La configuración propia del agente no cambia.",
+  "c6441dec648218e1": "Todos los agentes de este entorno lo reciben.",
+  "27b44316eab62b46": "Añadir servidor",
+  "4e5743dd505a036a": "No MCP servers yet.",
+  "0fc85c34f7048183": "T3 Code adds these to the agent sessions it starts, beside the servers each agent loads from its own config.",
+  "21704296ce1eb891": "Copy T3 Code's servers",
+  "18309d6b8c06ee65": "Turn on a provider to copy T3 Code's servers into its config for use outside T3 Code. T3 Code keeps the copies current and removes them when turned off. Secrets are written as plain text.",
+  "47ad995f980033f7": "T3 Code ya tiene un servidor con este nombre.",
+  "d5ae1220fef464ca": "Usa letras minúsculas, dígitos, - y _, empezando por una letra.",
+  "b8f689eb90bde889": "Escribe el comando que inicia el servidor.",
+  "5997d8db800cf069": "Escribe la URL del servidor.",
+  "eed34bc76fe74838": "Escribe una URL http:// o https://.",
+  "7c9b0b2119661b39": "Escribe el ID de cliente que registraste.",
+  "c2ac0eee8da337ef": "Ponle un nombre sin espacios.",
+  "25a4a012dd886310": "Este nombre ya se usa arriba.",
+  "00d8e3b4b0df9b81": "Escribe un valor o quítalo.",
+  "8e73b883d41d4102": "Desactivado",
+  "4fb5688c72112dad": "Copied from T3 Code",
+  "1b3ecb993b7c2723": "T3 Code can't run this kind",
+  "413620694d8f0740": "In T3 Code",
+  "e30b840393c5dc4c": "Import",
+  "312015e50c7c244d": "T3 Code can't read this file.",
+  "2c48f7cd5fe9f09e": "Update copies",
+  "111a44209dc6e701": "Quitar",
+  "df0e96f4a88e5206": "New agent sessions stop getting it, and its saved keys are deleted. Servers in the agents' own configs aren't affected.",
+  "6f883f00675fd2e6": "T3 Code adds it to the agent sessions it starts. Secret values go to the secret store, never into settings.json.",
+  "dc634d8a4725cea7": "URL",
+  "4b38d6d240fa28ea": "Argumentos, uno por línea",
+  "6447d18e36447191": "Encabezados",
+  "9cdd790f59a62a8e": "Variables de entorno",
+  "5528dc2da8d80128": "Secreto",
+  "68a76cecbc1e0b6d": "Añadir variable",
+  "51084dc8b78ed141": [
+    "Escribe ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "${NAME}"
+    },
+    " para leer un valor de las variables del entorno en lugar de guardarlo aquí."
+  ],
+  "8bc4b2121710b2ea": "Registro del cliente",
+  "5f35cdb6701a255d": "Automático",
+  "503855211a14e0ae": "Manual",
+  "f119b08bc6441449": "Usa un cliente que registraste con el servidor, para servidores como los de Google que no permiten que T3 Code registre uno.",
+  "86e96d05466345ab": "T3 Code registra un cliente por sí mismo cuando el servidor inicia sesión con OAuth y lo permite.",
+  "43c1f0f9ff920a00": "ID de cliente",
+  "c684ff9c409fc8c0": "Secreto de cliente",
+  "2645be659a9140fb": "Emisor, si no es el del servidor",
+  "7cdd2d273988c65d": "Endpoint de token, si no está en la dirección del emisor",
+  "ef9d2fa913e924e7": "Este servidor MCP ya no existe.",
+  "c9ecf66bcd100d79": "Añadir encabezado",
+  "3d9a2f6b9c114039": "Proveedores",
+  "82ac7cdaa4a066b9": "Other providers always get it.",
+  "c48b1191d274965b": "Save server",
+  "e6662dc867130be7": "Lowercase letters, digits, - and _, starting with a letter.",
+  "1054bc81b8b5bbef": "A server already has this name.",
+  "4d775407b08d1cf8": "Starts with https:// or http://.",
+  "2775cc6042dd1bfb": "Each needs a name, and no two can share one.",
+  "60b330d6c0b5f65c": "Plugins",
+  "e63825c3acbebc6d": [
+    "Plugins (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "2af578de184e5280": "Could not load plugins",
+  "3cb57d1a946c5697": "Loading plugins…",
+  "071bb8d50fe12743": [
+    "Could not switch on ",
+    [
+      "plugin"
+    ]
+  ],
+  "31dac897b72beabf": [
+    "Could not switch off ",
+    [
+      "plugin"
+    ]
+  ],
+  "1c98d6c81f1f99cd": [
+    "Skills: ",
+    [
+      "skills"
+    ]
+  ],
+  "0e4aa54b7fa6dd16": [
+    "Let ",
+    [
+      "provider"
+    ],
+    " load ",
+    [
+      "plugin"
+    ]
+  ],
+  "2055b6f3f972612a": "Each provider installs and updates its own plugins",
+  "c9254d8a56414761": "A switch here changes that provider's own setting, so it also holds outside T3 Code. New sessions pick it up.",
+  "309e22c84a2d38b9": "No provider has plugins installed.",
+  "52344f4bdeceb4d4": "Codex didn't list its plugins. Check that it's signed in, then refresh.",
+  "b282915a928edc52": "These reach the Antigravity app and agy. Antigravity sessions T3 Code starts use their own profile, which doesn't load them.",
+  "77603d59fe732287": "Built-in",
+  "d3b70f68da309276": "Official",
+  "8e448534ea8837d0": "Could not load skills",
+  "eae3f5cc48262502": "Could not link the library",
+  "ee72dfca195182f4": "The library is empty.",
+  "6a847fccab93b1bd": "Move a skill in from a provider below, or put a skill folder in the library yourself.",
+  "555e7ca8f62bf501": "These live in a provider's own skills folder.",
+  "b84dd1ca61598c50": "Move them into the library to switch each one on or off for every provider. Flipping a switch here moves that skill in.",
+  "988859a098514c7a": "Could not move the skills",
+  "6c3da1f46f0b093a": [
+    "Moved ",
+    [
+      "count"
+    ],
+    " skills into the library"
+  ],
+  "21deb0b2316c78a3": [
+    "Could not switch on ",
+    [
+      "skill"
+    ]
+  ],
+  "cadeda799141d4ca": [
+    "Could not switch off ",
+    [
+      "skill"
+    ]
+  ],
+  "4fbefb1c7c9b4642": [
+    [
+      "count"
+    ],
+    " skills"
+  ],
+  "93676c8fbdd66ade": [
+    [
+      "on"
+    ],
+    " of ",
+    [
+      "count"
+    ],
+    " skills on"
+  ],
+  "3d717e72ad85013a": [
+    "Let agents use every skill in ",
+    [
+      "group"
+    ]
+  ],
+  "9c4720419b522ce4": [
+    "Could not move ",
+    [
+      "skill"
+    ],
+    " into the library"
+  ],
+  "48529cdfef002e59": [
+    "Let agents use ",
+    [
+      "skill"
+    ]
+  ],
+  "5597818788d2c9a5": [
+    "Actions for ",
+    [
+      "skill"
+    ]
+  ],
+  "24b926c1f21ac759": [
+    [
+      "provider"
+    ],
+    " isn't set up on this machine."
+  ],
+  "757ab6cd3071c969": [
+    [
+      "provider"
+    ],
+    " doesn't have this skill."
+  ],
+  "2b087e07fd68d704": [
+    "Not linked into ",
+    [
+      "provider"
+    ],
+    "'s skills folder yet."
+  ],
+  "93cc40fe708c5a09": [
+    "Something else named ",
+    [
+      "name"
+    ],
+    " is in ",
+    [
+      "provider"
+    ],
+    "'s skills folder."
+  ],
+  "6f94c632d8c7dc53": [
+    [
+      "provider"
+    ],
+    " reads it from the library."
+  ],
+  "7fd6a6e3995e5df5": [
+    [
+      "provider"
+    ],
+    " reads it from ",
+    [
+      "path"
+    ]
+  ],
+  "33222cf7e0c2ff8d": [
+    "Could not remove ",
+    [
+      "skill"
+    ]
+  ],
+  "f056b097fe9a0bf0": [
+    "Removed ",
+    [
+      "skill"
+    ]
+  ],
+  "30df9155dd51db17": [
+    "Moved to ",
+    [
+      "path"
+    ],
+    ". Move it back to restore it."
+  ],
+  "c0aaa3127a4f1c79": [
+    "Plugin and built-in skills (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "881c0865442784d1": "Could not load the shared instructions",
+  "2b451ef73148344d": "Could not save the shared instructions",
+  "2ecce43547a431ee": "Shared instructions",
+  "fde8b17a9478956f": "Instructions every agent should follow, such as how you like answers written.",
+  "0bf5a9ecf8fdf3c0": [
+    "Could not turn on ",
+    [
+      "name"
+    ]
+  ],
+  "d38fce8457ceb6f6": [
+    "Could not turn off ",
+    [
+      "name"
+    ]
+  ],
+  "2207a18adad58f4f": [
+    "Give ",
+    [
+      "name"
+    ],
+    " the shared instructions"
+  ],
+  "20e5de74ecf6a8bd": "Moved the other copy to T3 Code's trash",
+  "4ad0bd78ffc5019a": [
+    "Moved ",
+    [
+      "count"
+    ],
+    " other copies to T3 Code's trash"
+  ],
+  "c3f7a6e28ebcb768": [
+    "They're in ",
+    [
+      "path"
+    ],
+    ". Move one back to restore it."
+  ],
+  "dea28303aabf9903": "Connect an environment to manage the skills its agents use.",
+  "145c6e2972c8b09f": [
+    "Update T3 Code on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " to manage its skills here."
+  ],
+  "b8172ed2a9ba2190": [
+    "Codex and Cursor read this folder; Claude and Antigravity get a link to each skill. Switching one off moves it to ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", where no agent sees it, in T3 Code or outside it."
+  ],
+  "3f6affffb4263136": [
+    "Move ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " into this folder"
+  ],
+  "d9bb2cc6de82adba": [
+    "Link ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " to Claude and Antigravity"
+  ],
+  "c7a50180455a2858": [
+    "Move ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " skills into the library?"
+  ],
+  "78a5df8135204ff2": [
+    "Each skill leaves the provider's own folder, so every provider gets the same copy. Where there are several copies, the library's is kept first, then Claude's, Codex's, Cursor's and Antigravity's; the others go to T3 Code's trash. Skills switched off stay off, in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "d5594f1b8d631763": "Move skills",
+  "362156c9c331f364": [
+    "Keep ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "'s copy, trash the others"
+  ],
+  "30307e9e24beda39": [
+    "Move into the library from ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "30ad1e0168a90415": "Remove from the library",
+  "61eaf1fb96450200": [
+    "Remove ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " from the library?"
+  ],
+  "d234dc6827effee9": "No provider will see it anymore. The folder moves to T3 Code's trash, and its links in Claude's and Antigravity's skills folders are removed.",
+  "84971e17f765464c": "Remove skill",
+  "b6979de9eade0193": "Each provider turned on below gets a copy in its own instructions file, between T3 Code markers; the rest of that file stays as it is. New agent sessions read it.",
+  "e0fa312b18e3b85c": "Cursor has no global instructions file; this rule reaches projects inside your home folder.",
+  "a63bff215ceda734": "Not set up on this machine.",
+  "3e68fa73a03842e8": "Out of date",
   "2f0c483a5aea8b35": "Ilustración",
   "e1ade8e1d15f6e0d": "Ilustración de Nightly",
   "e37677a15b1dc4dc": "Ilustración de Dev",
@@ -27473,6 +28226,9 @@
   "95e792b0c8b0121a": "Crea un enlace nuevo para compartir desde este cliente.",
   "c70997735272aa6c": "Copia el token y empareja desde otro cliente usando el host accesible de este backend.",
   "13488d9b83ff07dc": "Compartir",
+  "be77eeb30301c795": "Copiar código",
+  "334f545e31230af8": "Otras formas de iniciar sesión",
+  "082d6b5048cbd8b4": "Usar una terminal",
   "5adbfd44f824ee4e": "Acceder a esta máquina mediante",
   "a04b8b310b86dada": "Copiar solo el código",
   "ee9a4237b04b3cf5": "No hay QR para este endpoint. Otro dispositivo que escanee un enlace de loopback se conectaría a sí mismo; copia la URL para usarla en esta máquina.",
@@ -28040,6 +28796,9 @@
       "v": "v"
     }
   ],
+  "ed66a38561f3551f": "Mostrar u ocultar el correo de la cuenta",
+  "b7dfcbdfda54b4e4": "Clic para mostrar el correo",
+  "7d0ec1fcdf687fe3": "Clic para ocultar el correo",
   "a875ca0320fde4a2": "Cuenta de ChatGPT",
   "96e0b0d8c9ffbc58": "Preparando el inicio de sesión.",
   "94906bc2c1703d86": "Falló la configuración de Codex. Vuelve a intentarlo.",
@@ -28092,9 +28851,6 @@
     " en OpenAI."
   ],
   "ba40572040ee5f0f": "Termina de iniciar sesión en tu navegador.",
-  "ed66a38561f3551f": "Mostrar u ocultar el correo de la cuenta",
-  "b7dfcbdfda54b4e4": "Clic para mostrar el correo",
-  "7d0ec1fcdf687fe3": "Clic para ocultar el correo",
   "41fced39ff944767": "Sesión iniciada con ChatGPT.",
   "fad27a16da82f2b0": "Usa tu suscripción de ChatGPT.",
   "d5f214a66343da58": "Reintentar conexión",
@@ -28104,9 +28860,9 @@
   "4013359d1e4b68ef": "URL de redirección del inicio de sesión de ChatGPT",
   "7199856a5d1f82f9": "Pega la URL de la pestaña de inicio de sesión",
   "28b88ea0d7fa181a": "¿Problemas para iniciar sesión?",
-  "9556324c52e143d4": "Configuración de Codex",
   "e9f0097131f9f67a": "Configurando...",
   "06356117a40f80ea": "Volver a conectar la cuenta",
+  "9556324c52e143d4": "Configuración de Codex",
   "564d9e9e3de4ea8d": "No se pudo leer el estado de la configuración de Codex. Vuelve a conectar e inténtalo de nuevo.",
   "9a12ec418f919ea5": "Ruta del binario",
   "1e1898a41b16669f": "Seleccionado por T3 Code.",
@@ -28131,6 +28887,7 @@
     },
     "."
   ],
+  "ad6392ce4488c5dc": "Usar la CLI existente",
   "631ca7968ee42f73": "Si el inicio de sesión no vuelve a T3 Code, pega la URL de la última página de localhost.",
   "90f46dbf8782cfde": "Conectar",
   "2c2103f711ffceb5": "Prueba a iniciar sesión en tu navegador",
@@ -28139,7 +28896,6 @@
   "ee07cdc25d1562d0": "Actualizar Codex",
   "c4e68ca143d1cb28": "Cambiar de cuenta",
   "d356add77d113720": "Desconectar",
-  "ad6392ce4488c5dc": "Usar la CLI existente",
   "a7c971fa72a5be93": "Dispositivos de T3 Connect",
   "9cadf972da80c2d7": [
     "¿Revocar ",
@@ -28419,7 +29175,6 @@
   ],
   "2b382086196fdd96": "Distro predeterminada",
   "dd2ebe5b11195240": "Los cambios de exposición de red reinician el backend y deben controlarse donde se inicia el proceso del servidor.",
-  "a7f525695195f5b3": "Cambiar nombre…",
   "5efa21c55ba2ac54": "Esta conexión puede crear enlaces de acceso, pero no puede ver los clientes autorizados.",
   "40335d08877bc746": "Aplicando…",
   "84fc63fcbcce915e": "¿Desactivar HTTPS de Tailscale?",
@@ -28711,31 +29466,6 @@
     " no disponible"
   ],
   "66d57dda38bd60f6": "No configurado en esta máquina.",
-  "f5b66c481aa3e4df": "Editar",
-  "6d4047bd64dd1cd8": "Too long for every thread to get whole. Move details into notes in the shared folder and link them here.",
-  "9893e634e3b54b33": "Threads in the task group get the notice on their next turn. Saving wakes no one.",
-  "07439d910b017723": "Someone changed the notice while you edited it. Saving replaces their version.",
-  "e86d819e3d7f297a": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " / ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " bytes"
-  ],
-  "64256c074d922fe8": "Room members",
-  "d9eca1d1e2fff0e8": "project checkout",
-  "4bd0d6ea9765455c": [
-    "worktree ",
-    [
-      "branch"
-    ]
-  ],
-  "5d41f4af0a15dfc5": "Name, or empty for its model's",
   "3b20ef0670ae4b0b": "Máquina por SSH",
   "121ccffacb6b8c6d": "Simuladores de Expo",
   "130b55a1410a8030": "Pool de Simlock (alfa)",
@@ -30103,29 +30833,9 @@
   "d3866ead082d14e5": "Añadir atajo de teclado",
   "d4345c90894a3220": "Abrir keybindings.json",
   "e56a8d51219efaa0": "Ningún atajo de teclado coincide con tu búsqueda.",
-  "30744965b7824336": "Desactivado",
-  "67b629d0f2dcabdb": "Cuando lo pida",
-  "7649181bd2173f19": "Automático",
-  "2d0840be06fb1203": "Agents save no feedback.",
-  "95dae6d4b713e580": "When you ask, agents show you a short report about T3 Code and save it on this machine if you approve. Nothing is sent anywhere.",
-  "662498954ae78172": "Agents also save reports about T3 Code problems they hit on their own, such as a T3 tool that failed. Nothing is sent anywhere.",
-  "1aba15d288267a0f": "Daily",
-  "b3f11f03195b5d6b": "Weekly",
   "9d32746c0e493ffb": "Beta",
   "15ee9e247390dbe5": "Split each task group in the sidebar by working folder, with a new-thread button for each folder. Off, a group lists its threads in one run, like a tab group.",
   "9fb712797e6e5eab": "Task group folders",
-  "305873990baf4738": "Agrupa los hilos de la barra lateral en carpetas de proyecto. Los hilos fijados quedan arriba, y Pospuestos y Resueltos quedan debajo de las carpetas.",
-  "36cb362e5532a52c": "Desactivar la barra lateral simple",
-  "2538540e3b2f58ed": "Activar la barra lateral simple",
-  "ccc1e5c173b087a2": "Barra lateral simple (agrupar por proyecto)",
-  "163de303cac06994": "En la barra lateral, elige «Añadir a un grupo…» o «Mover a un grupo…» (en «Organizar» si aparece). Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
-  "2f50aa20dc2b1bf0": "Grupos de hilos",
-  "5e44213d3518a6cd": "beta grupo hilos relacionados barra lateral máquinas añadir a un grupo mover a un grupo organizar por tema proyectos bifurcaciones subagentes",
-  "d15c3375b72fa1de": "Muestra los hilos de las carpetas en dos líneas: el título y, debajo, los elementos que colocas en la tarjeta de hilo de la barra lateral en Apariencia.",
-  "6601877529f4e924": "Filas de carpeta en dos líneas",
-  "ce10c93218c1a0df": "Tiñe un grupo de hilos y sus hilos con el color del icono del grupo.",
-  "76d55f86413808ad": "Fondo con el color del grupo",
-  "0fe6e693462795bc": "beta grupo hilos tinte color fondo resaltar barra lateral tint colour background",
   "53d1365efb943e75": "Comparte un hilo con un invitado que lo ve en directo en un navegador y envía mensajes que tú apruebas. Inicia sesión en T3 Connect para usar enlaces de invitado.",
   "8d64869059ad6f90": "Enlaces de invitado",
   "1c1929d5704758d3": "Entornos vinculados",
@@ -30134,130 +30844,11 @@
   "1740c3938dd7faa9": "Cuántas ejecuciones omitidas conserva cada flujo de trabajo en su historial. Las ejecuciones omitidas más antiguas se eliminan; las que hicieron algo se conservan siempre.",
   "a8db80235fa5f820": "Restablecer las ejecuciones omitidas conservadas al valor predeterminado",
   "b02798098387a77e": "Ejecuciones omitidas conservadas",
-  "bb45f1f3e73b1a88": "Mixto",
-  "fc940b55431a3ecd": "Run the analysis in",
-  "36831f15d328ad94": "Reports from every project are analyzed. When there are new ones, an agent in this project reads them against T3 Code's source and replies in a new thread, so pick the project that holds T3 Code's source. Checking for reports starts no agent.",
-  "598e1d762c15c471": "Project that analyzes agent feedback",
-  "23a1f230b3409775": "Don't analyze",
-  "64542a9202f3447e": "Removed project",
-  "057d761b446f96f7": "How often to analyze",
-  "aaacccb9ccb081d2": "Starts at most one analysis per interval, and only when there are new reports. The first starts within an hour.",
-  "899d4e767f8698ca": "How often agent feedback is analyzed",
-  "b9c29d7a0dd37862": [
-    "Could not import ",
-    [
-      "name"
-    ]
-  ],
-  "bcba0547ff1ae132": [
-    "Imported as ",
-    [
-      "name"
-    ]
-  ],
-  "4d26eb2c9ad64469": [
-    "It left ",
-    [
-      "provider"
-    ],
-    "'s config, which now gets T3 Code's copy, so its switch here decides for ",
-    [
-      "provider"
-    ],
-    " too."
-  ],
-  "3790884e502099bd": [
-    [
-      "provider"
-    ],
-    " keeps its own copy, so T3 Code doesn't add it to its sessions."
-  ],
-  "80f2de3aaa011edd": [
-    [
-      "providers"
-    ],
-    " keep their own copy, so T3 Code doesn't add it to their sessions."
-  ],
-  "d20adadf1e712cf4": [
-    "In the providers' own configs (",
-    [
-      "count"
-    ],
-    ")"
-  ],
-  "fe93fddbe62ad61b": [
-    "Could not copy servers into ",
-    [
-      "provider"
-    ],
-    "'s config"
-  ],
-  "32893fe56dfe22ed": [
-    "Could not remove the copies from ",
-    [
-      "provider"
-    ],
-    "'s config"
-  ],
-  "a0f7fb87691ec98a": "Could not update the copies",
-  "b968e9dafd7ddd49": [
-    "Not copied: ",
-    [
-      "servers"
-    ]
-  ],
-  "f1ed25df79a7dfa8": [
-    "Copy T3 Code's servers into ",
-    [
-      "provider"
-    ],
-    "'s config"
-  ],
-  "9b08f75a454662e6": [
-    [
-      "provider"
-    ],
-    " doesn't get it."
-  ],
-  "d67aa0c30b746154": [
-    [
-      "provider"
-    ],
-    " gets it."
-  ],
-  "cb006b85c5a1f14f": [
-    "Add ",
-    [
-      "name"
-    ],
-    " to agent sessions"
-  ],
-  "263a68303cccdf1c": [
-    "Actions for ",
-    [
-      "name"
-    ]
-  ],
-  "3d82e47755a19e14": [
-    "Remove ",
-    [
-      "name"
-    ],
-    "?"
-  ],
-  "4684d41a42f29f8e": "Environment variables",
-  "8c876bf61f962449": "Muestra un mensaje siguiente previsto en el cuadro de mensaje vacío tras un turno, en los proveedores que lo admiten. Tab lo usa en la web y el escritorio, y Espacio en el móvil. Cada uno es una solicitud extra en caché de tu plan. Los hilos abiertos pueden necesitar reiniciarse para aplicar un cambio.",
   "ab8c13ed56c1c28b": "Sugerir el siguiente prompt",
   "bfe8496c33b2169d": "Compactación en segundo plano",
   "4674823505f89562": "Los agentes acceden a los servidores MCP HTTP a través de T3 Code, que inicia sesión en ellos y mantiene la sesión fuera de la configuración del agente. Los servidores con sesión iniciada en otro lugar vuelven a iniciarla aquí. Los hilos abiertos cambian cuando su agente se reinicia.",
   "889c35cc22f62748": "Pasarela MCP",
   "a9a30551ce8c448f": "Hosts de dispositivos Simlock",
-  "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
-  "eaa192350a5a77de": "Checkout rápido de worktrees",
-  "c883c4e2a030429c": "Las máquinas seleccionadas usan distintos modos de comentarios de agentes.",
-  "81db114dcfa23e26": "Comentarios de agentes",
-  "8cb5c5ab32411710": "Save this report?",
-  "26c8a7078f8f1b51": "It stays on this machine for an agent to analyze. Nothing is saved unless you press Save.",
   "ec7623deed751c05": [
     "Comparte un hilo con un invitado que lo ve en directo en un navegador y envía mensajes que tú apruebas. Requiere T3 Connect: inicia sesión y vincula esta máquina en",
     " ",
@@ -30594,112 +31185,8 @@
     ],
     " añadido"
   ],
-  "f59c4eab59b5c8dd": "Añadir un servidor MCP",
-  "9fdb76a30e103447": "How the server runs",
-  "e90a538c9d3133c3": "Saved; type to replace",
-  "0273024a54e261f4": [
-    "Value, or ",
-    [
-      "reference"
-    ]
-  ],
-  "d3262164682ff1f5": [
-    "Editar ",
-    [
-      "server"
-    ]
-  ],
-  "66436082d2f0231b": [
-    "Añadir ",
-    [
-      "server"
-    ],
-    " a T3 Code"
-  ],
-  "8c7e8e15a62e2dea": "Cómo lo alcanza T3 Code",
-  "b9c4c7d3dfe7987e": "Registro del cliente",
-  "e97d4e7821636f8b": "Guardado. Escribe para reemplazarlo.",
-  "29dd981bf838aad1": "Solo si el cliente tiene uno",
-  "a09e9567c6f08d66": [
-    "T3 Code no conserva estos ajustes: ",
-    [
-      "settings"
-    ],
-    "."
-  ],
-  "be21b2f58d2e4c60": "Nombre del encabezado",
-  "1894118c5ac15892": "Nombre de la variable",
-  "3bcdb4aa83c99ebf": "Valor",
-  "43d3b11c2d0aad98": [
-    [
-      "provider"
-    ],
-    " has its own"
-  ],
-  "6c4147035823d0ec": [
-    [
-      "provider"
-    ],
-    " can't read its variables"
-  ],
-  "3c9f198c41ce51dd": "uses an OAuth client",
-  "427ae6ae4b00ea39": [
-    "Valor del encabezado ",
-    [
-      "name"
-    ]
-  ],
-  "9d81377ebcc1ad8c": [
-    "Valor de ",
-    [
-      "name"
-    ]
-  ],
-  "305dbd9eab931373": "Quitar encabezado",
-  "a8f1086a51ee475d": "Quitar variable",
-  "6c0859dc1af3b156": "Todos los agentes lo reciben de T3 Code. La configuración propia del agente no cambia.",
-  "c6441dec648218e1": "Todos los agentes de este entorno lo reciben.",
-  "dc634d8a4725cea7": "URL",
-  "4b38d6d240fa28ea": "Argumentos, uno por línea",
-  "6447d18e36447191": "Encabezados",
-  "9cdd790f59a62a8e": "Variables de entorno",
-  "c9ecf66bcd100d79": "Añadir encabezado",
-  "68a76cecbc1e0b6d": "Añadir variable",
-  "51084dc8b78ed141": [
-    "Escribe ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "${NAME}"
-    },
-    " para leer un valor de las variables del entorno en lugar de guardarlo aquí."
-  ],
-  "8bc4b2121710b2ea": "Registro del cliente",
-  "5f35cdb6701a255d": "Automático",
-  "503855211a14e0ae": "Manual",
-  "f119b08bc6441449": "Usa un cliente que registraste con el servidor, para servidores como los de Google que no permiten que T3 Code registre uno.",
-  "86e96d05466345ab": "T3 Code registra un cliente por sí mismo cuando el servidor inicia sesión con OAuth y lo permite.",
-  "43c1f0f9ff920a00": "ID de cliente",
-  "c684ff9c409fc8c0": "Secreto de cliente",
-  "2645be659a9140fb": "Emisor, si no es el del servidor",
-  "7cdd2d273988c65d": "Endpoint de token, si no está en la dirección del emisor",
-  "ef9d2fa913e924e7": "Este servidor MCP ya no existe.",
-  "27b44316eab62b46": "Añadir servidor",
-  "4e5743dd505a036a": "No MCP servers yet.",
-  "0fc85c34f7048183": "T3 Code adds these to the agent sessions it starts, beside the servers each agent loads from its own config.",
-  "21704296ce1eb891": "Copy T3 Code's servers",
-  "18309d6b8c06ee65": "Turn on a provider to copy T3 Code's servers into its config for use outside T3 Code. T3 Code keeps the copies current and removes them when turned off. Secrets are written as plain text.",
-  "47ad995f980033f7": "T3 Code ya tiene un servidor con este nombre.",
-  "d5ae1220fef464ca": "Usa letras minúsculas, dígitos, - y _, empezando por una letra.",
-  "b8f689eb90bde889": "Escribe el comando que inicia el servidor.",
-  "5997d8db800cf069": "Escribe la URL del servidor.",
-  "eed34bc76fe74838": "Escribe una URL http:// o https://.",
-  "7c9b0b2119661b39": "Escribe el ID de cliente que registraste.",
-  "c2ac0eee8da337ef": "Ponle un nombre sin espacios.",
-  "25a4a012dd886310": "Este nombre ya se usa arriba.",
-  "00d8e3b4b0df9b81": "Escribe un valor o quítalo.",
-  "5528dc2da8d80128": "Secreto",
   "cf6dd5eb5d624b4b": "Micrófonos, el preferido primero",
+  "fa38abe377bfcea4": "Micrófono guardado",
   "77ed3a8ee4c895f3": [
     "Subir ",
     [
@@ -30959,9 +31446,6 @@
   ],
   "6d08f0285e2bbf34": "Añadir carpeta",
   "b7820a37d8ff1918": "Los repositorios dentro de esta carpeta forman parte del proyecto en cuanto están ahí. Añade una carpeta para incorporar uno de otro lugar.",
-  "111a44209dc6e701": "Quitar",
-  "df0e96f4a88e5206": "New agent sessions stop getting it, and its saved keys are deleted. Servers in the agents' own configs aren't affected.",
-  "6f883f00675fd2e6": "T3 Code adds it to the agent sessions it starts. Secret values go to the secret store, never into settings.json.",
   "daafb41c2b3c066f": "En el archivo del espacio de trabajo",
   "2c5c798252f91fdc": "Añadir",
   "7e4d1ce9725c2327": "Sigue un repositorio o una carpeta en cualquier lugar del equipo de este proyecto.",
@@ -31014,70 +31498,6 @@
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Los ajustes compartidos requieren permiso para cambiar todos los checkouts de este grupo.",
   "89d42b4f72b4fa15": "Esta conexión no puede cambiar este proyecto.",
-  "1381f649a54865d2": "Nombre",
-  "055ba2e55cd2d4a6": [
-    "Actions for @",
-    [
-      "handle"
-    ]
-  ],
-  "c2c5f08db72d615a": "read-only",
-  "987153067035b8ed": "writer",
-  "77778bad196b035f": "Members",
-  "e2f5a3551c85ac34": "You",
-  "0353e1f526a76b03": "can ask anyone; members see only what is posted to the room.",
-  "61a26b72c5d74244": "Add a thread",
-  "3056d088d2d717f7": "Start a new member thread",
-  "83e0fe8bd8718527": "Muted",
-  "7a6c8ece1104e29e": "Mention",
-  "d08409d8cb2bcc96": "Stop its room work",
-  "1b9dc3279d369c96": "Rename",
-  "d2696dcff738be0a": "Mute in broadcasts",
-  "6c8397d987f7219d": "Unmute",
-  "b0a68b455b9ffa2c": "Remove from room",
-  "5eaf5e70a90e66dd": "Show beside",
-  "29583ab22533308b": "working",
-  "4f8c0922b990d39f": "done",
-  "791165df56f427f7": "stopped",
-  "4de4a93291750dcd": "failed",
-  "208cff4b46dfbb2e": "Hide this run",
-  "810fcd938707a509": "Show this run",
-  "223f5255445fbe77": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "1 step",
-        "other": [
-          [
-            "count"
-          ],
-          " steps"
-        ]
-      }
-    ]
-  ],
-  "5e9ccef7d86f7e83": "Private",
-  "1e8f0ca1e2756ab3": "This run's thread is not loaded. Open the thread to see it.",
-  "31576ae26feab64e": "Only you see this run; other members see only room messages.",
-  "40df925a118e27a5": [
-    "Mention ",
-    [
-      "name"
-    ]
-  ],
-  "89e909a7c6d3981a": "Hide",
-  "0b5170da48556f5d": "Show",
-  "dcc777fc1bee54a4": "Load earlier messages",
-  "6dadef1e53007548": "Ask the room something. Your message wakes the members you mention at its start, or every member when it starts with no mention.",
-  "2cb8dac3fa962595": "Room",
-  "563a0beb4a272ad9": "Shared folder",
-  "75c788918b31135d": "waits for its current turn to end",
-  "2717996381df7830": "The room could not be changed. Try again.",
-  "cd9f8f72ab071e85": "The notice was not saved. Try again.",
-  "206d4f461eb27b34": "The message was not sent. Try again.",
-  "7e1d6c7d336c54f3": "The member could not be woken. Try again.",
-  "269887591fc6e261": "Paused at budget",
   "82b10d50406f35b8": "El nombre compartido de este grupo de proyectos en la barra lateral y en las listas de hilos.",
   "5c0bce378e4ca231": "Restablecer el nombre del proyecto al valor predeterminado",
   "6776ca527dd2a19f": "Restablecer el icono del proyecto al valor predeterminado",
@@ -31144,13 +31564,6 @@
     },
     " de este proyecto prepara los hilos en worktrees con sus propios comandos. Se ejecutan en la máquina de este entorno con tus permisos y solo tal como se aprobaron aquí: un comando cuyo texto cambia necesita aprobación de nuevo."
   ],
-  "8e73b883d41d4102": "Desactivado",
-  "4fb5688c72112dad": "Copied from T3 Code",
-  "1b3ecb993b7c2723": "T3 Code can't run this kind",
-  "413620694d8f0740": "In T3 Code",
-  "e30b840393c5dc4c": "Import",
-  "312015e50c7c244d": "T3 Code can't read this file.",
-  "2c48f7cd5fe9f09e": "Update copies",
   "f6a91589456cca50": "Aprobado",
   "c92657bb7f2293ff": "Necesita aprobación",
   "f1e5c1be1ac92361": "Aprobar",
@@ -31206,8 +31619,14 @@
   ],
   "2ff57f87e8109ebd": "Falló el inicio de sesión del proveedor. Inténtalo de nuevo.",
   "445d87468187ff0e": "Este enlace de inicio de sesión no es una dirección web, así que no se abrió.",
-  "fc4d22d805be5987": "Cuenta",
-  "8b4a9395322e3100": "Pace",
+  "8301f8ff80b05204": "No se pudo abrir la página de inicio de sesión. Copia el enlace y ábrelo en tu navegador.",
+  "fca4fee455eb9f83": [
+    "Instalado · ",
+    [
+      "version"
+    ]
+  ],
+  "621605b2a21e3ef5": "Instalado",
   "50528e41401a698f": "Método de inicio de sesión",
   "1327f20ad8a52cb1": "Predeterminado del proveedor",
   "21ed11c81a6d836a": "Copiar enlace de inicio de sesión",
@@ -31607,7 +32026,6 @@
   "f3d22b20bb1626fd": "No se pudo iniciar el comando de actualización del proveedor.",
   "bf8dc75bfb03ff52": "No se pudo actualizar la instancia del proveedor",
   "16cd2351d95d9dbc": "Este ajuste ya no existe en la versión de T3 Code que ejecuta este entorno.",
-  "1e152e52e1854268": "Este entorno no admite este ajuste. Actualiza T3 Code en él.",
   "169deb753849aaea": [
     "¿Quitar la instancia del proveedor ",
     [
@@ -31663,12 +32081,6 @@
     ]
   ],
   "adee23dfba3ea5b5": "Dispositivo que ejecuta este proveedor.",
-  "1d487dc5b3bc2704": [
-    "Activar ",
-    [
-      "name"
-    ]
-  ],
   "c5dc359ae97ce1e9": "Configuración no disponible",
   "a7480b33edca5a5a": "La configuración del proveedor es de solo lectura.",
   "4a5322248e3eb6a1": "Actualización necesaria",
@@ -31752,26 +32164,8 @@
   ],
   "0f617530b2649b5d": "Cancelando la instalación",
   "69c610cad71bf4d5": "Iniciando la instalación",
-  "dd3b83e636657ab8": [
-    "Actualizar ",
-    [
-      "name"
-    ]
-  ],
-  "94a0ee4100b8c7f5": [
-    "Reinstalar ",
-    [
-      "name"
-    ]
-  ],
   "60e3ffec40c4e36a": "Reintentar instalación",
   "d0fc32ed0bc10add": "Instalar runtime gestionado",
-  "b262e505f1757e67": [
-    "Instalar ",
-    [
-      "name"
-    ]
-  ],
   "d7e47f109b65f645": "Quitar runtime descargado",
   "38ba1e4df20cf7d1": "Usa la ruta de binario personalizada de abajo. La instalación mantiene esa ruta.",
   "562e6d8722eaec1e": "La instalación automática no está disponible. Define una ruta de binario o usa otro entorno.",
@@ -32265,6 +32659,7 @@
   "74e07ef595e2da40": "Para editar estos ajustes, empareja esta conexión con los permisos Ver relay y Gestionar relay.",
   "381a8aa201ad37bb": "Haz clic en «Añadir entorno» para emparejar otro entorno, o conecta uno desde T3 Connect.",
   "65bd4de1da736b95": "Haz clic en «Añadir entorno» para emparejar otro entorno.",
+  "a7f525695195f5b3": "Cambiar nombre…",
   "579a261154e2db62": "Copiar URL de MCP",
   "4a1e6124e121d54f": "Copiar ID de traza",
   "ffd3cdd328e21c9d": "Copiar",
@@ -32284,6 +32679,23 @@
   ],
   "bac2676d01370205": "Auto-inject",
   "439560705826a50f": "No tags",
+  "88466f5a03be2419": "Ajuste de todo el entorno. Selecciona un entorno para cambiarlo.",
+  "d21e29d217e81814": "Sealed with a key kept in this computer's keychain.",
+  "e66a2a417440b4c0": "Kept in an owner-only file on this server, which has no keychain.",
+  "331eb6975e1a77af": "Agents in this environment can find it with search_secrets, or receive it as an environment variable if enabled. The value is never added to the chat.",
+  "f26908ed7b8d8025": "Inject at agent startup",
+  "9c413f134c0d9577": "Make this secret available as an environment variable to new supported agent processes in this environment. Running processes keep their current value.",
+  "f52d85dc91ae72dd": "Save secret",
+  "086f5a6d6476d383": [
+    "¿Quitar ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "1c8f1f7463380dce": "Agents will no longer find it. Files they were already given are deleted within a day.",
+  "743cd89b76a63140": "Remove secret",
   "b7ea7dfbb8ca647c": "Do",
   "eaa3e59bdbab5a0c": "Lu",
   "e18b319fd0e2ab91": "Ma",
@@ -32416,36 +32828,6 @@
   ],
   "916cac37cfe13e64": "Esta acción no se puede deshacer.",
   "b0526919863fa87e": "No se pudo actualizar la tarea programada",
-  "93efe2d31392f93f": "En pausa",
-  "66cfcba82eec2afa": "The room could not be closed. Try again.",
-  "d3c7d3d7c457c952": "you",
-  "e8535d843a967620": "system",
-  "32dcfe2cd7abcbd1": "That name could not be used.",
-  "0fcdf5e684fd1e64": "Room chat is off for this task group",
-  "baa0e54fc04e0fd0": "Turn it on to let its threads talk to each other and to you in one place, under a notice they all read.",
-  "aac9b7879a16a0d5": "Turn on Rooms in Settings → Threads on this server first.",
-  "8c814e1dea04846f": "Turn on room chat",
-  "987796c2241442d7": "Closed",
-  "ebaf0381e9fea19d": "Add notice",
-  "6848686ec40ee487": "Pause",
-  "b4fa0fc40ded9597": "Stop room work",
-  "456f24d15d3ee1d2": "Close room",
-  "f1098ef6f9aac7e2": "Reopen room",
-  "d9da831ffc38c61b": "Could not open the shared folder",
-  "08948bcaac31e468": "Back to the shared folder",
-  "a0e2c87a480f721c": "Open in file manager",
-  "7ee538d81433b30d": "Close the shared folder",
-  "8e73efbc4cd40854": "Only the start of this file is shown.",
-  "0998f5cd003b6d23": "New room",
-  "d9d299053173c7c0": [
-    "Open room: ",
-    [
-      "title"
-    ]
-  ],
-  "5e718a373816b7bc": "Pause this room",
-  "03231809bd07e28c": "Continue this room",
-  "501cc533e77a2812": "Stop this room's work",
   "1c4e8f979f5fe1f0": "Escuchando",
   "9eef6c4b1c023fee": [
     "Activar ",
@@ -32469,7 +32851,6 @@
       "fields"
     ]
   ],
-  "35acdd5b785b9f56": "Encabezados",
   "c4a5007af7ea4eb1": "Consulta",
   "87735bb456317f47": "Cuerpo (truncado)",
   "d713a16db5371d65": "Cuerpo",
@@ -32514,26 +32895,6 @@
   "a75a0689bcb3fae9": "Cada ejecución inicia una sesión nueva en este hilo, sin el contexto de las anteriores.",
   "1a1bbef01a4c2aaf": "Destino",
   "5c4e7c23312b0d86": "Hilo de destino",
-  "8b479a8cc85ec5d8": "Buscar hilos",
-  "fb165518c8601d59": "Add a thread to the room",
-  "30444f6aff062c78": "The thread joins with its own model, workspace and history. Members never see its private turns, and joining revokes any guest link it has.",
-  "d9973e8f0eb1f488": "No threads to add.",
-  "7ced308e8667cc0f": [
-    [
-      "granted"
-    ],
-    " wakes"
-  ],
-  "4de0062f710e69e4": [
-    [
-      "used"
-    ],
-    "/",
-    [
-      "granted"
-    ],
-    " wakes"
-  ],
   "93b04434101c9bf1": "Buscar en todos los hilos...",
   "541e21fa1e96b792": "La tarea programada está incompleta",
   "e27927a14d0cbb8a": "Añade un título, un prompt, un proyecto y un modelo.",
@@ -32768,23 +33129,6 @@
     " para gestionar sus proveedores de secretos."
   ],
   "13d4f258e93f1dc1": "Conecta un entorno para gestionar los proveedores de secretos de los que leen sus variables de proveedor.",
-  "88466f5a03be2419": "Ajuste de todo el entorno. Selecciona un entorno para cambiarlo.",
-  "d21e29d217e81814": "Sealed with a key kept in this computer's keychain.",
-  "e66a2a417440b4c0": "Kept in an owner-only file on this server, which has no keychain.",
-  "331eb6975e1a77af": "Agents in this environment can find it with search_secrets, or receive it as an environment variable if enabled. The value is never added to the chat.",
-  "f26908ed7b8d8025": "Inject at agent startup",
-  "9c413f134c0d9577": "Make this secret available as an environment variable to new supported agent processes in this environment. Running processes keep their current value.",
-  "f52d85dc91ae72dd": "Save secret",
-  "086f5a6d6476d383": [
-    "¿Quitar ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "?"
-  ],
-  "1c8f1f7463380dce": "Agents will no longer find it. Files they were already given are deleted within a day.",
-  "743cd89b76a63140": "Remove secret",
   "0d5b3b39f92c04e4": "Quitar proveedor",
   "7702fc857b2ebb7c": [
     "Nada lee de ",
@@ -33044,6 +33388,18 @@
   ],
   "ca14743711c0ef6a": "No se pudieron restaurar los ajustes del tema",
   "6fe6f36c8f891637": "Días de inactividad antes de resolver automáticamente",
+  "305873990baf4738": "Agrupa los hilos de la barra lateral en carpetas de proyecto. Los hilos fijados quedan arriba, y Pospuestos y Resueltos quedan debajo de las carpetas.",
+  "36cb362e5532a52c": "Desactivar la barra lateral simple",
+  "2538540e3b2f58ed": "Activar la barra lateral simple",
+  "ccc1e5c173b087a2": "Barra lateral simple (agrupar por proyecto)",
+  "163de303cac06994": "En la barra lateral, elige «Añadir a un grupo…» o «Mover a un grupo…» (en «Organizar» si aparece). Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
+  "2f50aa20dc2b1bf0": "Grupos de hilos",
+  "5e44213d3518a6cd": "beta grupo hilos relacionados barra lateral máquinas añadir a un grupo mover a un grupo organizar por tema proyectos bifurcaciones subagentes",
+  "d15c3375b72fa1de": "Muestra los hilos de las carpetas en dos líneas: el título y, debajo, los elementos que colocas en la tarjeta de hilo de la barra lateral en Apariencia.",
+  "6601877529f4e924": "Filas de carpeta en dos líneas",
+  "ce10c93218c1a0df": "Tiñe un grupo de hilos y sus hilos con el color del icono del grupo.",
+  "76d55f86413808ad": "Fondo con el color del grupo",
+  "0fe6e693462795bc": "beta grupo hilos tinte color fondo resaltar barra lateral tint colour background",
   "6274c9c302ffafc6": "Barra lateral",
   "d3fcfd3978110b84": "Restablecer la agrupación de proyectos al valor predeterminado",
   "dc07aa37cbf0c321": "Agrupación de proyectos",
@@ -33429,18 +33785,6 @@
     " activados"
   ],
   "e164e8883d084536": "Elige qué enlaces aparecen en la barra lateral. Ajustes siempre permanece visible. Se guarda en este dispositivo.",
-  "7d79f3ae32610465": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " de ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " activados"
-  ],
   "f9f538bd9cc68303": "Elige qué muestran las tarjetas de hilos de la barra lateral y dónde.",
   "333f3ccf5decfe2b": "Restablecer las filas de hilos de la barra lateral",
   "5493cf82a84deb83": [
@@ -33806,78 +34150,7 @@
   "ddeef0c04500cfb2": "Cuándo",
   "826fef78c75deb51": "a las",
   "f2fa64d0e10aef83": "Hora",
-  "1da5390b7fc0b145": "Reducir",
-  "4b87789980ae6c17": "Wakes per message",
   "a9d12fc831bed0a8": "Cantidad",
-  "fb81ab8ccef840ae": "Aumentar",
-  "ef343a110dab09eb": "Wake budget",
-  "21ccde6ebe80ea73": "After each of your messages, members may wake each other this many times. Past that the room pauses until you continue it.",
-  "457f5f3dc99a6a1c": [
-    "Members woke each other ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " of ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " times since your last message. Past that the room pauses until you continue it."
-  ],
-  "373af88e2457bcae": "A new budget applies from your next message, and to each Continue.",
-  "47eb7b9f037cff42": "Message the room",
-  "f5bca2b2fae4b6d0": "Members used this round's wakes. Continue, or send a message to start a new round.",
-  "ea8dcc268b4f3c74": "The room is paused. Continue, or send a message to start a new round.",
-  "d9c276ce7e9ee9d8": [
-    "Replying to #",
-    [
-      "seq"
-    ],
-    " from ",
-    [
-      "author"
-    ]
-  ],
-  "bc57b9ea45bec1ef": "everyone",
-  "7cbb077c92b90863": "Members",
-  "8780315df4406095": "This room is read-only.",
-  "f58d74f880f8760d": "Message the room. Type @ to ask a member or add a model.",
-  "a29a685f84b7eb2b": "To:",
-  "4edb542f7a9a946d": "Everyone",
-  "4319eda01f9e8643": "new member",
-  "ba7ceb9e3a4ce4f2": [
-    [
-      "name"
-    ],
-    "'s thread"
-  ],
-  "3ba20cb4979cec86": "Close the member's thread",
-  "a8b8a51f12a7ea63": "This member's thread is not loaded. Open the thread to see it.",
-  "7db633f58946587c": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " is asking you"
-  ],
-  "74638a4213de219d": "Answer in its thread",
-  "7db56c470b20c642": "Send answers",
-  "cb83e14ad717d5f0": "Next question",
-  "44b7c08477214aeb": "Request",
-  "df77132908cf2e72": [
-    "Request → ",
-    [
-      "audience"
-    ]
-  ],
-  "efdc23cf2ed14a19": [
-    "Reply to #",
-    [
-      "seq"
-    ]
-  ],
-  "c87eec4260540827": "reminded",
   "dfaf91038762f8cb": "Unidad",
   "61c679fe5bf0e3ee": "Añadir opción",
   "deba65f5e2f62288": [
@@ -34051,13 +34324,6 @@
   "2cc1ee6977e4b43a": "Aprueba la app en GitHub para terminar de iniciar sesión.",
   "7979a498bb621ce5": "Un límite de solicitudes de la API de GitHub mucho mayor que con un token personal o gh login.",
   "f3884f4e29e50718": "Iniciar sesión con GitHub",
-  "edf393ff951b533a": "Te damos la bienvenida a T3 Code",
-  "f932a5c20cca3fa7": "Inicia sesión abajo para disfrutar de la mejor experiencia",
-  "4ce0ed431793c08c": "Iniciar sesión con Google",
-  "ac1c9d60f51adb0b": "Iniciar sesión con correo electrónico",
-  "02b46c0369b573ca": "Iniciar sesión con una llave de acceso",
-  "0bf62ec4a057e34d": "No se pudo iniciar sesión",
-  "32597d36fc24d5f2": "Inténtalo de nuevo u omítelo por ahora.",
   "c97e21dd6897fa79": [
     "Sesión iniciada como",
     {
@@ -34076,6 +34342,37 @@
   "795283fe03fcfac4": "Llega a los repositorios de las cuentas y organizaciones que instalaron la app.",
   "834dced9a4651f60": "Instalar en una organización",
   "d15cc7522e8d9637": "Gestionar en GitHub",
+  "ba513bd51a61d626": "Autenticado",
+  "c00323370f90cbca": [
+    "Disponible. ",
+    [
+      "hint"
+    ]
+  ],
+  "42ea98e35c9634c1": [
+    "Todos los hosts de ",
+    [
+      "provider"
+    ],
+    " están desactivados."
+  ],
+  "b614bcadc63db44f": [
+    "No autenticado en este servidor. Inicia sesión con la herramienta ",
+    [
+      "tool"
+    ],
+    " en el host del servidor o guarda un token aquí."
+  ],
+  "98ab3de98919a4ea": [
+    "No se pudo verificar ",
+    [
+      "provider"
+    ],
+    ". ",
+    [
+      "detail"
+    ]
+  ],
   "70a1cf200c5e035f": "No autenticado",
   "4a9aafccd5a90045": "Estado desconocido",
   "00d2c8feec6306fc": [
@@ -34610,7 +34907,6 @@
       }
     }
   ],
-  "97585565390197f6": "Descartar",
   "9d751177d2dfe094": "Conectar",
   "1be0173cb31a7f78": "Usarlo",
   "55691ca2a2110600": "Títulos de hilos y otros textos generados",
@@ -34621,6 +34917,12 @@
   "6cd8b646b9e46f4f": "Desactivado · ",
   "9f06f839d33cb550": [
     "Más acciones para ",
+    [
+      "name"
+    ]
+  ],
+  "1d487dc5b3bc2704": [
+    "Activar ",
     [
       "name"
     ]
@@ -35067,8 +35369,26 @@
       "name"
     ]
   ],
+  "dd3b83e636657ab8": [
+    "Actualizar ",
+    [
+      "name"
+    ]
+  ],
+  "94a0ee4100b8c7f5": [
+    "Reinstalar ",
+    [
+      "name"
+    ]
+  ],
   "1edeca56924fd717": [
     "Instalando ",
+    [
+      "name"
+    ]
+  ],
+  "b262e505f1757e67": [
+    "Instalar ",
     [
       "name"
     ]
@@ -35315,6 +35635,18 @@
     ],
     " activados"
   ],
+  "7d79f3ae32610465": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " de ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " activados"
+  ],
   "101fae6e491fcc9e": "Se añade al prompt de los títulos de hilos nuevos y regenerados.",
   "c8d5543577ecec87": "Restablecer las instrucciones de títulos de hilos al valor predeterminado",
   "4a1a459e284d0d3e": "Limita los títulos a unas pocas palabras. Empieza por el tema principal.",
@@ -35362,155 +35694,6 @@
     "."
   ],
   "ac85fa5162f2ae11": "Your key is stored on this environment. Saving sends a test sentence to the service.",
-  "66029954dc3532cb": "Servidores MCP",
-  "eee23d49d5767af5": "mcp servers tools add server command url headers environment variables",
-  "7bc5223d35e7c6d7": "Saved secrets",
-  "28ca2703d7870058": "api key token password agents search tags keychain vault",
-  "14eb6c50836c2a49": "Inject at agent startup",
-  "2fc6f4865fe73768": "Auto-inject",
-  "779cf63ca9a3a46e": "Add secret",
-  "15d11e1b5863e168": "new api key token password for agents",
-  "1ed037385c0ab77b": "Servidores de este proyecto",
-  "c05d6d0dace18dc4": "Solo los agentes que trabajan en este proyecto los reciben.",
-  "a9a28873cfcc18bd": "Estos servidores se aplican a todo el entorno. Selecciona Todos los proyectos para cambiarlos.",
-  "87fb3f6be3f8e816": [
-    "Revocar la aprobación de ",
-    [
-      "tool"
-    ]
-  ],
-  "f0636125267e255b": [
-    "No se pudo cerrar la sesión en ",
-    [
-      "server"
-    ]
-  ],
-  "7f29049c25857579": [
-    "Sesión cerrada en ",
-    [
-      "server"
-    ]
-  ],
-  "50c4ca8304c74866": [
-    "No se pudo quitar ",
-    [
-      "server"
-    ]
-  ],
-  "e63d54d19bfab6c5": [
-    [
-      "server"
-    ],
-    " quitado"
-  ],
-  "3945df5ce3096fc9": [
-    "Cerrar sesión en ",
-    [
-      "server"
-    ]
-  ],
-  "ca1bdac0c5379462": [
-    "Volver a comprobar ",
-    [
-      "server"
-    ]
-  ],
-  "68175de4e6df4d1d": [
-    "¿Quitar ",
-    [
-      "server"
-    ],
-    "?"
-  ],
-  "88159ef0732ea254": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " servidor MCP requiere atención"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " servidores MCP requieren atención"
-        ]
-      }
-    ]
-  ],
-  "7acaee18e3a7470e": [
-    [
-      "provider"
-    ],
-    " requiere iniciar sesión"
-  ],
-  "30a9a76e5bc07697": [
-    "No se pudo iniciar en ",
-    [
-      "provider"
-    ]
-  ],
-  "961326a902d7b9df": [
-    "Quitar ",
-    [
-      "server"
-    ],
-    " de T3 Code"
-  ],
-  "84f36e855a325b37": "Los agentes de T3 Code dejarán de cargar este servidor. Se conserva la configuración original. Puedes volver a activarlo en «Encontrados en tus agentes».",
-  "ed16b7112186fcee": "Encontrados en tus agentes",
-  "ac0e43322ffe0fa7": "Mostrar servidores de",
-  "79a8700babd53540": "Ya está en T3 Code.",
-  "4d1ac47e59ac5c68": "Usa SSE, que T3 Code no admite.",
-  "62f675cebd956a18": "Desactivado",
-  "e2ee6e4a9f2bcaaa": "Desactivado en la configuración. T3 Code mantiene su inicio de sesión.",
-  "0462bb0803bc46c8": "Local",
-  "cc1a9b02fe13c9a9": "Se ejecuta en esta máquina. T3 Code mantiene su inicio de sesión.",
-  "4fb23f60717d69d3": "HTTP sin cifrar",
-  "507dc2d8e54de112": "HTTP sin cifrar a otra máquina; T3 Code no le enviará un inicio de sesión. T3 Code mantiene su inicio de sesión.",
-  "eb18941d08cbd941": "Inaccesible",
-  "56f2dbd498ad43c7": "No se pudo contactar con él para comprobar si requiere inicio de sesión.",
-  "6e26e63dc5feafca": "Usa encabezados",
-  "f32721eb9465ffc3": "Usa los encabezados definidos aquí. Todos los agentes lo reciben.",
-  "2c61b7165fa9c4bb": "Usa los encabezados definidos aquí. Todos los agentes de este proyecto lo reciben.",
-  "599789f783e8fee1": "Sin inicio de sesión",
-  "9eac33b5dfe37339": "No necesita iniciar sesión. Todos los agentes lo reciben.",
-  "c81395b5770debd2": "No necesita iniciar sesión. Todos los agentes de este proyecto lo reciben.",
-  "df44fd2648fe2216": "Se ejecuta en esta máquina; los agentes lo inician ellos mismos.",
-  "9707bea3eb79cb1a": "HTTP sin cifrar a otra máquina; T3 Code no le enviará un inicio de sesión.",
-  "87f474254f5564fe": "Desactivado en la configuración.",
-  "d7bf7c4fdd617190": "Comprobando tus servidores MCP…",
-  "0b5843cf39b250c2": "No se pudieron comprobar tus servidores MCP",
-  "91024f68f8908901": "No hay servidores MCP",
-  "cdbde8a55afbeccc": "Añade uno aquí o desde los servidores que usan tus agentes, más abajo.",
-  "dd2e77252c30ab9d": "No hay servidores MCP configurados en este entorno.",
-  "d2186474e9a34805": "Servidor",
-  "e0f1789c4964d62c": "Dirección o comando",
-  "27e7ad8e58037a82": "La pasarela MCP está desactivada, así que no puedes iniciar sesión aquí.",
-  "19eb5d33bba23381": "La pasarela MCP está desactivada, así que los agentes no usan estos inicios de sesión.",
-  "412211be51fc42c1": "La pasarela MCP está desactivada. Actívala en Experimentos para usar los inicios de sesión aquí.",
-  "96a93da2b0cbb58c": "Abrir Experimentos",
-  "1513719fec2eab1c": "Con sesión iniciada",
-  "09699211838572a5": "Requiere inicio de sesión",
-  "4cfc9c05b5b568d7": "Otros servidores",
-  "ce3e67b64d87bb9c": "Cerrando sesión…",
-  "1982fcdabf3508e7": "T3 Code cierra la sesión a menos que otra configuración la use.",
-  "e1c877654d08f0ac": "Los agentes dejan de recibirlo de T3 Code.",
-  "871c4d2ef9412bb1": "Servidores de la configuración propia de tus agentes. Añadir uno lo copia a T3 Code sin cambiar sus archivos.",
-  "7d15dc75ec276b91": "Leyendo las configuraciones de tus agentes…",
-  "14f96c8b70800339": "No se pudieron leer las configuraciones de tus agentes",
-  "afa0931235ed3081": "No se encontraron servidores MCP",
-  "4002187b09b9de57": "Ni Claude, Codex, Grok Build, Kiro, Antigravity ni fx nombran ninguno en su configuración.",
-  "3a47c1420ef44a91": "Todos los agentes",
-  "e9f4c03a60bb16e0": "Origen",
-  "1c5d25b5c3efcf91": "Transporte SSE",
-  "21e94917129d1ec8": "Añadido",
-  "3b7f35692d960ae2": "No compatible",
-  "954a6cf2ca4a8afd": "Añadir",
   "885c3f0f158e54e3": "Monoespaciada del sistema",
   "fcb3d30a4941a9ff": "Restablecer la fuente de la interfaz al valor predeterminado",
   "cd06083d34011f56": "Todo lo que está fuera de los bloques de código y la terminal.",
@@ -35899,6 +36082,8 @@
   "cddc988a3dec56bf": "Usa el último commit de la rama remota a la que sigue la rama base, aunque su nombre sea distinto. Si no, usa la rama con el mismo nombre en origin. Usa tu rama local si falta esa rama remota.",
   "16c4d5f3c37666d0": "Restablecer los worktrees nuevos empiezan desde el remoto al valor predeterminado",
   "d013fecdabd3c75f": "Crear los worktrees nuevos desde el remoto por defecto",
+  "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
+  "eaa192350a5a77de": "Checkout rápido de worktrees",
   "f679a90b37c71003": "Creación",
   "c7dc5fc7033b8b8f": "Ramas",
   "91cc78b8513ee55c": [
@@ -36189,6 +36374,7 @@
   "12036a935185b94f": "Conecta un entorno para guardar este ajuste.",
   "a13bf104e9658b64": "Conecta los checkouts seleccionados, o actualiza sus entornos, para restablecer esta anulación.",
   "ccbf9b85953438d9": "Conecta los entornos para restablecer estas anulaciones.",
+  "1e152e52e1854268": "Este entorno no admite este ajuste. Actualiza T3 Code en él.",
   "bb07d11abf370eed": "Detalles de la política en segundo plano",
   "0a8e9faa011e7f80": [
     "Restablecer ",
@@ -36469,12 +36655,169 @@
   "5ccd4d55c58d9ea7": "skills only one provider move into library",
   "fed95affcae2a7c2": "plugins extensions marketplace switch on off claude codex antigravity",
   "7e8a454bd9d071ad": "global instructions agents.md claude.md gemini.md rules memory all providers",
+  "66029954dc3532cb": "Servidores MCP",
+  "eee23d49d5767af5": "mcp servers tools add server command url headers environment variables",
+  "7bc5223d35e7c6d7": "Saved secrets",
+  "28ca2703d7870058": "api key token password agents search tags keychain vault",
+  "14eb6c50836c2a49": "Inject at agent startup",
+  "2fc6f4865fe73768": "Auto-inject",
+  "779cf63ca9a3a46e": "Add secret",
+  "15d11e1b5863e168": "new api key token password for agents",
+  "1ed037385c0ab77b": "Servidores de este proyecto",
+  "c05d6d0dace18dc4": "Solo los agentes que trabajan en este proyecto los reciben.",
+  "a9a28873cfcc18bd": "Estos servidores se aplican a todo el entorno. Selecciona Todos los proyectos para cambiarlos.",
+  "87fb3f6be3f8e816": [
+    "Revocar la aprobación de ",
+    [
+      "tool"
+    ]
+  ],
+  "f0636125267e255b": [
+    "No se pudo cerrar la sesión en ",
+    [
+      "server"
+    ]
+  ],
+  "7f29049c25857579": [
+    "Sesión cerrada en ",
+    [
+      "server"
+    ]
+  ],
+  "50c4ca8304c74866": [
+    "No se pudo quitar ",
+    [
+      "server"
+    ]
+  ],
+  "e63d54d19bfab6c5": [
+    [
+      "server"
+    ],
+    " quitado"
+  ],
+  "3945df5ce3096fc9": [
+    "Cerrar sesión en ",
+    [
+      "server"
+    ]
+  ],
+  "ca1bdac0c5379462": [
+    "Volver a comprobar ",
+    [
+      "server"
+    ]
+  ],
+  "68175de4e6df4d1d": [
+    "¿Quitar ",
+    [
+      "server"
+    ],
+    "?"
+  ],
+  "88159ef0732ea254": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " servidor MCP requiere atención"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " servidores MCP requieren atención"
+        ]
+      }
+    ]
+  ],
+  "7acaee18e3a7470e": [
+    [
+      "provider"
+    ],
+    " requiere iniciar sesión"
+  ],
+  "30a9a76e5bc07697": [
+    "No se pudo iniciar en ",
+    [
+      "provider"
+    ]
+  ],
+  "961326a902d7b9df": [
+    "Quitar ",
+    [
+      "server"
+    ],
+    " de T3 Code"
+  ],
+  "84f36e855a325b37": "Los agentes de T3 Code dejarán de cargar este servidor. Se conserva la configuración original. Puedes volver a activarlo en «Encontrados en tus agentes».",
+  "ed16b7112186fcee": "Encontrados en tus agentes",
+  "ac0e43322ffe0fa7": "Mostrar servidores de",
+  "79a8700babd53540": "Ya está en T3 Code.",
+  "4d1ac47e59ac5c68": "Usa SSE, que T3 Code no admite.",
+  "62f675cebd956a18": "Desactivado",
+  "e2ee6e4a9f2bcaaa": "Desactivado en la configuración. T3 Code mantiene su inicio de sesión.",
+  "0462bb0803bc46c8": "Local",
+  "cc1a9b02fe13c9a9": "Se ejecuta en esta máquina. T3 Code mantiene su inicio de sesión.",
+  "4fb23f60717d69d3": "HTTP sin cifrar",
+  "507dc2d8e54de112": "HTTP sin cifrar a otra máquina; T3 Code no le enviará un inicio de sesión. T3 Code mantiene su inicio de sesión.",
+  "eb18941d08cbd941": "Inaccesible",
+  "56f2dbd498ad43c7": "No se pudo contactar con él para comprobar si requiere inicio de sesión.",
+  "6e26e63dc5feafca": "Usa encabezados",
+  "f32721eb9465ffc3": "Usa los encabezados definidos aquí. Todos los agentes lo reciben.",
+  "2c61b7165fa9c4bb": "Usa los encabezados definidos aquí. Todos los agentes de este proyecto lo reciben.",
+  "599789f783e8fee1": "Sin inicio de sesión",
+  "9eac33b5dfe37339": "No necesita iniciar sesión. Todos los agentes lo reciben.",
+  "c81395b5770debd2": "No necesita iniciar sesión. Todos los agentes de este proyecto lo reciben.",
+  "df44fd2648fe2216": "Se ejecuta en esta máquina; los agentes lo inician ellos mismos.",
+  "9707bea3eb79cb1a": "HTTP sin cifrar a otra máquina; T3 Code no le enviará un inicio de sesión.",
+  "87f474254f5564fe": "Desactivado en la configuración.",
+  "d7bf7c4fdd617190": "Comprobando tus servidores MCP…",
+  "0b5843cf39b250c2": "No se pudieron comprobar tus servidores MCP",
+  "91024f68f8908901": "No hay servidores MCP",
+  "cdbde8a55afbeccc": "Añade uno aquí o desde los servidores que usan tus agentes, más abajo.",
+  "dd2e77252c30ab9d": "No hay servidores MCP configurados en este entorno.",
+  "d2186474e9a34805": "Servidor",
+  "e0f1789c4964d62c": "Dirección o comando",
+  "27e7ad8e58037a82": "La pasarela MCP está desactivada, así que no puedes iniciar sesión aquí.",
+  "19eb5d33bba23381": "La pasarela MCP está desactivada, así que los agentes no usan estos inicios de sesión.",
+  "412211be51fc42c1": "La pasarela MCP está desactivada. Actívala en Experimentos para usar los inicios de sesión aquí.",
+  "96a93da2b0cbb58c": "Abrir Experimentos",
+  "1513719fec2eab1c": "Con sesión iniciada",
+  "09699211838572a5": "Requiere inicio de sesión",
+  "4cfc9c05b5b568d7": "Otros servidores",
+  "ce3e67b64d87bb9c": "Cerrando sesión…",
+  "1982fcdabf3508e7": "T3 Code cierra la sesión a menos que otra configuración la use.",
+  "e1c877654d08f0ac": "Los agentes dejan de recibirlo de T3 Code.",
+  "871c4d2ef9412bb1": "Servidores de la configuración propia de tus agentes. Añadir uno lo copia a T3 Code sin cambiar sus archivos.",
+  "7d15dc75ec276b91": "Leyendo las configuraciones de tus agentes…",
+  "14f96c8b70800339": "No se pudieron leer las configuraciones de tus agentes",
+  "afa0931235ed3081": "No se encontraron servidores MCP",
+  "4002187b09b9de57": "Ni Claude, Codex, Grok Build, Kiro, Antigravity ni fx nombran ninguno en su configuración.",
+  "3a47c1420ef44a91": "Todos los agentes",
+  "e9f4c03a60bb16e0": "Origen",
+  "1c5d25b5c3efcf91": "Transporte SSE",
+  "21e94917129d1ec8": "Añadido",
+  "3b7f35692d960ae2": "No compatible",
+  "954a6cf2ca4a8afd": "Añadir",
   "f820aa6f07a35735": "Proveedores de secretos",
   "59dec694d3e79544": "1password bóveda credenciales clave de api",
   "1530004d22f67c92": "Añadir proveedor de secretos",
   "f1d6eafab620f7a8": "nueva bóveda de 1password op cli cuenta",
   "3ef2f40a87c9dfca": "Hilos archivados",
   "bdf0ae3b21ae39bf": "restaurar reabrir historial eliminado proyectos",
+  "671bbeb40c37e051": "Añadir flujos de trabajo dinámicos a la app móvil",
+  "2e109cbe2e177777": "Pregunta rápida sobre la barra lateral",
+  "a8c4fb20a2f35c12": "Arreglar la comprobación de despliegue inestable",
+  "d55514f06c3526dd": "Renombrar las secciones de ajustes",
+  "5a71c832489d5820": "Acelerar la caché de compilación",
+  "b069ded57ef01684": "Revisar los textos de bienvenida",
+  "01f591cca48d38b4": "Actualizar el editor a la nueva API",
+  "10205cfa484b5416": "Averiguar por qué la barra lateral salta al cambiar el tamaño de la ventana en vista dividida",
   "848e3a957d60d93d": "Ponle una etiqueta al host.",
   "86b5603ea9b67297": "Introduce el origen del gateway, como https://gateway.example.ts.net:4700.",
   "95cd621651262be3": "Mantén los límites dentro de los rangos indicados.",
@@ -36595,6 +36938,8 @@
   "c4828c33d09ed09c": "Adelante",
   "18600b36873c0a35": "Inicio de T3 Code",
   "2b83edfddc5ad7b8": "Status",
+  "b1b6544a2908aef6": "Incidencias",
+  "883cb1fd1467ce6f": "Uso",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -36767,6 +37112,47 @@
       "name"
     ]
   ],
+  "6e273cbecdaed47a": [
+    [
+      "count"
+    ],
+    " esperan tu respuesta"
+  ],
+  "eea200a1bede92b3": [
+    [
+      "count"
+    ],
+    " en espera"
+  ],
+  "417e75621733422e": [
+    [
+      "count"
+    ],
+    " respondidas"
+  ],
+  "fcec2af28d2309e2": [
+    [
+      "count"
+    ],
+    " en curso"
+  ],
+  "d8c0b125ff588f6c": ", new room messages",
+  "6ad78794e9e25e4b": [
+    "New thread in ",
+    [
+      "group"
+    ]
+  ],
+  "e3abf838fca18624": "Task group actions",
+  "5498fb071a64ab55": "New messages",
+  "6254781024cd955b": "Completed tasks",
+  "4044142a7488a83f": "Restore task group",
+  "fe597715e45f57f8": "Task group name",
+  "b8748b7091d641c5": "Add here",
+  "5f74fd06b3b86e16": "Room chat",
+  "0bab8136dbadf288": "closed",
+  "02e782dabb82f2bd": "Drag threads here",
+  "e5e8c12cf6156742": "Restore task group",
   "689aaab6a2ebc383": [
     "Nuevo hilo (",
     [
@@ -37032,7 +37418,6 @@
   ],
   "c277f3ed47d88909": "reiniciando",
   "5415f18e3b0cfeb9": "building",
-  "5d4ce58a69bafd3b": "descargando",
   "2aed9f73e41e16ca": [
     "descargando ",
     [
@@ -37266,314 +37651,6 @@
       }
     }
   ],
-  "3d9a2f6b9c114039": "Proveedores",
-  "82ac7cdaa4a066b9": "Other providers always get it.",
-  "c48b1191d274965b": "Save server",
-  "e6662dc867130be7": "Lowercase letters, digits, - and _, starting with a letter.",
-  "1054bc81b8b5bbef": "A server already has this name.",
-  "4d775407b08d1cf8": "Starts with https:// or http://.",
-  "2775cc6042dd1bfb": "Each needs a name, and no two can share one.",
-  "60b330d6c0b5f65c": "Plugins",
-  "e63825c3acbebc6d": [
-    "Plugins (",
-    [
-      "count"
-    ],
-    ")"
-  ],
-  "2af578de184e5280": "Could not load plugins",
-  "3cb57d1a946c5697": "Loading plugins…",
-  "071bb8d50fe12743": [
-    "Could not switch on ",
-    [
-      "plugin"
-    ]
-  ],
-  "31dac897b72beabf": [
-    "Could not switch off ",
-    [
-      "plugin"
-    ]
-  ],
-  "1c98d6c81f1f99cd": [
-    "Skills: ",
-    [
-      "skills"
-    ]
-  ],
-  "0e4aa54b7fa6dd16": [
-    "Let ",
-    [
-      "provider"
-    ],
-    " load ",
-    [
-      "plugin"
-    ]
-  ],
-  "2055b6f3f972612a": "Each provider installs and updates its own plugins",
-  "c9254d8a56414761": "A switch here changes that provider's own setting, so it also holds outside T3 Code. New sessions pick it up.",
-  "309e22c84a2d38b9": "No provider has plugins installed.",
-  "52344f4bdeceb4d4": "Codex didn't list its plugins. Check that it's signed in, then refresh.",
-  "b282915a928edc52": "These reach the Antigravity app and agy. Antigravity sessions T3 Code starts use their own profile, which doesn't load them.",
-  "77603d59fe732287": "Built-in",
-  "d3b70f68da309276": "Official",
-  "8e448534ea8837d0": "Could not load skills",
-  "eae3f5cc48262502": "Could not link the library",
-  "ee72dfca195182f4": "The library is empty.",
-  "6a847fccab93b1bd": "Move a skill in from a provider below, or put a skill folder in the library yourself.",
-  "555e7ca8f62bf501": "These live in a provider's own skills folder.",
-  "b84dd1ca61598c50": "Move them into the library to switch each one on or off for every provider. Flipping a switch here moves that skill in.",
-  "988859a098514c7a": "Could not move the skills",
-  "6c3da1f46f0b093a": [
-    "Moved ",
-    [
-      "count"
-    ],
-    " skills into the library"
-  ],
-  "21deb0b2316c78a3": [
-    "Could not switch on ",
-    [
-      "skill"
-    ]
-  ],
-  "cadeda799141d4ca": [
-    "Could not switch off ",
-    [
-      "skill"
-    ]
-  ],
-  "4fbefb1c7c9b4642": [
-    [
-      "count"
-    ],
-    " skills"
-  ],
-  "93676c8fbdd66ade": [
-    [
-      "on"
-    ],
-    " of ",
-    [
-      "count"
-    ],
-    " skills on"
-  ],
-  "3d717e72ad85013a": [
-    "Let agents use every skill in ",
-    [
-      "group"
-    ]
-  ],
-  "9c4720419b522ce4": [
-    "Could not move ",
-    [
-      "skill"
-    ],
-    " into the library"
-  ],
-  "48529cdfef002e59": [
-    "Let agents use ",
-    [
-      "skill"
-    ]
-  ],
-  "5597818788d2c9a5": [
-    "Actions for ",
-    [
-      "skill"
-    ]
-  ],
-  "24b926c1f21ac759": [
-    [
-      "provider"
-    ],
-    " isn't set up on this machine."
-  ],
-  "757ab6cd3071c969": [
-    [
-      "provider"
-    ],
-    " doesn't have this skill."
-  ],
-  "2b087e07fd68d704": [
-    "Not linked into ",
-    [
-      "provider"
-    ],
-    "'s skills folder yet."
-  ],
-  "93cc40fe708c5a09": [
-    "Something else named ",
-    [
-      "name"
-    ],
-    " is in ",
-    [
-      "provider"
-    ],
-    "'s skills folder."
-  ],
-  "6f94c632d8c7dc53": [
-    [
-      "provider"
-    ],
-    " reads it from the library."
-  ],
-  "7fd6a6e3995e5df5": [
-    [
-      "provider"
-    ],
-    " reads it from ",
-    [
-      "path"
-    ]
-  ],
-  "33222cf7e0c2ff8d": [
-    "Could not remove ",
-    [
-      "skill"
-    ]
-  ],
-  "f056b097fe9a0bf0": [
-    "Removed ",
-    [
-      "skill"
-    ]
-  ],
-  "30df9155dd51db17": [
-    "Moved to ",
-    [
-      "path"
-    ],
-    ". Move it back to restore it."
-  ],
-  "c0aaa3127a4f1c79": [
-    "Plugin and built-in skills (",
-    [
-      "count"
-    ],
-    ")"
-  ],
-  "881c0865442784d1": "Could not load the shared instructions",
-  "2b451ef73148344d": "Could not save the shared instructions",
-  "2ecce43547a431ee": "Shared instructions",
-  "fde8b17a9478956f": "Instructions every agent should follow, such as how you like answers written.",
-  "0bf5a9ecf8fdf3c0": [
-    "Could not turn on ",
-    [
-      "name"
-    ]
-  ],
-  "d38fce8457ceb6f6": [
-    "Could not turn off ",
-    [
-      "name"
-    ]
-  ],
-  "2207a18adad58f4f": [
-    "Give ",
-    [
-      "name"
-    ],
-    " the shared instructions"
-  ],
-  "20e5de74ecf6a8bd": "Moved the other copy to T3 Code's trash",
-  "4ad0bd78ffc5019a": [
-    "Moved ",
-    [
-      "count"
-    ],
-    " other copies to T3 Code's trash"
-  ],
-  "c3f7a6e28ebcb768": [
-    "They're in ",
-    [
-      "path"
-    ],
-    ". Move one back to restore it."
-  ],
-  "dea28303aabf9903": "Connect an environment to manage the skills its agents use.",
-  "145c6e2972c8b09f": [
-    "Update T3 Code on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " to manage its skills here."
-  ],
-  "b8172ed2a9ba2190": [
-    "Codex and Cursor read this folder; Claude and Antigravity get a link to each skill. Switching one off moves it to ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ", where no agent sees it, in T3 Code or outside it."
-  ],
-  "3f6affffb4263136": [
-    "Move ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " into this folder"
-  ],
-  "d9bb2cc6de82adba": [
-    "Link ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " to Claude and Antigravity"
-  ],
-  "c7a50180455a2858": [
-    "Move ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " skills into the library?"
-  ],
-  "78a5df8135204ff2": [
-    "Each skill leaves the provider's own folder, so every provider gets the same copy. Where there are several copies, the library's is kept first, then Claude's, Codex's, Cursor's and Antigravity's; the others go to T3 Code's trash. Skills switched off stay off, in ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "d5594f1b8d631763": "Move skills",
-  "362156c9c331f364": [
-    "Keep ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "'s copy, trash the others"
-  ],
-  "30307e9e24beda39": [
-    "Move into the library from ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "30ad1e0168a90415": "Remove from the library",
-  "61eaf1fb96450200": [
-    "Remove ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " from the library?"
-  ],
-  "d234dc6827effee9": "No provider will see it anymore. The folder moves to T3 Code's trash, and its links in Claude's and Antigravity's skills folders are removed.",
-  "84971e17f765464c": "Remove skill",
-  "b6979de9eade0193": "Each provider turned on below gets a copy in its own instructions file, between T3 Code markers; the rest of that file stays as it is. New agent sessions read it.",
-  "e0fa312b18e3b85c": "Cursor has no global instructions file; this rule reaches projects inside your home folder.",
-  "a63bff215ceda734": "Not set up on this machine.",
-  "3e68fa73a03842e8": "Out of date",
   "f4baf8deafbb227d": "Omitido",
   "f938bb483eb3d189": "se reinicia el último",
   "c341324f07c06fdf": [
@@ -37582,6 +37659,22 @@
       "group"
     ]
   ],
+  "016a8894ec3445da": "Desagrupar hilos",
+  "3ad0bed813601676": "New thread in task group",
+  "59e4961dfcd1bb69": "Open room chat",
+  "992dae4ffa83adfe": "Turn on room chat",
+  "e7b777b3860884a8": "Open shared folder",
+  "fda0c26a68e3a31c": "Rename task group",
+  "9bf6f795bccf18ce": "Regenerate name",
+  "b67bfec99e65dbbb": "Color",
+  "7b1e6fcaf31d45ff": "Unpin task group",
+  "20b0ba4904b0f5cb": "Pin task group",
+  "4210355b2482d06d": "Complete task group",
+  "19deb8760543be48": "Settles threads, deletes the folder",
+  "9eb0ebbaaf683c8a": "Deletes the shared folder",
+  "f145b91065e70786": "Failed to undo ungroup",
+  "3f6d72fd4277b411": "Añadir a un grupo",
+  "1d712cbfb1c36bc6": "Nombre del grupo",
   "c7a96a282279387e": "actualiza T3 Code en ese equipo",
   "4a537961b4c9ed6d": "sin conexión",
   "b65827a0bb2842d9": "requiere una actualización manual",
@@ -37706,6 +37799,7 @@
   ],
   "dc8379827614781d": "actualizando proveedores",
   "702991d004304b1c": "esperando",
+  "5d4ce58a69bafd3b": "descargando",
   "ff69810de5340bfb": "hecho",
   "165a1c9ccc2ccb64": "falló",
   "34a97cfcb55a8a1b": [
@@ -38142,10 +38236,118 @@
     " desde el botón de actualizar."
   ],
   "9e415f0ae5ad30e1": "Actualización del proveedor interrumpida",
+  "4afadde233fc4014": "Could not save to To start",
+  "e49e7e2145142ca2": "Could not remove from To start",
+  "fed8f00fae64b275": "Moved to a new thread",
+  "caccd1a36049b630": "To start",
+  "40a3fdca9db01464": "Removed from To start",
+  "02ff753118ef0b2e": "What to start later",
+  "26abe4bd18904aa6": "What to start later, as you'd ask an agent",
+  "75caf74f220a8d5c": "Pick a project",
+  "e6a5bc95a3a456dc": "Project not found",
+  "647091ff0876af5b": "Start in a new thread",
+  "571b56b0ee3b48a9": "Remove from To start",
+  "96fb06ab09c21d64": "Nothing saved for later. Agents add here when you ask them to.",
   "cafe19d928e8b874": "Needs you",
   "2ce9690a1c23a660": "In progress",
   "0ca9ff57aa5549fd": "Just finished",
-  "ec87aff3e9d74764": "Idle",
+  "8d7fa850485d5d12": "To continue",
+  "bc81c9a11179455e": "Ready to settle",
+  "b27b42499eb1d00c": "Continue with the next step",
+  "c2fad966e46bc240": "Save the next step to To start",
+  "d7d74ac6a9f96f6a": "Detener",
+  "48d13bc9ce37be5e": "Thread actions",
+  "0d2a85d48239cedd": "Unknown thread",
+  "5b15cc4a666cd28c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "56041187b33197e4": [
+    [
+      "title"
+    ],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "836e3e9f9b385956": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Stop ",
+          [
+            "count"
+          ],
+          " sub"
+        ],
+        "other": [
+          "Stop ",
+          [
+            "count"
+          ],
+          " subs"
+        ]
+      }
+    ]
+  ],
+  "7df416fb397adae1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Loading ",
+          [
+            "count"
+          ],
+          " finished sub…"
+        ],
+        "other": [
+          "Loading ",
+          [
+            "count"
+          ],
+          " finished subs…"
+        ]
+      }
+    ]
+  ],
+  "9aed628787e44f64": "Nothing here",
+  "2475acdf5490c3f7": "Status",
   "aed147971ae54e39": "No se pudo copiar",
   "6f1987ad33d55517": [
     "Saturación y brillo de ",
@@ -38332,27 +38534,7 @@
     ]
   ],
   "21fbd82ecb2862c7": "Plan",
-  "542b6cc324265cb6": "Vía",
   "b542cf2e60ab1a0a": "Restante",
-  "d842db45f35ec58e": "Se restablece",
-  "6b07674f91625b46": "Forecast",
-  "7f3bbdc0064e8c6b": [
-    "About ",
-    [
-      "percent"
-    ],
-    "% used by reset"
-  ],
-  "e93f56d3395fb701": [
-    "Runs out in ",
-    [
-      "duration"
-    ],
-    " · ",
-    [
-      "time"
-    ]
-  ],
   "e686e0ac1986b577": "Ritmo uniforme",
   "9915572f1f5d2fac": [
     "Debería quedar un ",
@@ -38691,9 +38873,6 @@
       "error"
     ]
   ],
-  "a88a5f313dac798f": "Guardado",
-  "58f04cd10c2f65f4": "Not saved",
-  "caa7bb4d9b65d133": "Closed without saving",
   "842d1da3568f931c": [
     "Los cambios se aplican a ",
     [
@@ -38821,6 +39000,54 @@
     ]
   ],
   "eb3bbb778e1f929e": "Loading workflows…",
+  "cae5c3205c01d062": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "Un archivo de flujo de trabajo tiene un problema."
+    },
+    " ",
+    "Sigue en ejecución la última versión que sí cargó."
+  ],
+  "ed8ce6ebc73dc12d": "Abrir el archivo",
+  "b5a6bdceef6be4c3": "No workflows yet",
+  "165293383174febb": "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. It can start on a schedule, from a webhook, on new issues or pull requests, or when you press Run here.",
+  "c27e676bef7b3f36": "Ask an agent to write one",
+  "f5989c53ed3ea9e9": "Start from a template",
+  "6588876b82826752": "Run",
+  "91fa90bd19ab44e4": "View its runs",
+  "080803590858bef4": "By hand",
+  "1cc2150448d1548d": "Never run",
+  "6799026c022f358c": "Last run",
+  "400d1a1c9e057b86": "Only this computer can call it",
+  "97554c7db7e7fd5c": "Workflows are off",
+  "714a5501a68c9627": "When on, this server runs the files in its workflows folder: on a schedule, from a webhook, on new issues or pull requests, or when you press Run. Runs pick up where they left off after a restart.",
+  "edbdf19fba5b272d": "Turn on workflows",
+  "9d37f8ea90a6df2c": [
+    "The switch is also in",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Settings → Scheduled tasks"
+    },
+    "."
+  ],
+  "4e1d112780ba8549": [
+    "Write a T3 Code workflow as a .ts file in ",
+    [
+      "directory"
+    ],
+    ". Follow the t3-workflows skill if you have it, or the guide at ",
+    [
+      "url"
+    ],
+    ". Check it with the t3 workflow CLI, and do not start a run unless I ask."
+  ],
+  "5f3c63fefdf2eb65": "What it should do:",
+  "8adbdf3e46656c6d": "New",
+  "63694eed96d63fdd": "Opens a new thread. Say what to automate and send it.",
+  "90a6446562c3e868": "A file with comments: a payload, an agent step, a question to you.",
   "ce090394867122c2": "¿Salir sin guardar? Se perderán tus cambios en este archivo.",
   "b2b0196ed100a298": "Cambios sin guardar",
   "e2c568e32501dd8e": "Guardado y en ejecución",
@@ -38885,87 +39112,116 @@
   "8e97cf734b4463e7": "Crear",
   "2ec0d5108fd6cebe": "Aún no hay flujos de trabajo. Crea aquí el primer archivo o pide a un agente que escriba uno en esa carpeta.",
   "5601350626e8cfe9": "No se carga",
-  "4ac409f8bf70ce6e": "Otras",
-  "7d6347e616f3d1dd": "No se pudieron cargar las ejecuciones de flujos de trabajo",
-  "e9afc8b777d5ad22": "Esta ejecución no está aquí",
-  "cfb5a6c51e948b3f": "Este enlace no indica de qué ejecución proviene.",
-  "c39d3d15fe08b066": "Esta ejecución ya no lo incluye.",
-  "fe37795066feca8e": "Aún no hay ejecuciones de flujos de trabajo",
-  "7f9ba1635ae9dda1": "Ejecuciones de flujos de trabajo",
-  "7782481f5c90d8ae": "Preguntas que esperan tu respuesta",
-  "929542200fbf35bf": "Filtrar",
-  "6ab17ee6d574224b": "Filtrar ejecuciones",
-  "d3f471b112c784d1": "Filtrar preguntas",
-  "7a14fd27fb7d2023": "Flujo de trabajo",
-  "1f234f546c8cb9d5": "Todos los flujos de trabajo",
-  "1678039af0cea7ea": "Tipo de pregunta",
-  "543a3951db444a35": "Todos los tipos",
-  "a38e1ea592180dcf": "Orden",
-  "ac0aa5d12ede894b": "Cargando ejecuciones de flujos de trabajo",
-  "cbffef669b8d6c8f": "Aún no se ha ejecutado.",
-  "3c5913885f50099a": "Ninguna ejecución coincide con el filtro.",
-  "faddd2cd3785f761": "Nada espera tu respuesta.",
-  "42db5ac20ca78625": "Ninguna pregunta coincide con el filtro.",
-  "9df234c85ea4dd13": "Ejecuciones",
-  "cf89c8609f7d9be1": "Preguntas",
-  "ddb4eff81475fcdd": "Cerrada en otro lugar",
-  "53df0600313b6fc3": [
+  "f80f95ceab583204": "How to edit this file",
+  "df8b80b8ffb3d67e": [
+    "Open line ",
     [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " ejecución"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " ejecuciones"
-        ]
+      "line"
+    ],
+    " in Code"
+  ],
+  "66819e17b556b48d": "None",
+  "a01ebe6aa7210305": "Remove this trigger",
+  "420d6223a90d1083": "Unit",
+  "21beda4e14f1c956": "Time of day",
+  "08c2af20686b3157": "Days of the week",
+  "2c38212ad1855947": "Webhook name",
+  "c8622caa3df4b4ae": "Default",
+  "67c9bd2275813f35": "Plan",
+  "a2f9edecde8e4007": "Workflow and step name",
+  "db652d07ec7e2086": "Project default",
+  "d9fde661006436df": "This folder's project",
+  "50bf966c3b00e06c": "Not set",
+  "ee5e6fe77937ad66": "Project default",
+  "3079611f0353811f": "minutes",
+  "54cfc941ce5eb384": "hours",
+  "aba3f673b73d9a9a": "days",
+  "89d648b839899f03": "Settings",
+  "dc61148209eba474": "Code",
+  "6503ed83357232b0": [
+    "The form cannot read this file until it parses: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "08cc3b2887a684ed": "This file declares no workflows. Edit it in Code.",
+  "d10818aebcff0572": "A change here rewrites that value in the file. Values the file works out in code stay there: open them in Code.",
+  "cfd554d31abcd2e4": "Its options are worked out in code.",
+  "0c82c03b03c7dccb": "Triggers",
+  "71c7632091df8a35": "Concurrency",
+  "91acff1853c3f424": "Runs past this many wait in line. Empty: no limit.",
+  "e38cbdf6b7f08b91": "Version",
+  "67745b53547b1727": "A run keeps the version it started with, and cannot go on once no file defines that version.",
+  "16168e5d507b925b": "Retry a failed step after",
+  "e6b5bb23c7ee3c42": "Comma-separated. Empty: 5 minutes, 20 minutes, 80 minutes.",
+  "fc699524c7fe8823": "Agent steps",
+  "5b403d36a18bbb6c": [
+    "From",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
       }
-    ]
+    },
+    ", used in ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    " places. A change here changes them all."
   ],
-  "6e273cbecdaed47a": [
-    [
-      "count"
-    ],
-    " esperan tu respuesta"
+  "1169b90981ce1893": [
+    "From",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
   ],
-  "eea200a1bede92b3": [
-    [
-      "count"
-    ],
-    " en espera"
+  "eb2b59825207abab": "Change only here",
+  "8dade5716055d39f": "None. It runs when started by hand.",
+  "41a720816caee324": "Every…",
+  "97f1bb5bc6003a8b": "Daily at…",
+  "e8020e194fef6c8c": "Webhook",
+  "b72dfe1c1b1bf1e8": [
+    "A schedule needs the payload to be ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "T3.Tick"
+    },
+    ", and a webhook ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "T3.WebhookRequest"
+    },
+    ". This one takes its own fields, so change the payload in Code first."
   ],
-  "417e75621733422e": [
-    [
-      "count"
-    ],
-    " respondidas"
-  ],
-  "63b544ca065ab8d5": "Ocultar omitidos",
-  "8ee0c7ef7b01eb58": [
-    "Mostrar ",
-    [
-      "count"
-    ],
-    " omitidos"
-  ],
-  "db71c0643c33a4eb": "La ejecución elegida",
-  "1a0156884c000be7": "La pregunta elegida",
-  "e9a2106deb26d981": "Volver a la lista",
-  "60fbd9ca94b40a70": [
-    "Motivo de ",
-    [
-      "title"
-    ]
-  ],
-  "f12c220132c148da": "Motivo (r). Acompaña a la respuesta que elijas.",
-  "df319c2f329d9589": "La ejecución",
+  "70d02038fd0c892b": "Every",
+  "aff9b41e546eb219": "Daily at",
+  "c414222059ce47ad": "continues an earlier thread",
+  "4e264fc5656cb486": "Some of its options come from an object spread into it in code.",
+  "532d2c8776a8d589": "Workspace",
+  "1a55f927d7a93a14": "Permissions",
+  "e75058309e5c9d47": "Mode",
+  "6ebe188795a1ee03": "Time limit",
+  "837eb089d0f92fcd": "Past it the thread is stopped and the step fails. Empty: none.",
+  "cfd648e64550c63a": "Quiet for",
+  "6cbfbf61ebea345d": "Lets it end turns and answer later, asking for the result only after this long with nothing happening. Empty: asks at once.",
+  "e2183a2470a8edb2": "Title",
+  "2202e04d87a21214": "Brief",
+  "e4cfa74abcc688de": "from",
+  "e2000340ba860b66": "Use the project default",
   "e9fa2a9e07bc739a": "Abrir en su propia página",
   "43940245d18474c4": "Abrir en la web",
   "5b2d286c615193ef": "Elemento vinculado",
@@ -38998,196 +39254,8 @@
     ]
   ],
   "ca238566fb4e2e4a": "Atajos de teclado",
-  "cae5c3205c01d062": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Un archivo de flujo de trabajo tiene un problema."
-    },
-    " ",
-    "Sigue en ejecución la última versión que sí cargó."
-  ],
-  "ed8ce6ebc73dc12d": "Abrir el archivo",
-  "b5a6bdceef6be4c3": "No workflows yet",
-  "165293383174febb": "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. It can start on a schedule, from a webhook, on new issues or pull requests, or when you press Run here.",
-  "c27e676bef7b3f36": "Ask an agent to write one",
-  "f5989c53ed3ea9e9": "Start from a template",
-  "6588876b82826752": "Run",
-  "91fa90bd19ab44e4": "View its runs",
-  "080803590858bef4": "By hand",
-  "1cc2150448d1548d": "Never run",
-  "6799026c022f358c": "Last run",
-  "400d1a1c9e057b86": "Only this computer can call it",
-  "97554c7db7e7fd5c": "Workflows are off",
-  "714a5501a68c9627": "When on, this server runs the files in its workflows folder: on a schedule, from a webhook, on new issues or pull requests, or when you press Run. Runs pick up where they left off after a restart.",
-  "edbdf19fba5b272d": "Turn on workflows",
-  "9d37f8ea90a6df2c": [
-    "The switch is also in",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Settings → Scheduled tasks"
-    },
-    "."
-  ],
-  "4e1d112780ba8549": [
-    "Write a T3 Code workflow as a .ts file in ",
-    [
-      "directory"
-    ],
-    ". Follow the t3-workflows skill if you have it, or the guide at ",
-    [
-      "url"
-    ],
-    ". Check it with the t3 workflow CLI, and do not start a run unless I ask."
-  ],
-  "5f3c63fefdf2eb65": "What it should do:",
-  "8adbdf3e46656c6d": "New",
-  "63694eed96d63fdd": "Opens a new thread. Say what to automate and send it.",
-  "90a6446562c3e868": "A file with comments: a payload, an agent step, a question to you.",
-  "145e1f7503ba3b2c": [
-    "Este entorno no tiene ninguna ejecución con ese enlace.",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Volver a las ejecuciones"
-    }
-  ],
-  "7934a79b6cf5cf3e": "Volver a la lista",
-  "783e616cb0476c17": [
-    "Un flujo de trabajo une agentes, código, programaciones y preguntas para ti en una sola ejecución que sobrevive a los reinicios. Escribe uno en",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Definiciones"
-    },
-    ", o pídeselo a un agente.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Leer la guía"
-    }
-  ],
-  "4af0894e3bf41cce": "Cargando la ejecución…",
-  "5d8d278ff828102d": "Todos los flujos de trabajo",
-  "3b0f1659172107e4": "Todos los tipos",
-  "c47e89d6a084a6c4": "That is not valid JSON.",
-  "479fd7841e2bcf7c": [
-    [
-      "field"
-    ],
-    " is required."
-  ],
-  "d58140ba1ae311e2": [
-    [
-      "field"
-    ],
-    " needs a number."
-  ],
-  "2b4f4bc7e91932ae": [
-    [
-      "field"
-    ],
-    " is not valid JSON."
-  ],
-  "d372b832dff786e6": [
-    "Version ",
-    [
-      "version"
-    ],
-    ". Every click starts a new run."
-  ],
-  "fff871900dfc17d9": "Leave blank",
-  "25971e402fcc1858": "Input",
-  "7543ac6f0cdcabd7": "This workflow's input has no form here. Write it as JSON.",
-  "f3f305128d4907db": "This workflow takes no input.",
-  "f69e88a0a1b984fa": "Edit as JSON",
-  "4c1a4b92662f8f0b": "Back to the form",
-  "76aa3ae0c20fcb3f": "required",
-  "a84e74088ab7175c": "optional",
-  "33f61ceb98a7f91d": "Más antiguas primero",
-  "fafb84c35e1cd95d": "Más recientes primero",
-  "5609160185fd6322": [
-    "preguntada",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "c98009be9a273b31": "Abrir ejecución",
-  "92b3fd4692be3196": "Esta pregunta se cerró en otro lugar, así que aquí no se puede responder. Pulsa J para ir a la siguiente.",
-  "4533c2667c3e567d": [
-    "Respondida: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". La ejecución sigue sin ti."
-  ],
-  "77073122a060f708": [
-    "Enviando ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "…"
-  ],
-  "04d149d37bd64a45": [
-    "Sin responder: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". No cambió nada; inténtalo de nuevo."
-  ],
-  "0dba2de5d251a13e": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " necesita un motivo. Escríbelo y pulsa"
-  ],
-  "6e6338dff630da85": [
-    "¿Responder ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "? Pulsa"
-  ],
-  "5dcc608130058a91": "Puedes leer esta pregunta, pero no responderla aquí.",
-  "5a67b54b4d3b5e88": "Elige con un número y confirma con Enter, o haz clic en una opción.",
-  "2c88228dcf68136f": "Haz clic en una opción, o pulsa Esc y elige con un número.",
-  "a0853e7a9b995cd3": "Volver a la decisión",
-  "1513a15edb785f58": "Volver a la ejecución",
-  "a9daa49a2cea608e": "Volver a la pregunta",
-  "b46c8cabe10d10dc": "Lo que hizo la ejecución",
-  "6bc7d41e095831d3": "Mostrar todo",
-  "3705ed35978f5ad6": "Wake as me",
-  "d646811566e6f952": "Wake again",
-  "92a18ee2341611a8": "Room notice",
-  "d4dba60ff41c1e5e": "Compact shared index: who does what, branches, key files, shared-folder notes.",
-  "fab2b840662befd1": "volver a la decisión",
-  "10adc9b6e0f77f91": "volver a la ejecución",
-  "63b70a451c08e1aa": "volver a la lista",
-  "0bfd940ca0057c26": "desplazar",
-  "4150fabf1c2ab1e0": "sus controles",
-  "80c048a9aa342fd6": "mover",
-  "ad54b42fb39e5444": "moverse entre controles",
-  "88e1a60a5763ae49": "pulsar",
-  "6ae2c21c8ce9a9be": "elegir una opción",
-  "ed21071d64e5b294": "confirmar",
-  "de36e8073b449873": "cancelar",
-  "de83551dc1d3e27f": "abrir elemento vinculado",
-  "0f2d3267c005ee86": "motivo",
-  "e5f0a740f34abf81": "abrir ejecución",
-  "b64bad46b0393fcc": "leer la ejecución",
-  "8779da9f65deb1b4": "filtrar",
+  "cfb5a6c51e948b3f": "Este enlace no indica de qué ejecución proviene.",
+  "c39d3d15fe08b066": "Esta ejecución ya no lo incluye.",
   "115c69de3202f664": "Abrir",
   "a7cada74ffde72c4": [
     [
@@ -39244,99 +39312,6 @@
   "381cb077d77f652c": "Cancelada",
   "44d2da5f43eb82da": "Volver a la lista de ejecuciones",
   "653d4c0672c71cf7": "Cancelar ejecución",
-  "d7d74ac6a9f96f6a": "Detener",
-  "48d13bc9ce37be5e": "Thread actions",
-  "0d2a85d48239cedd": "Unknown thread",
-  "5b15cc4a666cd28c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " sub"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " subs"
-        ]
-      }
-    ]
-  ],
-  "56041187b33197e4": [
-    [
-      "title"
-    ],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " sub"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " subs"
-        ]
-      }
-    ]
-  ],
-  "836e3e9f9b385956": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Stop ",
-          [
-            "count"
-          ],
-          " sub"
-        ],
-        "other": [
-          "Stop ",
-          [
-            "count"
-          ],
-          " subs"
-        ]
-      }
-    ]
-  ],
-  "7df416fb397adae1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Loading ",
-          [
-            "count"
-          ],
-          " finished sub…"
-        ],
-        "other": [
-          "Loading ",
-          [
-            "count"
-          ],
-          " finished subs…"
-        ]
-      }
-    ]
-  ],
-  "2475acdf5490c3f7": "Status",
-  "9aed628787e44f64": "Nothing here",
   "3ef72248aecef948": [
     "tardó ",
     [
@@ -39367,29 +39342,6 @@
     ],
     " en paralelo"
   ],
-  "fcec2af28d2309e2": [
-    [
-      "count"
-    ],
-    " en curso"
-  ],
-  "d8c0b125ff588f6c": ", new room messages",
-  "6ad78794e9e25e4b": [
-    "New thread in ",
-    [
-      "group"
-    ]
-  ],
-  "e3abf838fca18624": "Task group actions",
-  "5498fb071a64ab55": "New messages",
-  "6254781024cd955b": "Completed tasks",
-  "4044142a7488a83f": "Restore task group",
-  "fe597715e45f57f8": "Task group name",
-  "b8748b7091d641c5": "Add here",
-  "5f74fd06b3b86e16": "Room chat",
-  "0bab8136dbadf288": "closed",
-  "02e782dabb82f2bd": "Drag threads here",
-  "e5e8c12cf6156742": "Restore task group",
   "d705a8ecb8581a52": "Te pregunta",
   "59242bf7656eda70": "En pausa",
   "8abb35a2b7c99f0a": "Pasos hasta ahora",
@@ -39473,6 +39425,14 @@
     ]
   ],
   "cd3a5d96dda4cc72": "No se pudo responder a la pregunta",
+  "60fbd9ca94b40a70": [
+    "Motivo de ",
+    [
+      "title"
+    ]
+  ],
+  "f12c220132c148da": "Motivo (r). Acompaña a la respuesta que elijas.",
+  "df319c2f329d9589": "La ejecución",
   "b309ef79a47395cb": "El porqué, en una frase. Acompaña a la respuesta que elijas.",
   "004c41aff9c97873": "Ejecuciones",
   "2996e0b92cb5a68f": [
@@ -39569,6 +39529,54 @@
       "v": "v"
     }
   ],
+  "c98009be9a273b31": "Abrir ejecución",
+  "92b3fd4692be3196": "Esta pregunta se cerró en otro lugar, así que aquí no se puede responder. Pulsa J para ir a la siguiente.",
+  "4533c2667c3e567d": [
+    "Respondida: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". La ejecución sigue sin ti."
+  ],
+  "77073122a060f708": [
+    "Enviando ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "…"
+  ],
+  "04d149d37bd64a45": [
+    "Sin responder: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". No cambió nada; inténtalo de nuevo."
+  ],
+  "0dba2de5d251a13e": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " necesita un motivo. Escríbelo y pulsa"
+  ],
+  "6e6338dff630da85": [
+    "¿Responder ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "? Pulsa"
+  ],
+  "5dcc608130058a91": "Puedes leer esta pregunta, pero no responderla aquí.",
+  "5a67b54b4d3b5e88": "Elige con un número y confirma con Enter, o haz clic en una opción.",
+  "2c88228dcf68136f": "Haz clic en una opción, o pulsa Esc y elige con un número.",
+  "a0853e7a9b995cd3": "Volver a la decisión",
+  "1513a15edb785f58": "Volver a la ejecución",
+  "a9daa49a2cea608e": "Volver a la pregunta",
+  "b46c8cabe10d10dc": "Lo que hizo la ejecución",
   "1c8fbdd3d75ac3ae": [
     "Hilo en ",
     {
@@ -39600,6 +39608,133 @@
     " necesita un motivo."
   ],
   "5b89593fcd070edf": "puede estar atascado",
+  "7f9ba1635ae9dda1": "Ejecuciones de flujos de trabajo",
+  "7782481f5c90d8ae": "Preguntas que esperan tu respuesta",
+  "929542200fbf35bf": "Filtrar",
+  "6ab17ee6d574224b": "Filtrar ejecuciones",
+  "d3f471b112c784d1": "Filtrar preguntas",
+  "faddd2cd3785f761": "Nada espera tu respuesta.",
+  "42db5ac20ca78625": "Ninguna pregunta coincide con el filtro.",
+  "9df234c85ea4dd13": "Ejecuciones",
+  "cf89c8609f7d9be1": "Preguntas",
+  "ddb4eff81475fcdd": "Cerrada en otro lugar",
+  "53df0600313b6fc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " ejecución"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " ejecuciones"
+        ]
+      }
+    ]
+  ],
+  "e9afc8b777d5ad22": "Esta ejecución no está aquí",
+  "4ac409f8bf70ce6e": "Otras",
+  "7d6347e616f3d1dd": "No se pudieron cargar las ejecuciones de flujos de trabajo",
+  "fe37795066feca8e": "Aún no hay ejecuciones de flujos de trabajo",
+  "7a14fd27fb7d2023": "Flujo de trabajo",
+  "1f234f546c8cb9d5": "Todos los flujos de trabajo",
+  "1678039af0cea7ea": "Tipo de pregunta",
+  "543a3951db444a35": "Todos los tipos",
+  "a38e1ea592180dcf": "Orden",
+  "ac0aa5d12ede894b": "Cargando ejecuciones de flujos de trabajo",
+  "cbffef669b8d6c8f": "Aún no se ha ejecutado.",
+  "3c5913885f50099a": "Ninguna ejecución coincide con el filtro.",
+  "63b544ca065ab8d5": "Ocultar omitidos",
+  "8ee0c7ef7b01eb58": [
+    "Mostrar ",
+    [
+      "count"
+    ],
+    " omitidos"
+  ],
+  "db71c0643c33a4eb": "La ejecución elegida",
+  "1a0156884c000be7": "La pregunta elegida",
+  "e9a2106deb26d981": "Volver a la lista",
+  "145e1f7503ba3b2c": [
+    "Este entorno no tiene ninguna ejecución con ese enlace.",
+    " ",
+    {
+      "t": "button",
+      "i": 1,
+      "c": "Volver a las ejecuciones"
+    }
+  ],
+  "7934a79b6cf5cf3e": "Volver a la lista",
+  "2400254d362de84d": "Cargando ejecuciones de flujos de trabajo…",
+  "783e616cb0476c17": [
+    "Un flujo de trabajo une agentes, código, programaciones y preguntas para ti en una sola ejecución que sobrevive a los reinicios. Escribe uno en",
+    " ",
+    {
+      "t": "button",
+      "i": 1,
+      "c": "Definiciones"
+    },
+    ", o pídeselo a un agente.",
+    " ",
+    {
+      "t": "a",
+      "i": 2,
+      "c": "Leer la guía"
+    }
+  ],
+  "4af0894e3bf41cce": "Cargando la ejecución…",
+  "5d8d278ff828102d": "Todos los flujos de trabajo",
+  "3b0f1659172107e4": "Todos los tipos",
+  "c47e89d6a084a6c4": "That is not valid JSON.",
+  "479fd7841e2bcf7c": [
+    [
+      "field"
+    ],
+    " is required."
+  ],
+  "d58140ba1ae311e2": [
+    [
+      "field"
+    ],
+    " needs a number."
+  ],
+  "2b4f4bc7e91932ae": [
+    [
+      "field"
+    ],
+    " is not valid JSON."
+  ],
+  "d372b832dff786e6": [
+    "Version ",
+    [
+      "version"
+    ],
+    ". Every click starts a new run."
+  ],
+  "fff871900dfc17d9": "Leave blank",
+  "25971e402fcc1858": "Input",
+  "7543ac6f0cdcabd7": "This workflow's input has no form here. Write it as JSON.",
+  "f3f305128d4907db": "This workflow takes no input.",
+  "f69e88a0a1b984fa": "Edit as JSON",
+  "4c1a4b92662f8f0b": "Back to the form",
+  "76aa3ae0c20fcb3f": "required",
+  "a84e74088ab7175c": "optional",
+  "33f61ceb98a7f91d": "Más antiguas primero",
+  "fafb84c35e1cd95d": "Más recientes primero",
+  "5609160185fd6322": [
+    "preguntada",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "16f1a3f1b6ae2035": "Este hilo ya no existe.",
   "4963c6955bddfb92": "Cargando el hilo…",
   "11dd359b78813cb2": "Ruta de navegación de flujos de trabajo",
@@ -39614,7 +39749,6 @@
   "bf25ea7a59cfa33d": "Te necesitan",
   "ff20ebd6cbe36638": "Todas las ejecuciones",
   "f0a212aadfe1257b": "Cargando el editor…",
-  "2400254d362de84d": "Cargando ejecuciones de flujos de trabajo…",
   "7196a691b6f6f9c1": [
     "Falló una solicitud al entorno principal durante ",
     [
@@ -39644,7 +39778,6 @@
   "0e8e6c1fcc13f183": "No se pudo dibujar esta diapositiva.",
   "b8699141a765d996": "Diapositiva oculta",
   "cc8f5047ecbc7757": "Este libro no tiene hojas visibles.",
-  "e89641b1ab544173": "No se pudo abrir esta hoja.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -39665,6 +39798,7 @@
       }
     ]
   ],
+  "e89641b1ab544173": "No se pudo abrir esta hoja.",
   "b59e148b58063f63": "No se pudieron dibujar estas celdas. Prueba a desplazarte a otra zona.",
   "47c6aaf52712cbf0": "No se pudieron dibujar estas celdas.",
   "949398bd7daa657e": "Redimensionando la vista previa...",

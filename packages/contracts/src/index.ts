@@ -46,6 +46,7 @@ export * from "./orchestrationDispatch.ts";
 export * from "./orchestrationProject.ts";
 export * from "./orchestrationTaskGroup.ts";
 export * from "./room.ts";
+export * from "./backlog.ts";
 export * from "./turnTranslation.ts";
 export * from "./orchestrationV2.ts";
 export * from "./guestShare.ts";

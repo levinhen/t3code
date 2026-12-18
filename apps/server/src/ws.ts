@@ -297,6 +297,8 @@ import * as ProjectNotes from "./project/ProjectNotes.ts";
 import * as AgentLibrary from "./agentLibrary/AgentLibrary.ts";
 import * as TurnTranslation from "./textGeneration/TurnTranslation.ts";
 import * as LocalBehaviorLog from "./telemetry/LocalBehaviorLog.ts";
+import * as Backlog from "./backlog/Backlog.ts";
+import * as NextStepOffers from "./backlog/NextStepOffers.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
@@ -3392,6 +3394,8 @@ const layerWsRpc = (
         const agentLibrary = yield* AgentLibrary.AgentLibrary;
         const turnTranslation = yield* TurnTranslation.TurnTranslation;
         const behaviorLog = yield* LocalBehaviorLog.LocalBehaviorLog;
+        const nextStepOffers = yield* NextStepOffers.NextStepOffers;
+        const backlog = yield* Backlog.Backlog;
         const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
         const threadSearch = yield* ThreadSearch.ThreadSearch;
 
@@ -4613,7 +4617,15 @@ const layerWsRpc = (
                 ),
               ),
           [WS_METHODS.threadsTranslateTurn]: turnTranslation.translate,
-          [WS_METHODS.threadsRecordNextStepActivity]: behaviorLog.recordNextStepActivity,
+          [WS_METHODS.threadsRecordNextStepActivity]: (input) =>
+            Effect.andThen(
+              behaviorLog.recordNextStepActivity(input),
+              nextStepOffers.recordActivity(input),
+            ),
+          [WS_METHODS.threadsSubscribeNextStepOffers]: (_input) => nextStepOffers.subscribe(),
+          [WS_METHODS.backlogSubscribe]: (_input) => backlog.subscribe(),
+          [WS_METHODS.backlogAdd]: backlog.add,
+          [WS_METHODS.backlogRemove]: backlog.remove,
           [WS_METHODS.serverMachineTranslationUsage]: () => turnTranslation.usage,
           [WS_METHODS.threadsMoveWorkspace]: (input) =>
             threadWorkspace

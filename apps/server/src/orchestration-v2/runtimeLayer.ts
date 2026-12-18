@@ -31,6 +31,8 @@ import * as ProjectNotes from "../project/ProjectNotes.ts";
 import * as AgentLibrary from "../agentLibrary/AgentLibrary.ts";
 import * as TurnTranslation from "../textGeneration/TurnTranslation.ts";
 import * as LocalBehaviorLog from "../telemetry/LocalBehaviorLog.ts";
+import * as Backlog from "../backlog/Backlog.ts";
+import * as NextStepOffers from "../backlog/NextStepOffers.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
@@ -515,6 +517,8 @@ export const layerProduction = Layer.mergeAll(
   layerManagedProjectFoldersProvided,
   ProjectNotes.layer.pipe(Layer.provide(ProjectStore.layer)),
   LocalBehaviorLog.layer,
+  NextStepOffers.layer,
+  Backlog.layer.pipe(Layer.provide(ProjectStore.layer)),
   AgentLibrary.layer,
   TurnTranslation.layer.pipe(
     Layer.provide(TextGeneration.layer.pipe(Layer.provide(ProviderInstallationGate.layer))),

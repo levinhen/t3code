@@ -5,14 +5,25 @@ import type {
   OrchestrationV2NextStep,
   ProjectId,
   TaskGroupId,
+  ThreadId,
 } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { CornerDownRightIcon, LightbulbIcon, PencilIcon, SquarePenIcon, XIcon } from "lucide-react";
+import {
+  CornerDownRightIcon,
+  LightbulbIcon,
+  ListPlusIcon,
+  PencilIcon,
+  SquarePenIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect } from "react";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { useBacklogActions } from "../status/StatusBacklog";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
+import { stackedThreadToast, toastManager } from "../ui/toast";
 
 /** The same-thread step the draft holds unedited, after Tab or the edit button put it there. */
 export function filledStepIndex(steps: ReadonlyArray<OrchestrationV2NextStep>, draft: string) {
@@ -44,6 +55,7 @@ export function NextStepsCard(props: {
   /** The step Tab fills next, or -1. */
   readonly tabIndex: number;
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId | null;
   readonly projectId: ProjectId | null;
   readonly taskGroupId: TaskGroupId | null;
   readonly onSend: (prompt: string) => void;
@@ -53,6 +65,8 @@ export function NextStepsCard(props: {
 }) {
   const gt = useGT();
   const newThread = useNewThreadHandler();
+  const navigate = useNavigate();
+  const backlog = useBacklogActions();
   const { steps, environmentId, projectId, taskGroupId, onSend, onEdit, onDismiss, onActivity } =
     props;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server's local behavior log the card was shown; onActivity records each run once
@@ -68,6 +82,33 @@ export function NextStepsCard(props: {
       prompt: step.prompt,
       ...(taskGroupId === null ? {} : { taskGroupId }),
     });
+  };
+  // Saves the step to the Status page's To start list and closes the card.
+  const putOff = async (step: OrchestrationV2NextStep, index: number) => {
+    if (projectId === null) return;
+    const saved = await backlog.add(environmentId, {
+      text: step.prompt,
+      projectId,
+      taskGroupId,
+      sourceThreadId: props.threadId,
+    });
+    if (!saved) return;
+    onActivity("later", index);
+    onDismiss();
+    const toastId = toastManager.add(
+      stackedThreadToast({
+        type: "success",
+        title: gt`Saved to To start`,
+        description: step.prompt,
+        actionProps: {
+          children: gt`View`,
+          onClick: () => {
+            toastManager.close(toastId);
+            void navigate({ to: "/status" });
+          },
+        },
+      }),
+    );
   };
   const pick = (step: OrchestrationV2NextStep, index: number, edit: boolean) => {
     if (step.newThread) return startInNewThread(step, index);
@@ -136,7 +177,7 @@ export function NextStepsCard(props: {
                 </span>
               ) : null}
             </button>
-            {/* Shown on hover so three pencils don't crowd the card; touch screens always show it. */}
+            {/* Shown on hover so three rows of buttons don't crowd the card; touch screens always show them. */}
             <span className="me-1 mt-1.5 flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/step:opacity-100 group-data-filled/step:opacity-100 pointer-coarse:opacity-100">
               <Button
                 type="button"
@@ -152,6 +193,17 @@ export function NextStepsCard(props: {
                 onClick={() => pick(step, index, true)}
               >
                 <PencilIcon />
+              </Button>
+              <Button
+                type="button"
+                size="icon-micro"
+                variant="ghost-muted"
+                aria-label={gt`Save to To start: ${{ prompt: step.prompt }}`}
+                disabled={projectId === null}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => void putOff(step, index)}
+              >
+                <ListPlusIcon />
               </Button>
             </span>
           </li>

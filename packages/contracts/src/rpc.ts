@@ -609,6 +609,15 @@ import {
   TurnTranslationInput,
   TurnTranslationResult,
 } from "./turnTranslation.ts";
+import {
+  BacklogAddInput,
+  BacklogError,
+  BacklogItem,
+  BacklogRemoveInput,
+  BacklogRemoveResult,
+  BacklogSnapshot,
+  NextStepOffersSnapshot,
+} from "./backlog.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -640,6 +649,10 @@ export const WS_METHODS = {
   threadsMoveWorkspace: "threads.moveWorkspace",
   threadsTranslateTurn: "threads.translateTurn",
   threadsRecordNextStepActivity: "threads.recordNextStepActivity",
+  threadsSubscribeNextStepOffers: "threads.subscribeNextStepOffers",
+  backlogSubscribe: "backlog.subscribe",
+  backlogAdd: "backlog.add",
+  backlogRemove: "backlog.remove",
   serverMachineTranslationUsage: "server.machineTranslationUsage",
 
   shellOpenInEditor: "shell.openInEditor",
@@ -2218,6 +2231,34 @@ const WsThreadsRecordNextStepActivityRpc = Rpc.make(WS_METHODS.threadsRecordNext
   error: EnvironmentAuthorizationError,
 });
 
+const WsThreadsSubscribeNextStepOffersRpc = Rpc.make(WS_METHODS.threadsSubscribeNextStepOffers, {
+  payload: Schema.Struct({}),
+  success: NextStepOffersSnapshot,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const BacklogRpcError = Schema.Union([BacklogError, EnvironmentAuthorizationError]);
+
+const WsBacklogSubscribeRpc = Rpc.make(WS_METHODS.backlogSubscribe, {
+  payload: Schema.Struct({}),
+  success: BacklogSnapshot,
+  error: BacklogRpcError,
+  stream: true,
+});
+
+const WsBacklogAddRpc = Rpc.make(WS_METHODS.backlogAdd, {
+  payload: BacklogAddInput,
+  success: BacklogItem,
+  error: BacklogRpcError,
+});
+
+const WsBacklogRemoveRpc = Rpc.make(WS_METHODS.backlogRemove, {
+  payload: BacklogRemoveInput,
+  success: BacklogRemoveResult,
+  error: BacklogRpcError,
+});
+
 const WsServerMachineTranslationUsageRpc = Rpc.make(WS_METHODS.serverMachineTranslationUsage, {
   payload: Schema.Struct({}),
   success: Schema.Array(MachineTranslatorUsage),
@@ -3327,6 +3368,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsThreadsMoveWorkspaceRpc,
   WsThreadsTranslateTurnRpc,
   WsThreadsRecordNextStepActivityRpc,
+  WsThreadsSubscribeNextStepOffersRpc,
+  WsBacklogSubscribeRpc,
+  WsBacklogAddRpc,
+  WsBacklogRemoveRpc,
   WsServerMachineTranslationUsageRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,

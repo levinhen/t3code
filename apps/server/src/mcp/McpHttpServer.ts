@@ -135,7 +135,9 @@ import {
 } from "./toolkits/device/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
+import { BacklogToolkit } from "./toolkits/backlog/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
+import * as BacklogHandlers from "./toolkits/backlog/handlers.ts";
 import { SharedLocalToolkit } from "./toolkits/sharedLocal/tools.ts";
 import * as SharedLocalHandlers from "./toolkits/sharedLocal/handlers.ts";
 import { RoomToolkit } from "./toolkits/room/tools.ts";
@@ -1753,6 +1755,8 @@ const layerWorkflowToolkit = servedToolkitRegistration(WorkflowToolkit, Workflow
 
 export const layerMessageToolkit = servedToolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
+const layerBacklogToolkit = toolkitRegistration(BacklogToolkit, BacklogHandlers.layer);
+
 /** Room tools, and a fresh tool list for clients whenever a room's membership changes. */
 const layerRoomToolkit = Layer.merge(
   toolkitRegistration(RoomToolkit, RoomHandlers.layer),
@@ -1906,6 +1910,7 @@ export const layerTools = Layer.mergeAll(
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
+  layerBacklogToolkit,
   layerRoomToolkit,
 );
 

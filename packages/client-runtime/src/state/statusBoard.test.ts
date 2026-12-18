@@ -1,11 +1,22 @@
-import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+  type NextStepOffer,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import { threadKey } from "./entities.ts";
 import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
-import { buildStatusBoard, resolveStatusColumn, type StatusBoard } from "./statusBoard.ts";
+import {
+  buildStatusBoard,
+  nextStepOffersByThread,
+  resolveStatusColumn,
+  type StatusBoard,
+} from "./statusBoard.ts";
 import type { IdleSubagentChildren } from "./threadShell.ts";
 
 const env = EnvironmentId.make("local");
@@ -13,6 +24,7 @@ const codex = ProviderInstanceId.make("codex");
 const NOW = "2026-03-09T12:00:00.000Z";
 const NONE: ReadonlySet<string> = new Set();
 const NO_IDLE: ReadonlyMap<string, IdleSubagentChildren> = new Map();
+const NO_OFFERS: ReadonlyMap<string, NextStepOffer> = new Map();
 
 const runtime = (status: "running" | "idle" | "failed") => ({
   status,
@@ -62,6 +74,7 @@ function board(
   options: {
     idleSubagents?: ReadonlyMap<string, IdleSubagentChildren>;
     hiddenThreadKeys?: ReadonlySet<string>;
+    nextSteps?: ReadonlyMap<string, NextStepOffer>;
   } = {},
 ) {
   return buildStatusBoard({
@@ -69,6 +82,7 @@ function board(
     delegatedUnderParent: NONE,
     idleSubagents: options.idleSubagents ?? NO_IDLE,
     hiddenThreadKeys: options.hiddenThreadKeys ?? NONE,
+    nextSteps: options.nextSteps ?? NO_OFFERS,
     now: NOW,
   });
 }
@@ -86,6 +100,7 @@ function shape(result: StatusBoard) {
     attention: describeCards("attention"),
     working: describeCards("working"),
     done: describeCards("done"),
+    continue: describeCards("continue"),
     idle: describeCards("idle"),
   };
 }
@@ -162,6 +177,7 @@ describe("buildStatusBoard", () => {
       attention: ["sub-c"],
       working: ["parent", `working:${key("parent")} [sub-a,sub-b]`],
       done: [],
+      continue: [],
       idle: [`idle:${key("parent")} [sub-d,sub-e]`],
     });
     const lone = result.attention[0];
@@ -192,6 +208,7 @@ describe("buildStatusBoard", () => {
       attention: ["asking-sub"],
       working: [],
       done: [],
+      continue: [],
       idle: ["active", "settled-under-active"],
     });
   });
@@ -249,5 +266,53 @@ describe("buildStatusBoard", () => {
       },
     );
     expect(shape(result).idle).toEqual(["parent"]);
+  });
+
+  it("splits idle threads by whether their latest run left a next step open", () => {
+    const finished = run("completed", "2026-03-09T11:00:00.000Z");
+    const seen = { latestRun: finished, lastVisitedAt: "2026-03-09T11:30:00.000Z" };
+    const offer = (id: string, runId = finished.runId): NextStepOffer => ({
+      threadId: ThreadId.make(id),
+      runId,
+      prompt: `continue ${id}`,
+      stepCount: 1,
+    });
+    const nextSteps = nextStepOffersByThread([
+      {
+        environmentId: env,
+        offers: [
+          offer("open"),
+          offer("unread"),
+          offer("older-run", RunId.make("run-earlier")),
+          offer("settled"),
+        ],
+      },
+    ]);
+    const result = board(
+      [
+        thread("open", seen),
+        thread("unread", { latestRun: finished, lastVisitedAt: "2026-03-09T10:00:00.000Z" }),
+        thread("older-run", seen),
+        thread("settled", {
+          ...seen,
+          settledOverride: "settled",
+          settledAt: "2026-03-09T11:40:00.000Z",
+        }),
+        thread("plain", seen),
+      ],
+      { nextSteps },
+    );
+    expect(shape(result)).toEqual({
+      attention: [],
+      working: [],
+      done: ["unread"],
+      continue: ["open"],
+      idle: ["older-run", "plain"],
+    });
+    const [open] = result.continue;
+    expect(open?.kind === "thread" ? open.nextStep?.prompt : null).toBe("continue open");
+    // An unread result keeps its column and still shows the step.
+    const [unread] = result.done;
+    expect(unread?.kind === "thread" ? unread.nextStep?.prompt : null).toBe("continue unread");
   });
 });

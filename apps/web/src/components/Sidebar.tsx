@@ -304,7 +304,6 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import {
-  DraggableThreadRow,
   SidebarSearchResultRow,
   SortableThreadRow,
   type SidebarProviderEntry,
@@ -320,6 +319,7 @@ import { useForkSidebarTaskGroups } from "./sidebar/forkSidebarTaskGroups";
 import { forkSidebarTaskGroupRegion } from "./sidebar/forkSidebarTaskGroupRegion";
 import { useForkSidebarDrop } from "./sidebar/forkSidebarDrop";
 import { useForkSidebarQuickDelete } from "./sidebar/forkSidebarQuickDelete";
+import { DraggableThreadRow } from "./sidebar/forkDraggableThreadRow";
 import { forkLabeledEnvironments } from "./sidebar/forkSidebarEnvironmentLabels";
 import { SidebarSubagentTreeRow, SidebarThreadFamilyMount } from "./sidebar/SidebarSubagentTreeRow";
 import {
