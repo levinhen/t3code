@@ -70,6 +70,16 @@ export function t3ToolResultIndicatesFailure(output: unknown): boolean {
   return readResult(output).failed;
 }
 
+export function worktreeHandoffNeedsAttention(output: unknown): boolean {
+  const { failed, data } = readResult(output);
+  const continuation = asRecord(data?.continuation);
+  return (
+    failed ||
+    asRecord(data?.setupScript)?.status === "failed" ||
+    (continuation !== undefined && continuation.status !== "scheduled")
+  );
+}
+
 // A row's static past-tense verb ("Opened a pull request") is wrong when the call reports another outcome.
 export function t3ToolOutcomeLabel(
   action: T3McpToolSummaryAction,

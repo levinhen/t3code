@@ -111,10 +111,10 @@ const makeHarness = (options: HarnessOptions = {}) => {
   );
   const removeWorktree = vi.fn((_: unknown) => Effect.void);
   const deleteLocalBranch = vi.fn((_: unknown) => Effect.void);
-  const fetchWorktreeBaseCommit = vi.fn((_: unknown) =>
+  const fetchWorktreeBaseCommit = vi.fn(({ refName }: { readonly refName: string }) =>
     options.worktreeBaseMissing
       ? Effect.succeed(null)
-      : Effect.succeed({ commitSha: "abc123", remoteRefName: "origin/dev" }),
+      : Effect.succeed({ commitSha: "abc123", remoteRefName: `origin/${refName}` }),
   );
   const createWorktree = vi.fn(
     (input: { readonly newRefName?: string | undefined; readonly path: string | null }) =>
@@ -304,6 +304,8 @@ const makeHarness = (options: HarnessOptions = {}) => {
         listRefs,
         listLocalBranchNames,
         localStatus,
+        resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+        resolveDefaultBranchName: () => Effect.succeed("dev"),
         fetchWorktreeBaseCommit,
         createWorktree,
         removeWorktree,
@@ -387,22 +389,61 @@ const decodeHandoffInput = Schema.decodeUnknownEffect(WorktreeMcpHandoffInput);
 
 describe("t3_worktree_handoff", () => {
   // regression: #22971 a separate send let the detach settle the run before its follow-up existed
-  it.effect("commits the continuation with the thread binding", () => {
-    const harness = makeHarness();
-    return Effect.gen(function* () {
-      const result = yield* runHandoff(harness, {
-        branch: "feature/continue",
-        continuationPrompt: "Keep going.",
+  it.effect(
+    "hands off without arguments and commits the continuation with the thread binding",
+    () => {
+      const harness = makeHarness({
+        currentBranch: "unrelated-feature",
+        projectNewWorktreesStartFromOrigin: true,
       });
-      expect(result.continuation).toEqual({ status: "scheduled", delivery: "queued" });
-      expect(harness.dispatch).toHaveBeenCalledTimes(1);
-      expect(harness.dispatch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: "thread.metadata.update",
-          worktreePath: "/worktrees/project/feature/continue",
-          continuation: expect.objectContaining({ text: "Keep going." }),
-        }),
-      );
+      return Effect.gen(function* () {
+        const result = yield* runHandoff(harness, yield* decodeHandoffInput({}));
+        expect(result.branch).toMatch(/^t3\/[a-f0-9]{8}$/);
+        expect(result.baseRef).toBe("origin/dev");
+        expect(harness.createWorktree).toHaveBeenCalledWith(
+          expect.objectContaining({ refName: "abc123", newRefName: result.branch }),
+        );
+        expect(result.continuation).toEqual({ status: "scheduled", delivery: "queued" });
+        expect(harness.dispatch).toHaveBeenCalledTimes(1);
+        expect(harness.dispatch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: "thread.metadata.update",
+            worktreePath: `/worktrees/project/${result.branch}`,
+            continuation: expect.objectContaining({ text: expect.stringMatching(/continue/i) }),
+          }),
+        );
+      });
+    },
+  );
+
+  it.effect(
+    "uses the remote main branch when the remote has no HEAD and local work is unrelated",
+    () => {
+      const harness = makeHarness({
+        currentBranch: "other-work",
+        git: {
+          resolveDefaultBranchName: () => Effect.succeed(null),
+          remoteBranchExists: ({ refName }) => Effect.succeed(refName === "main"),
+        },
+      });
+      return Effect.gen(function* () {
+        const result = yield* runHandoff(harness, { startFromOrigin: true });
+        expect(result.baseRef).toBe("origin/main");
+        expect(harness.fetchWorktreeBaseCommit).toHaveBeenCalledWith({
+          cwd: workspaceRoot,
+          refName: "main",
+          remote: { remoteName: "origin", branchName: "main" },
+        });
+      });
+    },
+  );
+
+  it.effect("keeps a requested unpublished base local", () => {
+    const harness = makeHarness({ projectNewWorktreesStartFromOrigin: true });
+    return Effect.gen(function* () {
+      const result = yield* runHandoff(harness, { baseRef: "unpublished", startFromOrigin: false });
+      expect(result.baseRef).toBe("unpublished");
+      expect(harness.fetchWorktreeBaseCommit).not.toHaveBeenCalled();
     });
   });
 
@@ -512,7 +553,6 @@ describe("t3_worktree_handoff", () => {
       const fiber = yield* Effect.forkChild(
         runHandoff(harness, {
           branch: "feature/interrupted",
-          continuationPrompt: "Keep going in the worktree.",
         }),
       );
       yield* Deferred.await(reached);

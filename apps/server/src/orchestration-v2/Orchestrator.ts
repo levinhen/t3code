@@ -28,6 +28,7 @@ import {
 } from "../sourceControl/threadPullRequests.ts";
 import {
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
+  WORKTREE_HANDOFF_NOTICE,
   type ChatAttachment,
   CommandId,
   type GuestMessageId,
@@ -984,10 +985,15 @@ function metadataUpdateContinuation(
         threadId: command.threadId,
         messageId: command.continuation.messageId,
         text: command.continuation.text,
+        notification: {
+          source: { kind: "system" },
+          outcome: "updated",
+          summary: WORKTREE_HANDOFF_NOTICE,
+        },
         attachments: [],
         dispatchMode: { type: "queue_after_active" },
         createdBy: "agent",
-        creationSource: "mcp",
+        creationSource: "server",
       };
 }
 

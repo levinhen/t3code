@@ -13,6 +13,11 @@ import {
   type VcsListRefsInput,
   type VcsListRefsResult,
 } from "@t3tools/contracts";
+import {
+  buildTemporaryWorktreeBranchName,
+  flattenTemporaryWorktreeBranchName,
+  formatGeneratedBranchName,
+} from "@t3tools/shared/git";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -135,12 +140,9 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  const readDefaultStartFromOrigin = (projectId: ProjectId) =>
+  const readProjectSettings = (projectId: ProjectId) =>
     serverSettings.getSettings.pipe(
-      Effect.map(
-        (settings) =>
-          resolveProjectSettings(settings, projectId).settings.newWorktreesStartFromOrigin,
-      ),
+      Effect.map((settings) => resolveProjectSettings(settings, projectId).settings),
       asOperationFailed("Unable to read server settings"),
     );
 
@@ -152,12 +154,28 @@ const make = Effect.gen(function* () {
             ":",
           );
         return {
+          uuid,
           commandId: CommandId.make(part("command", "worktree-handoff")),
           continuationMessageId: MessageId.make(part("message", "worktree-continuation")),
         };
       }),
       Effect.orDie,
     );
+
+  const conventionalBranches = ["main", "master"];
+  const defaultRemoteBase = Effect.fn("WorktreeMcpService.defaultRemoteBase")(function* (
+    cwd: string,
+  ) {
+    const remoteName = yield* gitWorkflow.resolvePrimaryRemoteName(cwd);
+    const branchName = yield* gitWorkflow.resolveDefaultBranchName(cwd, remoteName);
+    if (branchName !== null) return { remoteName, branchName };
+    for (const refName of conventionalBranches) {
+      if (yield* gitWorkflow.remoteBranchExists({ cwd, remoteName, refName })) {
+        return { remoteName, branchName: refName };
+      }
+    }
+    return undefined;
+  });
 
   const performHandoff = Effect.fn("WorktreeMcpService.performHandoff")(function* (
     scope: McpThreadInvocationScope,
@@ -225,19 +243,35 @@ const make = Effect.gen(function* () {
           .listLocalBranchNames(projectCwd)
           .pipe(asOperationFailed("Unable to list branches"))
       : [];
-    if (localBranchNames.includes(input.branch)) {
+    const settings = yield* readProjectSettings(project.id);
+    const ids = yield* handoffIds(scope);
+    let branch = input.branch;
+    if (branch === undefined) {
+      const generated = buildTemporaryWorktreeBranchName(() => ids.uuid);
+      branch =
+        settings.branchNamingMode === "static" || settings.branchNamingMode === "custom"
+          ? formatGeneratedBranchName(generated.slice(-8), {
+              mode: settings.branchNamingMode,
+              prefix: settings.branchNamePrefix,
+              instructions: "",
+            })
+          : localBranchNames.includes("t3")
+            ? flattenTemporaryWorktreeBranchName(generated)
+            : generated;
+    }
+    if (localBranchNames.includes(branch)) {
       const existingRef = yield* gitWorkflow
-        .listRefs({ cwd: projectCwd, query: input.branch, refKind: "local" })
+        .listRefs({ cwd: projectCwd, query: branch, refKind: "local" })
         .pipe(
           Effect.map((result) =>
-            result.refs.find((ref) => ref.name === input.branch && ref.isRemote !== true),
+            result.refs.find((ref) => ref.name === branch && ref.isRemote !== true),
           ),
           Effect.orElseSucceed(() => undefined),
         );
       const checkoutPath = existingRef?.worktreePath ?? null;
       return yield* failure(
         "invalid_request",
-        `Branch '${input.branch}' already exists${
+        `Branch '${branch}' already exists${
           checkoutPath === null ? "" : ` and is checked out at '${checkoutPath}'`
         }. Choose a different branch name, or delete the existing branch${
           checkoutPath === null ? "" : " and its worktree"
@@ -245,22 +279,23 @@ const make = Effect.gen(function* () {
       );
     }
 
-    let baseRef = input.baseRef;
-    if (baseRef === undefined && !projectIsRepository) {
-      // Each repository starts from its own default branch.
-      baseRef = "HEAD";
-    } else if (baseRef === undefined) {
-      if (localStatus.refName === null) {
-        return yield* failure(
-          "invalid_request",
-          "Could not determine the current branch of the project workspace (detached HEAD?). Pass baseRef explicitly.",
-        );
-      }
-      baseRef = localStatus.refName;
-    }
-
-    const startFromOrigin =
-      input.startFromOrigin ?? (yield* readDefaultStartFromOrigin(project.id));
+    const startFromOrigin = input.startFromOrigin ?? settings.newWorktreesStartFromOrigin;
+    const remote =
+      input.baseRef === undefined && projectIsRepository && localStatus.hasPrimaryRemote
+        ? yield* defaultRemoteBase(projectCwd).pipe(
+            asOperationFailed("Unable to read the default branch"),
+          )
+        : undefined;
+    const localDefault = [remote?.branchName, ...conventionalBranches].find(
+      (name) => name !== undefined && localBranchNames.includes(name),
+    );
+    // A folder containing repositories starts each one from its own default branch.
+    let baseRef =
+      input.baseRef ??
+      (startFromOrigin ? remote?.branchName : undefined) ??
+      localDefault ??
+      localStatus.refName ??
+      "HEAD";
 
     let worktreeBaseRef = baseRef;
     let baseRefName = baseRef;
@@ -269,7 +304,11 @@ const make = Effect.gen(function* () {
     let leftOutDetail: string | undefined;
     if (startFromOrigin && projectIsRepository) {
       const resolvedRemoteBase = yield* gitWorkflow
-        .fetchWorktreeBaseCommit({ cwd: projectCwd, refName: baseRef })
+        .fetchWorktreeBaseCommit({
+          cwd: projectCwd,
+          refName: baseRef,
+          ...(remote ? { remote } : {}),
+        })
         .pipe(
           withRepositoryHooksNow,
           asOperationFailed(`Unable to fetch the remote base of '${baseRef}'`),
@@ -277,11 +316,15 @@ const make = Effect.gen(function* () {
       if (resolvedRemoteBase !== null) {
         worktreeBaseRef = resolvedRemoteBase.commitSha;
         baseRefName = `refs/remotes/${resolvedRemoteBase.remoteRefName}`;
+        if (remote) baseRef = resolvedRemoteBase.remoteRefName;
         startedFromOrigin = true;
+      } else if (remote && !localBranchNames.includes(baseRef)) {
+        return yield* failure(
+          "invalid_request",
+          `The default branch '${baseRef}' is missing. Pass baseRef explicitly.`,
+        );
       }
     }
-
-    const ids = yield* handoffIds(scope);
 
     // Mask interruption after worktree creation through setup; binding can detach and interrupt the caller.
     return yield* Effect.uninterruptibleMask((restore) =>
@@ -301,7 +344,7 @@ const make = Effect.gen(function* () {
                     .createWorktree({
                       cwd: projectCwd,
                       refName: worktreeBaseRef,
-                      newRefName: input.branch,
+                      newRefName: branch,
                       baseRefName,
                       path: null,
                     })
@@ -309,7 +352,7 @@ const make = Effect.gen(function* () {
                 : taskFolders
                     .create({
                       plan: taskPlan,
-                      branch: input.branch,
+                      branch,
                       projectStart: { refName: worktreeBaseRef, baseRefName },
                       baseBranch: input.baseRef,
                       startFromOrigin,
@@ -392,14 +435,10 @@ const make = Effect.gen(function* () {
               worktreePath,
               expectedWorktreePath: null,
               // Binding detaches the session and ends the caller; a later send could lose the race.
-              ...(input.continuationPrompt === undefined
-                ? {}
-                : {
-                    continuation: {
-                      messageId: ids.continuationMessageId,
-                      text: input.continuationPrompt,
-                    },
-                  }),
+              continuation: {
+                messageId: ids.continuationMessageId,
+                text: "This thread has moved to a new Git worktree. Continue the user's task here using the existing conversation.",
+              },
             })
             .pipe(
               Effect.catchCause((cause) =>
@@ -421,17 +460,14 @@ const make = Effect.gen(function* () {
         );
 
         const bound = yield* recheckAndBind;
-        const continuation: WorktreeMcpContinuationStatus =
-          input.continuationPrompt === undefined
-            ? { status: "skipped" }
-            : {
-                status: "scheduled",
-                delivery: bound.storedEvents.some(
-                  ({ event }) => event.type === "run.created" && event.payload.status !== "queued",
-                )
-                  ? "started"
-                  : "queued",
-              };
+        const continuation: WorktreeMcpContinuationStatus = {
+          status: "scheduled",
+          delivery: bound.storedEvents.some(
+            ({ event }) => event.type === "run.created" && event.payload.status !== "queued",
+          )
+            ? "started"
+            : "queued",
+        };
 
         yield* vcsStatusBroadcaster
           .refreshStatus(worktreePath)
@@ -478,11 +514,7 @@ const make = Effect.gen(function* () {
           startedFromOrigin,
           setupScript,
           continuation,
-          note: `${
-            continuation.status === "scheduled"
-              ? "Handoff recorded. Changing the workspace detaches this provider session, so the current turn ends shortly after this call; the queued continuation prompt then starts the next turn inside the worktree with the conversation preserved. The worktree is not removed automatically when the thread is deleted."
-              : "Handoff recorded. Changing the workspace detaches this provider session, so the current turn ends shortly after this call; the conversation continues inside the worktree when the thread receives its next message. Pass continuationPrompt to resume automatically. The worktree is not removed automatically when the thread is deleted."
-          }${
+          note: `The thread resumes automatically in the new worktree. Deleting the thread keeps the worktree.${
             setupPermission === "agent-below-full-access"
               ? " Project setup scripts do not run for a handoff from a thread below Full access."
               : ""
@@ -526,7 +558,9 @@ const make = Effect.gen(function* () {
       const projection = yield* loadThread(scope);
       const project = yield* loadProject(scope, projection.thread.projectId);
 
-      const defaultStartFromOrigin = yield* readDefaultStartFromOrigin(project.id);
+      const { newWorktreesStartFromOrigin: defaultStartFromOrigin } = yield* readProjectSettings(
+        project.id,
+      );
       const { worktreePath, branch: recordedBranch } = projection.thread;
       // The record follows HEAD only while a client watches it or at turn end; ask Git instead.
       const checkedOutBranch =

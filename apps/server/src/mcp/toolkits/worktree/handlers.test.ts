@@ -7,7 +7,9 @@ import {
   EventId,
   MessageId,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
+  ProviderThreadId,
   RunId,
   ThreadId,
   type ManagedPolicySummary,
@@ -28,6 +30,8 @@ import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as BackgroundPolicy from "../../../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../../../background/HostPowerMonitor.ts";
 import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
+import { CodexProviderCapabilities } from "../../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as EventSink from "../../../orchestration-v2/EventSink.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import type * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -49,6 +53,9 @@ import { WorktreeToolkit } from "./tools.ts";
 const projectId = ProjectId.make("project:task-folders");
 const threadId = ThreadId.make("thread:handoff");
 const runId = RunId.make("run:handoff");
+const providerThreadId = ProviderThreadId.make("provider-thread:handoff");
+const driverKind = ProviderDriverKind.make("codex");
+const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
 const environmentId = EnvironmentId.make("environment:handoff");
 
 interface Modes {
@@ -113,6 +120,15 @@ const handoffFrom = <A, E>(
   const layerSupport = McpToolkitSupport.makeMcpTestBaseLayer({
     prefix: "t3-handoff-",
     name: "worktree-handoff",
+    adapterRegistry: ProviderAdapterRegistry.layerSingle(
+      McpToolkitSupport.makeScriptedProviderAdapter({
+        ...modelSelection,
+        driver: driverKind,
+        cwd: process.cwd(),
+        capabilities: CodexProviderCapabilities,
+        turns: [],
+      }),
+    ),
     environmentDescriptor: {
       environmentId,
       label: "Test",
@@ -242,6 +258,29 @@ const handoffFrom = <A, E>(
         payload: McpToolAccessTestkit.idleThreadProjection(shell).thread,
       },
       {
+        id: EventId.make("seed:provider-thread:handoff"),
+        type: "provider-thread.updated",
+        threadId,
+        occurredAt: DateTime.makeUnsafe(0),
+        payload: {
+          id: providerThreadId,
+          driver: driverKind,
+          providerInstanceId: modelSelection.instanceId,
+          providerSessionId: null,
+          appThreadId: threadId,
+          ownerNodeId: null,
+          nativeThreadRef: null,
+          nativeConversationHeadRef: null,
+          status: "active",
+          firstRunOrdinal: 1,
+          lastRunOrdinal: 1,
+          handoffIds: [],
+          forkedFrom: null,
+          createdAt: DateTime.makeUnsafe(0),
+          updatedAt: DateTime.makeUnsafe(0),
+        },
+      },
+      {
         id: EventId.make("seed:run:handoff"),
         type: "run.created",
         threadId,
@@ -251,9 +290,9 @@ const handoffFrom = <A, E>(
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId: ProviderInstanceId.make("codex"),
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
-          providerThreadId: null,
+          providerInstanceId: modelSelection.instanceId,
+          modelSelection,
+          providerThreadId,
           userMessageId: MessageId.make("msg:handoff:1"),
           rootNodeId: null,
           activeAttemptId: null,
@@ -274,17 +313,15 @@ const handoffFrom = <A, E>(
       Effect.provide(McpToolAccess.HandlersLayer.layer(WorktreeHandlers.layer)),
     );
     return yield* test({
-      handoff: toolkit
-        .handle("t3_worktree_handoff", { branch: "handed-off", startFromOrigin: false })
-        .pipe(
-          Stream.unwrap,
-          Stream.runCollect,
-          Effect.map(
-            (results) =>
-              results.at(-1)?.result as WorktreeMcpHandoffResult & { readonly message?: string },
-          ),
-          Effect.orDie,
+      handoff: toolkit.handle("t3_worktree_handoff", {}).pipe(
+        Stream.unwrap,
+        Stream.runCollect,
+        Effect.map(
+          (results) =>
+            results.at(-1)?.result as WorktreeMcpHandoffResult & { readonly message?: string },
         ),
+        Effect.orDie,
+      ),
       writeLayout: fileSystem
         .writeFileString(
           path.join(project, "t3.json"),
@@ -327,7 +364,7 @@ it.live.each(belowFullAccess)(
       Effect.gen(function* () {
         const result = yield* handoff;
 
-        assert.isString(result.worktreePath);
+        assert.isString(result.worktreePath, JSON.stringify(result));
         assert.deepEqual(result.setupScript, { status: "skipped" });
         assert.include(result.note, "Project setup scripts do not run");
         assert.deepEqual(setupScriptRuns, []);

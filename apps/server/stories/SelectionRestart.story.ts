@@ -294,6 +294,16 @@ describe("Regressions: Selection Restart & Workspace Handoff", () => {
           Story.runs(t1, ["completed", "completed"]),
           Story.projection(t1, (p) => {
             assert.equal(p.thread.worktreePath, handoffCwd);
+            assert.deepEqual(
+              p.turnItems
+                .filter((item) => item.type === "notification")
+                .map((item) => item.source.kind),
+              ["system"],
+            );
+            assert.lengthOf(
+              p.turnItems.filter((item) => item.type === "user_message"),
+              1,
+            );
             assert.isFalse(
               p.turnItems.some(
                 (item) => item.type === "run_interrupt_result" || item.type === "error",

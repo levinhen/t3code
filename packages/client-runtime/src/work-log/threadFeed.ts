@@ -8,7 +8,7 @@ import {
   type TurnFoldReplyEntry,
 } from "../turnFoldReplies.ts";
 import {
-  turnItemIsNextStepsOffer,
+  presentTimelineRow,
   turnItemIsWithdrawnReply,
   turnItemIsWorkspacePreparation,
 } from "../state/turnItemPresentation.ts";
@@ -3511,12 +3511,12 @@ export function buildThreadFeed(
   const entries: RawThreadFeedEntry[] = [];
   const entryRows: number[] = [];
   for (let index = restart?.row ?? 0; index < visibleTurnItems.length; index += 1) {
-    const row: ThreadHistoryRow = visibleTurnItems[index]!;
+    const row = presentTimelineRow(visibleTurnItems[index]!, resolve);
+    if (row === null) continue;
     const item = row.item;
     if (turnItemIsWorkspacePreparation(item) && !item.deferredWork && !row.workAnchorId) continue;
     if (item.type === "todo_list" || item.type === "checkpoint") continue;
     if (turnItemIsWithdrawnReply(item)) continue;
-    if (turnItemIsNextStepsOffer(item)) continue;
     if (
       item.type === "user_message" &&
       item.inputIntent === "queued_turn" &&

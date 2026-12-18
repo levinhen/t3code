@@ -1155,6 +1155,29 @@ describe("native provider presentation in the v2 timeline", () => {
     },
   );
 
+  it("keeps failed worktree handoffs visible, including failures in a completed MCP result", () => {
+    const call = (id: string, status: "completed" | "failed", output: unknown) =>
+      visible({
+        ...base,
+        id: TurnItemId.make(id),
+        type: "dynamic_tool",
+        toolName: "t3-code.t3_worktree_handoff",
+        input: {},
+        status,
+        output,
+      });
+    const entries = deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems: [
+        call("failed", "failed", null),
+        call("denied", "completed", { structuredContent: { _tag: "WorktreeMcpFailure" } }),
+        call("setup", "completed", { setupScript: { status: "failed" } }),
+        call("success", "completed", { continuation: { status: "scheduled" } }),
+      ],
+      optimisticMessages: [],
+    });
+    expect(entries.map((entry) => entry.id)).toEqual(["failed", "denied", "setup"]);
+  });
+
   it("leaves next steps offers to the card, so they don't split the reply", () => {
     const offer = (toolName: string): OrchestrationV2TurnItem => ({
       ...base,

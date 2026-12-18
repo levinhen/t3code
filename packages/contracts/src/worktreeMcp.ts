@@ -2,12 +2,16 @@ import * as Schema from "effect/Schema";
 
 import { GitRefName, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
+export const WORKTREE_HANDOFF_NOTICE = "Switched to a new worktree";
+
 /** Uses the managed worktree folder; handoff detaches the provider, ending this turn and resuming there next run. */
 export const WorktreeMcpHandoffInput = Schema.Struct({
-  branch: GitRefName,
+  branch: Schema.optional(
+    GitRefName.annotate({ description: "Only for a requested branch name." }),
+  ),
   baseRef: Schema.optional(
     GitRefName.annotate({
-      description: "Default: checked-out branch.",
+      description: "Defaults to the repository’s default branch.",
     }),
   ),
   startFromOrigin: Schema.optional(
@@ -19,11 +23,6 @@ export const WorktreeMcpHandoffInput = Schema.Struct({
   runSetupScript: Schema.optional(
     Schema.Boolean.annotate({
       description: "Default true.",
-    }),
-  ),
-  continuationPrompt: Schema.optional(
-    TrimmedNonEmptyString.check(Schema.isMaxLength(120_000)).annotate({
-      description: "Work to resume in the worktree next turn. Omitted: thread waits.",
     }),
   ),
 });

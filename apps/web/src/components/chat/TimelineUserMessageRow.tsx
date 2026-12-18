@@ -693,9 +693,7 @@ function UserTimelineRow({
   const senderLabel =
     roomTitle !== null
       ? gt`Room: ${{ title: roomTitle }}`
-      : senderTitle ||
-        m(userMessage.agentLabel) ||
-        gt({ context: "sender of a message from another agent" })`Agent`;
+      : senderTitle || gt({ context: "sender of a message from another agent" })`Agent`;
   // Only an environment this client is connected to can open the sender's thread there.
   const linkedSenderEnvironment = useEnvironment(row.message.linkedSender?.environmentId ?? null);
   const canOpenSender =

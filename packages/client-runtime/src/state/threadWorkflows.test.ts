@@ -293,10 +293,12 @@ describe("thread workflows", () => {
   });
 
   it("hides automatic completion delivery from the visible queue", () => {
+    const handoff = "message:mcp:session:worktree-continuation:id";
     const state = deriveThreadQueueWorkflowState({
       thread: { id: "thread", activeProviderThreadId: null },
       turnItems: [],
       runs: [
+        { id: "switch", status: "queued", userMessageId: handoff, ordinal: 5, queuePosition: 4 },
         {
           id: "provider-wake",
           status: "queued",
@@ -320,6 +322,7 @@ describe("thread workflows", () => {
         },
       ],
       messages: [
+        { id: handoff, createdBy: "agent", creationSource: "mcp", text: "Continue here" },
         {
           id: "provider-wake",
           text: "Model-facing text",

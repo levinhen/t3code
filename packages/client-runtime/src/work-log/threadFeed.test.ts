@@ -61,6 +61,42 @@ it.each(["info", "warning", "error", undefined] as const)(
   },
 );
 
+it("shows a worktree switch once even when detaching interrupted its tool call", () => {
+  const call: OrchestrationV2TurnItem = {
+    ...base("switch", "2026-08-29T00:00:00.000Z", 1),
+    type: "dynamic_tool",
+    toolName: "mcp__t3-code__t3_worktree_handoff",
+    status: "interrupted",
+    input: {},
+    output: null,
+  };
+  const legacy: OrchestrationV2TurnItem = {
+    ...userMessage(),
+    messageId: MessageId.make("message:mcp:session%3Aone:worktree-continuation:uuid"),
+    createdBy: "agent",
+    creationSource: "mcp",
+    text: "Continue the task",
+  };
+  const current: OrchestrationV2TurnItem = {
+    ...base("notice", "2026-08-29T00:00:01.000Z", 2),
+    type: "notification",
+    source: { kind: "system" },
+    outcome: "updated",
+    summary: "Switched to a new worktree",
+  };
+  for (const notice of [legacy, current]) {
+    const feed = buildThreadFeed([projected(call, 0), projected(notice, 1)]);
+    expect(feed).toMatchObject([
+      {
+        type: "activity-group",
+        activities: [
+          { summary: current.summary, projectedItem: { item: { type: "notification" } } },
+        ],
+      },
+    ]);
+  }
+});
+
 it("shows a captured MCP app for a failed deferred write", () => {
   const mcpApp = {
     attachmentId: "deferred-app-html",

@@ -1,10 +1,15 @@
 import {
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
+  WORKTREE_HANDOFF_NOTICE,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { isT3McpTool } from "@t3tools/shared/t3McpToolPresentation";
+import { msg, type M } from "gt-i18n";
 
+import { isWorktreeContinuation } from "../userMessage.ts";
+import { worktreeHandoffNeedsAttention } from "../t3ToolSummary.ts";
+import type { ThreadHistoryRow } from "./threadHistoryMerge.ts";
 import type { ThreadStructureTurnItem } from "./models.ts";
 
 const WORKSPACE_PREPARATION_INPUT = "Preparing workspace";
@@ -30,9 +35,40 @@ export function turnItemIsWithdrawnReply(item: OrchestrationV2TurnItem): boolean
   );
 }
 
-/** The steps show on the next steps card. The call is no work, so it must not split the reply. */
-export function turnItemIsNextStepsOffer(item: OrchestrationV2TurnItem): boolean {
-  return item.type === "dynamic_tool" && isT3McpTool(item.toolName, "suggest_next_steps");
+/** Next steps have a card, and a worktree switch has one system notification. */
+export function presentTimelineRow(row: ThreadHistoryRow, resolve: M): ThreadHistoryRow | null {
+  const { item } = row;
+  if (item.type === "dynamic_tool") {
+    if (isT3McpTool(item.toolName, "suggest_next_steps")) return null;
+    // A successful switch can interrupt the call when it detaches the old session.
+    if (
+      isT3McpTool(item.toolName, "t3_worktree_handoff") &&
+      item.status !== "failed" &&
+      item.status !== "cancelled" &&
+      item.toolNonExecutionKind === undefined &&
+      !worktreeHandoffNeedsAttention(item.output)
+    )
+      return null;
+  }
+
+  const currentHandoff =
+    item.type === "notification" &&
+    item.source.kind === "system" &&
+    item.outcome === "updated" &&
+    item.summary === WORKTREE_HANDOFF_NOTICE;
+  const legacyHandoff =
+    item.type === "user_message" && isWorktreeContinuation(item.messageId, item);
+  if (!currentHandoff && !legacyHandoff) return row;
+  return {
+    ...row,
+    item: {
+      ...item,
+      type: "notification",
+      source: { kind: "system" },
+      outcome: "updated",
+      summary: resolve(msg("Switched to a new worktree")),
+    },
+  };
 }
 
 export function workspacePreparationRetryRunIds(
