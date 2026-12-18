@@ -105,9 +105,21 @@ export function buildSharedFolderInstructions(
   ].join("\n");
 }
 
+/** Points a provider without Claude Code's auto-memory at the notes Claude Code keeps for the project. */
+export function buildClaudeMemoryInstructions(memoryIndex: string): string {
+  return [
+    "<project_memory>",
+    `Earlier Claude Code sessions keep notes about this project. Their index is ${folderPath(memoryIndex)}: one line per note, each note a file in the same folder.`,
+    "Read the index once before your first task in this thread, then open only the notes that bear on it. " +
+      "Notes can be out of date: check a claim against the code before you rely on it. " +
+      "Leave the notes unchanged; Claude Code maintains them.",
+    "</project_memory>",
+  ].join("\n");
+}
+
 /**
- * Lists a multi-folder thread's folders and its task group's shared folder. Empty for a
- * single-folder thread outside a group, so its text is unchanged.
+ * Lists a multi-folder thread's folders, its task group's shared folder, and the project's Claude
+ * Code memory index. Empty for a single-folder thread with none of those, so its text is unchanged.
  */
 export function buildWorkspaceInstructions(
   runtimePolicy: Pick<ProviderAdapterRuntimePolicy, "cwd" | "workspace">,
@@ -120,16 +132,22 @@ export function buildWorkspaceInstructions(
       : buildSharedFolderInstructions(workspace.sharedFolder, {
           roomMember: workspace.roomMember,
         });
+  const memory =
+    workspace.claudeMemoryIndex === undefined
+      ? ""
+      : buildClaudeMemoryInstructions(workspace.claudeMemoryIndex);
+  const others = [shared, memory].filter((part) => part !== "");
   const folders =
     workspace.folders.length === 0
       ? ""
       : buildFolderList(
           runtimePolicy.cwd,
           workspace.folders,
-          // Both blocks go out as one context entry.
-          WORKSPACE_INSTRUCTIONS_MAX_BYTES - (shared === "" ? 0 : byteLength(shared) + 2),
+          // All blocks go out as one context entry.
+          WORKSPACE_INSTRUCTIONS_MAX_BYTES -
+            others.reduce((total, part) => total + byteLength(part) + 2, 0),
         );
-  return [folders, shared].filter((part) => part !== "").join("\n\n");
+  return [folders, ...others].filter((part) => part !== "").join("\n\n");
 }
 
 function buildFolderList(

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  buildClaudeMemoryInstructions,
   buildRuntimeInstructions,
   buildWorkspaceInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
@@ -127,5 +128,41 @@ describe("buildRuntimeInstructions", () => {
     assert.isTrue(both.startsWith("<workspace_folders>\n"));
     assert.isTrue(both.endsWith(`\n\n${withRoom}`));
     assert.isBelow(new TextEncoder().encode(both).length, 4000);
+  });
+
+  it("points at the project's Claude Code memory index last, within one context entry", () => {
+    const base = {
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      cwd: "/work/app",
+    } as const;
+    const index = "/Users/me/.claude/projects/-Users-me-app/memory/MEMORY.md";
+    const alone = buildWorkspaceInstructions({
+      ...base,
+      workspace: { folders: [], extraRoots: [], claudeMemoryIndex: index },
+    });
+    assert.equal(alone, buildClaudeMemoryInstructions(index));
+    assert.isTrue(alone.startsWith("<project_memory>\n"));
+    assert.include(alone, `Their index is ${index}:`);
+
+    const sharedFolder = "/state/task-groups/g1";
+    const all = buildWorkspaceInstructions({
+      ...base,
+      workspace: {
+        folders: Array.from({ length: 128 }, (_, i) => ({
+          name: `service-${i}`,
+          path: `/work/services/${"é".repeat(40)}/service-${i}`,
+          isGitRepository: true,
+        })),
+        extraRoots: [sharedFolder],
+        sharedFolder,
+        roomMember: true,
+        claudeMemoryIndex: index,
+      },
+    });
+    assert.isTrue(all.startsWith("<workspace_folders>\n"));
+    assert.include(all, "</workspace_folders>\n\n<task_group_folder>\n");
+    assert.isTrue(all.endsWith(`</task_group_folder>\n\n${alone}`));
+    assert.isBelow(new TextEncoder().encode(all).length, 4000);
   });
 });

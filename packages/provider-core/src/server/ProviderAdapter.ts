@@ -64,6 +64,8 @@ export const ProviderAdapterRuntimeWorkspace = Schema.Struct({
   sharedFolder: Schema.optional(Schema.String),
   /** True while the thread is a member of its task group's open room (`room_*` tools are offered). */
   roomMember: Schema.optional(Schema.Boolean),
+  /** The project's Claude Code memory index, for providers that do not load it themselves. */
+  claudeMemoryIndex: Schema.optional(Schema.String),
 });
 export type ProviderAdapterRuntimeWorkspace = typeof ProviderAdapterRuntimeWorkspace.Type;
 

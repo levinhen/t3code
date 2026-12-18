@@ -416,6 +416,8 @@ export const McpToolUseCase = Schema.Struct({
     room: Schema.optional(RoomCaseSetup),
     /** The thread is in a task group: T3 grants and names this folder, which the group shares. */
     sharedFolder: Schema.optional(Schema.String),
+    /** T3 points the thread at this Claude Code memory index. Codex only: Claude Code loads its own. */
+    claudeMemoryIndex: Schema.optional(Schema.String),
     /** The sub's `role` for a delegated child. T3 builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
     context: Schema.optional(Schema.String),
@@ -693,12 +695,17 @@ const visibleT3Tools = (options: {
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   );
 
-/** What T3's runtime policy gives a task group's thread with no other folders. */
-const sharedWorkspace = (sharedFolder: string, roomMember?: boolean) => ({
+/** What T3's runtime policy gives a thread with no other folders: a task group's, a memory index. */
+const sharedWorkspace = (
+  sharedFolder: string | undefined,
+  roomMember?: boolean,
+  claudeMemoryIndex?: string,
+) => ({
   folders: [],
-  extraRoots: [sharedFolder],
-  sharedFolder,
+  extraRoots: sharedFolder === undefined ? [] : [sharedFolder],
+  ...(sharedFolder === undefined ? {} : { sharedFolder }),
   ...(roomMember === true ? { roomMember: true } : {}),
+  ...(claudeMemoryIndex === undefined ? {} : { claudeMemoryIndex }),
 });
 
 /**
@@ -954,6 +961,7 @@ const buildCodexBase = (
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: Contracts.AgentFeedbackMode;
     readonly sharedFolder?: string;
+    readonly claudeMemoryIndex?: string;
     readonly arm?: Arm;
   },
 ): Base => {
@@ -1006,12 +1014,13 @@ const buildCodexBase = (
     ),
   );
   // Codex sends the workspace text as its own context entry, as CodexAdapterV2 does.
-  if (options.sharedFolder !== undefined) {
+  if (options.sharedFolder !== undefined || options.claudeMemoryIndex !== undefined) {
     const workspace = buildWorkspaceInstructions({
       cwd: null,
       workspace: sharedWorkspace(
         options.sharedFolder,
         options.room === true && options.subagent !== true,
+        options.claudeMemoryIndex,
       ),
     });
     input.push(message(`<t3_code_workspace>${workspace}</t3_code_workspace>`));
@@ -3835,6 +3844,7 @@ const main = Effect.gen(function* () {
     agentFeedback: Contracts.AgentFeedbackMode = "off",
     room = false,
     sharedFolder?: string,
+    claudeMemoryIndex?: string,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
       ? decodeCodexCapture(template).pipe(
@@ -3850,6 +3860,7 @@ const main = Effect.gen(function* () {
               browserAccess,
               agentFeedback,
               ...(sharedFolder === undefined ? {} : { sharedFolder }),
+              ...(claudeMemoryIndex === undefined ? {} : { claudeMemoryIndex }),
               arm: flags.arm,
             }),
           ),
@@ -3878,20 +3889,15 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? "off"}:${setup.room !== undefined}:${setup.sharedFolder ?? ""}`;
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? "off"}:${setup.room !== undefined}:${setup.claudeMemoryIndex ?? ""}:${setup.sharedFolder ?? ""}`;
   const base = yield* buildFor("top", true, true, true);
-  const bases = new Map<string, Base>([["top:true:true:true:off:false:", base]]);
+  const bases = new Map<string, Base>([["top:true:true:true:off:false::", base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role, device, browser, forge, feedback, room, ...folder] = key.split(":") as [
-      McpToolUseCase["setup"]["role"],
-      string,
-      string,
-      string,
-      string,
-      string,
-    ];
+    const [role, device, browser, forge, feedback, room, memoryIndex, ...folder] = key.split(
+      ":",
+    ) as [McpToolUseCase["setup"]["role"], string, string, string, string, string, string];
     const sharedFolder = folder.join(":") || undefined;
     bases.set(
       key,
@@ -3903,6 +3909,7 @@ const main = Effect.gen(function* () {
         feedback as Contracts.AgentFeedbackMode,
         room === "true",
         sharedFolder,
+        memoryIndex || undefined,
       ),
     );
   }

@@ -14,8 +14,10 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
@@ -27,6 +29,7 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
+import * as ClaudeMemoryIndex from "./ClaudeMemoryIndex.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TaskGroupFolders from "./TaskGroupFolders.ts";
@@ -77,12 +80,14 @@ function makeThread(input: {
 
 const grokInstanceId = ProviderInstanceId.make("grok");
 const antigravityInstanceId = ProviderInstanceId.make("antigravity");
+const claudeInstanceId = ProviderInstanceId.make("claude");
 const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArray<RuntimeMode>>([
   [grokInstanceId, ["approval-required", "auto", "full-access"]],
   [antigravityInstanceId, ["approval-required", "auto-accept-edits", "full-access"]],
 ]);
 const providerInstanceFor = (instanceId: ProviderInstanceId) =>
   ({
+    driverKind: instanceId === claudeInstanceId ? "claudeAgent" : instanceId,
     snapshot: {
       getSnapshot: Effect.succeed({
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
@@ -171,9 +176,17 @@ const layerWithPolicy = (
   options?: {
     readonly workspaceFolders?: Layer.Layer<WorkspaceFolders.WorkspaceFolders>;
     readonly trackedFolders?: ReadonlyArray<{ readonly name: string; readonly path: string }>;
+    /** The home Claude Code's memory is read from; the default has none. */
+    readonly home?: string;
   },
 ) =>
   RuntimePolicy.layerFromProjectStore.pipe(
+    Layer.provide(
+      ClaudeMemoryIndex.layer.pipe(
+        Layer.provide(NodeServices.layer),
+        Layer.provide(Layer.succeed(HostProcess.HomeDirectory, options?.home ?? "/no-claude-home")),
+      ),
+    ),
     Layer.provide(ServerSettings.layerTest({}, policy)),
     Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest()),
     Layer.provide(layerTaskGroupFolders),
@@ -232,6 +245,36 @@ it.effect("resolves the checkpoint root without walking the workspace until turn
     assert.deepEqual(turn.workspace, trackedWorkspace);
   }).pipe(Effect.provide(layerWithPolicy(undefined, { workspaceFolders })));
 });
+
+it.effect("points other providers at the project's Claude Code memory, from worktrees too", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped({ prefix: "runtime-policy-home-" });
+    const memory = `${home}/.claude/projects/-project-root/memory`;
+    const resolveFor = (instanceId: ProviderInstanceId, worktreePath: string | null) =>
+      Effect.gen(function* () {
+        const policy = yield* RuntimePolicy.RuntimePolicyV2;
+        const thread = makeThread({ now: yield* DateTime.now, worktreePath });
+        return (yield* policy.resolve({ thread, modelSelection: { instanceId, model: "m" } }))
+          .workspace;
+      }).pipe(Effect.provide(layerWithPolicy(undefined, { home })));
+
+    assert.isUndefined(yield* resolveFor(providerInstanceId, "/work"));
+    yield* fs.makeDirectory(memory, { recursive: true });
+    yield* fs.writeFileString(`${memory}/MEMORY.md`, "- [Deploys](deploys.md) — use the script\n");
+
+    assert.deepEqual(yield* resolveFor(providerInstanceId, "/work"), {
+      folders: [],
+      extraRoots: [],
+      claudeMemoryIndex: `${memory}/MEMORY.md`,
+    });
+    assert.equal(
+      (yield* resolveFor(antigravityInstanceId, null))?.claudeMemoryIndex,
+      `${memory}/MEMORY.md`,
+    );
+    assert.isUndefined(yield* resolveFor(claudeInstanceId, "/work"));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
 
 it.layer(layerTest)("RuntimePolicyV2", (it) => {
   it.effect("runs a mode the provider does not offer in Supervised", () =>

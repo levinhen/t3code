@@ -38,6 +38,7 @@ import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
+import * as ClaudeMemoryIndex from "./ClaudeMemoryIndex.ts";
 import * as CommandPolicy from "./CommandPolicy.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
@@ -123,7 +124,13 @@ const layerModelContextProvided = ThreadChannelContext.layer.pipe(
 );
 
 const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
-  Layer.provide(Layer.merge(layerWorkspaceFoldersProvided, layerTaskGroupFoldersProvided)),
+  Layer.provide(
+    Layer.mergeAll(
+      layerWorkspaceFoldersProvided,
+      layerTaskGroupFoldersProvided,
+      ClaudeMemoryIndex.layer,
+    ),
+  ),
   Layer.provide(ProjectStore.layer),
 );
 

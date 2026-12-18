@@ -18,6 +18,7 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
+import * as ClaudeMemoryIndex from "./ClaudeMemoryIndex.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TaskGroupFolders from "./TaskGroupFolders.ts";
 
@@ -133,6 +134,7 @@ export const layerEnforcingCeiling: Layer.Layer<
 export const layerFromProjectStore: Layer.Layer<
   RuntimePolicyV2,
   never,
+  | ClaudeMemoryIndex.ClaudeMemoryIndex
   | ProjectStore.ProjectStoreV2
   | ProviderInstanceRegistry.ProviderInstanceRegistry
   | ServerSettings.ServerSettingsService
@@ -144,6 +146,7 @@ export const layerFromProjectStore: Layer.Layer<
     const projects = yield* ProjectStore.ProjectStoreV2;
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
     const taskGroupFolders = yield* TaskGroupFolders.TaskGroupFolders;
+    const claudeMemoryIndex = yield* ClaudeMemoryIndex.ClaudeMemoryIndex;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
@@ -203,10 +206,11 @@ export const layerFromProjectStore: Layer.Layer<
             ),
           );
         const sharedFolder = yield* taskGroupFolders.forThread(input.thread);
+        const memoryIndex = yield* claudeMemoryIndex.forThread(input.thread, instance?.driverKind);
         const folders = workspace?.folders ?? [];
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
-          ...(folders.length === 0 && sharedFolder === null
+          ...(folders.length === 0 && sharedFolder === null && memoryIndex === undefined
             ? {}
             : {
                 workspace: {
@@ -220,6 +224,7 @@ export const layerFromProjectStore: Layer.Layer<
                         sharedFolder: sharedFolder.path,
                         ...(sharedFolder.roomMember === true ? { roomMember: true } : {}),
                       }),
+                  ...(memoryIndex === undefined ? {} : { claudeMemoryIndex: memoryIndex }),
                 },
               }),
         });
