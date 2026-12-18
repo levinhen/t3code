@@ -39,7 +39,7 @@ workflow(
 );
 `;
 
-it("edits a workflow's options in a dialog from its card and saves them into its file", async () => {
+it("edits a workflow's options in a form under its card and saves them into its file", async () => {
   await page.viewport(1400, 900);
   using _environment = installFakeEnvironment([], { settings: { workflowsEnabled: true } });
   using _runs = answerRpc(WS_METHODS.workflowsSubscribe, () =>
@@ -72,24 +72,26 @@ it("edits a workflow's options in a dialog from its card and saves them into its
   await router.load();
   await using screen = await render(<AppRoot router={router} />, { router: false });
 
-  await screen.getByRole("button", { name: "Edit", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect.element(dialog.getByText("Edit release")).toBeVisible();
-  const concurrency = dialog.getByRole("group", { name: "Concurrency" }).getByRole("spinbutton");
+  const edit = screen.getByRole("button", { name: "Edit", exact: true });
+  await edit.click();
+  const form = page.getByRole("region", { name: "Edit release" });
+  await expect.element(edit).toHaveAttribute("aria-expanded", "true");
+  const concurrency = form.getByRole("group", { name: "Concurrency" }).getByRole("spinbutton");
   await concurrency.fill("3");
 
-  // Closing over an unsaved change asks first, and saying no keeps the draft.
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  // Folding the card over an unsaved change asks first, and saying no keeps the draft.
+  await edit.click();
   const confirm = page.getByRole("alertdialog");
   await expect.element(confirm.getByText(/Leave without saving\?/)).toBeVisible();
   await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect.element(confirm).not.toBeInTheDocument();
   await expect.element(concurrency).toHaveValue(3);
 
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.element(form).not.toBeInTheDocument();
   expect(saves).toEqual([
     { name: "release.ts", source: RELEASE_FILE.replace("concurrency: 1", "concurrency: 3") },
   ]);
   expect(router.state.location.search).not.toHaveProperty("edit");
+  await expect.element(edit).toHaveAttribute("aria-expanded", "false");
 });

@@ -7,7 +7,12 @@ import {
   type WorkflowCatalogEntry,
   type WorkflowTrigger,
 } from "@t3tools/client-runtime/workflow-catalog";
-import type { EnvironmentId, WorkflowHook, WorkflowSummary } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  WorkflowDefinitionFile,
+  WorkflowHook,
+  WorkflowSummary,
+} from "@t3tools/contracts";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { workflowNameInScope } from "@t3tools/shared/workflowScope";
 import { Link } from "@tanstack/react-router";
@@ -26,7 +31,7 @@ import {
   WebhookIcon,
   WorkflowIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useEnvironmentHttpBaseUrl } from "../../state/environments";
@@ -51,13 +56,18 @@ import { RelativeLabel, WorkflowChip, WorkflowStateWord } from "./WorkflowRunFee
 import { WorkflowsEmpty } from "./WorkflowRunsView";
 import { WorkflowStartDialog } from "./WorkflowStartDialog";
 
+// The form brings a TypeScript parser with it.
+const WorkflowEditPanel = lazy(() => import("./WorkflowEditPanel"));
+
 /** Every workflow the environment has registered: what starts it, how it last went, and Run. */
 export function WorkflowCatalog({
   environmentId,
   onStarted,
   onOpenRuns,
   onOpenFile,
+  editing,
   onEdit,
+  onShowCode,
   onTemplate,
 }: {
   readonly environmentId: EnvironmentId;
@@ -65,8 +75,11 @@ export function WorkflowCatalog({
   readonly onOpenRuns: (workflow: string, tab: WorkflowListTab) => void;
   /** A definitions file in the editor, or the list of them. */
   readonly onOpenFile: (file: string | null) => void;
-  /** One workflow's options, in a form over the file that defines it. */
-  readonly onEdit: (workflow: string) => void;
+  /** The workflow whose options are open in a form under its card. */
+  readonly editing: string | null;
+  readonly onEdit: (workflow: string | null) => void;
+  /** A definitions file in the editor at `line`, from the form. */
+  readonly onShowCode: (file: string, line?: number) => void;
   readonly onTemplate: () => void;
 }) {
   const gt = useGT();
@@ -92,10 +105,11 @@ export function WorkflowCatalog({
   );
   const [starting, setStarting] = useState<WorkflowSummary | null>(null);
   // Which file defines each workflow, read from the files: the engine only knows names.
-  const fileOf = new Map<string, string>();
+  const fileOf = new Map<string, WorkflowDefinitionFile>();
   for (const file of definition.data?.files ?? []) {
-    for (const defined of file.workflows) fileOf.set(defined.replace(/@\d+$/, ""), file.name);
+    for (const defined of file.workflows) fileOf.set(defined.replace(/@\d+$/, ""), file);
   }
+  const revision = definition.data?.revision ?? 0;
 
   if (live.error) {
     return <WorkflowsEmpty title={gt`Could not load workflows`} description={live.error} />;
@@ -169,23 +183,41 @@ export function WorkflowCatalog({
                   </h3>
                 )}
                 <ul className="flex flex-col gap-2">
-                  {group.entries.map((entry) => (
-                    <WorkflowCard
-                      key={entry.summary.name}
-                      entry={entry}
-                      file={fileOf.get(entry.summary.name) ?? null}
-                      hooks={(hooks.data?.hooks ?? []).filter(
-                        (hook) => hook.workflow === entry.summary.name,
-                      )}
-                      httpBaseUrl={httpBaseUrl}
-                      canStart={canStart}
-                      canEdit={canWrite}
-                      onStart={() => setStarting(entry.summary)}
-                      onEdit={() => onEdit(entry.summary.name)}
-                      onOpenRuns={(tab) => onOpenRuns(entry.summary.name, tab)}
-                      onOpenFile={onOpenFile}
-                    />
-                  ))}
+                  {group.entries.map((entry) => {
+                    const { name } = entry.summary;
+                    const defining = fileOf.get(name) ?? null;
+                    const open = canWrite && defining !== null && editing === name;
+                    return (
+                      <WorkflowCard
+                        key={name}
+                        entry={entry}
+                        file={defining?.name ?? null}
+                        hooks={(hooks.data?.hooks ?? []).filter((hook) => hook.workflow === name)}
+                        httpBaseUrl={httpBaseUrl}
+                        canStart={canStart}
+                        canEdit={canWrite}
+                        editing={open}
+                        onStart={() => setStarting(entry.summary)}
+                        onEdit={() => onEdit(open ? null : name)}
+                        onOpenRuns={(tab) => onOpenRuns(name, tab)}
+                        onOpenFile={onOpenFile}
+                      >
+                        {!open || defining === null ? null : (
+                          <Suspense fallback={null}>
+                            <WorkflowEditPanel
+                              key={defining.name}
+                              environmentId={environmentId}
+                              workflow={name}
+                              file={defining}
+                              revision={revision}
+                              onClose={() => onEdit(null)}
+                              onShowCode={onShowCode}
+                            />
+                          </Suspense>
+                        )}
+                      </WorkflowCard>
+                    );
+                  })}
                 </ul>
               </section>
             ))}
@@ -214,10 +246,12 @@ function WorkflowCard({
   httpBaseUrl,
   canStart,
   canEdit,
+  editing,
   onStart,
   onEdit,
   onOpenRuns,
   onOpenFile,
+  children,
 }: {
   readonly entry: WorkflowCatalogEntry;
   readonly file: string | null;
@@ -225,10 +259,14 @@ function WorkflowCard({
   readonly httpBaseUrl: string | null;
   readonly canStart: boolean;
   readonly canEdit: boolean;
+  /** Its options are open in a form under it. */
+  readonly editing: boolean;
   readonly onStart: () => void;
   readonly onEdit: () => void;
   readonly onOpenRuns: (tab: WorkflowListTab) => void;
   readonly onOpenFile: (file: string) => void;
+  /** The form, while it is open. */
+  readonly children: ReactNode;
 }) {
   const gt = useGT();
   const { summary, needsYou, active, runs, lastRun } = entry;
@@ -268,6 +306,8 @@ function WorkflowCard({
             size="xs"
             variant="outline"
             aria-label={gt({ context: "verb, change a workflow's options" })`Edit`}
+            aria-expanded={editing}
+            data-pressed={editing ? "" : undefined}
             onClick={onEdit}
           >
             <PencilIcon />
@@ -345,6 +385,7 @@ function WorkflowCard({
       {hooks.map((hook) => (
         <HookAddress key={hook.name} hook={hook} httpBaseUrl={httpBaseUrl} />
       ))}
+      {children}
     </li>
   );
 }
