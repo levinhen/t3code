@@ -43,6 +43,21 @@ export default workflow("release", { version: 2, payload: Schema.Struct({}) },
     });
   });
 
+  it("draws a shared action as the question it asks", () => {
+    const [read] = machine(`
+export default workflow("open", { version: 1, payload: Schema.Struct({}) }, Effect.fn(function* () {
+  return yield* T3.sharedAction("open-mr", { label: "Open the MR", operation: "remote.action", arguments: {}, reason: "why" });
+}));`);
+    expect(read?.body[0]).toEqual({
+      type: "state",
+      kind: "ask",
+      name: "open-mr",
+      match: "open-mr",
+      label: "Open the MR",
+      line: 3,
+    });
+  });
+
   it("draws a polling loop as one loop, its templated names matching every round", () => {
     const [read] = machine(`
 const POLLS = 72;

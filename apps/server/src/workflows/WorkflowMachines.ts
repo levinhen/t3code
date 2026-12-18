@@ -18,6 +18,8 @@ const STATE_KINDS: Readonly<Record<string, WorkflowMachineStateKind>> = {
   step: "step",
   agent: "agent",
   ask: "ask",
+  // Its question carries its name; the steps around it are its own.
+  sharedAction: "ask",
   sleep: "sleep",
   wait: "wait",
   invoke: "invoke",
@@ -27,11 +29,12 @@ const OPTIONS_AT: Readonly<Record<string, number>> = {
   step: 1,
   agent: 1,
   ask: 1,
+  sharedAction: 1,
   sleep: 2,
   wait: 1,
   invoke: 3,
 };
-type Api = WorkflowMachineStateKind | "workflow" | "stop" | "skip" | "within";
+type Api = WorkflowMachineStateKind | "sharedAction" | "workflow" | "stop" | "skip" | "within";
 const API_NAMES: ReadonlyArray<string> = [
   ...Object.keys(STATE_KINDS),
   "workflow",
@@ -361,7 +364,7 @@ export function workflowMachines(file: string, source: string): ReadonlyArray<Wo
       return [
         {
           type: "state",
-          kind: kind as WorkflowMachineStateKind,
+          kind: STATE_KINDS[kind]!,
           ...named(node.arguments[0]),
           ...labelled(label),
           line: lineOf(node),

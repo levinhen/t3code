@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { invokeBridge } from "./handlers.ts";
+import { invokeBridge } from "./bridge.ts";
 
 describe("host-owned shared tool bridge", () => {
   const homes: Array<string> = [];

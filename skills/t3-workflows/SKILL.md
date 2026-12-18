@@ -60,7 +60,7 @@ property of `T3`: take what you use at the top of the file, as the quick start d
 (`const { workflow, step, daily } = T3;`), or write `T3.step(…)` in full. A bare `daily(…)` or
 `step(…)` without that line is a `ReferenceError`.
 
-- **Definitions & body**: `workflow`, `step`, `agent`, `ask`, `wait`, `sleep`, `title`, `stop`, `skip`, `invoke`, `within`
+- **Definitions & body**: `workflow`, `step`, `agent`, `ask`, `wait`, `sleep`, `title`, `stop`, `skip`, `invoke`, `within`, `sharedAction`
 - **Inside `step` / `onEnd` only**: `store`, `signal`, `signalAll`, `start`, `runs`, `cancel`
 - **Trackers & hosts**: `issues`, `pullRequests` (triggers, step calls, and `pullRequests.wait` in the body)
 - **Triggers**: `every`, `daily`, `webhook`
@@ -152,6 +152,26 @@ Call these directly in the workflow body with `yield*`. Every named primitive st
 - **Concurrency:** Run steps or agents in parallel with `Effect.all([agent("a", …), agent("b", …)], { concurrency: 2 })`.
 - **Strict options:** Every call refuses an option it does not take, naming the ones it does, since workflow files are not type-checked. So does `every` under a minute and a `daily` time it cannot read.
 - **Labels:** `step`, `step.try`, `agent`, `agent.try`, `ask`, `wait` and `invoke` take `label: "…"` among their options, and `sleep` as a third argument (`sleep(name, duration, { label })`): a few words the Workflows page's diagram shows the state as instead of its step name. An `if`, `else if` or loop has no options, so it takes an `@label` comment right before it instead: `// @label Merged` above an `if` or a loop, `else if (/* @label Closed */ cond)`; it names the way taken when the condition holds. An `if` holding only another `if` shows as one way (`a && b`), labelled with whichever of the two has a label, or both joined by `·`, so usually label just one. The run never reads either, so adding or changing one needs no version bump.
+
+## Host shared-tool writes (`sharedAction`)
+
+On a host with the local shared-tool bridge, `sharedAction(name, { operation, arguments, reason, project?, timeout?, label? })` runs one of the operations `t3_shared_action` offers (such as `cd.release` or `remote.action`) without an agent. It always asks a person first: the question `name` shows the exact request (the bridge's own preview for `remote.action`, the arguments with credential-like fields hidden otherwise), and only **Approve** given in the T3 app sends it. An answer sent through the CLI or by an agent does not authorize a write. The approval binds the operation, arguments, reason and project: if any of them differ when the run goes on (an edited file, a restart), nothing is sent.
+
+```ts
+const opened =
+  yield *
+  sharedAction("open-mr", {
+    operation: "remote.action",
+    arguments: { server: "<write server>", tool: "<create tool>", params: { title: notes } },
+    reason: `Open the MR for ${payload.branch}`,
+    timeout: "1 day",
+  });
+if (opened.outcome !== "done") return yield * stop(`MR not opened: ${opened.outcome}`);
+```
+
+- `project` is a project id or folder; by default the project whose workflows folder the file is in. The host's registry must open shared tools to it, and its scopes decide which operations it may use, as for threads.
+- It returns `{ outcome }` and never pauses the run: `done` or `failed` with the bridge's `output` and `exitCode`; `not_approved` (rejected, timed out, withdrawn, or not answered in the app) and `refused` (project not opened, preview refused, arguments changed) with a `detail`, having sent nothing; or `unconfirmed` when T3 did not see how a started write ended (server restart, bridge timeout or crash). A write is sent at most once: nothing retries it, `unconfirmed` included, so check the target with a read-only operation before trying again under a new name.
+- It also takes the names `name:prepare` and `name:send`.
 
 ## Agents (`agent` and `agent.try`)
 
@@ -362,7 +382,7 @@ Start any workflow manually with `t3 workflow start <name> --input '<json>' --ke
 ## Rules you must not break
 
 1. **The body is replayed from the top.** After every wait or restart, the body runs again and completed primitives return their stored values. Put all side effects, I/O, clock reads, randomness, and `store`/API reads inside `step` or `agent`. Code between calls must be deterministic given `payload` and earlier results.
-2. **Names are journal keys.** Every named primitive (`step`, `agent`, `ask`, `wait`, `sleep`, `invoke`, `pullRequests.wait`) must have a unique name within the run, across all kinds. Loops need distinct names (``step(`check-${i}`, …)``). Never name a body step `"onEnd"` (reserved for cleanup). `invoke("x", …)` also takes `x/start`, `title(…)` takes `title/0`, `title/1`, …, `tags(…)` takes `tags/0`, `tags/1`, …, and `subject(…)` takes `subject/0`, `subject/1`, ….
+2. **Names are journal keys.** Every named primitive (`step`, `agent`, `ask`, `wait`, `sleep`, `invoke`, `pullRequests.wait`) must have a unique name within the run, across all kinds. Loops need distinct names (``step(`check-${i}`, …)``). Never name a body step `"onEnd"` (reserved for cleanup). `invoke("x", …)` also takes `x/start`, `title(…)` takes `title/0`, `title/1`, …, `tags(…)` takes `tags/0`, `tags/1`, …, and `subject(…)` takes `subject/0`, `subject/1`, …; `sharedAction("x", …)` also takes `x:prepare` and `x:send`.
 3. **Bump `version` when changing a live workflow.** Do not reorder, rename, or change the stored schema of steps in a version that still has unfinished runs. Register the updated body under a higher `version` and keep the old version in the file until its runs finish. Runs started by the CLI, a trigger or a webhook use the highest version; `start` and `invoke` run the version of the definition you pass them, so point callers at the new definition when you bump. Keys still deduplicate across versions.
 4. **Never import `effect`, and take every `T3` name you use.** The globals are `T3`, `Effect`, `Schema`, `Option`, `Duration` and `Schedule`; `step`, `daily`, `WebhookRequest` and the rest come from `const { … } = T3;` at the top of the file, and one left out of that line is a `ReferenceError`. Shared helpers go in a dot-folder such as `.lib/` (dotfiles and dot-folders are ignored by the loader; any other subfolder is a project's folder, see below), and changing an imported helper requires a server restart.
 5. **Payloads and step results must fit their `Schema`.** Everything journaled is serialized as JSON; a value that fails encoding fails the step.

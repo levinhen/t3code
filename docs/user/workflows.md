@@ -80,6 +80,12 @@ t3 workflow store set <key> '<json>'
 - **Rich choices & links**: Pass `links: [{ label, url }]` and choice objects `{ value, description, requireReason }` to require an explanation before answering. Answers record `answeredAt` and `answeredBy`.
 - **Subjects**: Call `subject(issueOrPrOrThreadOrUrl)` (or pass `{ subject }` to `start(...)`) to display and link the target item in run lists, issue/PR views, and `t3 workflow list --subject <url>`. An issue or pull request view, and `--subject`, also show the runs that opened or touched that item, not only the run it is the subject of.
 
+## Writes through local shared tools
+
+On a host with the local shared-tool bridge, `T3.sharedAction` lets a workflow run a shared-tool write itself, such as opening a merge request, instead of handing it to an agent. Each call waits for your approval under **Needs you**, showing the request it will send. Only an approval given in the app sends it, once, with exactly the arguments shown: an answer from the CLI or an agent is not enough, and a request that changed after you approved it is not sent. The project must be one the bridge is open to, with the same operation scopes as in threads.
+
+If T3 cannot tell whether a write it started went through (for example, the server restarted or the bridge timed out), the run reports it as unconfirmed and never sends it again. Check the target before starting another attempt.
+
 ## Concurrency limits
 
 - **Whole-workflow cap**: Set `concurrency: 4` in workflow options.

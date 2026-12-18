@@ -38,6 +38,7 @@ import { watchDirectoryPath } from "../watchDirectoryReplacements.ts";
 import { engineTag, text, type WorkflowDefinition } from "./workflow.ts";
 import type * as WorkflowEngine from "./WorkflowEngine.ts";
 import * as WorkflowAgentThreads from "./WorkflowAgentThreads.ts";
+import * as WorkflowSharedTools from "./WorkflowSharedTools.ts";
 import * as WorkflowForge from "./WorkflowForge.ts";
 import { cachedWorkflowMachines } from "./WorkflowMachines.ts";
 import * as Workflows from "./Workflows.ts";
@@ -1128,7 +1129,11 @@ export const layer = Layer.effectContext(
           (engine) => (definitions) =>
             engine
               .layer(definitions)
-              .pipe(Layer.provide(WorkflowAgentThreads.layer), Layer.provide(forge)),
+              .pipe(
+                Layer.provide(WorkflowAgentThreads.layer),
+                Layer.provide(WorkflowSharedTools.layer),
+                Layer.provide(forge),
+              ),
         ),
         where,
         sql`SELECT 1 FROM workflow_runs LIMIT 1`.pipe(
