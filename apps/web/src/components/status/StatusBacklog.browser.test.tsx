@@ -15,7 +15,7 @@ import "~/index.css";
 
 import { render } from "../../../test/render";
 import { toastManager } from "../ui/toast";
-import { StatusBacklogColumn } from "./StatusBacklog";
+import { StatusBacklogSection } from "./StatusBacklog";
 
 const state = vi.hoisted(() => ({
   newThread: vi.fn(async (): Promise<unknown> => ({})),
@@ -65,13 +65,15 @@ const item: BacklogItem = {
   createdAt: "2026-12-17T10:00:00.000Z",
 };
 
+const unfold = () => page.getByRole("button", { name: /^To start/ }).click();
+
 function Column(props: {
   readonly items?: ReadonlyArray<BacklogItem>;
   readonly addRequest?: string | null;
   readonly onAddRequestDone?: () => void;
 }) {
   return (
-    <StatusBacklogColumn
+    <StatusBacklogSection
       items={(props.items ?? []).map((each) => ({ environmentId, item: each }))}
       projects={[web, server]}
       defaultProjectKey={scopedProjectKey(scopeProjectRef(environmentId, web.id))}
@@ -86,6 +88,10 @@ it("adds an item under the default project from the + form, and Escape closes it
   state.add.mockClear();
   await using _screen = await render(<Column />);
 
+  await expect
+    .element(page.getByText("Nothing saved for later. Agents add here when you ask them to."))
+    .not.toBeInTheDocument();
+  await unfold();
   await expect
     .element(page.getByText("Nothing saved for later. Agents add here when you ask them to."))
     .toBeVisible();
@@ -139,6 +145,7 @@ it("starts an item in a new thread of its task group and takes it off the list",
   state.remove.mockClear();
   state.removed = item;
   await using _screen = await render(<Column items={[item]} />);
+  await unfold();
 
   await page.getByRole("button", { name: "Start in a new thread", exact: true }).click();
   await vi.waitFor(() => expect(state.remove).toHaveBeenCalledOnce());
@@ -155,6 +162,7 @@ it("removes an item with an Undo that saves it again", async () => {
   state.removed = item;
   const addToast = vi.spyOn(toastManager, "add");
   await using _screen = await render(<Column items={[item]} />);
+  await unfold();
 
   await page.getByRole("button", { name: "Remove from To start" }).click();
   await vi.waitFor(() => expect(addToast).toHaveBeenCalledOnce());
@@ -182,6 +190,7 @@ it("keeps an item whose project is gone removable but not startable", async () =
   await using _screen = await render(
     <Column items={[{ ...item, projectId: ProjectId.make("project-gone") }]} />,
   );
+  await unfold();
 
   await expect.element(page.getByText("Project not found")).toBeVisible();
   await expect

@@ -40,6 +40,7 @@ function header(title: string, lastUsageTurn: UsageTurn | null = null) {
         onOpenThread={() => {}}
         rightPanelOpen={false}
         onNewThreadInProject={() => {}}
+        showNextNeedsYou={false}
       />
       <div tabIndex={0}>Outside rename</div>
     </>

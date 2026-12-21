@@ -17018,6 +17018,27 @@
   "21827046383a713a": "Could not start",
   "bd3eb121e41826a9": "下書きを読み込めませんでした。",
   "40f3538d17142585": "T3 Code, Status",
+  "dcb47916fc66aaf5": "Nothing waiting on you",
+  "7c800a835f281fe0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread waiting on you"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads waiting on you"
+        ]
+      }
+    ]
+  ],
   "3ed80ac3f4ac6ccc": "Nothing saved for later. Agents add here when you ask them to.",
   "6fae1d766af8e4fd": "Nothing here",
   "7df416fb397adae1": [

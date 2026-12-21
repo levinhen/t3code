@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { minuteTick } from "@t3tools/client-runtime/clock";
-import { buildStatusBoard, statusNeedsYouCount } from "@t3tools/client-runtime/state/status-board";
+import {
+  buildStatusBoard,
+  nextNeedsYouOrder,
+  statusNeedsYouCount,
+} from "@t3tools/client-runtime/state/status-board";
 import { threadListLayoutTime } from "@t3tools/client-runtime/state/thread-list";
 import { Atom } from "effect/reactivity";
 
@@ -36,6 +40,13 @@ export const statusBoardAtom = Atom.make((get) =>
 export const statusNeedsYouCountAtom = Atom.make((get) =>
   statusNeedsYouCount(get(statusBoardAtom)),
 ).pipe(Atom.withLabel("web-status-board:needs-you-count"));
+
+/** How many threads besides the open one "next needs you" would visit. */
+export const nextNeedsYouOthersCountAtom = Atom.family((currentKey: string | null) =>
+  Atom.make(
+    (get) => nextNeedsYouOrder(get(statusBoardAtom)).filter((key) => key !== currentKey).length,
+  ).pipe(Atom.withLabel("web-status-board:next-needs-you-others")),
+);
 
 export function useStatusBoard() {
   return useAtomValue(statusBoardAtom);

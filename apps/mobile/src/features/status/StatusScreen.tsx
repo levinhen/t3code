@@ -76,17 +76,20 @@ import {
 } from "../threads/thread-provider-instance";
 import { resolveThreadListRowStatus, threadHasUnseenCompletion } from "../threads/threadList";
 
-/** The board's columns, with the To start list before the long tail of threads ready to settle. */
+/** The board's columns in the order they need the user, then the folded ones. */
 type StatusSection = StatusColumn | "backlog";
 
 const SECTIONS: ReadonlyArray<StatusSection> = [
   "attention",
-  "working",
   "done",
   "continue",
-  "backlog",
+  "working",
   "idle",
+  "backlog",
 ];
+
+/** Sections that start folded, so what needs the user comes first. */
+const FOLDED_SECTIONS: ReadonlySet<StatusSection> = new Set(["idle", "backlog"]);
 
 const COLUMN_TITLES: Readonly<Record<StatusSection, string | Msg>> = {
   attention: msg({ context: "status board column: threads waiting on the user" })`Needs you`,
@@ -115,10 +118,18 @@ const RECENT_PROJECT_CHOICES = 8;
 
 type StatusItem =
   | {
+      readonly kind: "summary";
+      readonly key: string;
+      readonly waiting: number;
+      readonly breakdown: string;
+    }
+  | {
       readonly kind: "header";
       readonly key: string;
       readonly column: StatusSection;
       readonly count: number;
+      /** Set for a section that folds: whether it is folded now. */
+      readonly folded: boolean | null;
     }
   | { readonly kind: "empty"; readonly key: string; readonly column: StatusSection }
   | { readonly kind: "backlog"; readonly key: string; readonly entry: EnvironmentBacklogItem }
@@ -240,6 +251,7 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
   // Open groups, each with the parent whose finished subs it loads. That is fixed when it opens:
   // following the unloaded count would drop the family as soon as it loads, and load it again.
   const [expanded, setExpanded] = useState<ReadonlyMap<string, string | null>>(() => new Map());
+  const [unfolded, setUnfolded] = useState<ReadonlySet<StatusSection>>(() => new Set());
 
   const sidebar = props.sidebar === true || (primaryColumn !== null && paneRole === "sidebar");
   if (layout.usesSplitView && !primaryColumn && !props.sidebar) {
@@ -271,10 +283,34 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
   const projectTitles = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project.title] as const),
   );
-  const items: StatusItem[] = [];
+  const countOf = (column: StatusColumn) =>
+    board[column].reduce((total, card) => total + statusCardCount(card), 0);
+  // A search shows its matches in every section.
+  const isFolded = (column: StatusSection) =>
+    FOLDED_SECTIONS.has(column) && needle === "" && !unfolded.has(column);
+  const items: StatusItem[] = [
+    {
+      kind: "summary",
+      key: "summary",
+      waiting: countOf("attention") + countOf("done") + countOf("continue"),
+      breakdown: (["attention", "done", "continue", "working"] as const)
+        .filter((column) => countOf(column) > 0)
+        .map((column) => `${m(COLUMN_TITLES[column])} ${countOf(column)}`)
+        .join(" · "),
+    },
+  ];
   for (const column of SECTIONS) {
+    const foldable = FOLDED_SECTIONS.has(column);
+    const folded = isFolded(column);
     if (column === "backlog") {
-      items.push({ kind: "header", key: "header:backlog", column, count: backlog.length });
+      items.push({
+        kind: "header",
+        key: "header:backlog",
+        column,
+        count: backlog.length,
+        folded,
+      });
+      if (folded) continue;
       if (backlog.length === 0) items.push({ kind: "empty", key: "empty:backlog", column });
       for (const entry of backlog) {
         items.push({
@@ -286,12 +322,16 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
       continue;
     }
     const cards = board[column];
+    // Sections that never fold only show when they hold something.
+    if (!foldable && cards.length === 0) continue;
     items.push({
       kind: "header",
       key: `header:${column}`,
       column,
-      count: cards.reduce((total, card) => total + statusCardCount(card), 0),
+      count: countOf(column),
+      folded: foldable ? folded : null,
     });
+    if (folded) continue;
     if (cards.length === 0) items.push({ kind: "empty", key: `empty:${column}`, column });
     for (const card of cards) {
       if (card.kind === "thread") {
@@ -453,14 +493,50 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
         }}
         renderItem={({ item }) => {
           switch (item.kind) {
-            case "header":
+            case "summary":
               return (
-                <View className="flex-row items-center gap-2 px-4 pt-5 pb-1.5">
-                  <SymbolView
-                    name="circle.fill"
-                    size={8}
-                    tintColorClassName={COLUMN_TINT[item.column]}
-                  />
+                <View className="gap-0.5 px-4 pt-4">
+                  <Text
+                    className={cn(
+                      "text-xl font-t3-bold",
+                      sidebar ? "text-drawer-foreground" : "text-foreground",
+                    )}
+                  >
+                    {item.waiting === 0
+                      ? gt`Nothing waiting on you`
+                      : gt`${plural(
+                          { count: item.waiting },
+                          {
+                            one: part`${{ count: item.waiting }} thread waiting on you`,
+                            other: part`${{ count: item.waiting }} threads waiting on you`,
+                          },
+                        )}`}
+                  </Text>
+                  {item.breakdown === "" ? null : (
+                    <Text
+                      numberOfLines={1}
+                      className={cn(
+                        "text-xs",
+                        sidebar ? "text-drawer-foreground-muted" : "text-foreground-muted",
+                      )}
+                    >
+                      {item.breakdown}
+                    </Text>
+                  )}
+                </View>
+              );
+            case "header": {
+              const { column, folded } = item;
+              const title = (
+                <>
+                  {folded === null ? null : (
+                    <SymbolView
+                      name={folded ? "chevron.right" : "chevron.down"}
+                      size={11}
+                      tintColorClassName="accent-icon-muted"
+                    />
+                  )}
+                  <SymbolView name="circle.fill" size={8} tintColorClassName={COLUMN_TINT[column]} />
                   <Text
                     accessibilityRole="header"
                     className={cn(
@@ -468,7 +544,7 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                       sidebar ? "text-drawer-foreground" : "text-foreground",
                     )}
                   >
-                    {m(COLUMN_TITLES[item.column])}
+                    {m(COLUMN_TITLES[column])}
                   </Text>
                   <Text
                     className={cn(
@@ -478,7 +554,30 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                   >
                     {item.count}
                   </Text>
-                  {item.column === "backlog" && projectChoices.length > 0 ? (
+                </>
+              );
+              return (
+                <View className="flex-row items-center gap-2 px-4 pt-5 pb-1.5">
+                  {folded === null ? (
+                    title
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: !folded }}
+                      hitSlop={8}
+                      className="flex-row items-center gap-2"
+                      onPress={() =>
+                        setUnfolded((current) => {
+                          const next = new Set(current);
+                          if (!next.delete(column)) next.add(column);
+                          return next;
+                        })
+                      }
+                    >
+                      {title}
+                    </Pressable>
+                  )}
+                  {column === "backlog" && projectChoices.length > 0 ? (
                     <>
                       <View className="flex-1" />
                       <Menu
@@ -510,6 +609,7 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                   ) : null}
                 </View>
               );
+            }
             case "empty":
               return (
                 <Text

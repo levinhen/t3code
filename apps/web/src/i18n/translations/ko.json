@@ -16112,6 +16112,14 @@
   "893bb44a7b9c9094": "새로 고침",
   "9c1ae7fa9c9b2d0d": "이전 단계는 표시되지 않습니다.",
   "19074843c7d134dc": "아직 기록이 없습니다.",
+  "862914fab74ab1b8": [
+    "Next thread that needs you, ",
+    [
+      "count"
+    ],
+    " waiting"
+  ],
+  "725d84ba10ff23d3": "Next",
   "d4e0dfecb06af11b": "Saved to To start",
   "559b9c2584333c37": "View",
   "00a269537268119c": "Suggested next steps",
@@ -34712,10 +34720,45 @@
   "0ca9ff57aa5549fd": "Just finished",
   "8d7fa850485d5d12": "To continue",
   "bc81c9a11179455e": "Ready to settle",
+  "675ace56292fd9f2": "Filter by project",
+  "5295c299abfb016e": "All",
+  "dcb47916fc66aaf5": "Nothing waiting on you",
+  "7c800a835f281fe0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread waiting on you"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads waiting on you"
+        ]
+      }
+    ]
+  ],
+  "47d9d5847a769e34": "Open the first thread here, then use Next in the thread's title bar",
+  "fba5625201651634": "Start with the first",
+  "f72a3ad2bd2c9505": [
+    [
+      "count"
+    ],
+    " untouched for over a day"
+  ],
+  "fd1eff10dc523b1a": "Settle all",
   "b27b42499eb1d00c": "Continue with the next step",
+  "4d46605d4dc5db2d": "Continue",
   "c2fad966e46bc240": "Save the next step to To start",
+  "90abb55272439351": "Later",
   "d7d74ac6a9f96f6a": "중지",
   "48d13bc9ce37be5e": "Thread actions",
+  "f4fdcb7b3474e6b2": "Open",
   "0d2a85d48239cedd": "Unknown thread",
   "5b15cc4a666cd28c": [
     [
@@ -34805,8 +34848,8 @@
       }
     ]
   ],
-  "9aed628787e44f64": "Nothing here",
   "2475acdf5490c3f7": "Status",
+  "d7295fd13015710d": "Older",
   "aed147971ae54e39": "복사하지 못했습니다",
   "6f1987ad33d55517": [
     [

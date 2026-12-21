@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  statusBoardForProject,
   statusCardCount,
+  statusCardProjectKey,
+  STATUS_COLUMNS,
+  type StatusCard,
   type StatusColumn,
   type StatusSubGroupCard,
 } from "@t3tools/client-runtime/state/status-board";
@@ -30,7 +34,6 @@ import {
   CornerDownRightIcon,
   EllipsisIcon,
   LightbulbIcon,
-  ListPlusIcon,
   ListTreeIcon,
   SquareIcon,
 } from "lucide-react";
@@ -41,6 +44,7 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
@@ -51,17 +55,20 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { useThreadActionMenu } from "../../hooks/useThreadActionMenu";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import type { MessageResolver } from "../../i18n/messages";
+import { shortcutLabelForCommand } from "../../keybindings";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useBacklogItems } from "../../state/backlog";
 import { withCardActivity } from "../../state/behaviorLog";
 import { useProjects, useQuietThreadShells } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
-import { useEnvironmentScopeDenied } from "../../state/session";
+import { primaryServerKeybindingsAtom } from "../../state/server";
+import { readEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
 import { useStatusBoard } from "../../state/statusBoard";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { goToNextNeedsYou } from "../../shortcuts/nextNeedsYouCommand";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
@@ -70,11 +77,13 @@ import { resolveThreadStatusPill, type ThreadStatusPill } from "../Sidebar.logic
 import { sidebarProviderEntriesAtom } from "../Sidebar";
 import { SidebarThreadFamilyMount } from "../sidebar/SidebarSubagentTreeRow";
 import type { SidebarProviderEntry } from "../sidebar/SidebarThreadRow";
+import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarInset } from "../ui/sidebar";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { StatusBacklogColumn, useBacklogActions } from "./StatusBacklog";
-import { CardAction, CardToolbar } from "./statusCardParts";
+import { StatusBacklogSection, useBacklogActions } from "./StatusBacklog";
+import { CardAction, CardToolbar, FoldHeader, RowList } from "./statusCardParts";
 
 type ProviderEntries = ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>;
 
@@ -103,6 +112,9 @@ const COLUMN_DOT: Record<StatusColumn, string> = {
   idle: "bg-muted-foreground/45",
 };
 
+/** Ready-to-settle threads quiet for longer than this read as old. */
+const OLD_IDLE_MS = 24 * 60 * 60 * 1000;
+
 const refOf = (thread: Pick<SidebarThreadSummary, "environmentId" | "id">) =>
   scopeThreadRef(thread.environmentId, thread.id);
 
@@ -115,6 +127,18 @@ const providerEntryOf = (entries: ProviderEntries, thread: SidebarThreadSummary)
 const isStoppable = (thread: SidebarThreadSummary) =>
   thread.runtime !== null &&
   ["queued", "starting", "preparing", "running", "waiting"].includes(thread.runtime.status);
+
+/** The thread a card opens and names: a sub group's parent, or its newest sub. */
+const leadThreadOf = (card: StatusCard) =>
+  card.kind === "thread" ? card.thread : (card.parent ?? card.threads[0] ?? null);
+
+const activityMsOf = (thread: SidebarThreadSummary | null) => {
+  const timestamp = thread === null ? null : resolveThreadActivityTimestamp(thread);
+  return timestamp === null ? Number.NaN : Date.parse(timestamp);
+};
+
+const countOf = (cards: ReadonlyArray<StatusCard>) =>
+  cards.reduce((total, card) => total + statusCardCount(card), 0);
 
 /** Opens the thread action menu for one request; keyed by request so each one mounts anew. */
 function StatusThreadMenu({ request }: { readonly request: MenuRequest }) {
@@ -144,7 +168,7 @@ export function StatusPage(props: {
   const m = useMessages();
   const router = useRouter();
   const threads = useQuietThreadShells();
-  const board = useStatusBoard();
+  const fullBoard = useStatusBoard();
   const backlogItems = useBacklogItems();
   const backlog = useBacklogActions();
   const recordNextStep = useAtomCommand(orchestrationEnvironment.v2.recordNextStepActivity, {
@@ -153,6 +177,7 @@ export function StatusPage(props: {
   });
   const projects = useProjects();
   const providerEntries = useAtomValue(sidebarProviderEntriesAtom);
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const nowMinute = useNowMinute();
   const { settleThread } = useThreadActions();
   const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
@@ -163,6 +188,8 @@ export function StatusPage(props: {
   // the card into a plain thread card, and unmounting the load with it would loop.
   const [expanded, setExpanded] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   const [menuRequest, setMenuRequest] = useState<MenuRequest | null>(null);
+  const [projectFilter, setProjectFilter] = useState<string | null>(null);
+  const [idleOpen, setIdleOpen] = useState(false);
   const onOpen = useStableCallback((threadRef: ScopedThreadRef) => {
     void router.navigate({
       to: "/$environmentId/$threadId",
@@ -241,10 +268,42 @@ export function StatusPage(props: {
   const handlers = withCardActivity({ onOpen, onMenu, onSettle, onStop, onContinue, onPutOff });
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
   const projectByKey = new Map(
-    projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
+    projects.map(
+      (project) =>
+        [scopedProjectKey(scopeProjectRef(project.environmentId, project.id)), project] as const,
+    ),
   );
+  const backlogProjectKeyOf = (entry: (typeof backlogItems)[number]) =>
+    scopedProjectKey(scopeProjectRef(entry.environmentId, entry.item.projectId));
+
+  // Chips for the projects that have anything on the board, busiest first.
+  const projectCounts = new Map<string, number>();
+  for (const column of STATUS_COLUMNS) {
+    for (const card of fullBoard[column]) {
+      const key = statusCardProjectKey(card);
+      if (key !== null) projectCounts.set(key, (projectCounts.get(key) ?? 0) + statusCardCount(card));
+    }
+  }
+  for (const entry of backlogItems) {
+    const key = backlogProjectKeyOf(entry);
+    projectCounts.set(key, projectCounts.get(key) ?? 0);
+  }
+  if (projectFilter !== null && !projectCounts.has(projectFilter)) projectCounts.set(projectFilter, 0);
+  const projectChips = [...projectCounts]
+    .filter(([key]) => projectByKey.has(key))
+    .sort((left, right) => right[1] - left[1]);
+
+  const board = statusBoardForProject(fullBoard, projectFilter);
+  const shownBacklog =
+    projectFilter === null
+      ? backlogItems
+      : backlogItems.filter((entry) => backlogProjectKeyOf(entry) === projectFilter);
+  // With one project picked, rows leave its name out.
   const projectTitleOf = (thread: SidebarThreadSummary) =>
-    projectByKey.get(`${thread.environmentId}:${thread.projectId}`)?.title ?? null;
+    projectFilter === null
+      ? (projectByKey.get(scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)))
+          ?.title ?? null)
+      : null;
 
   const columnTitle: Record<StatusColumn, string> = {
     attention: gt({ context: "status board column: threads waiting on the user" })`Needs you`,
@@ -258,7 +317,21 @@ export function StatusPage(props: {
       context: "status board column: threads with nothing left to do, ready to settle",
     })`Ready to settle`,
   };
-  // New items go under the project the user worked in last.
+  const counts = {
+    attention: countOf(board.attention),
+    working: countOf(board.working),
+    done: countOf(board.done),
+    continue: countOf(board.continue),
+    idle: countOf(board.idle),
+  };
+  const waiting = counts.attention + counts.done + counts.continue;
+  const breakdown = (["attention", "done", "continue", "working"] as const)
+    .filter((column) => counts[column] > 0)
+    .map((column) => `${columnTitle[column]} ${counts[column]}`)
+    .join(" · ");
+  const nextShortcut = shortcutLabelForCommand(keybindings, "thread.nextNeedsYou");
+
+  // New items go under the picked project, else the one the user worked in last.
   const latestThread = threads.reduce<SidebarThreadSummary | null>(
     (latest, thread) =>
       latest === null ||
@@ -269,63 +342,59 @@ export function StatusPage(props: {
     null,
   );
   const defaultProjectKey =
-    latestThread === null
+    projectFilter ??
+    (latestThread === null
       ? null
-      : scopedProjectKey(scopeProjectRef(latestThread.environmentId, latestThread.projectId));
+      : scopedProjectKey(scopeProjectRef(latestThread.environmentId, latestThread.projectId)));
 
-  const renderColumn = (column: StatusColumn, className?: string) => {
-    const cards = board[column];
-    const count = cards.reduce((total, card) => total + statusCardCount(card), 0);
-    return (
-      <section
-        key={column}
-        data-status-column={column}
-        aria-label={columnTitle[column]}
-        className={cn("flex min-w-0 flex-col gap-2 xl:min-h-0", className)}
-      >
-        <header className="flex h-5 items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
-          <span aria-hidden className={cn("size-2 rounded-full", COLUMN_DOT[column])} />
-          <span className="text-foreground">{columnTitle[column]}</span>
-          <span className="tabular-nums">{count}</span>
-        </header>
-        <div className="flex min-h-0 flex-col gap-2 xl:overflow-y-auto">
-          {cards.length === 0 ? (
-            <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
-              <T context="empty status board column">Nothing here</T>
-            </p>
-          ) : (
-            cards.map((card) =>
-              card.kind === "thread" ? (
-                <StatusThreadCardView
-                  key={card.key}
-                  column={column}
-                  thread={card.thread}
-                  parent={card.parent}
-                  nextStep={card.nextStep}
-                  providerEntry={providerEntryOf(providerEntries, card.thread)}
-                  projectTitle={projectTitleOf(card.thread)}
-                  nowMs={nowMs}
-                  handlers={handlers}
-                />
-              ) : (
-                <StatusSubGroupCardView
-                  key={card.key}
-                  column={column}
-                  card={card}
-                  expanded={expanded.has(card.key)}
-                  onToggle={toggle}
-                  providerEntries={providerEntries}
-                  projectTitle={card.parent === null ? null : projectTitleOf(card.parent)}
-                  nowMs={nowMs}
-                  handlers={handlers}
-                />
-              ),
-            )
-          )}
-        </div>
+  const renderCard = (column: StatusColumn, card: StatusCard, quiet = false) =>
+    card.kind === "thread" ? (
+      <StatusThreadRow
+        key={card.key}
+        column={column}
+        thread={card.thread}
+        parent={card.parent}
+        nextStep={card.nextStep}
+        providerEntry={providerEntryOf(providerEntries, card.thread)}
+        projectTitle={projectTitleOf(card.thread)}
+        quiet={quiet}
+        nowMs={nowMs}
+        handlers={handlers}
+      />
+    ) : (
+      <StatusSubGroupRow
+        key={card.key}
+        column={column}
+        card={card}
+        expanded={expanded.has(card.key)}
+        onToggle={toggle}
+        providerEntries={providerEntries}
+        projectTitle={card.parent === null ? null : projectTitleOf(card.parent)}
+        nowMs={nowMs}
+        handlers={handlers}
+      />
+    );
+  const renderSection = (column: "attention" | "done" | "continue") =>
+    board[column].length === 0 ? null : (
+      <section key={column} data-status-column={column} aria-label={columnTitle[column]}>
+        <SectionHeader dotClass={COLUMN_DOT[column]} title={columnTitle[column]} count={counts[column]} />
+        <RowList hot={column === "attention"}>
+          {board[column].map((card) => renderCard(column, card))}
+        </RowList>
       </section>
     );
-  };
+
+  const isOld = (card: StatusCard) => nowMs - activityMsOf(leadThreadOf(card)) > OLD_IDLE_MS;
+  const recentIdle = board.idle.filter((card) => !isOld(card));
+  const oldIdle = board.idle.filter(isOld);
+  const settleable = board.idle.flatMap((card) =>
+    card.kind === "thread" &&
+    card.parent === null &&
+    card.thread.settledOverride !== "settled" &&
+    readEnvironmentScope(card.thread.environmentId, AuthOrchestrationOperateScope)
+      ? [refOf(card.thread)]
+      : [],
+  );
 
   return (
     <SidebarInset
@@ -334,28 +403,140 @@ export function StatusPage(props: {
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader electron={isElectron} className="border-b">
-          <h1 className="truncate text-sm font-medium">
+          <h1 className="shrink-0 truncate text-sm font-medium">
             <T context="page that lists threads by what they are doing">Status</T>
           </h1>
-        </WorkspacePageHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto xl:overflow-hidden">
-          <div className="grid gap-4 p-4 md:grid-cols-2 xl:h-full xl:grid-cols-5">
-            {renderColumn("attention")}
-            {renderColumn("working")}
-            {renderColumn("done")}
-            {/* Both hold threads with nothing running, so they share a column. */}
-            <div className="flex min-w-0 flex-col gap-4 xl:min-h-0">
-              {renderColumn("continue", "xl:max-h-1/2 xl:shrink-0")}
-              {renderColumn("idle", "xl:flex-1")}
+          {projectChips.length > 1 || projectFilter !== null ? (
+            <div
+              role="group"
+              aria-label={gt`Filter by project`}
+              className="ml-auto flex min-w-0 items-center gap-1 overflow-x-auto [-webkit-app-region:no-drag] [scrollbar-width:none]"
+            >
+              <ProjectChip
+                label={gt({ context: "status page filter chip: every project" })`All`}
+                count={null}
+                selected={projectFilter === null}
+                onSelect={() => setProjectFilter(null)}
+              />
+              {projectChips.map(([key, count]) => (
+                <ProjectChip
+                  key={key}
+                  label={projectByKey.get(key)?.title ?? key}
+                  count={count}
+                  selected={projectFilter === key}
+                  onSelect={() => setProjectFilter(projectFilter === key ? null : key)}
+                />
+              ))}
             </div>
-            <StatusBacklogColumn
-              items={backlogItems}
-              projects={projects}
-              defaultProjectKey={defaultProjectKey}
-              addRequest={props.addRequest}
-              onAddRequestDone={props.onAddRequestDone}
-              nowMs={nowMs}
-            />
+          ) : null}
+        </WorkspacePageHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-5 pb-10">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-xl font-semibold tracking-tight">
+                  {waiting === 0
+                    ? gt`Nothing waiting on you`
+                    : gt`${plural(
+                        { count: waiting },
+                        {
+                          one: part`${{ count: waiting }} thread waiting on you`,
+                          other: part`${{ count: waiting }} threads waiting on you`,
+                        },
+                      )}`}
+                </p>
+                {breakdown === "" ? null : (
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{breakdown}</p>
+                )}
+              </div>
+              {waiting > 0 ? (
+                <SharedTooltipTrigger
+                  label={`${gt`Open the first thread here, then use Next in the thread's title bar`}${nextShortcut ? ` (${nextShortcut})` : ""}`}
+                  render={
+                    <Button size="sm" onClick={() => goToNextNeedsYou(router, m, board)} />
+                  }
+                >
+                  {gt`Start with the first`}
+                </SharedTooltipTrigger>
+              ) : null}
+            </div>
+            {renderSection("attention")}
+            {renderSection("done")}
+            {renderSection("continue")}
+            {board.working.length === 0 ? null : (
+              <section data-status-column="working" aria-label={columnTitle.working}>
+                <SectionHeader
+                  dotClass={COLUMN_DOT.working}
+                  title={columnTitle.working}
+                  count={counts.working}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {board.working.map((card) => (
+                    <StatusRunningChip
+                      key={card.key}
+                      card={card}
+                      providerEntries={providerEntries}
+                      nowMs={nowMs}
+                      handlers={handlers}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+            <div className="flex flex-col gap-1 border-t pt-2">
+              <section data-status-column="idle" aria-label={columnTitle.idle}>
+                <FoldHeader
+                  open={idleOpen}
+                  onToggle={() => setIdleOpen(!idleOpen)}
+                  marker={<span aria-hidden className={cn("size-2 rounded-full", COLUMN_DOT.idle)} />}
+                  title={columnTitle.idle}
+                  count={counts.idle}
+                  detail={
+                    oldIdle.length === 0
+                      ? null
+                      : gt`${{ count: countOf(oldIdle) }} untouched for over a day`
+                  }
+                  action={
+                    settleable.length === 0 ? null : (
+                      <Button
+                        size="xs"
+                        variant="ghost-muted"
+                        onClick={() => {
+                          for (const threadRef of settleable) handlers.onSettle(threadRef);
+                        }}
+                      >
+                        {gt`Settle all`}
+                      </Button>
+                    )
+                  }
+                />
+                {idleOpen && board.idle.length > 0 ? (
+                  <div className="mt-1 mb-2 flex flex-col gap-2">
+                    {recentIdle.length === 0 ? null : (
+                      <RowList>{recentIdle.map((card) => renderCard("idle", card))}</RowList>
+                    )}
+                    {oldIdle.length === 0 ? null : (
+                      <>
+                        <p className="px-1 text-xs text-muted-foreground">
+                          <T context="status page: ready-to-settle threads untouched for over a day">
+                            Older
+                          </T>
+                        </p>
+                        <RowList>{oldIdle.map((card) => renderCard("idle", card, true))}</RowList>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+              </section>
+              <StatusBacklogSection
+                items={shownBacklog}
+                projects={projects}
+                defaultProjectKey={defaultProjectKey}
+                addRequest={props.addRequest}
+                onAddRequestDone={props.onAddRequestDone}
+                nowMs={nowMs}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -368,6 +549,46 @@ export function StatusPage(props: {
         <StatusThreadMenu key={menuRequest.id} request={menuRequest} />
       )}
     </SidebarInset>
+  );
+}
+
+function ProjectChip(props: {
+  readonly label: string;
+  readonly count: number | null;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={props.selected}
+      onClick={props.onSelect}
+      className={cn(
+        "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        props.selected
+          ? "border-transparent bg-secondary text-foreground"
+          : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      <span className="max-w-40 truncate">{props.label}</span>
+      {props.count === null ? null : (
+        <span className="tabular-nums opacity-65">{props.count}</span>
+      )}
+    </button>
+  );
+}
+
+function SectionHeader(props: {
+  readonly dotClass: string;
+  readonly title: string;
+  readonly count: number;
+}) {
+  return (
+    <header className="flex h-5 items-center gap-2 px-1 pb-1.5 text-xs font-medium text-muted-foreground">
+      <span aria-hidden className={cn("size-2 rounded-full", props.dotClass)} />
+      <span className="text-foreground">{props.title}</span>
+      <span className="tabular-nums">{props.count}</span>
+    </header>
   );
 }
 
@@ -411,13 +632,25 @@ function relativeTime(
   return timestamp === null ? "" : formatRelativeTimeLabel(timestamp, nowMs, resolve);
 }
 
-const StatusThreadCardView = memo(function StatusThreadCardView(props: {
+/** Hover-only actions that sit in a row's action strip instead of floating over it. */
+function HoverActions(props: { readonly children: ReactNode }) {
+  return (
+    <span className="flex items-center opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100 pointer-coarse:opacity-100">
+      {props.children}
+    </span>
+  );
+}
+
+const StatusThreadRow = memo(function StatusThreadRow(props: {
   readonly column: StatusColumn;
   readonly thread: SidebarThreadSummary;
   readonly parent: SidebarThreadSummary | null;
   readonly nextStep: NextStepOffer | null;
   readonly providerEntry: SidebarProviderEntry | null;
+  /** Null leaves the project out, as when the page shows one project. */
   readonly projectTitle: string | null;
+  /** Dims the title, for old threads ready to settle. */
+  readonly quiet: boolean;
   readonly nowMs: number;
   readonly handlers: CardHandlers;
 }) {
@@ -431,87 +664,217 @@ const StatusThreadCardView = memo(function StatusThreadCardView(props: {
     parent === null &&
     thread.settledOverride !== "settled" &&
     props.column !== "working";
-  const canStop = !denied && props.column === "working" && isStoppable(thread);
   const time = relativeTime(thread, props.nowMs, messages);
+  // Threads waiting on the user say why on a line of their own; subs name their parent there.
+  const detailLine = props.column === "attention" || parent !== null;
+  const step = denied ? null : nextStep;
+  const inlineActions = props.column === "attention" || step !== null;
+  const secondary = (
+    <>
+      {canSettle ? (
+        <CardAction label={gt`Settle thread`} onClick={() => handlers.onSettle(threadRef)}>
+          <CheckIcon />
+        </CardAction>
+      ) : null}
+      <CardAction label={gt`Thread actions`} onClick={(event) => handlers.onMenu(thread, event)}>
+        <EllipsisIcon />
+      </CardAction>
+    </>
+  );
   return (
     <div
       data-status-card="thread"
       onContextMenu={(event) => handlers.onMenu(thread, event)}
-      className="group/card relative rounded-lg border bg-card text-card-foreground shadow-xs/5 transition-colors hover:bg-accent/40"
+      className="group/card relative transition-colors hover:bg-accent/40"
     >
       <button
         type="button"
         aria-label={thread.title}
         onClick={() => handlers.onOpen(threadRef)}
-        className="absolute inset-0 cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       />
-      <div className="pointer-events-none relative flex min-w-0 flex-col gap-1 px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="pointer-events-none relative flex min-w-0 items-center gap-3 px-3 py-2.5">
+        <span className={cn("flex shrink-0", (detailLine || step !== null) && "self-start pt-0.5")}>
           <ThreadProviderIcon entry={props.providerEntry} />
-          <span className="min-w-0 flex-1 truncate text-sm font-medium">{thread.title}</span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{time}</span>
-        </div>
-        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          <StatusPillText pill={resolveThreadStatusPill({ thread })} />
-          {parent === null ? (
-            props.projectTitle === null ? null : (
-              <span className="min-w-0 truncate">{props.projectTitle}</span>
-            )
-          ) : (
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <CornerDownRightIcon aria-hidden className="size-3 shrink-0" />
-              <span className="truncate">{parent.title}</span>
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className={cn(
+                "min-w-0 truncate text-sm",
+                props.quiet ? "text-muted-foreground" : "font-medium",
+              )}
+            >
+              {thread.title}
             </span>
+            {detailLine || props.projectTitle === null ? null : (
+              <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground">
+                {props.projectTitle}
+              </span>
+            )}
+            <span className="ml-auto shrink-0 pl-1 text-xs tabular-nums text-muted-foreground">
+              {time}
+            </span>
+          </div>
+          {detailLine ? (
+            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <StatusPillText pill={resolveThreadStatusPill({ thread })} />
+              {parent === null ? (
+                props.projectTitle === null ? null : (
+                  <span className="min-w-0 truncate">{props.projectTitle}</span>
+                )
+              ) : (
+                <span className="inline-flex min-w-0 items-center gap-1">
+                  <CornerDownRightIcon aria-hidden className="size-3 shrink-0" />
+                  <span className="truncate">{parent.title}</span>
+                </span>
+              )}
+            </div>
+          ) : null}
+          {step === null ? null : (
+            <div className="flex min-w-0 items-start gap-1.5 text-xs text-foreground/80">
+              <LightbulbIcon aria-hidden className="mt-px size-3.5 shrink-0 text-icon-muted" />
+              <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{step.prompt}</span>
+              {step.stepCount > 1 ? (
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  +{step.stepCount - 1}
+                </span>
+              ) : null}
+            </div>
           )}
         </div>
-        {nextStep === null ? null : (
-          <div className="flex min-w-0 items-start gap-1.5 text-xs text-foreground/80">
-            <LightbulbIcon aria-hidden className="mt-px size-3.5 shrink-0 text-icon-muted" />
-            <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{nextStep.prompt}</span>
-            {nextStep.stepCount > 1 ? (
-              <span className="shrink-0 tabular-nums text-muted-foreground">
-                +{nextStep.stepCount - 1}
-              </span>
-            ) : null}
+        {inlineActions ? (
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+            {step === null ? (
+              <Button size="xs" variant="outline" onClick={() => handlers.onOpen(threadRef)}>
+                {gt({ context: "status page: open a thread waiting on the user" })`Open`}
+              </Button>
+            ) : (
+              <>
+                <SharedTooltipTrigger
+                  label={gt`Continue with the next step`}
+                  render={
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => handlers.onContinue(thread, step)}
+                    />
+                  }
+                >
+                  {gt({ context: "status page: take the next step an agent offered" })`Continue`}
+                </SharedTooltipTrigger>
+                <SharedTooltipTrigger
+                  label={gt`Save the next step to To start`}
+                  render={
+                    <Button
+                      size="xs"
+                      variant="ghost-muted"
+                      onClick={() => handlers.onPutOff(thread, step)}
+                    />
+                  }
+                >
+                  {gt({ context: "status page: save an offered next step to To start" })`Later`}
+                </SharedTooltipTrigger>
+              </>
+            )}
+            <HoverActions>{secondary}</HoverActions>
           </div>
-        )}
+        ) : null}
       </div>
-      <CardToolbar>
-        {nextStep !== null && !denied ? (
-          <>
-            <CardAction
-              label={gt`Continue with the next step`}
-              onClick={() => handlers.onContinue(thread, nextStep)}
-            >
-              <CornerDownRightIcon />
-            </CardAction>
-            <CardAction
-              label={gt`Save the next step to To start`}
-              onClick={() => handlers.onPutOff(thread, nextStep)}
-            >
-              <ListPlusIcon />
-            </CardAction>
-          </>
-        ) : null}
-        {canStop ? (
-          <CardAction label={gt`Stop`} onClick={() => handlers.onStop([thread])}>
-            <SquareIcon />
-          </CardAction>
-        ) : null}
-        {canSettle ? (
-          <CardAction label={gt`Settle thread`} onClick={() => handlers.onSettle(threadRef)}>
-            <CheckIcon />
-          </CardAction>
-        ) : null}
-        <CardAction label={gt`Thread actions`} onClick={(event) => handlers.onMenu(thread, event)}>
-          <EllipsisIcon />
-        </CardAction>
-      </CardToolbar>
+      {inlineActions ? null : <CardToolbar>{secondary}</CardToolbar>}
     </div>
   );
 });
 
-const StatusSubGroupCardView = memo(function StatusSubGroupCardView(props: {
+/** A thread at work, small enough that the running ones fit a line or two. */
+const StatusRunningChip = memo(function StatusRunningChip(props: {
+  readonly card: StatusCard;
+  readonly providerEntries: ProviderEntries;
+  readonly nowMs: number;
+  readonly handlers: CardHandlers;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const { card, handlers } = props;
+  const lead = leadThreadOf(card);
+  const denied = useEnvironmentScopeDenied(
+    lead?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
+  );
+  if (lead === null) return null;
+  const members = card.kind === "thread" ? [card.thread] : card.threads;
+  const stoppable = denied ? [] : members.filter(isStoppable);
+  const count = statusCardCount(card);
+  const startedAt = members[0]?.latestRun?.startedAt ?? null;
+  const time =
+    startedAt === null
+      ? relativeTime(lead, props.nowMs, messages)
+      : formatRelativeTimeLabel(startedAt, props.nowMs, messages);
+  const subsLabel =
+    card.kind === "subs"
+      ? gt`${plural({ count }, { one: part`${{ count }} sub`, other: part`${{ count }} subs` })}`
+      : null;
+  return (
+    <div
+      data-status-card={card.kind === "thread" ? "thread" : "subs"}
+      onContextMenu={(event) => handlers.onMenu(lead, event)}
+      className="group/chip relative inline-flex max-w-full min-w-0 items-center rounded-full border bg-card text-xs shadow-xs/5 transition-colors hover:bg-accent/40"
+    >
+      <button
+        type="button"
+        aria-label={subsLabel === null ? lead.title : `${lead.title}, ${subsLabel}`}
+        onClick={() => handlers.onOpen(refOf(lead))}
+        className="absolute inset-0 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      />
+      <span className="pointer-events-none relative flex min-w-0 items-center gap-1.5 py-1 pr-2 pl-1.5">
+        {card.kind === "subs" ? (
+          <ListTreeIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        ) : (
+          <ThreadProviderIcon entry={providerEntryOf(props.providerEntries, lead)} />
+        )}
+        <span className="max-w-64 min-w-0 truncate">{lead.title}</span>
+        {subsLabel === null ? null : (
+          <span className="shrink-0 rounded-full bg-muted px-1.5 tabular-nums text-muted-foreground">
+            {subsLabel}
+          </span>
+        )}
+        <span className="grid shrink-0 place-items-center *:col-start-1 *:row-start-1">
+          <span
+            className={cn(
+              "tabular-nums text-muted-foreground",
+              stoppable.length > 0 &&
+                "group-hover/chip:invisible group-focus-within/chip:invisible pointer-coarse:invisible",
+            )}
+          >
+            {time}
+          </span>
+          {stoppable.length === 0 ? null : (
+            <span className="pointer-events-auto invisible -my-1 group-hover/chip:visible group-focus-within/chip:visible pointer-coarse:visible">
+              <CardAction
+                label={
+                  card.kind === "thread"
+                    ? gt`Stop`
+                    : gt`${plural(
+                        { count: stoppable.length },
+                        {
+                          one: part`Stop ${{ count: stoppable.length }} sub`,
+                          other: part`Stop ${{ count: stoppable.length }} subs`,
+                        },
+                      )}`
+                }
+                onClick={() => handlers.onStop(stoppable)}
+              >
+                <SquareIcon />
+              </CardAction>
+            </span>
+          )}
+        </span>
+      </span>
+    </div>
+  );
+});
+
+const StatusSubGroupRow = memo(function StatusSubGroupRow(props: {
   readonly column: StatusColumn;
   readonly card: StatusSubGroupCard;
   readonly expanded: boolean;
@@ -546,10 +909,7 @@ const StatusSubGroupCardView = memo(function StatusSubGroupCardView(props: {
     { one: part`${{ count }} sub`, other: part`${{ count }} subs` },
   )}`;
   return (
-    <div
-      data-status-card="subs"
-      className="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xs/5"
-    >
+    <div data-status-card="subs">
       <div className="group/card relative transition-colors hover:bg-accent/40">
         <button
           type="button"

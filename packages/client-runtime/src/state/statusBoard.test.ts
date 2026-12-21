@@ -1,5 +1,6 @@
 import {
   EnvironmentId,
+  ProjectId,
   ProviderInstanceId,
   RunId,
   ThreadId,
@@ -7,7 +8,12 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import {
+  scopedProjectKey,
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "../environment/scoped.ts";
 import { threadKey } from "./entities.ts";
 import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
@@ -17,6 +23,7 @@ import {
   nextNeedsYouOrder,
   nextStepOffersByThread,
   resolveStatusColumn,
+  statusBoardForProject,
   statusNeedsYouCount,
   type StatusBoard,
 } from "./statusBoard.ts";
@@ -397,5 +404,32 @@ describe("nextNeedsYou", () => {
       ),
     );
     expect(ids([nextNeedsYou(lastRead, key("continue"), previousOrder)])).toEqual(["sub-b"]);
+  });
+});
+
+describe("statusBoardForProject", () => {
+  it("keeps one project's cards, a sub group going by its parent's project", () => {
+    const other = ProjectId.make("project-other");
+    const result = board([
+      thread("mine", { hasPendingApprovals: true }),
+      thread("theirs", { projectId: other, hasPendingApprovals: true }),
+      thread("parent", { projectId: other, runtime: runtime("running") }),
+      sub("sub-a", "parent", { runtime: runtime("running") }),
+      sub("sub-b", "parent", { runtime: runtime("running") }),
+    ]);
+    expect(statusBoardForProject(result, null)).toBe(result);
+    expect(
+      shape(statusBoardForProject(result, scopedProjectKey(scopeProjectRef(env, other)))),
+    ).toEqual({
+      attention: ["theirs"],
+      working: ["parent", `working:${key("parent")} [sub-a,sub-b]`],
+      done: [],
+      continue: [],
+      idle: [],
+    });
+    expect(
+      shape(statusBoardForProject(result, scopedProjectKey(scopeProjectRef(env, base.projectId))))
+        .attention,
+    ).toEqual(["mine"]);
   });
 });

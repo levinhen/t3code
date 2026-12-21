@@ -4266,6 +4266,7 @@ export default function ChatView(props: ChatViewProps) {
               lastUsageTurn={lastUsageTurn}
               onOpenThread={onOpenRelatedThreadStable}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
+              showNextNeedsYou={!poppedOut}
               // A pop-out is pinned to its thread, so its project is a label there.
               {...(poppedOut ? {} : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}
               {...(activeDraftLogicalProjectKey

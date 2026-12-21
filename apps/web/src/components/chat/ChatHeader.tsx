@@ -5,7 +5,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { contextMenuSourceOf } from "~/contextMenuSource";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   resolveProjectDisplayTitle,
   selectProjectGroupingSettings,
@@ -53,6 +53,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { NextNeedsYouButton } from "./NextNeedsYouButton";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ThreadTurnUsagePills, type UsageTurn } from "./ThreadTurnUsagePills";
 
@@ -71,6 +72,8 @@ interface ChatHeaderProps {
   onNewThreadInProject?: (() => void) | undefined;
   onOpenProjectSettings?: (() => void) | undefined;
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
+  /** Off in a pop-out, which stays on its thread. */
+  showNextNeedsYou: boolean;
 }
 
 function resolveRenameCommit(input: {
@@ -97,6 +100,7 @@ export const ChatHeader = memo(function ChatHeader({
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
+  showNextNeedsYou,
 }: ChatHeaderProps) {
   const gt = useGT();
   const projects = useProjects();
@@ -461,6 +465,11 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+      {showNextNeedsYou ? (
+        <NextNeedsYouButton
+          currentThreadKey={isServerThread ? scopedThreadKey(activeThreadRef) : null}
+        />
+      ) : null}
     </div>
   );
 });

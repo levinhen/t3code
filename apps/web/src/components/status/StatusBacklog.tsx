@@ -32,7 +32,7 @@ import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { CardAction, CardToolbar } from "./statusCardParts";
+import { CardAction, CardToolbar, FoldHeader, RowList } from "./statusCardParts";
 
 /** Saving to, starting from and removing from the To start list, with failure and undo toasts. */
 export function useBacklogActions() {
@@ -107,7 +107,7 @@ const restoreInput = (item: BacklogItem): BacklogAddInput => ({
 const projectKeyOf = (project: Pick<EnvironmentProject, "environmentId" | "id">) =>
   scopedProjectKey(scopeProjectRef(project.environmentId, project.id));
 
-export function StatusBacklogColumn(props: {
+export function StatusBacklogSection(props: {
   readonly items: ReadonlyArray<EnvironmentBacklogItem>;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   /** The project a new item goes under unless the user picks another. */
@@ -119,8 +119,10 @@ export function StatusBacklogColumn(props: {
 }) {
   const gt = useGT();
   const actions = useBacklogActions();
+  const [listOpen, setListOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
-  const open = formOpen || props.addRequest !== null;
+  const formShown = formOpen || props.addRequest !== null;
+  const open = listOpen || formShown;
   const requestedProject =
     props.addRequest === null ? null : parseScopedProjectKey(props.addRequest);
   const projectTitleOf = (environmentId: EnvironmentId, projectId: string) =>
@@ -131,60 +133,68 @@ export function StatusBacklogColumn(props: {
     setFormOpen(false);
     props.onAddRequestDone();
   };
+  const title = gt({ context: "status board column: work the user means to start later" })`To start`;
   return (
-    <section
-      data-status-column="backlog"
-      aria-label={gt({
-        context: "status board column: work the user means to start later",
-      })`To start`}
-      className="flex min-w-0 flex-col gap-2 xl:min-h-0"
-    >
-      <header className="flex h-5 items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
-        <span aria-hidden className="size-2 rounded-full border border-muted-foreground/60" />
-        <span className="text-foreground">
-          {gt({ context: "status board column: work the user means to start later" })`To start`}
-        </span>
-        <span className="tabular-nums">{props.items.length}</span>
-        <span className="flex-1" />
-        {open ? null : (
-          <CardAction label={gt`Add to To start`} onClick={() => setFormOpen(true)}>
-            <PlusIcon />
-          </CardAction>
-        )}
-      </header>
-      <div className="flex min-h-0 flex-col gap-2 xl:overflow-y-auto">
-        {open ? (
-          <BacklogAddForm
-            key={props.addRequest ?? "local"}
-            projects={props.projects}
-            initialProjectKey={
-              requestedProject === null
-                ? props.defaultProjectKey
-                : scopedProjectKey(requestedProject)
-            }
-            onAdd={actions.add}
-            onClose={close}
-          />
-        ) : null}
-        {props.items.length === 0 && !open ? (
-          <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
-            <T context="empty To start column on the status board">
-              Nothing saved for later. Agents add here when you ask them to.
-            </T>
-          </p>
-        ) : (
-          props.items.map((entry) => (
-            <BacklogItemCard
-              key={`${entry.environmentId}:${entry.item.id}`}
-              entry={entry}
-              projectTitle={projectTitleOf(entry.environmentId, entry.item.projectId)}
-              nowMs={props.nowMs}
-              onStart={actions.start}
-              onRemove={(removed) => actions.remove(removed, gt`Removed from To start`)}
+    <section data-status-column="backlog" aria-label={title}>
+      <FoldHeader
+        open={open}
+        onToggle={() => {
+          if (open) close();
+          setListOpen(!open);
+        }}
+        marker={
+          <span aria-hidden className="size-2 rounded-full border border-muted-foreground/60" />
+        }
+        title={title}
+        count={props.items.length}
+        detail={null}
+        action={
+          formShown ? null : (
+            <CardAction label={gt`Add to To start`} onClick={() => setFormOpen(true)}>
+              <PlusIcon />
+            </CardAction>
+          )
+        }
+      />
+      {open ? (
+        <div className="mt-1 mb-2 flex flex-col gap-2">
+          {formShown ? (
+            <BacklogAddForm
+              key={props.addRequest ?? "local"}
+              projects={props.projects}
+              initialProjectKey={
+                requestedProject === null
+                  ? props.defaultProjectKey
+                  : scopedProjectKey(requestedProject)
+              }
+              onAdd={actions.add}
+              onClose={close}
             />
-          ))
-        )}
-      </div>
+          ) : null}
+          {props.items.length === 0 ? (
+            formShown ? null : (
+              <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
+                <T context="empty To start column on the status board">
+                  Nothing saved for later. Agents add here when you ask them to.
+                </T>
+              </p>
+            )
+          ) : (
+            <RowList>
+              {props.items.map((entry) => (
+                <BacklogItemRow
+                  key={`${entry.environmentId}:${entry.item.id}`}
+                  entry={entry}
+                  projectTitle={projectTitleOf(entry.environmentId, entry.item.projectId)}
+                  nowMs={props.nowMs}
+                  onStart={actions.start}
+                  onRemove={(removed) => actions.remove(removed, gt`Removed from To start`)}
+                />
+              ))}
+            </RowList>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -282,7 +292,7 @@ function BacklogAddForm(props: {
   );
 }
 
-function BacklogItemCard(props: {
+function BacklogItemRow(props: {
   readonly entry: EnvironmentBacklogItem;
   readonly projectTitle: string | null;
   readonly nowMs: number;
@@ -297,14 +307,14 @@ function BacklogItemCard(props: {
   return (
     <div
       data-backlog-item
-      className="group/card relative rounded-lg border bg-card text-card-foreground shadow-xs/5 transition-colors hover:bg-accent/40"
+      className="group/card relative transition-colors hover:bg-accent/40"
     >
       <button
         type="button"
         aria-label={gt`Start in a new thread: ${{ prompt: entry.item.text }}`}
         disabled={!canStart}
         onClick={() => props.onStart(entry)}
-        className="absolute inset-0 cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default"
+        className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default"
       />
       <div className="pointer-events-none relative flex min-w-0 flex-col gap-1 px-3 py-2.5">
         <p className="line-clamp-3 text-sm whitespace-pre-wrap wrap-anywhere">{entry.item.text}</p>

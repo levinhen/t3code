@@ -1,7 +1,12 @@
 import type { EnvironmentId, NextStepOffer } from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
-import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import {
+  scopedProjectKey,
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "../environment/scoped.ts";
 import { threadKey } from "./entities.ts";
 import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
 import { effectiveSnoozed, hasUnseenRunFailure } from "./threadSettled.ts";
@@ -56,6 +61,24 @@ export function statusCardCount(card: StatusCard): number {
 
 const keyOf = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+
+/** The project a card belongs to: a sub group goes by its parent, or by its first sub. */
+export function statusCardProjectKey(card: StatusCard): string | null {
+  const thread = card.kind === "thread" ? card.thread : (card.parent ?? card.threads[0] ?? null);
+  return thread === null
+    ? null
+    : scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId));
+}
+
+/** The board with only one project's cards; a null key keeps them all. */
+export function statusBoardForProject(board: StatusBoard, projectKey: string | null): StatusBoard {
+  if (projectKey === null) return board;
+  const filtered = {} as Record<StatusColumn, ReadonlyArray<StatusCard>>;
+  for (const column of STATUS_COLUMNS) {
+    filtered[column] = board[column].filter((card) => statusCardProjectKey(card) === projectKey);
+  }
+  return filtered;
+}
 
 /** Each environment's open next-step offers, by scoped thread key, for `buildStatusBoard`. */
 export function nextStepOffersByThread(
