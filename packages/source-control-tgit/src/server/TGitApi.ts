@@ -69,6 +69,12 @@ export class TGitApi extends Context.Service<
       schema: S,
       params?: TGitParams,
     ) => Effect.Effect<TGitPage<S["Type"]>, TGitApiError, S["DecodingServices"]>;
+    readonly post: <S extends Schema.Top>(
+      operation: string,
+      path: string,
+      schema: S,
+      body: Readonly<Record<string, unknown>>,
+    ) => Effect.Effect<S["Type"], TGitApiError, S["DecodingServices"]>;
     /** The account the configured token belongs to. */
     readonly currentUser: Effect.Effect<typeof RawCurrentUser.Type, TGitApiError>;
     readonly probeAuth: Effect.Effect<SourceControlProviderAuth>;
@@ -91,9 +97,19 @@ const decodeMessage = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ message: Schema.optional(Schema.Unknown) })),
 );
 
+// Validation failures name their fields in a list or an object of lists.
+const messageLines = (value: unknown): ReadonlyArray<string> =>
+  typeof value === "string"
+    ? [value]
+    : Array.isArray(value)
+      ? value.flatMap(messageLines)
+      : typeof value === "object" && value !== null
+        ? Object.values(value).flatMap(messageLines)
+        : [];
+
 function problemText(text: string): string | undefined {
   const message = Option.getOrUndefined(decodeMessage(text))?.message;
-  const line = (typeof message === "string" ? message : "").replace(/\s+/gu, " ").trim();
+  const line = messageLines(message).join("; ").replace(/\s+/gu, " ").trim();
   if (line.length === 0) return undefined;
   return line.length > 300 ? `${line.slice(0, 300)}…` : line;
 }
@@ -157,8 +173,11 @@ export const make = Effect.gen(function* () {
     operation: string,
     path: string,
     schema: S,
-    params: TGitParams | undefined,
-    credential?: string,
+    options: {
+      readonly params?: TGitParams | undefined;
+      readonly body?: Readonly<Record<string, unknown>>;
+      readonly credential?: string;
+    },
   ) {
     const fail = (status: number | null, detail: string, cause?: unknown) =>
       new TGitApiError({
@@ -168,11 +187,16 @@ export const make = Effect.gen(function* () {
         detail,
         ...(cause === undefined ? {} : { cause }),
       });
-    const privateToken = credential ?? (yield* token(operation));
+    const privateToken = options.credential ?? (yield* token(operation));
     yield* Effect.annotateCurrentSpan({ "tgit.operation": operation });
-    const request = HttpClientRequest.get(
-      `${API_ROOT}${path}`,
-      params === undefined ? {} : { urlParams: params },
+    const url = `${API_ROOT}${path}`;
+    const request = (
+      options.body === undefined
+        ? HttpClientRequest.get(
+            url,
+            options.params === undefined ? {} : { urlParams: options.params },
+          )
+        : HttpClientRequest.post(url).pipe(HttpClientRequest.bodyJsonUnsafe(options.body))
     ).pipe(
       HttpClientRequest.setHeaders({
         accept: "application/json",
@@ -217,21 +241,28 @@ export const make = Effect.gen(function* () {
     path: string,
     schema: S,
     params?: TGitParams,
-  ) => send(operation, path, schema, params).pipe(Effect.map((page) => page.items));
+  ) => send(operation, path, schema, { params }).pipe(Effect.map((page) => page.items));
 
   const getPage = <S extends Schema.Top>(
     operation: string,
     path: string,
     schema: S,
     params?: TGitParams,
-  ) => send(operation, path, schema, params);
+  ) => send(operation, path, schema, { params });
+
+  const post = <S extends Schema.Top>(
+    operation: string,
+    path: string,
+    schema: S,
+    body: Readonly<Record<string, unknown>>,
+  ) => send(operation, path, schema, { body }).pipe(Effect.map((page) => page.items));
 
   // Keyed by the token, so a token swapped in Settings names its own account.
   const currentUser = Effect.gen(function* () {
     const current = yield* token("currentUser");
     const known = yield* Ref.get(viewer);
     if (known?.token === current) return known.user;
-    const user = yield* send("currentUser", "/user", RawCurrentUser, undefined, current).pipe(
+    const user = yield* send("currentUser", "/user", RawCurrentUser, { credential: current }).pipe(
       Effect.map((page) => page.items),
     );
     yield* Ref.set(viewer, { token: current, user });
@@ -258,7 +289,7 @@ export const make = Effect.gen(function* () {
     ),
   );
 
-  return TGitApi.of({ get, getPage, currentUser, probeAuth });
+  return TGitApi.of({ get, getPage, post, currentUser, probeAuth });
 });
 
 export const layer = Layer.effect(TGitApi, make);

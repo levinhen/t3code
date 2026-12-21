@@ -31760,7 +31760,7 @@
   "2d451f6a5f3aa80f": "E-mail du compte Atlassian",
   "c70da95957fbc4d7": "Jeton d’API",
   "62e2292f701dc3e9": "Private token",
-  "e3f2107d8e840a78": "From git.woa.com/profile/account. T3 Code only uses it to read merge requests.",
+  "c3e92ee9aa797e1f": "From git.woa.com/profile/account. T3 Code uses it to read merge requests and open new ones.",
   "1d089571ab447acf": "Jeton",
   "e38cfe6e90541f57": "Chemin du binaire Codex utilisé par cette instance.",
   "54d4c057eb766ef7": "Répertoire personnalisé de home et de configuration Codex.",

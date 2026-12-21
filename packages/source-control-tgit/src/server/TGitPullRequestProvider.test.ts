@@ -30,6 +30,7 @@ it.effect("pages from the delivered offset across TGit's pages", () =>
           Effect.map((items) => ({ items, nextPage: page + 1 })),
         );
       },
+      post: () => Effect.die("unexpected post"),
       currentUser: Effect.succeed({ id: 77, username: "alice" }),
       probeAuth: Effect.succeed({
         status: "authenticated",

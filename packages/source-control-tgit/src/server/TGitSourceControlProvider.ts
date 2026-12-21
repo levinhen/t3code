@@ -8,14 +8,12 @@ import * as SourceControlHost from "@t3tools/source-control-core/server/SourceCo
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
 import { definition, isTGitHost, TGIT_HOST } from "../shared/definition.ts";
 import * as TGitApi from "./TGitApi.ts";
 import { RawMergeRequest, RawMergeRequestList, toState } from "./tgitJson.ts";
-
-const READ_ONLY =
-  "TGit is read-only in T3 Code: open merge requests and repositories on git.woa.com.";
 
 const LIST_STATES: Record<ChangeRequestState | "all", string | undefined> = {
   open: "opened",
@@ -40,6 +38,7 @@ function tgitRepositoryFromRemoteUrl(remoteUrl: string): string | null {
 export const make = Effect.gen(function* () {
   const api = yield* TGitApi.TGitApi;
   const host = yield* SourceControlHost.SourceControlHost;
+  const fileSystem = yield* FileSystem.FileSystem;
 
   const error = (operation: string, cwd: string, detail: string, cause?: unknown) =>
     new SourceControlProviderError({
@@ -95,9 +94,6 @@ export const make = Effect.gen(function* () {
       ? { isCrossRepository: raw.source_project_id !== raw.target_project_id }
       : {}),
   });
-
-  const readOnly = (operation: string, cwd: string) =>
-    Effect.fail(error(operation, cwd, READ_ONLY));
 
   const readMergeRequest = Effect.fn("TGitSourceControlProvider.readMergeRequest")(function* (
     operation: string,
@@ -165,8 +161,54 @@ export const make = Effect.gen(function* () {
       return readMergeRequest("getChangeRequest", input);
     }),
     createChangeRequest: Effect.fn("TGitSourceControlProvider.createChangeRequest")(
-      function (input) {
-        return readOnly("createChangeRequest", input.cwd);
+      function* (input) {
+        const repository = yield* resolveRepository("createChangeRequest", input);
+        const targetRepository = input.target?.repository;
+        if (
+          SourceControlProvider.sourceControlRefFromInput(input) !== undefined ||
+          (targetRepository !== undefined &&
+            targetRepository.toLowerCase() !== repository.toLowerCase())
+        )
+          return yield* error(
+            "createChangeRequest",
+            input.cwd,
+            `T3 Code opens TGit merge requests only within one repository; open this one on ${TGIT_HOST}.`,
+          );
+        const description = yield* fileSystem
+          .readFileString(input.bodyFile)
+          .pipe(
+            Effect.mapError((cause) =>
+              error(
+                "createChangeRequest",
+                input.cwd,
+                "Could not read the merge request description.",
+                cause,
+              ),
+            ),
+          );
+        // The reply goes unread: the caller looks the new merge request up by its branch.
+        yield* api
+          .post(
+            "createMergeRequest",
+            `${TGitApi.projectPath(repository)}/merge_requests`,
+            Schema.Unknown,
+            {
+              source_branch: SourceControlProvider.sourceBranch(input),
+              target_branch: input.target?.refName ?? input.baseRefName,
+              title: input.title,
+              description,
+            },
+          )
+          .pipe(
+            Effect.mapError((cause) =>
+              error(
+                "createChangeRequest",
+                input.cwd,
+                `Failed to create merge request: ${cause.detail}`,
+                cause,
+              ),
+            ),
+          );
       },
     ),
     getRepositoryCloneUrls: Effect.fn("TGitSourceControlProvider.getRepositoryCloneUrls")(
@@ -186,7 +228,13 @@ export const make = Effect.gen(function* () {
       },
     ),
     createRepository: Effect.fn("TGitSourceControlProvider.createRepository")(function (input) {
-      return readOnly("createRepository", input.cwd);
+      return Effect.fail(
+        error(
+          "createRepository",
+          input.cwd,
+          `T3 Code cannot create TGit repositories; create it on ${TGIT_HOST}.`,
+        ),
+      );
     }),
     getDefaultBranch: Effect.fn("TGitSourceControlProvider.getDefaultBranch")(function* (input) {
       const repository = yield* resolveRepository("getDefaultBranch", input);

@@ -37,7 +37,7 @@ export const settings = makeProviderSettingsSchema({
     Schema.withDecodingDefault(Effect.succeed("")),
     Schema.annotateKey({
       title: "Private token",
-      description: `From ${TGIT_HOST}/profile/account. T3 Code only uses it to read merge requests.`,
+      description: `From ${TGIT_HOST}/profile/account. T3 Code uses it to read merge requests and open new ones.`,
       providerSettingsForm: { control: "password" },
     }),
   ),

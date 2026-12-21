@@ -126,8 +126,10 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["API token", msg("API token")],
   ["Private token", msg("Private token")],
   [
-    "From git.woa.com/profile/account. T3 Code only uses it to read merge requests.",
-    msg("From git.woa.com/profile/account. T3 Code only uses it to read merge requests."),
+    "From git.woa.com/profile/account. T3 Code uses it to read merge requests and open new ones.",
+    msg(
+      "From git.woa.com/profile/account. T3 Code uses it to read merge requests and open new ones.",
+    ),
   ],
   ["Token", msg({ context: "settings field, an access token" })`Token`],
   [

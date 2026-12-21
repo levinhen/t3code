@@ -28750,7 +28750,7 @@
   "2d451f6a5f3aa80f": "Atlassian 계정 이메일",
   "c70da95957fbc4d7": "API 토큰",
   "62e2292f701dc3e9": "Private token",
-  "e3f2107d8e840a78": "From git.woa.com/profile/account. T3 Code only uses it to read merge requests.",
+  "c3e92ee9aa797e1f": "From git.woa.com/profile/account. T3 Code uses it to read merge requests and open new ones.",
   "1d089571ab447acf": "토큰",
   "e38cfe6e90541f57": "이 인스턴스에서 사용하는 Codex 바이너리 경로입니다.",
   "54d4c057eb766ef7": "사용자 지정 Codex 홈 및 구성 디렉터리입니다.",

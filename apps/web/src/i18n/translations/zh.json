@@ -28911,7 +28911,7 @@
   "2d451f6a5f3aa80f": "Atlassian 账户邮箱",
   "c70da95957fbc4d7": "API token",
   "62e2292f701dc3e9": "私人令牌",
-  "e3f2107d8e840a78": "在 git.woa.com/profile/account 获取。T3 Code 只用它读取合并请求。",
+  "c3e92ee9aa797e1f": "在 git.woa.com/profile/account 获取。T3 Code 用它读取合并请求和新建合并请求。",
   "1d089571ab447acf": "token",
   "e38cfe6e90541f57": "此实例使用的 Codex 可执行文件路径。",
   "54d4c057eb766ef7": "自定义 Codex 主目录和配置目录。",

@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -20,12 +21,16 @@ const mergeRequest = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const checkout = (raw: ReturnType<typeof mergeRequest>, localBranches: Array<string>) =>
+const makeProvider = (raw: ReturnType<typeof mergeRequest>, localBranches: Array<string>) =>
   Effect.gen(function* () {
     const calls: Array<string> = [];
     const api = TGitApi.TGitApi.of({
       get: (_operation, _path, schema) => Schema.decodeEffect(schema)(raw).pipe(Effect.orDie),
       getPage: () => Effect.die("unexpected getPage"),
+      post: (_operation, path, schema, body) =>
+        Effect.sync(() => {
+          calls.push(`post ${path} ${JSON.stringify(body)}`);
+        }).pipe(Effect.andThen(Schema.decodeEffect(schema)(raw)), Effect.orDie),
       currentUser: Effect.die("unexpected currentUser"),
       probeAuth: Effect.succeed({
         status: "authenticated",
@@ -36,6 +41,12 @@ const checkout = (raw: ReturnType<typeof mergeRequest>, localBranches: Array<str
     });
     const provider = yield* TGitSourceControlProvider.make.pipe(
       Effect.provideService(TGitApi.TGitApi, api),
+      Effect.provide(
+        FileSystem.layerNoop({
+          readFileString: (path) =>
+            path === "/tmp/body.md" ? Effect.succeed("Body") : Effect.die(path),
+        }),
+      ),
       Effect.provide(
         TestSourceControlHost.layer({
           git: {
@@ -63,6 +74,12 @@ const checkout = (raw: ReturnType<typeof mergeRequest>, localBranches: Array<str
         }),
       ),
     );
+    return { calls, provider };
+  });
+
+const checkout = (raw: ReturnType<typeof mergeRequest>, localBranches: Array<string>) =>
+  Effect.gen(function* () {
+    const { calls, provider } = yield* makeProvider(raw, localBranches);
     const exit = yield* provider
       .checkoutChangeRequest({ cwd: "/repo", reference: "!42" })
       .pipe(Effect.exit);
@@ -95,6 +112,44 @@ it.effect("refreshes only the tracking branch when the local branch exists", () 
 it.effect("refuses a merge request from a fork without touching git", () =>
   Effect.gen(function* () {
     const { calls, exit } = yield* checkout(mergeRequest({ source_project_id: 8 }), []);
+    assert.strictEqual(exit._tag, "Failure");
+    assert.deepStrictEqual(calls, []);
+  }),
+);
+
+it.effect("opens a merge request from a branch of the checkout's repository", () =>
+  Effect.gen(function* () {
+    const { calls, provider } = yield* makeProvider(mergeRequest(), []);
+    yield* provider.createChangeRequest({
+      cwd: "/repo",
+      baseRefName: "master",
+      headSelector: "bugfix/paging",
+      title: "Fix paging",
+      bodyFile: "/tmp/body.md",
+    });
+    assert.deepStrictEqual(calls, [
+      `post /projects/group%2Fproject/merge_requests ${JSON.stringify({
+        source_branch: "bugfix/paging",
+        target_branch: "master",
+        title: "Fix paging",
+        description: "Body",
+      })}`,
+    ]);
+  }),
+);
+
+it.effect("refuses a merge request from another repository without calling TGit", () =>
+  Effect.gen(function* () {
+    const { calls, provider } = yield* makeProvider(mergeRequest(), []);
+    const exit = yield* provider
+      .createChangeRequest({
+        cwd: "/repo",
+        baseRefName: "master",
+        headSelector: "someone:bugfix/paging",
+        title: "Fix paging",
+        bodyFile: "/tmp/body.md",
+      })
+      .pipe(Effect.exit);
     assert.strictEqual(exit._tag, "Failure");
     assert.deepStrictEqual(calls, []);
   }),
