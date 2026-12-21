@@ -4853,7 +4853,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           onToggleMenu={toggleStashMenuStable}
         />
         {props.showNextNeedsYou ? (
-          <NextNeedsYouComposerTab currentThreadKey={scopedThreadKey(routeThreadRef)} />
+          <NextNeedsYouComposerTab threadRef={routeThreadRef} />
         ) : null}
       </ComposerBanner.Dock>
       {showComposerAttachAction && !speechInput.freezesEditor ? (
