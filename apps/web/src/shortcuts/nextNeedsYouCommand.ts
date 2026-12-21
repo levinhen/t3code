@@ -6,6 +6,7 @@ import { msg, mSource, type M } from "gt-react";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { toastManager } from "../components/ui/toast";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { recordBehavior } from "../state/behaviorLog";
 import { statusBoardAtom } from "../state/statusBoard";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
 import { registerCommands } from "./dispatcher";
@@ -20,6 +21,7 @@ export function goToNextNeedsYou(router: AnyRouter, m: M = mSource): void {
   const currentKey = target?.kind === "server" ? scopedThreadKey(target.threadRef) : null;
   const next = nextNeedsYou(board, currentKey, previousOrder);
   const threadRef = next === null ? null : parseScopedThreadKey(next);
+  recordBehavior("next_needs_you.jumped", { data: { found: threadRef !== null } });
   if (threadRef === null) {
     toastManager.add({
       id: "next-needs-you",
