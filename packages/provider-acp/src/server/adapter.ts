@@ -94,6 +94,7 @@ import {
 } from "@t3tools/shared/toolActivity";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import { offerablePromptSuggestion } from "@t3tools/provider-core/server/promptSuggestion";
 import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpBridge.ts";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
@@ -2339,6 +2340,22 @@ function acpIsProviderContinuationMessage(message: {
 }): boolean {
   return message.createdBy === "agent" && message.creationSource === "provider";
 }
+
+/**
+ * A hot swap's held agent never restarted, so it auto-resumed nothing: a resume cancel would end
+ * the very turn this continuation joins (and, on agy, the commands it still runs).
+ */
+const joinsKeptRunningTurn = (
+  turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+  sessionId: string,
+): Effect.Effect<boolean> =>
+  turnInput.continueInFlight === true
+    ? Effect.flatMap(Effect.serviceOption(ProcessKeeper.ProcessKeeper), (keeper) =>
+        Option.isSome(keeper)
+          ? keeper.value.continueInFlightPrompt(sessionId)
+          : Effect.succeed(false),
+      )
+    : Effect.succeed(false);
 
 function acpCarryoverTerminalShouldClearContinuation(input: {
   readonly continuationOffered: boolean;
@@ -12965,7 +12982,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               if (
                 freshlyResumed &&
                 flavor.cancelResumedSessionBeforeRestartContinuation === true &&
-                turnInput.restartContinuationOfRunId !== undefined
+                turnInput.restartContinuationOfRunId !== undefined &&
+                !(yield* joinsKeptRunningTurn(turnInput, requestedSessionId))
               ) {
                 const detachedSubagents =
                   flavor.outlivingSubagentsAtWork === undefined

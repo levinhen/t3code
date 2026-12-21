@@ -32,6 +32,7 @@ import {
 } from "@t3tools/provider-acp/testing";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
@@ -3773,8 +3774,25 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
       withDetachedSubagent: false,
       expectedOps: ["prompt", "prompt"],
     },
-  ] as const)("$label", ({ restartContinuation, withDetachedSubagent, expectedOps }) =>
-    Effect.gen(function* () {
+    {
+      label: "skips cancel when the continuation joins a turn a hot swap kept running",
+      restartContinuation: true,
+      withDetachedSubagent: false,
+      keptRunning: true,
+      expectedOps: ["prompt", "prompt"],
+    },
+  ] as const)("$label", (testCase) => {
+    const { restartContinuation, withDetachedSubagent, expectedOps } = testCase;
+    const joinedSessions: Array<string> = [];
+    const keeper: ProcessKeeper.ProcessKeeperShape = {
+      spawner: (input) => input.fallback,
+      continueInFlightPrompt: (sessionId) =>
+        Effect.sync(() => {
+          joinedSessions.push(sessionId);
+          return "keptRunning" in testCase && testCase.keptRunning;
+        }),
+    };
+    return Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const profile = yield* makeAgyProfile("t3-agy-resume-");
@@ -3802,6 +3820,7 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
             createdBy: "agent",
             creationSource: "server",
             restartContinuationOfRunId: RunId.make("run:cut-short"),
+            continueInFlight: true,
           }
         : {};
       assert.equal(
@@ -3819,8 +3838,12 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
         "completed",
       );
       assert.deepEqual(ops, [...expectedOps]);
-    }).pipe(Effect.provide(layerSession)),
-  );
+      assert.deepEqual(joinedSessions, restartContinuation ? [SESSION_ID] : []);
+    }).pipe(
+      Effect.provideService(ProcessKeeper.ProcessKeeper, keeper),
+      Effect.provide(layerSession),
+    );
+  });
 });
 
 describe("AntigravityAdapter forwarded child tool calls", () => {

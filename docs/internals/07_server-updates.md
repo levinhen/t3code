@@ -96,6 +96,9 @@ the agent, the continuation starts cold as before.
   continues the reply the earlier run left cut, and clients show the two as one message after the
   restart notice (`joinKeptRunningReplies`), so a table or list is not split in two. Clients also
   hide the earlier run's "server shut down" notice there, since nothing was cancelled for the user.
+- A joined continuation is not a cold restart, so recovery steps meant for a freshly started agent
+  must skip it. Antigravity's cancel of the session agy auto-resumes at startup would end the held
+  turn and its commands, so the ACP adapter asks the keeper (`continueInFlightPrompt`) first.
 - Claude Code CLIs are adopted by Claude session id with explicit launch compatibility checks
   (ignoring `--session-id` vs `--resume` while refusing forks, rollbacks, or model/permission/tool
   changes). The CLI accepts repeated `initialize` (replacing hooks) and `mcp_set_servers` mid-turn;
