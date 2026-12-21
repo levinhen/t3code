@@ -522,7 +522,7 @@ export const OrchestratorMcpThreadReadInput = Schema.Struct({
   }),
   itemId: Schema.optional(TurnItemId),
   textOffset: Schema.optional(NonNegativeInt),
-  view: Schema.optional(Schema.Literals(["messages", "activity"])),
+  view: Schema.optional(Schema.Literals(["messages", "activity", "handoff"])),
   afterPosition: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(-1))),
   beforePosition: Schema.optional(NonNegativeInt),
   limit: Schema.optional(clampedPositiveInt(100)).annotate({ description: "Max 100." }),
@@ -634,6 +634,8 @@ export const OrchestratorMcpThreadReadResult = Schema.Struct({
   earlierPosition: Schema.optional(Schema.NullOr(NonNegativeInt)),
   /** How to read the rest of cut-off items; present only when an item has `textTruncated`. */
   note: Schema.optional(Schema.String),
+  /** `view:"handoff"`: the whole thread as one budgeted text; `items` is then empty. */
+  handoff: Schema.optional(Schema.String),
 });
 export type OrchestratorMcpThreadReadResult = typeof OrchestratorMcpThreadReadResult.Type;
 

@@ -860,6 +860,109 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
     }),
   );
 
+  it.effect("readThread's handoff view fits a long thread in one page", () =>
+    Effect.gen(function* () {
+      const shell = makeShell({ threadId: parentThreadId, title: "Parent" });
+      const projection = makeProjection(shell, {
+        runs: [makeRun({ id: activeRunId, ordinal: 1, status: "running" })],
+      });
+      const row = (position: number, item: OrchestrationV2TurnItem) => ({
+        position,
+        visibility: "local" as const,
+        sourceThreadId: parentThreadId,
+        sourceItemId: item.id,
+        item,
+      });
+      const base = (position: number) => ({
+        id: TurnItemId.make(`turn-item-mcp-handoff-${position}`),
+        threadId: parentThreadId,
+        runId: activeRunId,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: position,
+        status: "completed" as const,
+        title: null,
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+      });
+      // 80 messages of 1 KB each, about three pages' worth, then a long tool result.
+      const messages = Array.from({ length: 80 }, (_, index) =>
+        row(
+          index * 2,
+          index % 2 === 0
+            ? {
+                ...base(index * 2),
+                type: "user_message",
+                messageId: MessageId.make(`message-mcp-handoff-${index}`),
+                inputIntent: "turn_start",
+                text: `ask ${index * 2} ${"q".repeat(1_000)}`,
+                attachments: [],
+                createdBy: "user",
+                creationSource: "web",
+              }
+            : {
+                ...base(index * 2),
+                type: "assistant_message",
+                messageId: MessageId.make(`message-mcp-handoff-${index}`),
+                text: `answer ${index * 2} ${"a".repeat(1_000)}`,
+                streaming: false,
+              },
+        ),
+      );
+      const command = row(160, {
+        ...base(160),
+        type: "command_execution",
+        input: "pnpm test",
+        output: "ok\n".repeat(3_000),
+      });
+      const pageOptions: Array<unknown> = [];
+      const layer = layerService({
+        getTimelinePage: (_threadId, options) => {
+          pageOptions.push(options);
+          return Effect.succeed({
+            items: options.view === "messages" ? messages : [messages.at(-1)!, command],
+            totalItems: 161,
+            hasMore: false,
+            hasEarlier: options.view === "activity",
+          });
+        },
+        getThreadRecords: () => Effect.succeed(projection),
+        getProjectThreadRecords: () => Effect.succeed(projection),
+        getRunCount: () => Effect.succeed(projection.runs.length),
+        getThreadShell: () => Effect.succeed(shell),
+      });
+
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const result = yield* service.readThread(makeScope(), {
+          threadId: parentThreadId,
+          view: "handoff",
+        });
+        yield* encodeThreadRead(result);
+
+        expect(pageOptions).toEqual([
+          { beforePosition: Number.POSITIVE_INFINITY, limit: 1_000, view: "messages" },
+          { beforePosition: Number.POSITIVE_INFINITY, limit: 40, view: "activity" },
+        ]);
+        expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(30_000);
+        expect(result.items).toEqual([]);
+        expect(result.hasMore).toBe(false);
+        const handoff = result.handoff ?? "";
+        // The first request, the newest exchanges and the latest tool result make the cut; the
+        // middle is listed by item ID for a follow-up read.
+        expect(handoff).toContain("ask 0 ");
+        expect(handoff).toContain("answer 158 ");
+        expect(handoff).toContain("Command: pnpm test");
+        expect(handoff).not.toContain("ask 2 ");
+        expect(handoff).toMatch(/Omitted item IDs, newest last: turn-item-mcp-handoff-\d+/);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
   it.effect(
     "readThread keeps an activity page within an MCP client's output limit and pages the rest",
     () =>

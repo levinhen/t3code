@@ -30,6 +30,7 @@ type Route =
   | "export"
   | "agentMessages"
   | "agentActivity"
+  | "agentHandoff"
   | "taskResultLookup"
   | "guestWindow"
   | "guestHistory"

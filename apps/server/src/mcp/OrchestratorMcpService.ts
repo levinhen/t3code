@@ -166,6 +166,7 @@ import {
   threadNotFound,
   validateThreadWaitTimeoutMs,
 } from "./threadAccess.ts";
+import { readThreadHandoff } from "./threadReadHandoff.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as SecretVault from "../secrets/SecretVault.ts";
@@ -4131,7 +4132,25 @@ const make = Effect.gen(function* () {
         input.threadId,
         requestedRunLimit,
       );
-      const view = input.view ?? "messages";
+      if (input.view === "handoff" && input.itemId === undefined) {
+        const nowMs = yield* Clock.currentTimeMillis;
+        return yield* readThreadHandoff({
+          threadManagement,
+          threadId: shell.id,
+          maxBytes: THREAD_READ_RESULT_MAX_BYTES,
+          envelope: (totalItems) => ({
+            thread: threadDetail(scope, target, runCount, totalItems, shell, nowMs, true),
+            recentRuns: target.runs
+              .toSorted((left, right) => right.ordinal - left.ordinal)
+              .slice(0, input.runLimit ?? DEFAULT_THREAD_RUN_LIMIT)
+              .map((run) => threadRun(target, run)),
+            items: [],
+            nextPosition: null,
+            hasMore: false,
+          }),
+        }).pipe(Effect.mapError(threadManagementFailure));
+      }
+      const view = input.view === "handoff" ? "activity" : (input.view ?? "messages");
       const limit = input.limit ?? DEFAULT_THREAD_READ_LIMIT;
       const maxChars = input.maxCharsPerItem ?? DEFAULT_THREAD_ITEM_MAX_CHARS;
       const newestFirst = input.beforePosition !== undefined || input.afterPosition === undefined;
