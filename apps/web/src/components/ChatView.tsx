@@ -4616,6 +4616,7 @@ export default function ChatView(props: ChatViewProps) {
                                     : composerBannerItems
                                 }
                                 nextStepsSlot={holdsNextStepsSlot ? nextStepsSlot : null}
+                                showNextNeedsYou={isServerThread && !embedded && !poppedOut}
                                 onQueueNextSteps={queueNextStepsStable}
                                 resumeCompactionTokens={resumeCompactionTokens}
                                 contextUsedTokens={sendContext?.usedTokens ?? null}

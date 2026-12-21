@@ -149,6 +149,7 @@ import {
 import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../../threadRoutes";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
+import { NextNeedsYouComposerTab } from "./NextNeedsYouButton";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import { useComposerMenuItems } from "./useComposerMenuItems";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
@@ -532,6 +533,8 @@ export interface ChatComposerProps {
   onQueueNextSteps?: (prompts: ReadonlyArray<string>) => Promise<boolean>;
   /** The Scroll to end button is showing just above the composer, where the level pill floats. */
   scrollToEndShown?: boolean;
+  /** Off in side chats and pop-outs, which stay on their thread. */
+  showNextNeedsYou?: boolean;
   resumeCompactionTokens: number | null;
   contextUsedTokens: number | null;
   contextLimitTokens: number | null;
@@ -4849,6 +4852,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           pulseKey={stashPulseKey}
           onToggleMenu={toggleStashMenuStable}
         />
+        {props.showNextNeedsYou ? (
+          <NextNeedsYouComposerTab currentThreadKey={scopedThreadKey(routeThreadRef)} />
+        ) : null}
       </ComposerBanner.Dock>
       {showComposerAttachAction && !speechInput.freezesEditor ? (
         <ComposerAttachInput
