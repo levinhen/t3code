@@ -66,6 +66,8 @@ export class PreviewManager extends Context.Service<
       handler: (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>,
     ) => Effect.Effect<void, never, Scope.Scope>;
     readonly list: (input: PreviewListInput) => Effect.Effect<PreviewListResult>;
+    /** Restores a tab snapshot handed over across a server hot swap, keeping its original tabId. */
+    readonly restore: (snapshot: PreviewSessionSnapshot) => Effect.Effect<void>;
     readonly events: Stream.Stream<PreviewEvent>;
     readonly subscribeEvents: Effect.Effect<PubSub.Subscription<PreviewEvent>, never, Scope.Scope>;
   }
@@ -498,6 +500,22 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     );
   });
 
+  const restore: PreviewManager["Service"]["restore"] = Effect.fn("PreviewManager.restore")(
+    function* (snapshot) {
+      yield* SynchronizedRef.update(stateRef, (state) => {
+        const key = compositeKey(snapshot.threadId, snapshot.tabId);
+        if (state.sessions.has(key)) return state;
+        const sessions = new Map(state.sessions);
+        sessions.set(key, {
+          threadId: snapshot.threadId,
+          tabId: snapshot.tabId,
+          snapshot,
+        });
+        return { ...state, sessions };
+      });
+    },
+  );
+
   return PreviewManager.of({
     open,
     requestReveal,
@@ -509,6 +527,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     close,
     registerBeforeClose,
     list,
+    restore,
     events,
     subscribeEvents: PubSub.subscribe(eventsPubSub),
   });

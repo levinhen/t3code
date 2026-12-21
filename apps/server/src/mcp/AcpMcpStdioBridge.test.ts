@@ -7,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 import { vi } from "vite-plus/test";
 
 import { mcpToolSession, runAcpMcpCliFastPath, runAcpMcpStdioBridge } from "./AcpMcpStdioBridge.ts";
+import { HOT_SWAP_MCP_DRAIN_HEADER } from "../providerKeeper/hotSwapMcpDrain.ts";
 
 function makeHarness(
   responder: (request: Request) => Promise<Response> | Response,
@@ -530,5 +531,169 @@ describe("AcpMcpStdioBridge", () => {
 
       expect(error.rpcError).toEqual(rpcError);
     }),
+  );
+
+  it.live(
+    "retries pre-dispatch draining, starting, and ECONNREFUSED errors without retrying ambiguous 503s",
+    () =>
+      Effect.gen(function* () {
+        let attempt = 0;
+        const result = yield* mcpToolSession({
+          endpoint: "http://127.0.0.1:1/mcp",
+          authorization: "Bearer bridge-test",
+          clientName: "t3-code-acp-cli",
+          preDispatchRetryMaxWaitMs: 5_000,
+          preDispatchRetryDelaysMs: [1],
+          fetchImplementation: async (_url, init) => {
+            if (init?.method === "DELETE") return new Response(null, { status: 204 });
+            const message = JSON.parse(String(init?.body)) as { id?: unknown; method?: string };
+            if (message.method === "initialize") {
+              return Response.json(
+                { jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18" } },
+                { headers: { "mcp-session-id": "session-retry" } },
+              );
+            }
+            if (message.method !== "tools/call") return new Response(null, { status: 202 });
+            attempt += 1;
+            if (attempt === 1) {
+              return Response.json(
+                { status: "draining" },
+                { status: 503, headers: { [HOT_SWAP_MCP_DRAIN_HEADER]: "1" } },
+              );
+            }
+            if (attempt === 2) {
+              const refused = Object.assign(new Error("connect ECONNREFUSED"), {
+                code: "ECONNREFUSED",
+              });
+              throw new TypeError("fetch failed", { cause: refused });
+            }
+            if (attempt === 3) {
+              return Response.json({ status: "starting", migration: null }, { status: 503 });
+            }
+            return Response.json({
+              jsonrpc: "2.0",
+              id: message.id,
+              result: { content: [{ type: "text", text: "ok" }] },
+            });
+          },
+        }).pipe(
+          Effect.flatMap((session) => session.call("probe", {})),
+          Effect.scoped,
+        );
+
+        expect(attempt).toBe(4);
+        expect(result).toEqual({ content: [{ type: "text", text: "ok" }] });
+
+        // A plain 503 without draining/starting markers must not be retried.
+        let ambiguousAttempts = 0;
+        const ambiguousError = yield* mcpToolSession({
+          endpoint: "http://127.0.0.1:1/mcp",
+          authorization: "Bearer bridge-test",
+          clientName: "t3-code-acp-cli",
+          preDispatchRetryMaxWaitMs: 5_000,
+          preDispatchRetryDelaysMs: [1],
+          fetchImplementation: async (_url, init) => {
+            if (init?.method === "DELETE") return new Response(null, { status: 204 });
+            const message = JSON.parse(String(init?.body)) as { id?: unknown; method?: string };
+            if (message.method === "initialize") {
+              return Response.json({ jsonrpc: "2.0", id: message.id, result: {} });
+            }
+            if (message.method !== "tools/call") return new Response(null, { status: 202 });
+            ambiguousAttempts += 1;
+            return new Response("Service Unavailable", { status: 503 });
+          },
+        }).pipe(
+          Effect.flatMap((session) => session.call("probe", {})),
+          Effect.scoped,
+          Effect.flip,
+        );
+
+        expect(ambiguousAttempts).toBe(1);
+        expect(ambiguousError.message).toContain("HTTP 503");
+      }),
+  );
+
+  it.live(
+    "stdio bridge survives draining 503 + ECONNREFUSED + 404 session renewal across a hot swap",
+    () =>
+      Effect.gen(function* () {
+        const input = new NodeStream.PassThrough();
+        const written: Array<string> = [];
+        let callAttempts = 0;
+        let handshakes = 0;
+        const initialize = JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2025-06-18", capabilities: {} },
+        });
+        const initialized = JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" });
+        const toolCall = JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "probe" },
+        });
+        const bridge = runAcpMcpStdioBridge({
+          endpoint: "http://127.0.0.1:1/mcp",
+          authorization: "Bearer bridge-test",
+          preDispatchRetryMaxWaitMs: 5_000,
+          preDispatchRetryDelaysMs: [1],
+          input,
+          output: { write: (chunk: string) => written.push(chunk) },
+          fetchImplementation: async (_url, init) => {
+            const headers = new Headers(init?.headers);
+            const session = headers.get("mcp-session-id");
+            const body = String(init?.body ?? "");
+            if (body === initialize) {
+              const id = ++handshakes === 1 ? "pre-swap" : "post-swap";
+              return Response.json(
+                { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-06-18" } },
+                { headers: { "mcp-session-id": id } },
+              );
+            }
+            if (body === initialized) return new Response(null, { status: 202 });
+            if (session === "pre-swap") {
+              callAttempts += 1;
+              if (callAttempts === 1) {
+                return Response.json(
+                  { status: "draining" },
+                  { status: 503, headers: { [HOT_SWAP_MCP_DRAIN_HEADER]: "1" } },
+                );
+              }
+              if (callAttempts === 2) {
+                throw new TypeError("fetch failed", {
+                  cause: Object.assign(new Error("connect ECONNREFUSED"), {
+                    code: "ECONNREFUSED",
+                  }),
+                });
+              }
+              return Response.json(
+                {
+                  jsonrpc: "2.0",
+                  id: 2,
+                  error: { code: -32600, message: "Unknown or expired MCP-Session-Id" },
+                },
+                { status: 404 },
+              );
+            }
+            return Response.json({
+              jsonrpc: "2.0",
+              id: 2,
+              result: { session, content: [{ type: "text", text: "survived" }] },
+            });
+          },
+        });
+        input.end([initialize, initialized, toolCall].join("\n"));
+        yield* bridge;
+
+        expect(callAttempts).toBe(3);
+        expect(handshakes).toBe(2);
+        expect(JSON.parse(written.at(-1)!)).toEqual({
+          jsonrpc: "2.0",
+          id: 2,
+          result: { session: "post-swap", content: [{ type: "text", text: "survived" }] },
+        });
+      }),
   );
 });

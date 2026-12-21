@@ -26,6 +26,7 @@ import * as McpGateway from "./McpGateway.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import { gatewayStillAllows } from "./mcpGatewayPolicy.ts";
 import * as McpSignInNotices from "./McpSignInNotices.ts";
+import * as HotSwapMcpDrain from "../providerKeeper/hotSwapMcpDrain.ts";
 
 /** JSON-RPC requests are small; a body past this is not one an MCP client sends. */
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
@@ -111,12 +112,19 @@ const makeHandler = Effect.gen(function* () {
   );
 
   const notices = yield* McpSignInNotices.McpSignInNotices;
+  const hotSwapDrain = Option.getOrUndefined(
+    yield* Effect.serviceOption(HotSwapMcpDrain.HotSwapMcpDrain),
+  );
 
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     // The transport allows no browser Origin; refuse it before credentials, as the MCP spec requires.
     if (request.headers.origin !== undefined) return HttpServerResponse.empty({ status: 403 });
-    const url = requestUrl(request);
+    return yield* HotSwapMcpDrain.trackMcpRequest(
+      hotSwapDrain,
+      request,
+      Effect.gen(function* () {
+        const url = requestUrl(request);
     if (Option.isNone(url)) return HttpServerResponse.empty({ status: 400 });
     const name = url.value.pathname.slice(McpGateway.MCP_GATEWAY_PATH_PREFIX.length);
     if (name.length === 0 || name.includes("/")) return HttpServerResponse.empty({ status: 404 });
@@ -288,6 +296,8 @@ const makeHandler = Effect.gen(function* () {
         headers,
         ...(headers["content-type"] ? { contentType: headers["content-type"] } : {}),
       },
+    );
+      }),
     );
   }).pipe(
     Effect.catch((cause) =>

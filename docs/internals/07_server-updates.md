@@ -86,6 +86,20 @@ the agent, the continuation starts cold as before.
   ownership and MCP request ids key on it. A held agent can also call before its continued run
   exists, so [handedOverCalls.ts](../../apps/server/src/mcp/handedOverCalls.ts) holds those tool
   calls briefly instead of letting live-caller checks refuse them.
+- Before stopping or quitting the old backend for a hot swap, [DesktopForkInstaller.ts](../../apps/desktop/src/app/DesktopForkInstaller.ts)
+  drains `/mcp` and `/mcp/up/*` over [hotSwapMcpDrain.ts](../../apps/server/src/providerKeeper/hotSwapMcpDrain.ts)'s
+  local `drain-<pid>.sock` so in-flight calls finish before `SIGTERM` (and `DesktopBackendManager`'s
+  5 s `forceKillAfter`) cuts them, without raising upstream `HTTP_PREEMPTIVE_SHUTDOWN_GRACE_MS = 0`.
+  New calls during drain fail fast with `503` + `x-t3-mcp-draining: 1` (retried pre-dispatch by
+  `AcpMcpStdioBridge` and held on the new server by `httpResponseErrorGuard.ts`), while user-waiting
+  calls (`search_secrets`, `requestThreadApproval`) and long waits (`waitForThread`, `waitForTask`)
+  cancel pending cards and return immediately instead of stalling the 30 s cap.
+- Surviving Chrome-extension preview tabs for continued threads are handed over alongside MCP
+  credentials in [hotSwap.ts](../../apps/server/src/providerKeeper/hotSwap.ts) and restored into
+  `PreviewManager` before the extension reconnects. Both handed-over and re-issued tokens for a
+  hot-swapped session carry `hotSwapped: true`, so [PreviewAutomationBroker.ts](../../apps/server/src/mcp/PreviewAutomationBroker.ts)
+  reclaims a surviving live tab by session id or returns an `afterHotSwap` tab-not-found error
+  telling the agent to call `preview_status` first.
 - A turn waiting on an approval, question, or other agent-initiated control request is not held. That
   request belongs to the old server's connection, so the turn takes the cold path.
 - The hold hands the next server only the agent output this server had not read, so this server must

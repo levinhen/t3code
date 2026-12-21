@@ -28,6 +28,7 @@ import * as Stream from "effect/Stream";
 
 import type * as ProjectionStore from "./ProjectionStore.ts";
 import type * as ThreadManagement from "./ThreadManagementService.ts";
+import * as HotSwapMcpDrain from "../providerKeeper/hotSwapMcpDrain.ts";
 
 const SERVER_APPROVAL_REQUEST_PREFIX = "runtime-request:server-approval:";
 const DEFAULT_SERVER_APPROVAL_TIMEOUT_MS = 10 * 60 * 1_000;
@@ -65,7 +66,7 @@ type ApprovalRequestRecordCommand = Extract<
 >;
 
 type ApprovalWaitMatch = {
-  readonly status: "approved" | "declined" | "cancelled";
+  readonly status: "approved" | "declined" | "cancelled" | "restarting";
   readonly settledInEventStore: boolean;
 };
 
@@ -286,6 +287,7 @@ export type ThreadApprovalOutcome =
   | { readonly status: "declined" }
   | { readonly status: "cancelled" }
   | { readonly status: "timed_out" }
+  | { readonly status: "restarting"; readonly reason: string }
   | { readonly status: "unavailable"; readonly reason: string };
 
 /**
@@ -308,6 +310,16 @@ export const requestThreadApproval = Effect.fn("ServerApprovalRequest.requestThr
     readonly options?: ReadonlyArray<ProviderApprovalOption> | undefined;
     readonly timeoutMs?: number | undefined;
   }): Effect.fn.Return<ThreadApprovalOutcome, never, SecureRandom.SecureRandom> {
+    const hotSwapDrain = Option.getOrUndefined(
+      yield* Effect.serviceOption(HotSwapMcpDrain.HotSwapMcpDrain),
+    );
+    if (hotSwapDrain?.isDraining() === true) {
+      return {
+        status: "restarting" as const,
+        reason:
+          "T3 Code is restarting for an update, so it cannot ask for approval right now. Retry the action shortly.",
+      };
+    }
     const records = yield* input.threads
       .getThreadRecords(input.threadId, ["runs"])
       .pipe(Effect.orElseSucceed(() => undefined));
@@ -372,8 +384,8 @@ export const requestThreadApproval = Effect.fn("ServerApprovalRequest.requestThr
 
     const result = yield* Effect.acquireUseRelease(
       record("pending"),
-      (pending) =>
-        input.threads
+      (pending) => {
+        const waitForDecision = input.threads
           .streamStoredEventsFrom({
             threadId: input.threadId,
             afterSequence: pending.sequence,
@@ -407,10 +419,27 @@ export const requestThreadApproval = Effect.fn("ServerApprovalRequest.requestThr
               return Result.failVoid;
             }),
             Stream.runHead,
-            Effect.timeoutOption(
-              Duration.millis(input.timeoutMs ?? DEFAULT_SERVER_APPROVAL_TIMEOUT_MS),
-            ),
+          );
+        const raced =
+          hotSwapDrain === undefined
+            ? waitForDecision
+            : Effect.raceFirst(
+                waitForDecision,
+                hotSwapDrain.awaitDraining.pipe(
+                  Effect.as(
+                    Option.some<ApprovalWaitMatch>({
+                      status: "restarting",
+                      settledInEventStore: false,
+                    }),
+                  ),
+                ),
+              );
+        return raced.pipe(
+          Effect.timeoutOption(
+            Duration.millis(input.timeoutMs ?? DEFAULT_SERVER_APPROVAL_TIMEOUT_MS),
           ),
+        );
+      },
       (_, exit) => {
         if (
           Exit.isSuccess(exit) &&
@@ -423,17 +452,27 @@ export const requestThreadApproval = Effect.fn("ServerApprovalRequest.requestThr
         const cancelReason =
           Exit.isSuccess(exit) && Option.isNone(exit.value)
             ? "The approval request timed out."
-            : "The approval request ended before it was answered.";
+            : Exit.isSuccess(exit) &&
+                Option.isSome(exit.value) &&
+                Option.isSome(exit.value.value) &&
+                exit.value.value.value.status === "restarting"
+              ? "T3 Code is restarting for an update; the approval request closed before it was answered."
+              : "The approval request ended before it was answered.";
         return cancelCard(cancelReason);
       },
     ).pipe(
-      Effect.map((timed): ThreadApprovalOutcome =>
-        Option.isNone(timed)
-          ? { status: "timed_out" }
-          : Option.isNone(timed.value)
-            ? { status: "cancelled" }
-            : { status: timed.value.value.status },
-      ),
+      Effect.map((timed): ThreadApprovalOutcome => {
+        if (Option.isNone(timed)) return { status: "timed_out" };
+        if (Option.isNone(timed.value)) return { status: "cancelled" };
+        if (timed.value.value.status === "restarting") {
+          return {
+            status: "restarting",
+            reason:
+              "T3 Code is restarting for an update, so the approval prompt closed before it was answered. Retry the action.",
+          };
+        }
+        return { status: timed.value.value.status };
+      }),
       Effect.orElseSucceed((): ThreadApprovalOutcome => ({
         status: "unavailable",
         reason: "Could not display the approval request on this thread.",

@@ -2,9 +2,11 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import {
+  BrowserProfileId,
   type ChromeHostCommand,
   type OrchestrationTaskGroupShell,
   type OrchestrationV2ThreadShell,
+  PreviewTabId,
   TaskGroupId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -267,6 +269,36 @@ it.layer(layer)("ChromeBrowserChannel", (it) => {
       expect(yield* next).toEqual({ type: "close", ...forgotten });
       yield* answer({ type: "ping" });
       expect(yield* next).toEqual({ type: "pong" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps a Chrome tab restored from hot-swap handoff open when the extension reconnects", () =>
+    Effect.gen(function* () {
+      const manager = yield* PreviewManager.PreviewManager;
+      const restoredKey = {
+        threadId: freshThreadId(),
+        tabId: PreviewTabId.make("tab-restored-chrome"),
+      };
+      yield* manager.restore({
+        threadId: restoredKey.threadId,
+        tabId: restoredKey.tabId,
+        navStatus: { _tag: "Success", url: "https://example.test/app", title: "App" },
+        canGoBack: false,
+        canGoForward: false,
+        profileId: BrowserProfileId.make("chrome:Default"),
+        runtime: "server",
+        automationOwner: "env\u0000session\u0000thread",
+        updatedAt: "2026-12-21T00:00:00.000Z",
+      });
+      const { next, answer } = yield* connectExtension;
+      const forgotten = { threadId: freshThreadId(), tabId: "tab-actually-stale" };
+
+      yield* answer({ type: "tabs", tabs: [restoredKey, forgotten] });
+      expect(yield* next).toEqual({ type: "close", ...forgotten });
+      yield* answer({ type: "ping" });
+      expect(yield* next).toEqual({ type: "pong" });
+      const { sessions } = yield* manager.list({ threadId: restoredKey.threadId });
+      expect(sessions.map((session) => session.tabId)).toEqual([restoredKey.tabId]);
     }).pipe(Effect.scoped),
   );
 

@@ -1,6 +1,8 @@
 // Relay JSON-RPC verbatim; schema decoding would reject foreign payloads.
 // oxlint-disable effecttsgo/global-json-in-effect
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -16,6 +18,7 @@ import {
   type McpToolExposureMode,
   parseMcpToolExposureMode,
 } from "@t3tools/provider-core/server/mcpSession";
+import { HOT_SWAP_MCP_DRAIN_HEADER } from "../providerKeeper/hotSwapMcpDrain.ts";
 
 /** ACP mandates stdio MCP support; HTTP/SSE support varies. */
 
@@ -53,6 +56,71 @@ const requireOk = Effect.fnUntraced(function* (response: Response) {
 
 const isAcpMcpBridgeError = Schema.is(AcpMcpBridgeError);
 
+const PRE_DISPATCH_RETRY_MAX_WAIT_MS = 35_000;
+const PRE_DISPATCH_RETRY_DELAYS_MS = [150, 300, 500, 1_000] as const;
+
+const hasErrnoCode = (value: unknown, code: string, depth = 0): boolean => {
+  if (depth > 5 || typeof value !== "object" || value === null) return false;
+  if ("code" in value && value.code === code) return true;
+  if ("errors" in value && Array.isArray(value.errors)) {
+    if (value.errors.some((entry) => hasErrnoCode(entry, code, depth + 1))) return true;
+  }
+  return "cause" in value ? hasErrnoCode(value.cause, code, depth + 1) : false;
+};
+
+const isRestartStatusPayload = Schema.is(
+  Schema.Struct({ status: Schema.Literals(["starting", "draining"]) }),
+);
+
+// Only retry responses/errors guaranteed to happen before the server dispatched the MCP call.
+const isPreDispatchRestartResponse = Effect.fnUntraced(function* (response: Response) {
+  if (response.status !== 503) return false;
+  if (response.headers.get(HOT_SWAP_MCP_DRAIN_HEADER) === "1") {
+    yield* discardResponseBody(response);
+    return true;
+  }
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) return false;
+  const payload = yield* Effect.tryPromise({
+    try: () => response.clone().json(),
+    catch: () => undefined,
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  if (!isRestartStatusPayload(payload)) return false;
+  yield* discardResponseBody(response);
+  return true;
+});
+
+const fetchWithPreDispatchRetry = Effect.fn("AcpMcpStdioBridge.fetchWithPreDispatchRetry")(
+  function* (
+    runFetch: (signal: AbortSignal) => Promise<Response>,
+    retryOptions?: { readonly maxWaitMs?: number; readonly retryDelaysMs?: ReadonlyArray<number> },
+  ): Effect.fn.Return<Response, AcpMcpBridgeError> {
+    const maxWaitMs = retryOptions?.maxWaitMs ?? PRE_DISPATCH_RETRY_MAX_WAIT_MS;
+    const delays = retryOptions?.retryDelaysMs ?? PRE_DISPATCH_RETRY_DELAYS_MS;
+    const startedAt = yield* Clock.currentTimeMillis;
+    let attempt = 0;
+    while (true) {
+      const outcome = yield* Effect.result(
+        Effect.tryPromise({
+          try: runFetch,
+          catch: bridgeError,
+        }),
+      );
+      const elapsed = (yield* Clock.currentTimeMillis) - startedAt;
+      const delayMs = delays[Math.min(attempt, delays.length - 1)] ?? 1_000;
+      if (Result.isFailure(outcome)) {
+        if (!hasErrnoCode(outcome.failure.cause, "ECONNREFUSED") || elapsed >= maxWaitMs) {
+          return yield* outcome.failure;
+        }
+      } else if (!(yield* isPreDispatchRestartResponse(outcome.success)) || elapsed >= maxWaitMs) {
+        return outcome.success;
+      }
+      attempt += 1;
+      yield* Effect.sleep(Duration.millis(Math.min(delayMs, Math.max(1, maxWaitMs - elapsed))));
+    }
+  },
+);
+
 const bridgeError = (cause: unknown): AcpMcpBridgeError =>
   isAcpMcpBridgeError(cause)
     ? cause
@@ -79,6 +147,8 @@ export interface AcpMcpStdioBridgeOptions {
   readonly input: NodeJS.ReadableStream;
   readonly output: { write(chunk: string): unknown };
   readonly fetchImplementation?: (url: string, init?: RequestInit) => Promise<Response>;
+  readonly preDispatchRetryMaxWaitMs?: number;
+  readonly preDispatchRetryDelaysMs?: ReadonlyArray<number>;
 }
 
 function asEnvelope(value: unknown): JsonRpcEnvelope | null {
@@ -105,6 +175,8 @@ export interface McpToolSessionOptions {
   readonly authorization: string;
   readonly clientName: string;
   readonly fetchImplementation?: (url: string, init?: RequestInit) => Promise<Response>;
+  readonly preDispatchRetryMaxWaitMs?: number;
+  readonly preDispatchRetryDelaysMs?: ReadonlyArray<number>;
 }
 
 export interface McpToolSession {
@@ -134,19 +206,28 @@ export const mcpToolSession = (
     ...(protocolVersion === null ? {} : { "mcp-protocol-version": protocolVersion }),
   });
 
+  const retryOptions = {
+    ...(options.preDispatchRetryMaxWaitMs === undefined
+      ? {}
+      : { maxWaitMs: options.preDispatchRetryMaxWaitMs }),
+    ...(options.preDispatchRetryDelaysMs === undefined
+      ? {}
+      : { retryDelaysMs: options.preDispatchRetryDelaysMs }),
+  };
+
   const send = Effect.fn("AcpMcpStdioBridge.send")(function* (
     message: unknown,
   ): Effect.fn.Return<ReadonlyArray<unknown>, AcpMcpBridgeError> {
-    const response = yield* Effect.tryPromise({
-      try: (signal) =>
+    const response = yield* fetchWithPreDispatchRetry(
+      (signal) =>
         fetchImplementation(options.endpoint, {
           method: "POST",
           headers: { "content-type": "application/json", ...headers() },
           body: JSON.stringify(message),
           signal,
         }),
-      catch: bridgeError,
-    });
+      retryOptions,
+    );
     sessionId = response.headers.get("mcp-session-id") ?? sessionId;
     yield* requireOk(response);
     const payloads: Array<unknown> = [];
@@ -259,9 +340,18 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
         error: { code, message },
       });
 
+    const retryOptions = {
+      ...(options.preDispatchRetryMaxWaitMs === undefined
+        ? {}
+        : { maxWaitMs: options.preDispatchRetryMaxWaitMs }),
+      ...(options.preDispatchRetryDelaysMs === undefined
+        ? {}
+        : { retryDelaysMs: options.preDispatchRetryDelaysMs }),
+    };
+
     const post = (line: string, session: string | null, version: string | null) =>
-      Effect.tryPromise({
-        try: (signal) =>
+      fetchWithPreDispatchRetry(
+        (signal) =>
           fetchImplementation(options.endpoint, {
             method: "POST",
             headers: {
@@ -277,8 +367,8 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
             body: line,
             signal,
           }),
-        catch: bridgeError,
-      });
+        retryOptions,
+      );
 
     const renew = Effect.fn("AcpMcpStdioBridge.renew")(function* (stale: string) {
       if (sessionId !== stale || !handshake) return;

@@ -166,6 +166,8 @@ export interface McpInvocationScope {
   readonly thread: McpThreadCaller | undefined;
   /** A token a previous server handed over with an agent it kept running across a hot swap. */
   readonly handedOver?: true;
+  /** Set on handed-over tokens and replacement tokens re-issued for the same session after a hot swap. */
+  readonly hotSwapped?: true;
   readonly client: McpClientCaller | undefined;
   /** False while a managed policy turns links off here. */
   readonly linkedEnvironments?: boolean;

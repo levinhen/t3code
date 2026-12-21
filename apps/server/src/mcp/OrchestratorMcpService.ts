@@ -1,4 +1,5 @@
 import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
+import * as HotSwapMcpDrain from "../providerKeeper/hotSwapMcpDrain.ts";
 
 import {
   CommandId,
@@ -1618,6 +1619,9 @@ const make = Effect.gen(function* () {
   });
   const secretRequests = yield* SecretRequests.SecretRequests;
   const secretVault = yield* SecretVault.SecretVault;
+  const hotSwapDrain = Option.getOrUndefined(
+    yield* Effect.serviceOption(HotSwapMcpDrain.HotSwapMcpDrain),
+  );
 
   const requireCapability = (scope: McpInvocationScope) =>
     scope.capabilities.has("orchestration")
@@ -2569,6 +2573,9 @@ const make = Effect.gen(function* () {
       if (endsTaskWait(initial)) {
         return Option.some(initial);
       }
+      if (hotSwapDrain?.isDraining() === true) {
+        return Option.none();
+      }
       // One stream per event type, so transcript events never fill a buffer.
       // A remote task has no child here; its completion lands on the parent.
       const childThreadId = initial.childThreadId;
@@ -2599,6 +2606,10 @@ const make = Effect.gen(function* () {
         { concurrency: "unbounded" },
       ).pipe(
         Stream.mapError(streamError),
+        (stream) =>
+          hotSwapDrain === undefined
+            ? stream
+            : Stream.interruptWhen(stream, hotSwapDrain.awaitDraining),
         Stream.mapEffect(() => readTask(scope, taskId, false, true)),
         Stream.filter(endsTaskWait),
         Stream.runHead,
@@ -3033,6 +3044,12 @@ const make = Effect.gen(function* () {
         yield* Metrics.increment(Metrics.secretRequestsTotal, { status: "found" });
         return { status: "found" as const, secrets };
       }
+      if (hotSwapDrain?.isDraining() === true) {
+        return yield* failure(
+          "orchestration_error",
+          "T3 Code is restarting for an update, so it cannot ask the user for a secret right now. Retry search_secrets shortly.",
+        );
+      }
       const run = ThreadManagementService.latestActiveRun(parent);
       if (
         run === undefined ||
@@ -3088,53 +3105,61 @@ const make = Effect.gen(function* () {
         ),
       );
 
+      const pollSecretRequest = Effect.gen(function* () {
+        while (true) {
+          const projection = yield* threadManagement
+            .getThreadRecords(threadId, ["runs", "turnItems"], {
+              turnItemTypes: ["secret_request"],
+              messageRoles: [],
+            })
+            .pipe(
+              Effect.mapError((error) =>
+                failure(
+                  "orchestration_error",
+                  `Unable to read the secret request: ${errorMessage(error)}`,
+                ),
+              ),
+            );
+          const item = projection.turnItems.find((candidate) => candidate.id === turnItemId);
+          const current = projection.runs.find((candidate) => candidate.id === runId);
+          if (item?.type === "secret_request" && item.secretStatus !== "pending") {
+            if (item.secretStatus !== "cancelled") {
+              return { kind: "answered" as const, status: item.secretStatus };
+            }
+            return current !== undefined &&
+              !ThreadManagementService.isTerminalRunStatus(current.status) &&
+              current.rootNodeId === nodeId
+              ? { kind: "cancelled_in_run" as const }
+              : { kind: "cancelled" as const };
+          }
+          if (
+            current === undefined ||
+            ThreadManagementService.isTerminalRunStatus(current.status)
+          ) {
+            yield* record("cancelled");
+            return { kind: "cancelled" as const };
+          }
+          // A steering restart replaced the run's root, so this request belonged to
+          // the superseded attempt: its card can never be answered into that attempt,
+          // and the call must stop blocking the agent's turn.
+          if (current.rootNodeId !== nodeId) {
+            yield* record("cancelled");
+            return { kind: "cancelled" as const };
+          }
+          yield* Effect.sleep(Duration.millis(SECRET_REQUEST_POLL_INTERVAL_MS));
+        }
+      });
+
       const answered = yield* Effect.acquireUseRelease(
         record("pending"),
         () =>
-          Effect.gen(function* () {
-            while (true) {
-              const projection = yield* threadManagement
-                .getThreadRecords(threadId, ["runs", "turnItems"], {
-                  turnItemTypes: ["secret_request"],
-                  messageRoles: [],
-                })
-                .pipe(
-                  Effect.mapError((error) =>
-                    failure(
-                      "orchestration_error",
-                      `Unable to read the secret request: ${errorMessage(error)}`,
-                    ),
-                  ),
-                );
-              const item = projection.turnItems.find((candidate) => candidate.id === turnItemId);
-              const current = projection.runs.find((candidate) => candidate.id === runId);
-              if (item?.type === "secret_request" && item.secretStatus !== "pending") {
-                if (item.secretStatus !== "cancelled") {
-                  return { kind: "answered" as const, status: item.secretStatus };
-                }
-                return current !== undefined &&
-                  !ThreadManagementService.isTerminalRunStatus(current.status) &&
-                  current.rootNodeId === nodeId
-                  ? { kind: "cancelled_in_run" as const }
-                  : { kind: "cancelled" as const };
-              }
-              if (
-                current === undefined ||
-                ThreadManagementService.isTerminalRunStatus(current.status)
-              ) {
-                yield* record("cancelled");
-                return { kind: "cancelled" as const };
-              }
-              // A steering restart replaced the run's root, so this request belonged to
-              // the superseded attempt: its card can never be answered into that attempt,
-              // and the call must stop blocking the agent's turn.
-              if (current.rootNodeId !== nodeId) {
-                yield* record("cancelled");
-                return { kind: "cancelled" as const };
-              }
-              yield* Effect.sleep(Duration.millis(SECRET_REQUEST_POLL_INTERVAL_MS));
-            }
-          }).pipe(
+          (hotSwapDrain === undefined
+            ? pollSecretRequest
+            : Effect.raceFirst(
+                pollSecretRequest,
+                hotSwapDrain.awaitDraining.pipe(Effect.as({ kind: "draining" as const })),
+              )
+          ).pipe(
             Effect.timeoutOption(
               Duration.millis(
                 Math.min(
@@ -3144,8 +3169,19 @@ const make = Effect.gen(function* () {
               ),
             ),
           ),
-        (_, exit) => (Exit.isSuccess(exit) && Option.isSome(exit.value) ? Effect.void : closeCard),
+        (_, exit) =>
+          Exit.isSuccess(exit) &&
+          Option.isSome(exit.value) &&
+          exit.value.value.kind !== "draining"
+            ? Effect.void
+            : closeCard,
       );
+      if (Option.isSome(answered) && answered.value.kind === "draining") {
+        return yield* failure(
+          "orchestration_error",
+          "T3 Code is restarting for an update, so the secret prompt closed before it was answered. Retry search_secrets with a new clientRequestId.",
+        );
+      }
       if (Option.isSome(answered) && answered.value.kind === "cancelled_in_run") {
         // Let fast steers reach the provider before returning cancelled; bounded so adapters
         // whose steer waits on tool return (ACP, Cursor) never stall.

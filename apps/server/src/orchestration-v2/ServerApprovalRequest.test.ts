@@ -29,6 +29,7 @@ import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as HotSwapMcpDrain from "../providerKeeper/hotSwapMcpDrain.ts";
 import {
   isServerApprovalRequestId,
   makeServerApprovalNodeId,
@@ -473,5 +474,47 @@ it.effect("rejects non-server request ids on approval_request.record", () =>
       .pipe(Effect.exit);
     assert.strictEqual(exit._tag, "Failure");
     assert.isTrue(isServerApprovalRequestId(makeServerApprovalRequestId("valid")));
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("cancels the approval card and returns restarting immediately when hot-swap drain begins", () =>
+  Effect.gen(function* () {
+    const drain = yield* HotSwapMcpDrain.make();
+    const { threadId, sessionId, threads, orchestrator, projections } =
+      yield* setupActiveThread("hot-swap-drain");
+
+    const waiter = yield* Effect.forkChild(
+      requestThreadApproval({
+        threads,
+        threadId,
+        providerInstanceId: instanceId,
+        providerSessionId: sessionId,
+        prompt: "POST https://example.test/api/hot-swap",
+        appName: "remote.action",
+        timeoutMs: 60_000,
+      }).pipe(Effect.provideService(HotSwapMcpDrain.HotSwapMcpDrain, drain)),
+    );
+
+    const { pending } = yield* waitForPendingRequest(orchestrator, projections, threadId);
+    yield* drain.beginDrain({ timeoutMs: 5_000 });
+
+    const outcome = yield* Fiber.join(waiter);
+    assert.strictEqual(outcome.status, "restarting");
+
+    const after = yield* projections.getThreadRecords(threadId, ["runtimeRequests", "turnItems"]);
+    const cancelledRequest = after.runtimeRequests.find((candidate) => candidate.id === pending.id);
+    assert.strictEqual(cancelledRequest?.status, "cancelled");
+    assert.strictEqual(cancelledRequest?.responseCapability.type, "not_resumable");
+
+    // A new call after draining started refuses immediately without opening a card.
+    const immediate = yield* requestThreadApproval({
+      threads,
+      threadId,
+      providerInstanceId: instanceId,
+      providerSessionId: sessionId,
+      prompt: "POST https://example.test/api/already-draining",
+      appName: "remote.action",
+    }).pipe(Effect.provideService(HotSwapMcpDrain.HotSwapMcpDrain, drain));
+    assert.strictEqual(immediate.status, "restarting");
   }).pipe(Effect.provide(layerTest)),
 );

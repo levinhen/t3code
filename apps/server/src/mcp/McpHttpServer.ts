@@ -106,6 +106,7 @@ import * as ThreadHandlers from "./toolkits/thread/handlers.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as HandedOverCalls from "./handedOverCalls.ts";
+import * as HotSwapMcpDrain from "../providerKeeper/hotSwapMcpDrain.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as OrchestratorHandlers from "./toolkits/orchestrator/handlers.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
@@ -367,6 +368,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
   const rooms = yield* Effect.serviceOption(RoomService.RoomService);
+  const hotSwapDrain = Option.getOrUndefined(
+    yield* Effect.serviceOption(HotSwapMcpDrain.HotSwapMcpDrain),
+  );
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
   // `notifications/events/terminated`, which cutting the body here would lose.
@@ -601,23 +605,31 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     // The transport allows no browser Origin; refuse it before credentials, as the MCP spec requires.
     if (request.headers.origin !== undefined) return HttpServerResponse.empty({ status: 403 });
-    const admitted = yield* authenticateRequest(request);
-    if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
-    if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
-    const linkExpiresAt = admitted.client?.linkExpiresAt;
-    return yield* httpEffect.pipe(
-      Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),
-      Effect.map(normalizeMcpHttpResponse),
-      Effect.map((response) => endWithSession(response, request, admitted.client)),
-      Effect.map((response) =>
-        linkExpiresAt === undefined
-          ? response
-          : HttpServerResponse.setHeader(
-              response,
-              McpInvocationContext.LINK_EXPIRES_AT_HEADER,
-              DateTime.formatIso(linkExpiresAt),
-            ),
-      ),
+    return yield* HotSwapMcpDrain.trackMcpRequest(
+      hotSwapDrain,
+      request,
+      Effect.gen(function* () {
+        const admitted = yield* authenticateRequest(request);
+        if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
+        if (yield* isUndefinedNotification(request)) {
+          return HttpServerResponse.empty({ status: 202 });
+        }
+        const linkExpiresAt = admitted.client?.linkExpiresAt;
+        return yield* httpEffect.pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),
+          Effect.map(normalizeMcpHttpResponse),
+          Effect.map((response) => endWithSession(response, request, admitted.client)),
+          Effect.map((response) =>
+            linkExpiresAt === undefined
+              ? response
+              : HttpServerResponse.setHeader(
+                  response,
+                  McpInvocationContext.LINK_EXPIRES_AT_HEADER,
+                  DateTime.formatIso(linkExpiresAt),
+                ),
+          ),
+        );
+      }),
     );
   }) satisfies McpAuthMiddleware;
 }).pipe(Effect.withSpan("McpHttpServer.makeAuthMiddleware"));

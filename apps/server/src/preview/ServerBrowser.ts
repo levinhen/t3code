@@ -1118,6 +1118,7 @@ const make = Effect.gen(function* () {
               threadId: tab.threadId,
               tabId: tab.tabId,
               visible: tab.viewers.size > 0,
+              ...(tab.control.agentId === null ? {} : { agentSessionId: tab.control.agentId }),
             })),
           }),
         ),
@@ -2971,6 +2972,19 @@ const make = Effect.gen(function* () {
     );
   };
 
+  const findRestoredOwnedTabs = Effect.fn("ServerBrowser.findRestoredOwnedTabs")(function* (
+    threadId: string,
+    agentSessionId: string | undefined,
+  ) {
+    const { sessions } = yield* manager.list({ threadId: ThreadId.make(threadId) });
+    return sessions.filter(
+      (session) =>
+        session.runtime === "server" &&
+        !tabs.has(tabKey(threadId, session.tabId)) &&
+        (agentSessionId === undefined || session.automationOwner === agentSessionId),
+    );
+  });
+
   const requireTab = async (request: PreviewAutomationRequest) => {
     if (!request.agentSessionId)
       throw new BrowserControlInterrupted({
@@ -2985,12 +2999,29 @@ const make = Effect.gen(function* () {
           "Multiple tabs belong to this agent session. Pass a tabId from preview_open or preview_status tabs.",
         reason: "tabRequired",
       });
-    const tab =
+    let tab =
       request.tabId === undefined
         ? latestThreadTab(request.threadId, request.agentSessionId)
         : await runPromise(
             findTab(request.threadId, request.tabId).pipe(Effect.orElseSucceed(constVoid)),
           );
+    if (!tab && request.tabId === undefined) {
+      const restored = await runPromise(
+        findRestoredOwnedTabs(request.threadId, request.agentSessionId).pipe(
+          Effect.orElseSucceed(() => [] as ReadonlyArray<PreviewSessionSnapshot>),
+        ),
+      );
+      if (restored.length > 1) {
+        throw new BrowserControlInterrupted({
+          message:
+            "Multiple tabs belong to this agent session. Pass a tabId from preview_open or preview_status tabs.",
+          reason: "tabRequired",
+        });
+      }
+      if (restored[0] !== undefined) {
+        tab = await ensureTab(restored[0]).catch(() => undefined);
+      }
+    }
     if (!tab) {
       throw new ServerBrowserPage.ServerBrowserOperationError({
         tag: "PreviewAutomationTabNotFoundError",
@@ -3023,13 +3054,28 @@ const make = Effect.gen(function* () {
   ): Promise<unknown> => {
     const input = request.input;
     switch (request.operation) {
-      case "status":
-        return statusWithTitle(
-          request.tabId === undefined
-            ? latestThreadTab(request.threadId, request.agentSessionId)
-            : tabs.get(tabKey(request.threadId, request.tabId)),
-          request.agentSessionId,
-        );
+      case "status": {
+        if (request.tabId === undefined) {
+          const restored = await runPromise(
+            findRestoredOwnedTabs(request.threadId, request.agentSessionId).pipe(
+              Effect.orElseSucceed(() => [] as ReadonlyArray<PreviewSessionSnapshot>),
+            ),
+          );
+          for (const snapshot of restored) {
+            await ensureTab(snapshot).catch(constVoid);
+          }
+          return statusWithTitle(
+            latestThreadTab(request.threadId, request.agentSessionId),
+            request.agentSessionId,
+          );
+        }
+        const statusTab =
+          tabs.get(tabKey(request.threadId, request.tabId)) ??
+          (await runPromise(
+            findTab(request.threadId, request.tabId).pipe(Effect.orElseSucceed(() => undefined)),
+          ));
+        return statusWithTitle(statusTab, request.agentSessionId);
+      }
       case "open": {
         if (!request.agentSessionId)
           throw new BrowserControlInterrupted({

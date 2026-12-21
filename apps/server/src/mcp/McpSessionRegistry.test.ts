@@ -291,3 +291,37 @@ it.effect.each(["provider-session", "thread", "all"] as const)(
       expect(yield* registry.resolve(token)).toBeUndefined();
     }),
 );
+
+it.effect("marks handed-over credentials and re-issued tokens for the same session as hotSwapped", () =>
+  Effect.gen(function* () {
+    const registry = yield* makeRegistry(() => 1_000);
+    const threadId = ThreadId.make("thread-hot-swap");
+    const providerInstanceId = ProviderInstanceId.make("claude");
+    const original = yield* registry.issue({
+      threadId,
+      providerInstanceId,
+      capabilities: new Set(["preview"]),
+    });
+    const originalToken = original.config.authorizationHeader.replace(/^Bearer\s+/, "");
+    const exported = yield* registry.exportForHandoff;
+
+    const nextRegistry = yield* makeRegistry(() => 2_000);
+    yield* nextRegistry.importFromHandoff(exported);
+
+    const handedScope = yield* nextRegistry.resolve(originalToken);
+    expect(handedScope?.handedOver).toBe(true);
+    expect(handedScope?.hotSwapped).toBe(true);
+
+    // Re-issuing a replacement token mid-turn (e.g. Claude mcp_set_servers) keeps hotSwapped.
+    const reissued = yield* nextRegistry.issue({
+      threadId,
+      providerInstanceId,
+      capabilities: new Set(["preview"]),
+    });
+    const reissuedToken = reissued.config.authorizationHeader.replace(/^Bearer\s+/, "");
+    const reissuedScope = yield* nextRegistry.resolve(reissuedToken);
+    expect(reissuedScope?.thread.providerSessionId).toBe(original.config.providerSessionId);
+    expect(reissuedScope?.handedOver).toBeUndefined();
+    expect(reissuedScope?.hotSwapped).toBe(true);
+  }),
+);

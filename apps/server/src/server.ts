@@ -57,6 +57,7 @@ import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as AsarSafeFileSystem from "./AsarSafeFileSystem.ts";
 import * as ProcessLauncher from "./process/ProcessLauncher.ts";
 import * as ProviderKeeper from "./providerKeeper/ProviderKeeper.ts";
+import * as HotSwapMcpDrain from "./providerKeeper/hotSwapMcpDrain.ts";
 import * as SpawnWorker from "./process/SpawnWorker.ts";
 import * as NodePtyAdapter from "./terminal/NodePtyAdapter.ts";
 import * as PullRequestHttp from "./pullRequest/http.ts";
@@ -421,6 +422,7 @@ const layerHttpServer = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     const migrationProgress = yield* DatabaseMigrationProgress.DatabaseMigrationProgress;
+    const hotSwapMcpDrain = yield* HotSwapMcpDrain.HotSwapMcpDrain;
     // Before binding: a host the policy does not allow must never listen, not even briefly.
     const policy = yield* ManagedPolicy.ManagedPolicy;
     const bindHost = yield* ManagedLimits.checkServerReachability(policy, {
@@ -433,11 +435,13 @@ const layerHttpServer = Layer.unwrap(
     const runSync = Effect.runSyncWith(yield* Effect.context<never>());
     return NodeHttpServer.layer(
       () => {
-        const server = rejectRequestsUntilServing(
-          exemptLongUploadsFromRequestTimeout(
-            keepIdleConnections(guardHttpResponseWriteErrors(NodeHttp.createServer())),
+        const server = hotSwapMcpDrain.observeHttpServer(
+          rejectRequestsUntilServing(
+            exemptLongUploadsFromRequestTimeout(
+              keepIdleConnections(guardHttpResponseWriteErrors(NodeHttp.createServer())),
+            ),
+            () => Ref.getUnsafe(migrationProgress.current),
           ),
-          () => Ref.getUnsafe(migrationProgress.current),
         );
         if (config.privateNetworkOnly) {
           runSync(closeNonPrivateNetworkConnections(server));
@@ -1500,6 +1504,7 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(VcsProcess.layer),
       Layer.provideMerge(AgentScopeLive.layer),
       Layer.provideMerge(ProviderKeeper.layer),
+      Layer.provideMerge(HotSwapMcpDrain.layer),
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),
       Layer.provide(Layer.succeed(HostProcess.InvokedAs, invokedAs)),

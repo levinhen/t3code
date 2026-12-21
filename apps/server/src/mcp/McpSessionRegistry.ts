@@ -165,6 +165,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
           subagent: request.subagent === true,
         },
         client: undefined,
+        ...(handedOver === undefined ? {} : { hotSwapped: true as const }),
         capabilities: new Set<McpInvocationContext.McpCapability>([
           "orchestration",
           "worktree",
@@ -286,6 +287,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
               requestNamespace: credential.requestNamespace,
               thread: credential.thread,
               handedOver: true,
+              hotSwapped: true,
               client: undefined,
               capabilities: new Set(credential.capabilities),
               issuedAt: credential.issuedAt,

@@ -20,6 +20,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -36,6 +37,7 @@ import * as SecretVault from "../secrets/SecretVault.ts";
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
+import * as HotSwapMcpDrain from "../providerKeeper/hotSwapMcpDrain.ts";
 
 const encodeThreadRead = Schema.encodeEffect(OrchestratorMcpThreadReadResult);
 const environmentId = EnvironmentId.make("environment-mcp-orchestrator-detail");
@@ -1494,6 +1496,81 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         const records = dispatched.filter((command) => command.type === "secret_request.record");
         expect(records.map((command) => command.secretStatus)).toEqual(["pending", "cancelled"]);
         expect(records.every((command) => command.nodeId === originalRoot)).toBe(true);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("searchSecrets cancels its card and fails retryably when hot-swap drain begins", () =>
+    Effect.gen(function* () {
+      const drain = yield* HotSwapMcpDrain.make();
+      const cardOpened = yield* Deferred.make<void>();
+      const dispatched: Array<OrchestrationV2ServerCommand> = [];
+      const shell = makeShell({ threadId: parentThreadId, title: "Parent" });
+      const projection = () => {
+        const card = dispatched.find(
+          (
+            command,
+          ): command is Extract<
+            OrchestrationV2ServerCommand,
+            { readonly type: "secret_request.record" }
+          > => command.type === "secret_request.record" && command.secretStatus === "pending",
+        );
+        return makeProjection(shell, {
+          runs: [
+            makeRun({
+              id: activeRunId,
+              ordinal: 1,
+              status: "running",
+              rootNodeId: NodeId.make("node-mcp-secret-drain-root"),
+              activeAttemptId: RunAttemptId.make("attempt-mcp-secret-drain"),
+            }),
+          ],
+          turnItems:
+            card === undefined
+              ? []
+              : [
+                  makeSecretRequestItem({
+                    id: card.turnItemId,
+                    threadId: parentThreadId,
+                    runId: activeRunId,
+                    secretStatus: "pending",
+                  }),
+                ],
+        });
+      };
+      const layer = layerService({
+        getThreadRecords: () => Effect.sync(projection),
+        getThreadShell: () => Effect.succeed(shell),
+        dispatch: (command) =>
+          Effect.gen(function* () {
+            dispatched.push(command);
+            if (command.type === "secret_request.record" && command.secretStatus === "pending") {
+              yield* Deferred.succeed(cardOpened, undefined);
+            }
+            return emptyDispatchResult;
+          }),
+      }).pipe(Layer.provide(Layer.succeed(HotSwapMcpDrain.HotSwapMcpDrain, drain)));
+
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const call = yield* Effect.forkChild(
+          service
+            .searchSecrets(makeScope(), {
+              query: "Deploy token",
+              reason: "To push release.",
+              timeoutMs: 60_000,
+            })
+            .pipe(Effect.flip),
+        );
+        yield* Deferred.await(cardOpened);
+        yield* drain.beginDrain({ timeoutMs: 5_000 });
+
+        const error = yield* Fiber.join(call);
+        expect(error.code).toBe("orchestration_error");
+        expect(error.message).toContain("restarting for an update");
+        expect(error.message).toContain("Retry search_secrets");
+        const records = dispatched.filter((command) => command.type === "secret_request.record");
+        expect(records.map((command) => command.secretStatus)).toEqual(["pending", "cancelled"]);
       }).pipe(Effect.provide(layer));
     }),
   );

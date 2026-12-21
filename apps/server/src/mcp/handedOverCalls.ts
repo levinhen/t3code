@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 import type { McpSchema, McpServer } from "effect/ai";
 
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as HotSwapMcpDrain from "../providerKeeper/hotSwapMcpDrain.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import { isLiveCallerShell } from "./threadAccess.ts";
 
@@ -18,8 +19,12 @@ const CONTINUED_RUN_WAIT = Duration.seconds(10);
  */
 export const middleware = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
+  const hotSwapDrain = Option.getOrUndefined(
+    yield* Effect.serviceOption(HotSwapMcpDrain.HotSwapMcpDrain),
+  );
   const awaitContinuedRun = Effect.fn("HandedOverCalls.awaitContinuedRun")(
     function* (thread: McpInvocationContext.McpThreadCaller) {
+      if (hotSwapDrain?.isDraining() === true) return;
       const live = threads
         .getThreadShell(thread.threadId)
         .pipe(Effect.map((shell) => isLiveCallerShell(shell, thread.providerInstanceId)));
@@ -34,6 +39,10 @@ export const middleware = Effect.gen(function* () {
           eventType: "run.updated",
         })
         .pipe(
+          (stream) =>
+            hotSwapDrain === undefined
+              ? stream
+              : Stream.interruptWhen(stream, hotSwapDrain.awaitDraining),
           Stream.mapEffect(() => live),
           Stream.filter((isLive) => isLive),
           Stream.runHead,

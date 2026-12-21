@@ -5,6 +5,7 @@ import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   PreviewAutomationClientDisconnectedError,
+  type PreviewAutomationConnectionId,
   PreviewTabId,
   ProviderInstanceId,
   ThreadId,
@@ -721,6 +722,111 @@ it.effect("forgets a current tab that closed elsewhere instead of naming it", ()
         "No active preview tab was found for snapshot. Call preview_open first.",
       );
       expect(routed.at(-1)?.tabId).toBeUndefined();
+    }),
+  ),
+);
+
+it.effect("reclaims a hot-swapped session's surviving live tab from host liveTabs", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const broker = yield* makeBroker;
+      const routed: Array<RoutedRequest> = [];
+      const connected = yield* Deferred.make<void>();
+      const host = makeHost({ supportedOperations: ["snapshot", "evaluate"] });
+      const requests = requestsFrom(
+        yield* broker.connect(host, { preferred: true }),
+        () => Deferred.doneUnsafe(connected, Effect.void),
+      );
+      let connectionId: PreviewAutomationConnectionId | undefined;
+      yield* Stream.runForEach(requests, (request) => {
+        routed.push(request);
+        connectionId = request.connectionId;
+        return broker.respond({
+          clientId: host.clientId,
+          connectionId: request.connectionId,
+          requestId: request.requestId,
+          ok: true,
+          result: { ok: true },
+        });
+      }).pipe(Effect.forkScoped);
+      yield* Deferred.await(connected);
+
+      const hotSwappedScope = { ...scope, hotSwapped: true as const };
+      const agentSessionId = `${scope.environmentId}\u0000${scope.thread.providerSessionId}\u0000${scope.thread.threadId}`;
+      const survivingTabId = PreviewTabId.make("tab-surviving-chrome");
+      const otherTabId = PreviewTabId.make("tab-other-session");
+
+      // Read the live connectionId by routing a probe from a different session first.
+      yield* broker.invoke({
+        scope: {
+          ...scope,
+          thread: { ...scope.thread, providerSessionId: "other-provider-session" },
+        },
+        operation: "snapshot",
+        input: {},
+      });
+      yield* broker.focusHost({
+        clientId: host.clientId,
+        environmentId: host.environmentId,
+        connectionId: connectionId!,
+        focused: true,
+        liveTabs: [
+          { threadId: scope.thread.threadId, tabId: otherTabId, agentSessionId: "someone-else" },
+          { threadId: scope.thread.threadId, tabId: survivingTabId, agentSessionId },
+        ],
+      });
+
+      yield* broker.invoke({ scope: hotSwappedScope, operation: "evaluate", input: {} });
+      // Subsequent call uses the remembered assignment even if liveTabs updates later.
+      yield* broker.invoke({ scope: hotSwappedScope, operation: "snapshot", input: {} });
+
+      expect(routed.slice(-2).map((request) => request.tabId)).toEqual([
+        survivingTabId,
+        survivingTabId,
+      ]);
+    }),
+  ),
+);
+
+it.effect("tells hot-swapped sessions to call preview_status when no live tab survived", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const broker = yield* makeBroker;
+      yield* connectTabHost(broker);
+      const hotSwappedScope = { ...scope, hotSwapped: true as const };
+
+      const implicitError = yield* broker
+        .invoke<void>({ scope: hotSwappedScope, operation: "snapshot", input: {} })
+        .pipe(Effect.flip);
+      expect(implicitError._tag).toBe("PreviewAutomationTabNotFoundError");
+      expect(implicitError.message).toContain("restarted for an update");
+      expect(implicitError.message).toContain("preview_status");
+
+      const explicitError = yield* broker
+        .invoke<void>({
+          scope: hotSwappedScope,
+          operation: "snapshot",
+          tabId: PreviewTabId.make("tab-before-swap"),
+          input: {},
+        })
+        .pipe(Effect.flip);
+      expect(explicitError._tag).toBe("PreviewAutomationTabNotFoundError");
+      expect(explicitError.message).toContain("tab-before-swap");
+      expect(explicitError.message).toContain("preview_status");
+
+      // After opening a new tab in this server, normal not-found messaging resumes.
+      yield* broker.invoke({ scope: hotSwappedScope, operation: "open", input: {} });
+      const normalError = yield* broker
+        .invoke<void>({
+          scope: hotSwappedScope,
+          operation: "snapshot",
+          tabId: PreviewTabId.make("tab-missing"),
+          input: {},
+        })
+        .pipe(Effect.flip);
+      expect(normalError.message).toBe(
+        "Preview tab tab-missing was not found for snapshot. Omit tabId to use the current tab, or call preview_open.",
+      );
     }),
   ),
 );

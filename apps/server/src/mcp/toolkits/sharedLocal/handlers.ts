@@ -78,6 +78,12 @@ const run = Effect.fn("SharedLocalTools.run")(function* (
       reason,
     });
     if (approval.status !== "approved") {
+      if (approval.status === "restarting") {
+        return yield* new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: `${approval.reason} No request was sent.`,
+        });
+      }
       return yield* denied(
         approval.status === "unavailable"
           ? `${approval.reason} No request was sent.`

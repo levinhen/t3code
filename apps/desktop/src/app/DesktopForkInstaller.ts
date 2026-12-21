@@ -1,6 +1,7 @@
-// @effect-diagnostics nodeBuiltinImport:off - Watches the request directory and runs the install script's steps.
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off - Watches the request directory, drains the backend, and runs the install script's steps.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -32,6 +33,7 @@ const PROTOCOL_VERSION = 3;
 const HOT_SWAP_REQUEST_TTL_MS = 2 * 60 * 1_000;
 const BACKEND_READY_TIMEOUT = Duration.minutes(2);
 const RENDERER_READY_TIMEOUT = Duration.minutes(1);
+const BACKEND_DRAIN_TIMEOUT_MS = 35_000;
 const SLEEP_BRIDGE_SECONDS = 180;
 
 const { logInfo, logWarning } = makeComponentLogger("fork-installer");
@@ -154,14 +156,62 @@ export const watchInstallRequests = Effect.gen(function* () {
     }
   };
 
+  // Ask the running server to finish in-flight MCP calls before SIGTERM cuts them.
+  const drainBackend = Effect.fn("desktop.forkInstaller.drainBackend")(function* (
+    backend: DesktopBackendInstance,
+  ) {
+    const { activePid } = yield* backend.snapshot;
+    if (Option.isNone(activePid)) return;
+    const pid = activePid.value;
+    const socketPath = DesktopForkDeploy.drainSocketPath(environment.stateDir, pid);
+    const startedAt = yield* Clock.currentTimeMillis;
+    const outcome = yield* Effect.callback<{ readonly reply: string; readonly skipped: boolean }>(
+      (resume) => {
+        let settled = false;
+        let buffer = "";
+        const socket = NodeNet.connect(socketPath);
+        socket.setEncoding("utf8");
+        const finish = (reply: string, skipped: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          socket.destroy();
+          resume(Effect.succeed({ reply, skipped }));
+        };
+        const timer = setTimeout(() => finish("timeout", false), BACKEND_DRAIN_TIMEOUT_MS);
+        timer.unref();
+        socket.on("data", (chunk: string) => {
+          buffer += chunk;
+          const newline = buffer.indexOf("\n");
+          if (newline !== -1) finish(buffer.slice(0, newline), false);
+        });
+        socket.once("end", () => finish(buffer.trim(), false));
+        socket.once("error", () => finish("", true));
+        return Effect.sync(() => {
+          clearTimeout(timer);
+          socket.destroy();
+        });
+      },
+    );
+    if (outcome.skipped) return;
+    const elapsedMs = (yield* Clock.currentTimeMillis) - startedAt;
+    yield* logInfo("drained MCP requests before hot swap", {
+      pid,
+      elapsedMs,
+      reply: outcome.reply,
+    });
+  });
+
   const installByRelaunch = Effect.fn("desktop.forkInstaller.installByRelaunch")(function* (
     request: typeof InstallRequest.Type,
     url: Option.Option<string>,
+    backend: DesktopBackendInstance,
   ) {
     if (Option.isSome(url))
       yield* DesktopForkDeploy.saveRestoreUrl(environment.stateDir, url.value);
     yield* requestHotSwap;
     yield* bridgeSleepHold;
+    yield* drainBackend(backend);
     yield* Effect.sync(() => {
       // Detached, so it outlives this process and replaces the bundle once the app has quit.
       const child = spawnHelper(
@@ -201,6 +251,7 @@ export const watchInstallRequests = Effect.gen(function* () {
     }
     yield* requestHotSwap;
     yield* bridgeSleepHold;
+    yield* drainBackend(backend);
     yield* backend.stop();
     yield* backend.start;
     if (yield* backend.waitForReady(BACKEND_READY_TIMEOUT)) {
@@ -258,7 +309,7 @@ export const watchInstallRequests = Effect.gen(function* () {
       Option.exists(main, (window) => !window.isFullScreen()) &&
       Option.isSome(yield* backend.currentConfig);
     if (warm && Option.isSome(url)) return yield* installWarm(request, url.value, backend);
-    return yield* installByRelaunch(request, url);
+    return yield* installByRelaunch(request, url, backend);
   });
 
   const consumeRequest = () => {

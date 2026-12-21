@@ -1,6 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off - a one-shot private file between two server processes.
 import * as NodeFS from "node:fs";
 
+import {
+  isChromeBrowserProfileId,
+  PreviewSessionSnapshot,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -9,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import { ASSISTANT_IDLE_FLUSH_MS } from "../orchestration-v2/assistantStreaming.ts";
+import * as PreviewManager from "../preview/Manager.ts";
 import * as ProviderKeeper from "./ProviderKeeper.ts";
 
 // Long enough for a slow restart, short enough that a stale file never revives old tokens.
@@ -32,10 +38,19 @@ const HandoffFile = Schema.fromJsonString(
         capabilities: Schema.Array(Schema.String),
       }),
     ),
+    previewTabs: Schema.optionalKey(Schema.Array(PreviewSessionSnapshot)),
   }),
 );
 const encodeHandoff = Schema.encodeSync(HandoffFile);
 const decodeHandoff = Schema.decodeUnknownOption(HandoffFile);
+
+const settledPreviewSnapshot = (snapshot: PreviewSessionSnapshot): PreviewSessionSnapshot =>
+  snapshot.navStatus._tag === "Loading"
+    ? {
+        ...snapshot,
+        navStatus: { _tag: "Success", url: snapshot.navStatus.url, title: "" },
+      }
+    : snapshot;
 
 /**
  * On a requested hot swap, hands the running ACP turns of `continuedThreads` to the keeper before
@@ -50,9 +65,32 @@ export const handOffRunningAgents = Effect.fn("providerKeeper.handOffRunningAgen
     const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
     if (held === 0 || Option.isNone(registry) || Option.isNone(config)) return;
     const credentials = yield* registry.value.exportForHandoff;
+    const previewManager = yield* Effect.serviceOption(PreviewManager.PreviewManager);
+    // Chrome extension tabs outlive the server process in real Chrome; carry them over so the
+    // extension does not close them on reconnect and held agents keep their tab assignments.
+    const previewTabs = Option.isNone(previewManager)
+      ? []
+      : (yield* Effect.forEach(
+          Array.from(continuedThreads),
+          (threadId) =>
+            previewManager.value.list({ threadId: ThreadId.make(threadId) }).pipe(
+              Effect.map(({ sessions }) =>
+                sessions
+                  .filter(
+                    (session) =>
+                      session.runtime === "server" &&
+                      isChromeBrowserProfileId(session.profileId) &&
+                      session.automationOwner !== undefined,
+                  )
+                  .map(settledPreviewSnapshot),
+              ),
+              Effect.orElseSucceed(() => [] as ReadonlyArray<PreviewSessionSnapshot>),
+            ),
+        )).flat();
     const text = encodeHandoff({
       expiresAt: (yield* Clock.currentTimeMillis) + CREDENTIALS_TTL_MS,
       credentials,
+      ...(previewTabs.length === 0 ? {} : { previewTabs }),
     });
     yield* Effect.sync(() => {
       const path = ProviderKeeper.mcpCredentialsPath(config.value.stateDir);
@@ -86,8 +124,16 @@ export const restoreHandedOffCredentials = Effect.gen(function* () {
   yield* registry.value.importFromHandoff(
     handoff.value.credentials as ReadonlyArray<McpSessionRegistry.McpHandoffCredential>,
   );
+  const previewManager = yield* Effect.serviceOption(PreviewManager.PreviewManager);
+  const previewTabs = handoff.value.previewTabs ?? [];
+  if (Option.isSome(previewManager) && previewTabs.length > 0) {
+    yield* Effect.forEach(previewTabs, (snapshot) => previewManager.value.restore(snapshot), {
+      discard: true,
+    });
+  }
   yield* Effect.logInfo("Restored T3 MCP credentials of held agents", {
     count: handoff.value.credentials.length,
+    ...(previewTabs.length === 0 ? {} : { previewTabs: previewTabs.length }),
   });
 }).pipe(
   Effect.catchCause((cause) =>

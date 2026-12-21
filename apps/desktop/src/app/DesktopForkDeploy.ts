@@ -1,5 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - A private directory shared with scripts/fork-desktop-install.sh.
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as Clock from "effect/Clock";
@@ -17,6 +19,19 @@ const decodeRestoreFile = Schema.decodeUnknownOption(RestoreFile);
 const encodeRestoreFile = Schema.encodeSync(RestoreFile);
 
 export const deployDirectory = (stateDir: string) => NodePath.join(stateDir, "fork-deploy");
+
+// Matches apps/server/src/providerKeeper/hotSwapMcpDrain.ts.
+const MAX_DRAIN_SOCKET_PATH = 100;
+
+export const drainSocketPath = (stateDir: string, pid: number): string => {
+  const name = `drain-${pid}.sock`;
+  const inState = NodePath.join(stateDir, "provider-keeper", name);
+  if (Buffer.byteLength(inState) <= MAX_DRAIN_SOCKET_PATH) return inState;
+  const hash = NodeCrypto.createHash("sha256").update(stateDir).digest("hex").slice(0, 16);
+  const inTmp = NodePath.join(NodeOS.tmpdir(), `t3-drain-${hash}-${pid}.sock`);
+  if (Buffer.byteLength(inTmp) <= MAX_DRAIN_SOCKET_PATH) return inTmp;
+  return NodePath.join("/tmp", `t3-d-${hash}-${pid}.sock`);
+};
 
 export const writeFileAtomic = (path: string, text: string) => {
   NodeFS.writeFileSync(`${path}.pending`, text, { mode: 0o600 });

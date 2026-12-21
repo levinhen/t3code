@@ -643,6 +643,7 @@ export const PreviewAutomationHostFocus = Schema.Struct({
         threadId: ThreadId,
         tabId: PreviewTabId,
         visible: Schema.optional(Schema.Boolean),
+        agentSessionId: Schema.optional(Schema.String),
       }),
     ),
   ),
@@ -793,9 +794,15 @@ export class PreviewAutomationTabNotFoundError extends Schema.TaggedError<Previe
   {
     ...PreviewAutomationRequestErrorFields,
     ...PreviewAutomationRemoteDiagnosticFields,
+    afterHotSwap: Schema.optional(Schema.Boolean),
   },
 ) {
   override get message(): string {
+    if (this.afterHotSwap) {
+      return this.tabId
+        ? `T3 Code restarted for an update, so preview tab ${this.tabId} is no longer open for ${this.operation}. Call preview_status first, then preview_open if no tab is available.`
+        : `T3 Code restarted for an update, so no active preview tab is assigned for ${this.operation}. Call preview_status first, then preview_open if no tab is available.`;
+    }
     return this.tabId
       ? `Preview tab ${this.tabId} was not found for ${this.operation}. Omit tabId to use the current tab, or call preview_open.`
       : `No active preview tab was found for ${this.operation}. Call preview_open first.`;

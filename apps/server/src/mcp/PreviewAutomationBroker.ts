@@ -592,6 +592,32 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
         assigned !== undefined &&
         assigned.connectionId === connection.connectionId &&
         assigned.queue === connection.queue;
+      const isHotSwapped = input.scope.hotSwapped === true || input.scope.handedOver === true;
+      const hadAssignedTab = canReuseAssignedTab && assigned.tabId !== undefined;
+      // After a hot swap, an agent's in-memory tab assignment is gone; reclaim its surviving live
+      // tab by session id (or unique thread tab on hosts that omit agentSessionId).
+      let claimedTabId: PreviewTabId | undefined;
+      if (isHotSwapped && !hadAssignedTab && input.tabId === undefined && input.operation !== "open") {
+        const ownedLiveTabs = connection.liveTabs.filter(
+          (tab) =>
+            tab.threadId === input.scope.thread.threadId &&
+            tab.agentSessionId === assignmentKey,
+        );
+        if (ownedLiveTabs.length === 1) {
+          claimedTabId = ownedLiveTabs[0]?.tabId;
+        } else if (ownedLiveTabs.length === 0) {
+          const threadLiveTabs = connection.liveTabs.filter(
+            (tab) => tab.threadId === input.scope.thread.threadId,
+          );
+          if (
+            threadLiveTabs.length === 1 &&
+            threadLiveTabs[0] !== undefined &&
+            threadLiveTabs[0].agentSessionId === undefined
+          ) {
+            claimedTabId = threadLiveTabs[0].tabId;
+          }
+        }
+      }
       assignments.set(assignmentKey, {
         clientId: connection.clientId,
         connectionId: connection.connectionId,
@@ -604,7 +630,8 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
 
       const requestSequence = current.requestSequence;
       const requestId = `preview-${requestSequence}`;
-      const tabId = input.tabId ?? (canReuseAssignedTab ? assigned.tabId : undefined);
+      const tabId =
+        input.tabId ?? (canReuseAssignedTab ? assigned.tabId : undefined) ?? claimedTabId;
       const selectorDiagnostics = selectorDiagnosticsFromInput(input.input);
       const context: PreviewAutomationRequestErrorContext = {
         operation: input.operation,
@@ -622,7 +649,15 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
       const pending = new Map(current.pending);
       pending.set(requestId, { queue: connection.queue, deferred, context });
       return [
-        { connection, requestId, requestContext: context, requestSequence },
+        {
+          connection,
+          requestId,
+          requestContext: context,
+          requestSequence,
+          isHotSwapped,
+          hadAssignedTab,
+          claimedTabId,
+        },
         { ...current, assignments, pending, requestSequence: current.requestSequence + 1 },
       ] as const;
     });
@@ -635,7 +670,15 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
         providerInstanceId: input.scope.thread.providerInstanceId,
       });
     }
-    const { connection, requestId, requestContext, requestSequence } = route;
+    const {
+      connection,
+      requestId,
+      requestContext,
+      requestSequence,
+      isHotSwapped,
+      hadAssignedTab,
+      claimedTabId,
+    } = route;
     const { timeoutMs } = requestContext;
     input.onTargetTab?.(requestContext.tabId);
     const removePending = SynchronizedRef.update(state, (next) => {
@@ -721,11 +764,32 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
       Effect.ensuring(removePending),
       Effect.catchTags({
         PreviewAutomationTabNotFoundError: (error) => {
-          if (input.tabId !== undefined || error.tabId === undefined) return Effect.fail(error);
-          // The tab came from the assignment, so neither name it nor keep targeting it.
+          const afterHotSwap = isHotSwapped && !hadAssignedTab;
+          if (input.tabId !== undefined) {
+            if (!afterHotSwap) return Effect.fail(error);
+            return Effect.fail(
+              new PreviewAutomationTabNotFoundError({
+                ...error,
+                afterHotSwap: true,
+                cause: error.cause,
+              }),
+            );
+          }
+          if (error.tabId === undefined) {
+            if (!afterHotSwap) return Effect.fail(error);
+            return Effect.fail(
+              new PreviewAutomationTabNotFoundError({
+                ...error,
+                afterHotSwap: true,
+                cause: error.cause,
+              }),
+            );
+          }
+          // The tab came from the assignment or hot-swap claim, so neither name it nor keep targeting it.
           const { tabId: _tabId, ...fields } = error;
           const implicitError = new PreviewAutomationTabNotFoundError({
             ...fields,
+            ...(afterHotSwap ? { afterHotSwap: true } : {}),
             cause: error.cause,
           });
           return input.updateCurrentTab === false
@@ -743,7 +807,7 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
       return result;
     }
     const responseTabId = readResultTabId(result);
-    const resultTabId = responseTabId === undefined ? input.tabId : responseTabId;
+    const resultTabId = responseTabId === undefined ? (input.tabId ?? claimedTabId) : responseTabId;
     if (resultTabId !== undefined) yield* rememberCurrentTab(resultTabId);
     return result;
   });
