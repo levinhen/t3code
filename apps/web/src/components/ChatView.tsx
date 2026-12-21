@@ -2392,6 +2392,34 @@ export default function ChatView(props: ChatViewProps) {
   const sendAppMessageStable = useStableCallback(sendAppMessage);
   const queuedRunsControlRef = useRef<QueuedRunsControlHandle>(null);
   const [nextStepsSlot, setNextStepsSlot] = useState<HTMLDivElement | null>(null);
+  // Awaited one by one so they queue in order; the first starts at once on an idle thread.
+  const queueNextSteps = async (prompts: ReadonlyArray<string>) => {
+    if (!isServerThread || activeThreadId === null) return false;
+    for (const [index, text] of prompts.entries()) {
+      const result = await startThreadTurn({
+        environmentId,
+        input: {
+          threadId: activeThreadId,
+          message: { messageId: newMessageId(), role: "user", text, attachments: [] },
+          runtimeMode,
+          interactionMode: DEFAULT_INTERACTION_MODE,
+          dispatchMode: "queue",
+        },
+      });
+      if (result._tag === "Failure") {
+        toastManager.add({
+          type: "error",
+          title: gt`Could not queue step ${{ step: index + 1 }}`,
+          description:
+            thrownErrorMessage(squashAtomCommandFailure(result), messages) ??
+            gt`The steps after it were not queued either.`,
+        });
+        return false;
+      }
+    }
+    return true;
+  };
+  const queueNextStepsStable = useStableCallback(queueNextSteps);
   const steerNextQueuedMessage = (repeat = false) =>
     routeKind !== "draft" && queuedRunsControlRef.current?.steerNext(repeat) === true;
   const steerNextQueuedMessageStable = useStableCallback(steerNextQueuedMessage);
@@ -4585,6 +4613,7 @@ export default function ChatView(props: ChatViewProps) {
                                     : composerBannerItems
                                 }
                                 nextStepsSlot={holdsNextStepsSlot ? nextStepsSlot : null}
+                                onQueueNextSteps={queueNextStepsStable}
                                 resumeCompactionTokens={resumeCompactionTokens}
                                 contextUsedTokens={sendContext?.usedTokens ?? null}
                                 contextLimitTokens={sendContext?.limitTokens ?? null}

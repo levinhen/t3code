@@ -42,7 +42,7 @@ export const SUGGEST_NEXT_STEP_MAX_LENGTH = 200;
 // Shown on the caller's composer once its run completes; only the caller's thread sees them.
 const SuggestNextStepsTool = Tool.make("suggest_next_steps", {
   description:
-    "When you end your turn and the user's next step is clear, such as going ahead with what you proposed or an obvious follow-up, offer it. T3 Code shows the steps on a card after your turn, where one click sends a step. Call it just before your final message, which still says what you propose. Skip it when the next step needs the user's own words.",
+    "When you end your turn and the user would most likely just tell you to go ahead, such as with what you proposed, offer that step. T3 Code shows the steps on a card after your turn, where one click sends a step. Call it just before your final message, which still says what you propose. Skip it for optional extras, and when the next step needs the user's own words: a check, a decision or an answer.",
   parameters: Schema.Struct({
     steps: Schema.Array(
       Schema.Struct({
@@ -51,7 +51,7 @@ const SuggestNextStepsTool = Tool.make("suggest_next_steps", {
           Schema.isMaxLength(SUGGEST_NEXT_STEP_MAX_LENGTH),
         ).annotate({
           description:
-            "What the user would send, short and in their language, such as 做吧 or 跑一下测试. A slash command such as /compact works too.",
+            "What the user would send, short and in their language, such as 做吧 or 跑一下测试. A slash command such as /compact works too. Never say the user did something, and add no caution they didn't ask for.",
         }),
         newThread: Schema.optionalKey(
           Schema.Boolean.annotate({

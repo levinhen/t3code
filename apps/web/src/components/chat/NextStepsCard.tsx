@@ -12,20 +12,22 @@ import { useGT } from "gt-react";
 import {
   CornerDownRightIcon,
   LightbulbIcon,
+  ListOrderedIcon,
   ListPlusIcon,
-  PencilIcon,
   SquarePenIcon,
+  TextCursorInputIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { cn } from "~/lib/utils";
 import { useBacklogActions } from "../status/StatusBacklog";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
-/** The same-thread step the draft holds unedited, after Tab or the edit button put it there. */
+/** The same-thread step the draft holds unedited, after Tab put it there. */
 export function filledStepIndex(steps: ReadonlyArray<OrchestrationV2NextStep>, draft: string) {
   return draft.length === 0
     ? -1
@@ -43,10 +45,16 @@ export function tabStepIndex(steps: ReadonlyArray<OrchestrationV2NextStep>, draf
   return at === -1 || sameThread.length < 2 ? -1 : sameThread[(at + 1) % sameThread.length]!;
 }
 
+/** Several picked steps go into the composer as one numbered message. */
+function joinPickedSteps(prompts: ReadonlyArray<string>) {
+  return prompts.length === 1 ? prompts[0]! : prompts.map((p, n) => `${n + 1}. ${p}`).join("\n");
+}
+
 /**
  * The next steps an agent offered (`suggest_next_steps`), drawn at the end of the timeline under
- * the turn that offered them. A step sends at once; its edit button (or ⌥-click) puts it in the
- * composer to change first. A new-thread step opens a new thread with the step in its composer.
+ * the turn that offered them. A step sends at once. Ticking steps picks several, in order, to
+ * queue one after another or to put in the composer together. A new-thread step opens a new
+ * thread with the step in its composer.
  */
 export function NextStepsCard(props: {
   readonly steps: ReadonlyArray<OrchestrationV2NextStep>;
@@ -59,7 +67,10 @@ export function NextStepsCard(props: {
   readonly projectId: ProjectId | null;
   readonly taskGroupId: TaskGroupId | null;
   readonly onSend: (prompt: string) => void;
-  readonly onEdit: (prompt: string) => void;
+  /** Puts text in the composer to change before sending. */
+  readonly onFill: (text: string) => void;
+  /** Sends the prompts one after another; absent where the composer cannot queue. */
+  readonly onQueue?: (prompts: ReadonlyArray<string>) => Promise<boolean>;
   readonly onDismiss: () => void;
   readonly onActivity: (activity: NextStepActivity, step?: number) => void;
 }) {
@@ -67,8 +78,12 @@ export function NextStepsCard(props: {
   const newThread = useNewThreadHandler();
   const navigate = useNavigate();
   const backlog = useBacklogActions();
-  const { steps, environmentId, projectId, taskGroupId, onSend, onEdit, onDismiss, onActivity } =
-    props;
+  const { steps, environmentId, projectId, taskGroupId } = props;
+  const { onSend, onFill, onQueue, onDismiss, onActivity } = props;
+  // Indices of the ticked steps, in the order they were ticked.
+  const [picked, setPicked] = useState<ReadonlyArray<number>>([]);
+  const [queueing, setQueueing] = useState(false);
+  const picking = picked.length > 0;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server's local behavior log the card was shown; onActivity records each run once
   useEffect(() => {
     onActivity("shown");
@@ -110,10 +125,27 @@ export function NextStepsCard(props: {
       }),
     );
   };
-  const pick = (step: OrchestrationV2NextStep, index: number, edit: boolean) => {
+  const pick = (step: OrchestrationV2NextStep, index: number) => {
     if (step.newThread) return startInNewThread(step, index);
-    onActivity(edit ? "edit" : "sent", index);
-    (edit ? onEdit : onSend)(step.prompt);
+    onActivity("sent", index);
+    onSend(step.prompt);
+  };
+  const toggle = (index: number) =>
+    setPicked((current) =>
+      current.includes(index) ? current.filter((at) => at !== index) : [...current, index],
+    );
+  const pickedPrompts = () => picked.map((index) => steps[index]!.prompt);
+  const fillPicked = () => {
+    for (const index of picked) onActivity("filled", index);
+    onFill(joinPickedSteps(pickedPrompts()));
+  };
+  const queuePicked = async () => {
+    if (onQueue === undefined) return;
+    // Logged first: once the first step starts its run, this card and its offer go away.
+    for (const index of picked) onActivity("queued", index);
+    setQueueing(true);
+    const queued = await onQueue(pickedPrompts());
+    if (!queued) setQueueing(false);
   };
   return (
     <section
@@ -121,11 +153,43 @@ export function NextStepsCard(props: {
       data-next-steps-card
       className="mt-1 mb-3 flex min-w-0 flex-col gap-1 rounded-xl border border-border/60 bg-card p-1.5 motion-safe:animate-step-in"
     >
-      <div className="flex items-center gap-1.5 ps-2 text-xs text-muted-foreground">
+      <div className="flex h-5 items-center gap-1.5 ps-2 text-xs text-muted-foreground">
         <LightbulbIcon className="size-3.5 shrink-0 text-icon-muted" aria-hidden />
-        <span className="min-w-0 flex-1">
-          {steps.length === 1 ? gt`Next step` : gt`Next steps`}
+        <span className="min-w-0 flex-1 truncate">
+          {picking
+            ? gt`${{ count: picked.length }} selected`
+            : steps.length === 1
+              ? gt`Next step`
+              : gt`Next steps`}
         </span>
+        {picking ? (
+          <>
+            {onQueue ? (
+              <Button
+                type="button"
+                size="micro"
+                variant="ghost"
+                disabled={queueing}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => void queuePicked()}
+              >
+                <ListOrderedIcon />
+                {gt`Queue in order`}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="micro"
+              variant="ghost"
+              disabled={queueing}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={fillPicked}
+            >
+              <TextCursorInputIcon />
+              {gt`Fill in`}
+            </Button>
+          </>
+        ) : null}
         <Button
           type="button"
           size="icon-micro"
@@ -137,77 +201,108 @@ export function NextStepsCard(props: {
         </Button>
       </div>
       <ul role="list" className="flex min-w-0 flex-col gap-0.5">
-        {steps.map((step, index) => (
-          // The server drops repeated prompts. The h-5 slots match the text's line box, so icons
-          // and hints stay on the first line of a two-line step.
-          <li
-            key={step.prompt}
-            data-next-step={index}
-            data-filled={index === props.filledIndex ? "" : undefined}
-            className="group/step flex min-w-0 items-start rounded-md text-foreground/80 transition-colors duration-150 hover:bg-accent hover:text-foreground data-filled:bg-accent data-filled:text-foreground"
-          >
-            <button
-              type="button"
-              className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md py-1.5 ps-2 pe-1 text-left text-sm outline-none focus-visible:ring-1 focus-visible:ring-primary/25 focus-visible:ring-inset disabled:cursor-default disabled:opacity-60"
-              aria-label={
-                step.newThread
-                  ? gt`Start in a new thread: ${{ prompt: step.prompt }}`
-                  : gt`Send: ${{ prompt: step.prompt }}`
-              }
-              disabled={step.newThread && projectId === null}
-              // Keeps focus in the composer, where Tab and Escape still work.
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={(event) => pick(step, index, event.altKey)}
+        {steps.map((step, index) => {
+          const order = picked.indexOf(index);
+          const toggles = picking && !step.newThread;
+          return (
+            // The server drops repeated prompts. The h-5 slots match the text's line box, so icons
+            // and hints stay on the first line of a two-line step.
+            <li
+              key={step.prompt}
+              data-next-step={index}
+              data-filled={index === props.filledIndex ? "" : undefined}
+              data-picked={order === -1 ? undefined : ""}
+              className="group/step flex min-w-0 items-start rounded-md text-foreground/80 transition-colors duration-150 hover:bg-accent hover:text-foreground data-filled:bg-accent data-filled:text-foreground data-picked:text-foreground"
             >
-              <span
-                aria-hidden
-                className="flex h-5 shrink-0 items-center text-icon-muted transition-colors group-hover/step:text-foreground/70 group-data-filled/step:text-foreground/70 [&_svg]:size-3.5"
-              >
-                {step.newThread ? <SquarePenIcon /> : <CornerDownRightIcon />}
-              </span>
-              <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{step.prompt}</span>
               {step.newThread ? (
-                <span className="flex h-5 shrink-0 items-center text-xs text-muted-foreground">
-                  {gt`New thread`}
+                <span
+                  aria-hidden
+                  className="flex h-8 shrink-0 items-center ps-2 pe-2.5 text-icon-muted transition-colors group-hover/step:text-foreground/70 [&_svg]:size-3.5"
+                >
+                  <SquarePenIcon />
                 </span>
-              ) : null}
-              {index === props.tabIndex ? (
-                <span className="flex h-5 shrink-0 items-center">
-                  <Kbd>Tab</Kbd>
-                </span>
-              ) : null}
-            </button>
-            {/* Shown on hover so three rows of buttons don't crowd the card; touch screens always show them. */}
-            <span className="me-1 mt-1.5 flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/step:opacity-100 group-data-filled/step:opacity-100 pointer-coarse:opacity-100">
-              <Button
+              ) : (
+                // The arrow turns into a tick box under the pointer, and every row shows one while
+                // any is ticked; touch screens always show them.
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={order !== -1}
+                  aria-label={gt`Pick: ${{ prompt: step.prompt }}`}
+                  className="flex shrink-0 cursor-pointer rounded-md py-1.5 ps-2 pe-2.5 text-icon-muted outline-none transition-colors group-hover/step:text-foreground/70 group-data-filled/step:text-foreground/70 focus-visible:ring-1 focus-visible:ring-primary/25 focus-visible:ring-inset"
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => toggle(index)}
+                >
+                  <span className="flex h-5 items-center">
+                    {order !== -1 ? (
+                      <span className="flex size-3.5 items-center justify-center rounded-sm bg-primary text-3xs leading-none font-medium text-primary-foreground tabular-nums">
+                        {order + 1}
+                      </span>
+                    ) : (
+                      <>
+                        <CornerDownRightIcon
+                          className={cn(
+                            "size-3.5",
+                            picking ? "hidden" : "group-hover/step:hidden pointer-coarse:hidden",
+                          )}
+                        />
+                        <span
+                          className={cn(
+                            "size-3.5 rounded-sm border border-current",
+                            picking
+                              ? "block"
+                              : "hidden group-hover/step:block pointer-coarse:block",
+                          )}
+                        />
+                      </>
+                    )}
+                  </span>
+                </button>
+              )}
+              <button
                 type="button"
-                size="icon-micro"
-                variant="ghost-muted"
+                className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md py-1.5 pe-1 text-left text-sm outline-none focus-visible:ring-1 focus-visible:ring-primary/25 focus-visible:ring-inset disabled:cursor-default disabled:opacity-60"
                 aria-label={
-                  step.newThread
-                    ? gt`Edit in a new thread: ${{ prompt: step.prompt }}`
-                    : gt`Edit before sending: ${{ prompt: step.prompt }}`
+                  toggles
+                    ? gt`Pick: ${{ prompt: step.prompt }}`
+                    : step.newThread
+                      ? gt`Start in a new thread: ${{ prompt: step.prompt }}`
+                      : gt`Send: ${{ prompt: step.prompt }}`
                 }
                 disabled={step.newThread && projectId === null}
+                // Keeps focus in the composer, where Tab and Escape still work.
                 onPointerDown={(event) => event.preventDefault()}
-                onClick={() => pick(step, index, true)}
+                onClick={() => (toggles ? toggle(index) : pick(step, index))}
               >
-                <PencilIcon />
-              </Button>
-              <Button
-                type="button"
-                size="icon-micro"
-                variant="ghost-muted"
-                aria-label={gt`Save to To start: ${{ prompt: step.prompt }}`}
-                disabled={projectId === null}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => void putOff(step, index)}
-              >
-                <ListPlusIcon />
-              </Button>
-            </span>
-          </li>
-        ))}
+                <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{step.prompt}</span>
+                {step.newThread ? (
+                  <span className="flex h-5 shrink-0 items-center text-xs text-muted-foreground">
+                    {gt`New thread`}
+                  </span>
+                ) : null}
+                {index === props.tabIndex && !picking ? (
+                  <span className="flex h-5 shrink-0 items-center">
+                    <Kbd>Tab</Kbd>
+                  </span>
+                ) : null}
+              </button>
+              {/* Shown on hover so a button on every row doesn't crowd the card; touch screens always show it. */}
+              <span className="me-1 mt-1.5 flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/step:opacity-100 group-data-filled/step:opacity-100 pointer-coarse:opacity-100">
+                <Button
+                  type="button"
+                  size="icon-micro"
+                  variant="ghost-muted"
+                  aria-label={gt`Save to To start: ${{ prompt: step.prompt }}`}
+                  disabled={projectId === null}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => void putOff(step, index)}
+                >
+                  <ListPlusIcon />
+                </Button>
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

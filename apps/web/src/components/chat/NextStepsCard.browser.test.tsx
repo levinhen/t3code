@@ -34,7 +34,8 @@ function Card(props: {
   readonly steps: ReadonlyArray<OrchestrationV2NextStep>;
   readonly draft?: string;
   readonly onSend?: (prompt: string) => void;
-  readonly onEdit?: (prompt: string) => void;
+  readonly onFill?: (text: string) => void;
+  readonly onQueue?: (prompts: ReadonlyArray<string>) => Promise<boolean>;
   readonly onDismiss?: () => void;
   readonly onActivity?: (activity: string, step?: number) => void;
 }) {
@@ -49,7 +50,8 @@ function Card(props: {
       projectId={projectId}
       taskGroupId={taskGroupId}
       onSend={props.onSend ?? vi.fn()}
-      onEdit={props.onEdit ?? vi.fn()}
+      onFill={props.onFill ?? vi.fn()}
+      onQueue={props.onQueue ?? vi.fn(async () => true)}
       onDismiss={props.onDismiss ?? vi.fn()}
       onActivity={props.onActivity ?? vi.fn()}
     />
@@ -123,27 +125,59 @@ it("saves a step to To start, then closes the card", async () => {
   expect(onActivity.mock.calls).toEqual([["shown"], ["later", 1]]);
 });
 
-it("puts a step in the composer from its edit button or an Option-click", async () => {
+it("fills picked steps into the composer in the order they were ticked", async () => {
   const onSend = vi.fn();
-  const onEdit = vi.fn();
+  const onFill = vi.fn();
+  const onActivity = vi.fn();
+  await using screen = await render(
+    <Card
+      steps={[
+        { prompt: "做吧", newThread: false },
+        { prompt: "跑一下测试", newThread: false },
+        { prompt: "单独排查", newThread: true },
+      ]}
+      onSend={onSend}
+      onFill={onFill}
+      onActivity={onActivity}
+    />,
+  );
+
+  // A new-thread step has nothing to tick.
+  expect(screen.container.querySelectorAll('[role="checkbox"]')).toHaveLength(2);
+  await page.getByRole("checkbox", { name: "Pick: 跑一下测试" }).click();
+  // While any step is ticked, clicking a row ticks it instead of sending it.
+  await page.getByRole("button", { name: "Pick: 做吧" }).click();
+  await expect.element(page.getByText("2 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Fill in" }).click();
+
+  expect(onFill.mock.calls).toEqual([["1. 跑一下测试\n2. 做吧"]]);
+  expect(onSend).not.toHaveBeenCalled();
+  expect(onActivity.mock.calls).toEqual([["shown"], ["filled", 1], ["filled", 0]]);
+});
+
+it("queues picked steps in order, and unticking a step leaves it out", async () => {
+  const onQueue = vi.fn(async () => true);
   const onActivity = vi.fn();
   await using _screen = await render(
     <Card
       steps={[
         { prompt: "做吧", newThread: false },
         { prompt: "跑一下测试", newThread: false },
+        { prompt: "部署", newThread: false },
       ]}
-      onSend={onSend}
-      onEdit={onEdit}
+      onQueue={onQueue}
       onActivity={onActivity}
     />,
   );
 
-  await page.getByRole("button", { name: "Edit before sending: 跑一下测试" }).click();
-  await page.getByRole("button", { name: "Send: 做吧" }).click({ modifiers: ["Alt"] });
-  expect(onEdit.mock.calls).toEqual([["跑一下测试"], ["做吧"]]);
-  expect(onSend).not.toHaveBeenCalled();
-  expect(onActivity.mock.calls).toEqual([["shown"], ["edit", 1], ["edit", 0]]);
+  await page.getByRole("checkbox", { name: "Pick: 部署" }).click();
+  await page.getByRole("checkbox", { name: "Pick: 做吧" }).click();
+  await page.getByRole("checkbox", { name: "Pick: 跑一下测试" }).click();
+  await page.getByRole("checkbox", { name: "Pick: 做吧" }).click();
+  await page.getByRole("button", { name: "Queue in order" }).click();
+
+  expect(onQueue.mock.calls).toEqual([[["部署", "跑一下测试"]]]);
+  expect(onActivity.mock.calls).toEqual([["shown"], ["queued", 2], ["queued", 1]]);
 });
 
 it("moves the Tab hint to the next step while the draft holds one unedited", async () => {

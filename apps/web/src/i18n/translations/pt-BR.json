@@ -12182,6 +12182,13 @@
   "730483f0d07d3c11": "O editor de mensagens está ocupado; tente novamente quando estiver pronto.",
   "271a3606de81e9f3": "Mensagens de apps precisam de uma thread iniciada.",
   "94dd8557c6472b2a": "Não foi possível enviar a mensagem do app.",
+  "4ee65f5078109fbf": [
+    "Could not queue step ",
+    [
+      "step"
+    ]
+  ],
+  "06d2474af1eedda9": "The steps after it were not queued either.",
   "a3bf0c85c10be78d": "Chats paralelos não podem iniciar chats paralelos.",
   "809d0e3585ae77f9": "Threads de subagentes não podem iniciar chats paralelos.",
   "2bf8fbd744403f7e": "Os chats paralelos ainda não estão prontos. Tente novamente em instantes.",
@@ -18455,9 +18462,23 @@
   "d4e0dfecb06af11b": "Saved to To start",
   "559b9c2584333c37": "View",
   "00a269537268119c": "Suggested next steps",
+  "3d4100a88648be13": [
+    [
+      "count"
+    ],
+    " selected"
+  ],
   "aeb981d8559be27f": "Next step",
   "fb2d5977fa6e2ee3": "Next steps",
+  "edee3a1e3ad48ab3": "Queue in order",
+  "c04c5d5f7847bdd6": "Fill in",
   "fd2945f89fe0f330": "Dismiss suggested next steps",
+  "cfbf9f5b504f3f44": [
+    "Pick: ",
+    [
+      "prompt"
+    ]
+  ],
   "5efa72afd597c46b": [
     "Start in a new thread: ",
     [
@@ -18466,18 +18487,6 @@
   ],
   "f6d87f29ca67670b": [
     "Send: ",
-    [
-      "prompt"
-    ]
-  ],
-  "3be65e64650c9ada": [
-    "Edit in a new thread: ",
-    [
-      "prompt"
-    ]
-  ],
-  "f1c20abd434d6dcd": [
-    "Edit before sending: ",
     [
       "prompt"
     ]

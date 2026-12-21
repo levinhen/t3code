@@ -528,6 +528,8 @@ export interface ChatComposerProps {
   bannerItems: readonly ComposerBannerStackItem[];
   /** Where the timeline ends, for the card with an agent's next steps; null leaves it out. */
   nextStepsSlot?: HTMLElement | null;
+  /** Sends picked next steps one after another; resolves false when one fails. */
+  onQueueNextSteps?: (prompts: ReadonlyArray<string>) => Promise<boolean>;
   /** The Scroll to end button is showing just above the composer, where the level pill floats. */
   scrollToEndShown?: boolean;
   resumeCompactionTokens: number | null;
@@ -3481,9 +3483,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             onSend={(prompt) => {
               if (replaceDraftWithStep(prompt)) submitComposerStable();
             }}
-            onEdit={(prompt) => {
-              if (replaceDraftWithStep(prompt)) composerEditorRef.current?.focusAtEnd();
+            onFill={(text) => {
+              if (replaceDraftWithStep(text)) composerEditorRef.current?.focusAtEnd();
             }}
+            {...(props.onQueueNextSteps ? { onQueue: props.onQueueNextSteps } : {})}
             onDismiss={dismissPromptSuggestion}
             onActivity={recordNextStepStable}
           />,

@@ -90,7 +90,7 @@ it.layer(layer)("NextStepOffers", (it) => {
       yield* offers.recordActivity({
         threadId: ThreadId.make("waiting"),
         runId: RunId.make("waiting-run-1"),
-        activity: "edit",
+        activity: "tab",
       });
 
       assert.deepStrictEqual([...(yield* openOffers)].toSorted(), [
