@@ -17609,15 +17609,14 @@
       "ago"
     ]
   ],
-  "db3d4a89e99b008e": "Forecasts follow the hours you usually work, from the last 4 weeks.",
-  "fddeb97815510bb5": "Forecasts assume weekday office hours (9–18) until there is a week of your turns.",
+  "46936b8170b726b8": "Pace and forecasts follow the hours you usually work, learned from the last 8 weeks.",
   "fc4d22d805be5987": "Konto",
   "8b4a9395322e3100": "Pace",
-  "95937b8d260b6a03": [
+  "3784a1dd7db1f996": [
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % av fönstret kvar"
+    "% left would be on pace"
   ],
   "8e3bdf76bd97ef90": "Inloggade konton",
   "99dc2bc33b72657d": "Accounts",
@@ -38405,7 +38404,7 @@
   "642b2fc0473884a4": "Läser konversationshistoriken och inloggningen för att fråga Google om dina gränser.",
   "c28218a21b0c1bc4": "Frågar Grok Build om kontots användning med API-nyckeln du gav T3 Code.",
   "dd05e52097323d6a": "Läser sessionshistoriken.",
-  "7c9ec5cf59c9dbda": "Före takten: förbrukar snabbare än fönstret löper",
+  "851a1da8e341120c": "Ahead of pace: on track to run out before the reset",
   "5c8b7faca2aff2b3": "I takt med fönstret",
   "3ea87db0d6b77043": "Under takten: utrymme kvar för resten av fönstret",
   "00820760aab71c06": "Återställningen tillämpades. Dina fönster har nollställts.",
@@ -38435,7 +38434,7 @@
     ],
     " % kvar"
   ],
-  "c87fc6747c147890": [
+  "a36457b1768e463a": [
     [
       "label"
     ],
@@ -38443,16 +38442,16 @@
     [
       "remaining"
     ],
-    " % kvar, ",
+    "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % av fönstret kvar, ",
+    "% left would be on pace, ",
     [
       "resetsIn"
     ]
   ],
-  "d5f8adfb2413e4cc": [
+  "3277e28691e83e4d": [
     [
       "label"
     ],
@@ -38460,21 +38459,31 @@
     [
       "remaining"
     ],
-    " % kvar, ",
+    "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % av fönstret kvar"
+    "% left would be on pace"
   ],
-  "6977df3fb154ad9c": [
+  "f1d0521092b8acc9": [
+    [
+      "used"
+    ],
+    "% used · ",
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
+  "f12384cc0fdb1876": [
     [
       "remaining"
     ],
-    " % kvar · ",
+    "% left · ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % av fönstret kvar"
+    "% left would be on pace"
   ],
   "b7d2b3e87fd73e81": [
     [
@@ -38499,7 +38508,7 @@
     ]
   ],
   "c517732cc9303a51": "Använder…",
-  "59e6cdf357f52c19": "Linjen visar var jämn förbrukning skulle ligga.",
+  "05ed91d51e8f6b2e": "The line is where on-pace spending would be.",
   "82f94ffdb2c10992": "Använda en återställningskredit?",
   "2ddc8e12899a5f25": "Använd kredit",
   "41f3328940bf1211": [
@@ -40554,6 +40563,37 @@
       "resetsIn"
     ]
   ],
+  "4bc843cd53efc35f": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace, ",
+    [
+      "resetsIn"
+    ]
+  ],
+  "56f7290e01aeada4": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
   "ce5c14971ba74aae": [
     [
       "label"
@@ -40563,47 +40603,6 @@
       "used"
     ],
     " % använt"
-  ],
-  "cdf3d054142d3cdc": [
-    [
-      "label"
-    ],
-    ": ",
-    [
-      "used"
-    ],
-    " % använt, ",
-    [
-      "timeLeft"
-    ],
-    " % av fönstret kvar, ",
-    [
-      "resetsIn"
-    ]
-  ],
-  "10751469b037b920": [
-    [
-      "label"
-    ],
-    ": ",
-    [
-      "used"
-    ],
-    " % använt, ",
-    [
-      "timeLeft"
-    ],
-    " % av fönstret kvar"
-  ],
-  "1ce8ed8a85af072d": [
-    [
-      "used"
-    ],
-    " % använt · ",
-    [
-      "timeLeft"
-    ],
-    " % av fönstret kvar"
   ],
   "aaece382549a115a": [
     [

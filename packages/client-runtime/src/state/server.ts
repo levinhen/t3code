@@ -1815,7 +1815,7 @@ export function createServerEnvironmentAtoms<R, E>(
     usageRhythm: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:usage-rhythm",
       tag: WS_METHODS.serverGetUsageRhythm,
-      // Four weeks of history barely move in an hour; the saved copy answers at startup.
+      // Weeks of history barely move in an hour; the saved copy answers at startup.
       staleTimeMs: 60 * 60_000,
       idleTtlMs: 60 * 60_000,
       persistence: persistQuery(UsageRhythm),

@@ -6,8 +6,6 @@ import type {
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
-  type LimitProjection,
-  projectLimit,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
   tightestThreadLimit,
@@ -20,6 +18,7 @@ import {
   remainingPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, formatResetsIn, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { type LimitProjection, type PaceRhythm, projectLimit } from "@t3tools/shared/usagePace";
 import { Link } from "@tanstack/react-router";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
 import { GaugeIcon } from "lucide-react";
@@ -123,7 +122,15 @@ function UsageLimitsCard({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
+  const rhythm = useLimitRhythm(environmentId);
+  const resolved = resolveThreadDetailsLimits(
+    providerInstanceId,
+    model,
+    providers,
+    sources,
+    now,
+    rhythm,
+  );
   const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
   const instance =
     resolved?.kind === "instance" && limitsNotice(resolved.limits) === null
@@ -139,8 +146,6 @@ function UsageLimitsCard({
         : [];
   const oldestReading = readings.length > 0 ? Math.min(...readings) : Number.NaN;
   const credits = instance?.resetCredits?.availableCount ?? 0;
-  const driver = providers.find((provider) => provider.instanceId === providerInstanceId)?.driver;
-  const rhythm = useLimitRhythm(environmentId, driver ?? null);
   // A pool's members reset apart, so only a single-account pool has one rate to carry forward.
   const forecastable = [
     ...(resolved?.kind === "pool"
@@ -151,7 +156,7 @@ function UsageLimitsCard({
     ...quotas.map((quota) => quota.window),
   ];
   const forecasts = new Map(
-    forecastable.map((window) => [window, rhythm && projectLimit(window, now, rhythm)]),
+    forecastable.map((window) => [window, projectLimit(window, now, rhythm)]),
   );
   const forecast = (window: ServerProviderUsageWindow) => forecasts.get(window) ?? null;
   return (
@@ -174,22 +179,27 @@ function UsageLimitsCard({
             />
           ))
         : instance?.windows.map((window) => (
-            <WindowBlock key={window.id} window={window} now={now} projection={forecast(window)} />
+            <WindowBlock
+              key={window.id}
+              window={window}
+              now={now}
+              rhythm={rhythm}
+              projection={forecast(window)}
+            />
           ))}
       {quotas.map(({ key, accountLabel, window }) => (
         <WindowBlock
           key={key}
           window={window}
           now={now}
+          rhythm={rhythm}
           projection={forecast(window)}
           account={accountLabel}
         />
       ))}
       {rhythm && [...forecasts.values()].some(Boolean) ? (
         <p className="px-3 text-muted-foreground">
-          {rhythm.learned
-            ? gt`Forecasts follow the hours you usually work, from the last 4 weeks.`
-            : gt`Forecasts assume weekday office hours (9–18) until there is a week of your turns.`}
+          {gt`Pace and forecasts follow the hours you usually work, learned from the last 8 weeks.`}
         </p>
       ) : null}
       <div className="flex items-center justify-between gap-3 border-t border-border/60 px-3 pt-2.5">
@@ -218,32 +228,34 @@ function UsageLimitsCard({
 function WindowBlock({
   window,
   now,
+  rhythm,
   projection,
   account,
 }: {
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
+  readonly rhythm: PaceRhythm | null;
   readonly projection: LimitProjection | null;
   readonly account?: string;
 }) {
   const gt = useGT();
   const m = useMessages();
   const left = remainingPercent(window);
-  const pace = paceOf(window, now);
-  const timeLeft = paceRemainingPercent(window, now);
+  const pace = paceOf(window, now, rhythm);
+  const evenLeft = paceRemainingPercent(window, now, rhythm);
   const reset = useResetDetail(window, now);
   const forecast = useForecastDetail(projection, now);
   const details: LimitDetail[] = [];
   if (account) details.push({ term: gt`Account`, value: account });
-  if (pace && timeLeft !== null) {
+  if (pace && evenLeft !== null) {
     details.push({
       term: gt({ context: "usage limit pace row label" })`Pace`,
-      value: `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`,
+      value: `${m(PACE_LABEL[pace])} · ${gt`${{ evenLeft }}% left would be on pace`}`,
     });
   }
   if (forecast) details.push(forecast);
   if (reset) details.push(reset);
-  return <LimitBlock label={window.label} left={left} tick={timeLeft} details={details} />;
+  return <LimitBlock label={window.label} left={left} tick={evenLeft} details={details} />;
 }
 
 function PoolWindowBlock({
@@ -269,7 +281,7 @@ function PoolWindowBlock({
   if (window.pace && window.paceRemainingPercent !== null) {
     details.push({
       term: gt({ context: "usage limit pace row label" })`Pace`,
-      value: `${m(PACE_LABEL[window.pace])} · ${gt`${{ timeLeft: window.paceRemainingPercent }}% of the window left`}`,
+      value: `${m(PACE_LABEL[window.pace])} · ${gt`${{ evenLeft: window.paceRemainingPercent }}% left would be on pace`}`,
     });
   }
   if (forecast) details.push(forecast);

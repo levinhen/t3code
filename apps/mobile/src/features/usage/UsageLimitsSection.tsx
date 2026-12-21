@@ -43,6 +43,7 @@ import {
   refreshEnvironmentLimits,
 } from "./usageLimitsRefresh";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
+import { useLimitRhythm } from "./useLimitRhythm";
 
 const PACE_LABEL = {
   ahead: msg("ahead of pace"),
@@ -67,9 +68,10 @@ function WindowRow(props: {
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
+  const rhythm = useLimitRhythm();
+  const timeLeft = paceRemainingPercent(window, now, rhythm);
   const tick = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
-  const pace = paceOf(window, now);
+  const pace = paceOf(window, now, rhythm);
   const m = useMessages();
   const resetsIn = resetLabels(window, now, m)?.full;
   const [barWidth, setBarWidth] = useState(0);

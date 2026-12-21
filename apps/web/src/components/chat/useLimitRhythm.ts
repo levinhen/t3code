@@ -1,23 +1,22 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type LimitRhythm,
-  limitRhythm,
-  officeHoursRhythm,
-} from "@t3tools/client-runtime/state/thread-usage-limits";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId, UsageRhythm } from "@t3tools/contracts";
+import { type PaceRhythm, paceRhythm } from "@t3tools/shared/usagePace";
+import { AsyncResult, Atom } from "effect/reactivity";
 
+import { usePrimaryEnvironmentId } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 
-/** The hours limit forecasts follow; null until the environment first answers. */
-export function useLimitRhythm(
-  environmentId: EnvironmentId,
-  driver: string | null,
-): LimitRhythm | null {
+const NO_RHYTHM_ATOM = Atom.make(AsyncResult.initial<UsageRhythm>());
+
+/** The hours limit pace and forecasts follow; null keeps them on the clock. */
+export function useLimitRhythm(environmentId: EnvironmentId | null): PaceRhythm | null {
+  // Every surface reads the same hours: the local server's turns, else the environment in view.
+  const source = usePrimaryEnvironmentId() ?? environmentId;
   const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const result = useAtomValue(
-    serverEnvironment.usageRhythm({ environmentId, input: { timeZone } }),
+    source === null
+      ? NO_RHYTHM_ATOM
+      : serverEnvironment.usageRhythm({ environmentId: source, input: { timeZone } }),
   );
-  if (AsyncResult.isSuccess(result)) return limitRhythm(result.value, driver);
-  return AsyncResult.isFailure(result) ? officeHoursRhythm(timeZone) : null;
+  return AsyncResult.isSuccess(result) ? paceRhythm(result.value) : null;
 }

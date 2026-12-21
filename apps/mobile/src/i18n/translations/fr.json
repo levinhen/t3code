@@ -22826,7 +22826,7 @@
     ],
     " % utilisé"
   ],
-  "97ae0f5d60afd341": [
+  "3661634d28a6e94a": [
     "Segment ",
     [
       "index"
@@ -22839,11 +22839,11 @@
     [
       "used"
     ],
-    " % utilisé, ",
+    "% used, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % de la fenêtre restant"
+    "% left would be on pace"
   ],
   "9bf9b364249a5911": [
     "Segment ",
@@ -23979,6 +23979,12 @@
   ],
   "a4620bf76d66be52": "Autoriser",
   "25c7d7571a5d3ccf": "Ne pas autoriser",
+  "3784a1dd7db1f996": [
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
   "b00acc791a8e0a29": "En avance sur le rythme",
   "552e139c0166cffe": "Dans le rythme",
   "e9a32d3bc6c4b17d": "En dessous du rythme",
@@ -23998,7 +24004,7 @@
     ],
     " % restant"
   ],
-  "10dd7f02db88e9bd": [
+  "71e6acdec030c0e9": [
     "Segment ",
     [
       "index"
@@ -24011,11 +24017,11 @@
     [
       "remaining"
     ],
-    " % restant, ",
+    "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % de la fenêtre restant"
+    "% left would be on pace"
   ],
   "94cdb67e3a37baf6": "Afficher les détails du compte",
   "4dc2eff55b627972": [
@@ -24225,12 +24231,6 @@
         ]
       }
     ]
-  ],
-  "95937b8d260b6a03": [
-    [
-      "timeLeft"
-    ],
-    " % de la fenêtre restant"
   ],
   "490557ab1227b83b": "Utiliser un crédit de réinitialisation ?",
   "29178d667d6088bb": "Utiliser le crédit",

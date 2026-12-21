@@ -28125,7 +28125,7 @@
     ],
     "%"
   ],
-  "97ae0f5d60afd341": [
+  "3661634d28a6e94a": [
     "Segment ",
     [
       "index"
@@ -28134,15 +28134,15 @@
     [
       "account"
     ],
-    ", wykorzystano ",
+    ", ",
     [
       "used"
     ],
-    "%, pozostało ",
+    "% used, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    "% okna"
+    "% left would be on pace"
   ],
   "9bf9b364249a5911": [
     "Segment ",
@@ -29559,6 +29559,12 @@
   ],
   "a4620bf76d66be52": "Zezwól",
   "25c7d7571a5d3ccf": "Nie zezwalaj",
+  "3784a1dd7db1f996": [
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
   "b00acc791a8e0a29": "Powyżej tempa",
   "552e139c0166cffe": "W tempie",
   "e9a32d3bc6c4b17d": "Poniżej tempa",
@@ -29578,7 +29584,7 @@
     ],
     "%"
   ],
-  "10dd7f02db88e9bd": [
+  "71e6acdec030c0e9": [
     "Segment ",
     [
       "index"
@@ -29587,15 +29593,15 @@
     [
       "account"
     ],
-    ", pozostało ",
+    ", ",
     [
       "remaining"
     ],
-    "%, pozostało ",
+    "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    "% okna"
+    "% left would be on pace"
   ],
   "94cdb67e3a37baf6": "Pokaż szczegóły konta",
   "4dc2eff55b627972": [
@@ -29861,13 +29867,6 @@
         ]
       }
     ]
-  ],
-  "95937b8d260b6a03": [
-    "pozostało ",
-    [
-      "timeLeft"
-    ],
-    "% okna"
   ],
   "490557ab1227b83b": "Użyć kredytu resetu?",
   "29178d667d6088bb": "Użyj kredytu",

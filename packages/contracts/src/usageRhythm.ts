@@ -11,20 +11,13 @@ export const UsageRhythmInput = Schema.Struct({
 });
 export type UsageRhythmInput = typeof UsageRhythmInput.Type;
 
-export const UsageRhythmProfile = Schema.Struct({
-  /** Local days with at least one turn. */
-  activeDays: NonNegativeInt,
-  /** Tokens of the turns started in each hour of the week. */
-  hours: Schema.Array(NonNegativeInt),
-});
-export type UsageRhythmProfile = typeof UsageRhythmProfile.Type;
-
-/** When T3's turns ran over the last few weeks, so limit forecasts can follow the user's hours. */
+/** When T3's turns ran over the last few weeks, so limit pace and forecasts can follow the user's hours. */
 export const UsageRhythm = Schema.Struct({
   timeZone: TrimmedNonEmptyString,
-  overall: UsageRhythmProfile,
-  /** Keyed by provider driver. */
-  drivers: Schema.Record(Schema.String, UsageRhythmProfile),
+  /** Local days with at least one turn. */
+  activeDays: NonNegativeInt,
+  /** Tokens of the turns started in each hour of the week, across every provider. */
+  hours: Schema.Array(NonNegativeInt),
 });
 export type UsageRhythm = typeof UsageRhythm.Type;
 

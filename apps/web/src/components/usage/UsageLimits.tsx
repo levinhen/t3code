@@ -44,10 +44,11 @@ import { UsageLimitsPooled } from "./UsageLimitsPooled";
 import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useLimitRhythm } from "../chat/useLimitRhythm";
 
 const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof GaugeIcon }> = {
   ahead: {
-    label: msg("Ahead of pace: spending faster than the window elapses"),
+    label: msg("Ahead of pace: on track to run out before the reset"),
     icon: TrendingUpIcon,
   },
   on: { label: msg("On pace with the window"), icon: GaugeIcon },
@@ -136,7 +137,8 @@ function WindowBar({
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
+  const rhythm = useLimitRhythm(null);
+  const timeLeft = paceRemainingPercent(window, now, rhythm);
   const [barRef, paceMark] = usePaceMark(
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
   );
@@ -151,15 +153,15 @@ function WindowBar({
         ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ resetsIn }}`
         : gt`${{ label }}: ${{ used: displayed }}% used`
       : resetsIn
-        ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
+        ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ evenLeft: timeLeft }}% left would be on pace, ${{ resetsIn }}`
+        : gt`${{ label }}: ${{ used: displayed }}% used, ${{ evenLeft: timeLeft }}% left would be on pace`
     : timeLeft === null
       ? resetsIn
         ? gt`${{ label }}: ${{ remaining }}% left, ${{ resetsIn }}`
         : gt`${{ label }}: ${{ remaining }}% left`
       : resetsIn
-        ? gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left`;
+        ? gt`${{ label }}: ${{ remaining }}% left, ${{ evenLeft: timeLeft }}% left would be on pace, ${{ resetsIn }}`
+        : gt`${{ label }}: ${{ remaining }}% left, ${{ evenLeft: timeLeft }}% left would be on pace`;
 
   return (
     <SharedTooltipTrigger
@@ -178,15 +180,15 @@ function WindowBar({
             <span className="text-foreground">
               {showUsed
                 ? timeLeft !== null
-                  ? gt`${{ used: displayed }}% used · ${{ timeLeft }}% of the window left`
+                  ? gt`${{ used: displayed }}% used · ${{ evenLeft: timeLeft }}% left would be on pace`
                   : gt`${{ used: displayed }}% used`
                 : timeLeft !== null
-                  ? gt`${{ remaining }}% left · ${{ timeLeft }}% of the window left`
+                  ? gt`${{ remaining }}% left · ${{ evenLeft: timeLeft }}% left would be on pace`
                   : gt`${{ remaining }}% left`}
             </span>
             {timeLeft !== null ? (
               <span className="text-muted-foreground">
-                <T>The line is where even spending would be.</T>
+                <T>The line is where on-pace spending would be.</T>
               </span>
             ) : null}
             {resetsAt ? (
@@ -236,6 +238,7 @@ export function LimitWindows({
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
+  const rhythm = useLimitRhythm(null);
   const gt = useGT();
   const m = useMessages();
   return (
@@ -247,7 +250,7 @@ export function LimitWindows({
       }
     >
       {windows.map((window) => {
-        const pace = paceOf(window, now);
+        const pace = paceOf(window, now, rhythm);
         const resetsIn = formatResetsIn(window, now, m);
         return (
           <Fragment key={window.id}>

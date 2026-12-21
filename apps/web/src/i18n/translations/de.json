@@ -17607,15 +17607,14 @@
       "ago"
     ]
   ],
-  "db3d4a89e99b008e": "Forecasts follow the hours you usually work, from the last 4 weeks.",
-  "fddeb97815510bb5": "Forecasts assume weekday office hours (9–18) until there is a week of your turns.",
+  "46936b8170b726b8": "Pace and forecasts follow the hours you usually work, learned from the last 8 weeks.",
   "fc4d22d805be5987": "Konto",
   "8b4a9395322e3100": "Pace",
-  "95937b8d260b6a03": [
+  "3784a1dd7db1f996": [
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % des Zeitfensters übrig"
+    "% left would be on pace"
   ],
   "8e3bdf76bd97ef90": "Angemeldete Konten",
   "99dc2bc33b72657d": "Accounts",
@@ -38449,7 +38448,7 @@
   "642b2fc0473884a4": "Liest den Gesprächsverlauf und die Anmeldung, um bei Google deine Limits abzufragen.",
   "c28218a21b0c1bc4": "Fragt bei Grok Build die Nutzung deines Kontos ab, mit dem API-Schlüssel, den du T3 Code gegeben hast.",
   "dd05e52097323d6a": "Liest den Sitzungsverlauf.",
-  "7c9ec5cf59c9dbda": "Über dem Tempo: Verbrauch schneller als das Zeitfenster vergeht",
+  "851a1da8e341120c": "Ahead of pace: on track to run out before the reset",
   "5c8b7faca2aff2b3": "Im Tempo des Zeitfensters",
   "3ea87db0d6b77043": "Unter dem Tempo: Spielraum für den Rest des Zeitfensters",
   "00820760aab71c06": "Zurücksetzung angewendet. Deine Zeitfenster wurden geleert.",
@@ -38479,7 +38478,7 @@
     ],
     " % übrig"
   ],
-  "c87fc6747c147890": [
+  "a36457b1768e463a": [
     [
       "label"
     ],
@@ -38487,16 +38486,16 @@
     [
       "remaining"
     ],
-    " % übrig, ",
+    "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % des Zeitfensters übrig, ",
+    "% left would be on pace, ",
     [
       "resetsIn"
     ]
   ],
-  "d5f8adfb2413e4cc": [
+  "3277e28691e83e4d": [
     [
       "label"
     ],
@@ -38504,21 +38503,31 @@
     [
       "remaining"
     ],
-    " % übrig, ",
+    "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % des Zeitfensters übrig"
+    "% left would be on pace"
   ],
-  "6977df3fb154ad9c": [
+  "f1d0521092b8acc9": [
+    [
+      "used"
+    ],
+    "% used · ",
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
+  "f12384cc0fdb1876": [
     [
       "remaining"
     ],
-    " % übrig · ",
+    "% left · ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % des Zeitfensters übrig"
+    "% left would be on pace"
   ],
   "b7d2b3e87fd73e81": [
     [
@@ -38543,7 +38552,7 @@
     ]
   ],
   "c517732cc9303a51": "Wird verwendet…",
-  "59e6cdf357f52c19": "Die Linie zeigt, wo gleichmäßiger Verbrauch läge.",
+  "05ed91d51e8f6b2e": "The line is where on-pace spending would be.",
   "82f94ffdb2c10992": "Ein Reset-Guthaben verwenden?",
   "2ddc8e12899a5f25": "Guthaben verwenden",
   "41f3328940bf1211": [
@@ -40619,6 +40628,37 @@
       "resetsIn"
     ]
   ],
+  "4bc843cd53efc35f": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace, ",
+    [
+      "resetsIn"
+    ]
+  ],
+  "56f7290e01aeada4": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
   "ce5c14971ba74aae": [
     [
       "label"
@@ -40628,47 +40668,6 @@
       "used"
     ],
     " % verbraucht"
-  ],
-  "cdf3d054142d3cdc": [
-    [
-      "label"
-    ],
-    ": ",
-    [
-      "used"
-    ],
-    " % verbraucht, ",
-    [
-      "timeLeft"
-    ],
-    " % des Zeitfensters übrig, ",
-    [
-      "resetsIn"
-    ]
-  ],
-  "10751469b037b920": [
-    [
-      "label"
-    ],
-    ": ",
-    [
-      "used"
-    ],
-    " % verbraucht, ",
-    [
-      "timeLeft"
-    ],
-    " % des Zeitfensters übrig"
-  ],
-  "1ce8ed8a85af072d": [
-    [
-      "used"
-    ],
-    " % verbraucht · ",
-    [
-      "timeLeft"
-    ],
-    " % des Zeitfensters übrig"
   ],
   "aaece382549a115a": [
     [

@@ -22311,16 +22311,14 @@
       "ago"
     ]
   ],
-  "db3d4a89e99b008e": "Forecasts follow the hours you usually work, from the last 4 weeks.",
-  "fddeb97815510bb5": "Forecasts assume weekday office hours (9–18) until there is a week of your turns.",
+  "46936b8170b726b8": "Pace and forecasts follow the hours you usually work, learned from the last 8 weeks.",
   "fc4d22d805be5987": "Konto",
   "8b4a9395322e3100": "Pace",
-  "95937b8d260b6a03": [
-    "pozostało ",
+  "3784a1dd7db1f996": [
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    "% okna"
+    "% left would be on pace"
   ],
   "8e3bdf76bd97ef90": "Zalogowane konta",
   "99dc2bc33b72657d": "Accounts",
@@ -45609,7 +45607,7 @@
   "642b2fc0473884a4": "Odczytuje historię konwersacji oraz dane logowania, aby zapytać Google o Twoje limity.",
   "c28218a21b0c1bc4": "Pyta Grok Build o użycie Twojego konta przy użyciu klucza API podanego w T3 Code.",
   "dd05e52097323d6a": "Odczytuje historię sesji.",
-  "7c9ec5cf59c9dbda": "Przed tempem: zużywanie szybciej niż mija okno",
+  "851a1da8e341120c": "Ahead of pace: on track to run out before the reset",
   "5c8b7faca2aff2b3": "W tempie okna",
   "3ea87db0d6b77043": "Pod tempem: zapas na resztę okna",
   "00820760aab71c06": "Reset zastosowany. Twoje okna zostały wyczyszczone.",
@@ -45639,47 +45637,56 @@
     ],
     "%"
   ],
-  "c87fc6747c147890": [
+  "a36457b1768e463a": [
     [
       "label"
     ],
-    ": zostało ",
+    ": ",
     [
       "remaining"
     ],
-    "%, okna zostało ",
+    "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    "%, ",
+    "% left would be on pace, ",
     [
       "resetsIn"
     ]
   ],
-  "d5f8adfb2413e4cc": [
+  "3277e28691e83e4d": [
     [
       "label"
     ],
-    ": zostało ",
+    ": ",
     [
       "remaining"
     ],
-    "%, okna zostało ",
+    "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    "%"
+    "% left would be on pace"
   ],
-  "6977df3fb154ad9c": [
-    "Zostało ",
+  "f1d0521092b8acc9": [
+    [
+      "used"
+    ],
+    "% used · ",
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
+  "f12384cc0fdb1876": [
     [
       "remaining"
     ],
-    "% · okna zostało ",
+    "% left · ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    "%"
+    "% left would be on pace"
   ],
   "b7d2b3e87fd73e81": [
     "Zostało ",
@@ -45705,7 +45712,7 @@
     ]
   ],
   "c517732cc9303a51": "Używanie…",
-  "59e6cdf357f52c19": "Linia pokazuje, gdzie byłoby zużycie w równym tempie.",
+  "05ed91d51e8f6b2e": "The line is where on-pace spending would be.",
   "82f94ffdb2c10992": "Wykorzystać kredyt resetu?",
   "2ddc8e12899a5f25": "Wykorzystaj kredyt",
   "41f3328940bf1211": [
@@ -47951,6 +47958,37 @@
       "resetsIn"
     ]
   ],
+  "4bc843cd53efc35f": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace, ",
+    [
+      "resetsIn"
+    ]
+  ],
+  "56f7290e01aeada4": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
   "ce5c14971ba74aae": [
     [
       "label"
@@ -47958,48 +47996,6 @@
     ": wykorzystano ",
     [
       "used"
-    ],
-    "%"
-  ],
-  "cdf3d054142d3cdc": [
-    [
-      "label"
-    ],
-    ": wykorzystano ",
-    [
-      "used"
-    ],
-    "%, okna zostało ",
-    [
-      "timeLeft"
-    ],
-    "%, ",
-    [
-      "resetsIn"
-    ]
-  ],
-  "10751469b037b920": [
-    [
-      "label"
-    ],
-    ": wykorzystano ",
-    [
-      "used"
-    ],
-    "%, okna zostało ",
-    [
-      "timeLeft"
-    ],
-    "%"
-  ],
-  "1ce8ed8a85af072d": [
-    "Wykorzystano ",
-    [
-      "used"
-    ],
-    "% · okna zostało ",
-    [
-      "timeLeft"
     ],
     "%"
   ],

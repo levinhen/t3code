@@ -17,6 +17,7 @@ import {
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import type { PaceRhythm } from "@t3tools/shared/usagePace";
 import { Link } from "@tanstack/react-router";
 import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
@@ -58,6 +59,7 @@ import {
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
 } from "./ThreadDetailsUsage.logic";
+import { useLimitRhythm } from "./useLimitRhythm";
 
 const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
 const isLegacyCollapsed = Schema.is(LegacyCollapsedLimitGroups);
@@ -131,7 +133,15 @@ export function ThreadDetailsUsage({
   const limitsRef = useRef<HTMLDivElement>(null);
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
+  const rhythm = useLimitRhythm(environmentId);
+  const resolved = resolveThreadDetailsLimits(
+    providerInstanceId,
+    model,
+    providers,
+    sources,
+    now,
+    rhythm,
+  );
   const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
 
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
@@ -153,7 +163,7 @@ export function ThreadDetailsUsage({
   ).map(([key, group]) => {
     const limits = group.map(({ key, window }) => ({
       key,
-      reading: limitReading(window, now, showUsed),
+      reading: limitReading(window, now, showUsed, rhythm),
     }));
     // Only native Claude windows use seven_day to distinguish the general allowance.
     const { driver, accountLabel } = group[0];
@@ -308,7 +318,7 @@ export function ThreadDetailsUsage({
                         key={JSON.stringify([key, member.account.key])}
                         {...props}
                         member={member}
-                        reading={limitReading(member.window, now, showUsed)}
+                        reading={limitReading(member.window, now, showUsed, rhythm)}
                       />
                     ));
                   })}
@@ -493,6 +503,7 @@ function limitReading(
   window: ServerProviderUsageWindow | LimitPoolWindow,
   now: number,
   showUsed: boolean,
+  rhythm: PaceRhythm | null,
 ) {
   const pool = "members" in window ? window : null;
   const weeklyMembers =
@@ -506,11 +517,13 @@ function limitReading(
     left = Math.round(100 - used / weeklyMembers.length);
   }
   const displayed = usageLimitDisplayPercent(left, showUsed);
-  const pace = pool ? pool.pace : paceOf(window, now);
-  const timeLeft = pool ? pool.paceRemainingPercent : paceRemainingPercent(window, now);
+  const pace = pool ? pool.pace : paceOf(window, now, rhythm);
+  const timeLeft = pool ? pool.paceRemainingPercent : paceRemainingPercent(window, now, rhythm);
   const next = pool && nextPoolReset(pool, now);
   // A pooled limit can be ahead on average but refill before it runs out.
-  const untilReset = pool ? next && paceRemainingPercent(next.member.window, now) : timeLeft;
+  const untilReset = pool
+    ? next && paceRemainingPercent(next.member.window, now, rhythm)
+    : timeLeft;
   const ahead =
     pace === "ahead" && left > 0 && untilReset !== null && left < untilReset && untilReset < 100;
   const tone = limitTone(left, ahead);
@@ -564,7 +577,7 @@ function LimitRow({
       : null;
   const timing = [
     pace && timeLeft !== null
-      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
+      ? `${m(PACE_LABEL[pace])} · ${gt`${{ evenLeft: timeLeft }}% left would be on pace`}`
       : null,
     reset
       ? accounts > 1 && next

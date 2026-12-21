@@ -22935,7 +22935,7 @@
     ],
     "% used"
   ],
-  "97ae0f5d60afd341": [
+  "3661634d28a6e94a": [
     "Segment ",
     [
       "index"
@@ -22950,9 +22950,9 @@
     ],
     "% used, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    "% of the window left"
+    "% left would be on pace"
   ],
   "9bf9b364249a5911": [
     "Segment ",
@@ -24091,6 +24091,12 @@
   ],
   "a4620bf76d66be52": "Allow",
   "25c7d7571a5d3ccf": "Don't allow",
+  "3784a1dd7db1f996": [
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
   "b00acc791a8e0a29": "Ahead of pace",
   "552e139c0166cffe": "On pace",
   "e9a32d3bc6c4b17d": "Under pace",
@@ -24110,7 +24116,7 @@
     ],
     "% left"
   ],
-  "10dd7f02db88e9bd": [
+  "71e6acdec030c0e9": [
     "Segment ",
     [
       "index"
@@ -24125,9 +24131,9 @@
     ],
     "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    "% of the window left"
+    "% left would be on pace"
   ],
   "94cdb67e3a37baf6": "Show account details",
   "4dc2eff55b627972": [
@@ -24337,12 +24343,6 @@
         ]
       }
     ]
-  ],
-  "95937b8d260b6a03": [
-    [
-      "timeLeft"
-    ],
-    "% of the window left"
   ],
   "490557ab1227b83b": "Use a reset credit?",
   "29178d667d6088bb": "Use credit",

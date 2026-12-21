@@ -2,7 +2,6 @@ import {
   USAGE_RHYTHM_HOURS,
   type UsageRhythm as UsageRhythmResult,
   type UsageRhythmInput,
-  type UsageRhythmProfile,
   usageRhythmHour,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -12,13 +11,15 @@ import * as Layer from "effect/Layer";
 
 import * as TurnUsageHistory from "./TurnUsageHistory.ts";
 
-const LOOKBACK_DAYS = 28;
+// Eight weeks give each weekday hour forty samples. Every provider's turns count: in a backtest they
+// forecast limits better than one provider's turns alone.
+const LOOKBACK_DAYS = 56;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class UsageRhythm extends Context.Service<
   UsageRhythm,
   {
-    /** When the last four weeks of T3 turns started, by local hour of the week. */
+    /** When the last eight weeks of T3 turns started, by local hour of the week. */
     readonly read: (input: UsageRhythmInput) => Effect.Effect<UsageRhythmResult>;
   }
 >()("t3/usage/UsageRhythm") {}
@@ -38,42 +39,19 @@ export function buildUsageRhythm(
 ): UsageRhythmResult {
   const timeZone = knownTimeZone(requestedTimeZone);
   const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" });
-  const profiles = new Map<string, { days: Set<string>; hours: number[] }>();
-  const profile = (key: string) => {
-    let entry = profiles.get(key);
-    if (entry === undefined) {
-      entry = { days: new Set(), hours: Array.from({ length: USAGE_RHYTHM_HOURS }, () => 0) };
-      profiles.set(key, entry);
-    }
-    return entry;
-  };
+  const days = new Set<string>();
+  const hours = Array.from({ length: USAGE_RHYTHM_HOURS }, () => 0);
   for (const turn of turns) {
     const startedAtMs = turn.completedAtMs - (turn.durationMs ?? 0);
-    const hour = usageRhythmHour(startedAtMs, timeZone);
-    const day = dayFormat.format(startedAtMs);
     const { totals } = turn;
-    const tokens =
+    days.add(dayFormat.format(startedAtMs));
+    hours[usageRhythmHour(startedAtMs, timeZone)]! +=
       totals.uncachedInputTokens +
       totals.cachedInputTokens +
       totals.cacheCreationTokens +
       totals.outputTokens;
-    for (const entry of [profile(""), profile(turn.driver)]) {
-      entry.days.add(day);
-      entry.hours[hour]! += tokens;
-    }
   }
-  const finish = (key: string): UsageRhythmProfile => {
-    const entry = profile(key);
-    return { activeDays: entry.days.size, hours: entry.hours };
-  };
-  const overall = finish("");
-  return {
-    timeZone,
-    overall,
-    drivers: Object.fromEntries(
-      [...profiles.keys()].filter((key) => key !== "").map((key) => [key, finish(key)]),
-    ),
-  };
+  return { timeZone, activeDays: days.size, hours };
 }
 
 const make = Effect.gen(function* () {

@@ -721,6 +721,10 @@
       "types": "./src/usageLimitsCopy.ts",
       "import": "./src/usageLimitsCopy.ts"
     },
+    "./usagePace": {
+      "types": "./src/usagePace.ts",
+      "import": "./src/usagePace.ts"
+    },
     "./usageFormatCopy": {
       "types": "./src/usageFormatCopy.ts",
       "import": "./src/usageFormatCopy.ts"

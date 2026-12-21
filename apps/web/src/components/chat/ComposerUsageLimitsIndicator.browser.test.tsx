@@ -43,12 +43,12 @@ const codex: ServerProvider = {
 };
 
 it("shows the tightest limit and every limit's details on hover", async () => {
-  // Every hour is as busy as the next, so forecasts carry the average rate: a 5h session 60%
-  // through projects 30% used to 50% at its reset; a week 4 days in at 88% runs out in about 13h.
+  // Afternoons are six times as busy as mornings. By the clock a session 60% through at 30% used
+  // is under pace, but its quiet morning holds a fifth of its usual work, so pace and forecast
+  // both say it runs out: the last 70% takes 7 busy units, 1h 10m of afternoon.
   useLimitRhythm.mockReturnValue({
     timeZone: "UTC",
-    weights: Array.from({ length: 168 }, () => 1),
-    learned: true,
+    weights: Array.from({ length: 168 }, (_, hour) => (hour % 24 >= 12 ? 6 : 1)),
   });
   using _timers = fakeTimers();
   vi.setSystemTime(new Date("2026-12-07T12:00:00.000Z"));
@@ -96,16 +96,21 @@ it("shows the tightest limit and every limit's details on hover", async () => {
   });
   const session = page.getByRole("region", { name: "Session" }).element().textContent;
   expect(session).toContain("70% left");
-  expect(session).toMatch(/Pace\s*Under pace · 40% of the window left/);
-  expect(session).toMatch(/Forecast\s*About 50% used by reset/);
+  expect(session).toMatch(/Pace\s*Ahead of pace · 80% left would be on pace/);
+  expect(session).toMatch(/Forecast\s*Runs out in 1h 10m/);
   expect(session).toMatch(/Resets.*in 2h 0m/);
   const weekly = page.getByRole("region", { name: "Weekly" }).element().textContent;
   expect(weekly).toContain("12% left");
-  expect(weekly).toMatch(/Forecast\s*Runs out in 13h 5m/);
+  expect(weekly).toMatch(/Pace\s*Ahead of pace · 43% left would be on pace/);
+  expect(weekly).toMatch(/Forecast\s*Runs out in 7h 38m/);
   expect(weekly).toMatch(/Resets.*in 3d 0h/);
-  expect(useLimitRhythm).toHaveBeenCalledWith(environmentId, "codex");
+  expect(useLimitRhythm).toHaveBeenCalledWith(environmentId);
   expect(
-    page.getByText("Forecasts follow the hours you usually work, from the last 4 weeks.").element(),
+    page
+      .getByText(
+        "Pace and forecasts follow the hours you usually work, learned from the last 8 weeks.",
+      )
+      .element(),
   ).toBeTruthy();
   expect(page.getByRole("link", { name: "Open usage" }).element()).toBeTruthy();
 });

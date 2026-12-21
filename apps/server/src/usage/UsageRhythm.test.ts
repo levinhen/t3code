@@ -33,14 +33,11 @@ describe("buildUsageRhythm", () => {
     );
 
     expect(rhythm.timeZone).toBe("Asia/Shanghai");
-    expect(rhythm.overall.activeDays).toBe(2);
-    expect(rhythm.overall.hours[10]).toBe(400);
-    expect(rhythm.overall.hours[13]).toBe(100);
-    expect(rhythm.overall.hours[5 * 24 + 23]).toBe(800);
-    expect(rhythm.overall.hours.reduce((sum, tokens) => sum + tokens, 0)).toBe(1300);
-    expect(rhythm.drivers.claudeAgent?.activeDays).toBe(1);
-    expect(rhythm.drivers.claudeAgent?.hours[5 * 24 + 23]).toBe(0);
-    expect(rhythm.drivers.codex?.hours[5 * 24 + 23]).toBe(800);
+    expect(rhythm.activeDays).toBe(2);
+    expect(rhythm.hours[10]).toBe(400);
+    expect(rhythm.hours[13]).toBe(100);
+    expect(rhythm.hours[5 * 24 + 23]).toBe(800);
+    expect(rhythm.hours.reduce((sum, tokens) => sum + tokens, 0)).toBe(1300);
   });
 
   it("reads an unknown zone as UTC", () => {
@@ -49,12 +46,15 @@ describe("buildUsageRhythm", () => {
       "Mars/Olympus",
     );
     expect(rhythm.timeZone).toBe("UTC");
-    expect(rhythm.overall.hours[2]).toBe(10);
+    expect(rhythm.hours[2]).toBe(10);
   });
 
   it("is empty without turns", () => {
     const rhythm = buildUsageRhythm([], "UTC");
-    expect(rhythm.overall).toEqual({ activeDays: 0, hours: Array.from({ length: 168 }, () => 0) });
-    expect(rhythm.drivers).toEqual({});
+    expect(rhythm).toEqual({
+      timeZone: "UTC",
+      activeDays: 0,
+      hours: Array.from({ length: 168 }, () => 0),
+    });
   });
 });

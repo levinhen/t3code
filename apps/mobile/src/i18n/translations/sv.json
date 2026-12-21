@@ -22928,7 +22928,7 @@
     ],
     " % använt"
   ],
-  "97ae0f5d60afd341": [
+  "3661634d28a6e94a": [
     "Segment ",
     [
       "index"
@@ -22941,11 +22941,11 @@
     [
       "used"
     ],
-    " % använt, ",
+    "% used, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % av fönstret kvar"
+    "% left would be on pace"
   ],
   "9bf9b364249a5911": [
     "Segment ",
@@ -24087,6 +24087,12 @@
   ],
   "a4620bf76d66be52": "Tillåt",
   "25c7d7571a5d3ccf": "Tillåt inte",
+  "3784a1dd7db1f996": [
+    [
+      "evenLeft"
+    ],
+    "% left would be on pace"
+  ],
   "b00acc791a8e0a29": "Före takten",
   "552e139c0166cffe": "I takt",
   "e9a32d3bc6c4b17d": "Under takten",
@@ -24106,7 +24112,7 @@
     ],
     " % kvar"
   ],
-  "10dd7f02db88e9bd": [
+  "71e6acdec030c0e9": [
     "Segment ",
     [
       "index"
@@ -24119,11 +24125,11 @@
     [
       "remaining"
     ],
-    " % kvar, ",
+    "% left, ",
     [
-      "timeLeft"
+      "evenLeft"
     ],
-    " % av fönstret kvar"
+    "% left would be on pace"
   ],
   "94cdb67e3a37baf6": "Visa kontodetaljer",
   "4dc2eff55b627972": [
@@ -24319,12 +24325,6 @@
       "tokens"
     ],
     " token"
-  ],
-  "95937b8d260b6a03": [
-    [
-      "timeLeft"
-    ],
-    " % av fönstret kvar"
   ],
   "490557ab1227b83b": "Använda en återställningskredit?",
   "29178d667d6088bb": "Använd kredit",
