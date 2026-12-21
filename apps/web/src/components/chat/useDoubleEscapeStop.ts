@@ -1,7 +1,9 @@
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useEffectEvent } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useClientSettings } from "../../hooks/useSettings";
+import { recordBehavior } from "../../state/behaviorLog";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./composerFocusRedirect";
 import { createDoubleEscape } from "./doubleEscapeStop.logic";
 import { isSideChatShortcutTarget } from "./useChatShortcuts";
@@ -9,6 +11,7 @@ import { isSideChatShortcutTarget } from "./useChatShortcuts";
 /** Pressing Escape twice quickly in a chat stops its running turn. */
 export function useDoubleEscapeStop(input: {
   readonly enabled: boolean;
+  readonly thread: ScopedThreadRef | null;
   readonly canStop: () => boolean;
   /** Whether the focused surface (an editor, the terminal, find) keeps Escape for itself. */
   readonly ownedElsewhere: (target: EventTarget | null) => boolean;
@@ -32,7 +35,13 @@ export function useDoubleEscapeStop(input: {
       document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) === null &&
       !input.ownedElsewhere(event.target),
   );
-  const stop = useEffectEvent(() => input.stop());
+  const stop = useEffectEvent((target: EventTarget | null) => {
+    input.stop();
+    recordBehavior("double_esc_stop.triggered", {
+      thread: input.thread,
+      data: { inComposer: target instanceof Element && target.closest(".ProseMirror") !== null },
+    });
+  });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns the window keyboard listeners that detect the double press
   useEffect(() => {
@@ -48,7 +57,7 @@ export function useDoubleEscapeStop(input: {
         !(event.target instanceof Element && event.target.closest(".ProseMirror"));
       if (!presses.bubble(used, performance.now())) return;
       event.preventDefault();
-      stop();
+      stop(event.target);
     };
     const onReset = () => presses.reset();
     window.addEventListener("keydown", onKeyDownCapture, true);

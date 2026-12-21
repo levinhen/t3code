@@ -67,6 +67,7 @@ import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
 import { type AddProjectTarget, useAddProjectTargets } from "../hooks/useAddProjectTargets";
 import { BranchToolbarEnvModeSelector } from "./BranchToolbarEnvModeSelector";
 import { RecentWorktreeItemContent } from "./RecentWorktreeItemContent";
+import { recordBehavior } from "~/state/behaviorLog";
 import { WorktreeRepositoriesControl } from "./WorktreeRepositoriesControl";
 import { useWorktreeBaseBranch } from "../worktreeRepositoryChoiceStore";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
@@ -795,6 +796,10 @@ export const BranchToolbar = memo(function BranchToolbar({
       : EMPTY_RECENT_WORKTREES_ATOM,
   );
   const onUseRecentWorktree = (worktree: RecentWorktree) => {
+    recordBehavior("recent_worktrees.picked", {
+      environmentId,
+      data: { index: recentWorktrees.indexOf(worktree) },
+    });
     setDraftThreadContext(draftId ?? threadRef, {
       branch: worktree.branch,
       worktreePath: worktree.worktreePath,

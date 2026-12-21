@@ -75,6 +75,7 @@ import {
 import { isBrowserPreviewFile, openFileInPreview } from "~/browser/openFileInPreview";
 import { resolveAssetUrl, useAssetUrlRefresh, useAssetUrlState } from "~/assets/assetUrls";
 import { ensureLocalApi } from "~/localApi";
+import { recordBehavior } from "~/state/behaviorLog";
 import { clientHostEnvironmentAtom } from "~/state/clientHostEnvironment";
 import { OpenInPicker } from "~/components/chat/OpenInPicker";
 import { fileManagerActionForPath } from "~/components/chat/OpenInPicker.logic";
@@ -117,12 +118,7 @@ import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
-import {
-  breadcrumbPathOf,
-  joinHostPath,
-  retainedBreadcrumbTrail,
-  trailChildOf,
-} from "./filePath";
+import { breadcrumbPathOf, joinHostPath, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
@@ -1892,6 +1888,7 @@ function FilePreviewPanelContent({
     isHtml && previewPath !== null && absolutePath !== null && environmentHttpBaseUrl !== null;
   const handleOpenInDefaultBrowser = () => {
     if (!canOpenInDefaultBrowser || !absolutePath || !environmentHttpBaseUrl) return;
+    recordBehavior("html_preview.opened_external", { environmentId });
     // Reserve the tab before the URL is minted; browsers block opens after an await.
     const pending = window.desktopBridge ? null : window.open("", "_blank");
     if (pending) pending.opener = null;

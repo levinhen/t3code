@@ -11,6 +11,7 @@ import { Fragment } from "react";
 
 import { agentLibraryEnvironment } from "../../state/agentLibrary";
 import { useEnvironmentQuery } from "../../state/query";
+import { recordBehavior } from "../../state/behaviorLog";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -164,7 +165,12 @@ function PluginRow({
           : gt`Could not switch off ${{ plugin: plugin.name }}`,
         description: agentLibraryFailureMessage(squashAtomCommandFailure(result), messages),
       });
+      return;
     }
+    recordBehavior("skills_mcp_page.action", {
+      environmentId,
+      data: { action: "toggle_plugin", enabled },
+    });
   };
   const details = [plugin.id, plugin.version].filter((part) => part !== undefined).join(" · ");
 

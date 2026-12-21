@@ -17,6 +17,7 @@ import { Fragment, useState } from "react";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { agentLibraryEnvironment } from "../../state/agentLibrary";
 import { useEnvironmentQuery } from "../../state/query";
+import { recordBehavior } from "../../state/behaviorLog";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   AlertDialog,
@@ -162,6 +163,7 @@ function NativeMcpServers({
       });
       return;
     }
+    recordBehavior("skills_mcp_page.action", { environmentId, data: { action: "import_mcp" } });
     const holders = result.value.disabledProviders;
     const keep = holders.map((driver) => DRIVER_NAMES[driver]).join(", ");
     const source = DRIVER_NAMES[config.driver];

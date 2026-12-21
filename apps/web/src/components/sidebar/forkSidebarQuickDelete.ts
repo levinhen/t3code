@@ -8,6 +8,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { recordBehavior } from "../../state/behaviorLog";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
 /** The row's quick delete: deletes at once, without the menu's confirmation. */
@@ -17,6 +18,7 @@ export function useForkSidebarQuickDelete(
   const gt = useGT();
   const m = useMessages();
   return useStableCallback((threadRef: ScopedThreadRef) => {
+    recordBehavior("sidebar_quick_delete.clicked", { thread: threadRef });
     void (async () => {
       const result = await deleteThread(threadRef);
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {

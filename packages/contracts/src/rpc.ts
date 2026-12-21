@@ -7,6 +7,7 @@ import {
   OrchestrationV2SearchThreadsResult,
 } from "./orchestrationV2.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
+import { BehaviorLogRecordInput } from "./behaviorLog.ts";
 import {
   AgentMcpServers,
   AgentToolsList,
@@ -649,6 +650,7 @@ export const WS_METHODS = {
   threadsMoveWorkspace: "threads.moveWorkspace",
   threadsTranslateTurn: "threads.translateTurn",
   threadsRecordNextStepActivity: "threads.recordNextStepActivity",
+  behaviorLogRecord: "behaviorLog.record",
   threadsSubscribeNextStepOffers: "threads.subscribeNextStepOffers",
   backlogSubscribe: "backlog.subscribe",
   backlogAdd: "backlog.add",
@@ -2231,6 +2233,12 @@ const WsThreadsRecordNextStepActivityRpc = Rpc.make(WS_METHODS.threadsRecordNext
   error: EnvironmentAuthorizationError,
 });
 
+const WsBehaviorLogRecordRpc = Rpc.make(WS_METHODS.behaviorLogRecord, {
+  payload: BehaviorLogRecordInput,
+  success: Schema.Void,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsThreadsSubscribeNextStepOffersRpc = Rpc.make(WS_METHODS.threadsSubscribeNextStepOffers, {
   payload: Schema.Struct({}),
   success: NextStepOffersSnapshot,
@@ -3368,6 +3376,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsThreadsMoveWorkspaceRpc,
   WsThreadsTranslateTurnRpc,
   WsThreadsRecordNextStepActivityRpc,
+  WsBehaviorLogRecordRpc,
   WsThreadsSubscribeNextStepOffersRpc,
   WsBacklogSubscribeRpc,
   WsBacklogAddRpc,

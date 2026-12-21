@@ -3660,6 +3660,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   useDefaultModelSwap({
     enabled: activeThreadId !== null && !backgroundThread && !embedded,
+    thread: activeThreadRef,
     settings,
     providers: providerStatuses,
     projectId: activeProject?.id ?? null,
@@ -3675,6 +3676,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   useDoubleEscapeStop({
     enabled: activeThreadId !== null && !backgroundThread && !embedded,
+    thread: activeThreadRef,
     canStop: () => canInterruptRunningThread,
     ownedElsewhere: (target) => {
       const context = getShortcutContext(target);

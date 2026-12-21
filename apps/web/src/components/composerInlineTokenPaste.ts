@@ -19,6 +19,7 @@ import {
 import { findThreadById, linkPastedThreadIds } from "@t3tools/shared/pastedThreadIds";
 
 import { restorePastedMarkdownLinks } from "~/markdown-clipboard";
+import { recordBehavior } from "~/state/behaviorLog";
 import { readThreadShell, readThreadShells } from "~/state/entities";
 
 const threadTitle = (ref: ScopedThreadRef) => readThreadShell(ref)?.title;
@@ -43,7 +44,11 @@ export function readPastedComposerClipboard(
   const plain = readPastedPlainText(clipboardData);
   if (plainTextOnly || !plain) return { text: plain, context: null };
   const html = clipboardData.getData("text/html");
-  const text = linkPastedThreadIds(restorePastedMarkdownLinks(plain, html), threadById);
+  const restored = restorePastedMarkdownLinks(plain, html);
+  const text = linkPastedThreadIds(restored, threadById);
+  if (text !== restored) {
+    recordBehavior("quote_elsewhere.inserted", { data: { kind: "paste_thread_id" } });
+  }
   const copied =
     decodeComposerContextFragment(clipboardData.getData(COMPOSER_CONTEXT_CLIPBOARD_MIME)) ??
     decodeComposerContextClipboardHtml(html);

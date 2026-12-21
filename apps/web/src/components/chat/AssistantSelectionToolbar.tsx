@@ -33,6 +33,7 @@ import { Button } from "../ui/button";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import { useQuoteElsewhere } from "./QuoteElsewhere";
+import { recordBehavior } from "~/state/behaviorLog";
 
 export function AssistantSelectionToolbar({
   viewport,
@@ -243,6 +244,10 @@ export function AssistantSelectionToolbar({
   };
   const cite = () => {
     if (tooLong || !onCite?.(selection.citation, selection.sourceAnchor)) return false;
+    recordBehavior("quote_elsewhere.inserted", {
+      thread: selection.citation,
+      data: { kind: "cite_here" },
+    });
     view.getSelection()?.removeAllRanges();
     dismiss();
     return true;

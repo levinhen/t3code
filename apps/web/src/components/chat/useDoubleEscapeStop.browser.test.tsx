@@ -16,6 +16,7 @@ function Chat(props: {
 }) {
   useDoubleEscapeStop({
     enabled: true,
+    thread: null,
     canStop: () => props.canStop ?? true,
     ownedElsewhere: () => props.ownedElsewhere ?? false,
     stop: () => void props.stops.push("stop"),

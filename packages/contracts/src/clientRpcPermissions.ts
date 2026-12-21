@@ -95,6 +95,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Translating runs a model on this environment's providers, as writing a review guide does.
   [WS_METHODS.threadsTranslateTurn]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadsRecordNextStepActivity]: AuthOrchestrationOperateScope,
+  [WS_METHODS.behaviorLogRecord]: AuthOrchestrationOperateScope,
   [WS_METHODS.backlogAdd]: AuthOrchestrationOperateScope,
   [WS_METHODS.backlogRemove]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverMachineTranslationUsage]: AuthOrchestrationReadScope,

@@ -1,4 +1,10 @@
-import type { ProjectId, ServerProvider, TaskGroupId, UnifiedSettings } from "@t3tools/contracts";
+import type {
+  ProjectId,
+  ScopedThreadRef,
+  ServerProvider,
+  TaskGroupId,
+  UnifiedSettings,
+} from "@t3tools/contracts";
 import { resolveNewThreadDefaultModelSelection } from "@t3tools/shared/projectSettings";
 import { msg, useMessages } from "gt-react";
 import { useEffect } from "react";
@@ -8,6 +14,7 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { isMacPlatform } from "../../lib/utils";
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
+import { recordBehavior } from "../../state/behaviorLog";
 import { toastManager } from "../ui/toast";
 import {
   createModifierDoubleTap,
@@ -22,6 +29,7 @@ import { isSideChatShortcutTarget } from "./useChatShortcuts";
  */
 export function useDefaultModelSwap(input: {
   readonly enabled: boolean;
+  readonly thread: ScopedThreadRef | null;
   readonly settings: UnifiedSettings;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly projectId: ProjectId | null;
@@ -37,17 +45,27 @@ export function useDefaultModelSwap(input: {
   const enabled = input.enabled && doubleTapEnabled;
   const swap = useStableCallback(() => {
     // An unset default is the automatic pick the composer shows, not "no default".
+    const shown = readShownModel();
+    const scopeDefault =
+      resolveNewThreadDefaultModelSelection(settings, projectId, project, taskGroupId) ??
+      resolveProjectDefaultProviderModelSelection(providers, settings, projectId);
     const target = resolveDefaultModelSwapTarget({
-      shown: readShownModel(),
-      scopeDefault:
-        resolveNewThreadDefaultModelSelection(settings, projectId, project, taskGroupId) ??
-        resolveProjectDefaultProviderModelSelection(providers, settings, projectId),
+      shown,
+      scopeDefault,
       globalDefault:
         settings.defaultModelSelection ??
         resolveProjectDefaultProviderModelSelection(providers, settings, null),
     });
     if (target) {
       selectModel(target);
+      recordBehavior("default_model_swap.swapped", {
+        thread: input.thread,
+        data: {
+          to: target === scopeDefault ? "scope_default" : "global_default",
+          fromModel: shown?.model ?? "",
+          toModel: target.model,
+        },
+      });
       return;
     }
     toastManager.add({

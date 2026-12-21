@@ -16,6 +16,7 @@ import { useComposerDraftStore, type ComposerThreadTarget } from "~/composerDraf
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
+import { recordBehavior } from "~/state/behaviorLog";
 import { readResponseSubagents, readThreadShell } from "~/state/entities";
 
 import type { ChatMessage } from "../../types";
@@ -36,6 +37,15 @@ function quoteSource(payload: QuotePayload): ScopedThreadRef {
     payload.kind === "citation" ? payload.citation : payload.response.citation;
   return scopeThreadRef(environmentId, threadId);
 }
+
+const recordQuoteInserted = (payload: QuotePayload, to: "new_thread" | "thread") =>
+  recordBehavior("quote_elsewhere.inserted", {
+    thread: quoteSource(payload),
+    data:
+      payload.kind === "response"
+        ? { kind: "forward_response", to }
+        : { kind: to === "new_thread" ? "new_thread" : "quote_in_thread" },
+  });
 
 /** Adds the quote to the end of the target's draft, after any text the user already has there. */
 export function deliverQuote(target: ComposerThreadTarget, payload: QuotePayload) {
@@ -65,10 +75,12 @@ export function useQuoteElsewhere() {
       );
       if (!created) return false;
       deliverQuote(created.draftId, payload);
+      recordQuoteInserted(payload, "new_thread");
       return true;
     },
     toThread: (payload: QuotePayload, target: ScopedThreadRef) => {
       deliverQuote(target, payload);
+      recordQuoteInserted(payload, "thread");
       void navigate({
         to: "/$environmentId/$threadId",
         params: { environmentId: target.environmentId, threadId: target.threadId },

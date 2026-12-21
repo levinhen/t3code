@@ -60,6 +60,7 @@ import {
   resolveThreadHttpQuotas,
 } from "./ThreadDetailsUsage.logic";
 import { useLimitRhythm } from "./useLimitRhythm";
+import { recordBehavior } from "../../state/behaviorLog";
 
 const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
 const isLegacyCollapsed = Schema.is(LegacyCollapsedLimitGroups);
@@ -421,7 +422,13 @@ export function ThreadDetailsContext({
           tick={tick}
           muted
           {...(rows !== null
-            ? { expanded, onToggle: () => setExpanded((current) => !current) }
+            ? {
+                expanded,
+                onToggle: () => {
+                  if (!expanded) recordBehavior("context_breakdown.expanded");
+                  setExpanded((current) => !current);
+                },
+              }
             : {})}
           value={
             used !== null && limit !== null

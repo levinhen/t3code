@@ -32,6 +32,7 @@ import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { agentLibraryEnvironment } from "../../state/agentLibrary";
 import { useEnvironmentQuery } from "../../state/query";
+import { recordBehavior } from "../../state/behaviorLog";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   AlertDialog,
@@ -425,6 +426,10 @@ function SkillGroup({
       );
       return;
     }
+    recordBehavior("skills_mcp_page.action", {
+      environmentId,
+      data: { action: "toggle_skill_group", enabled: next },
+    });
     reportTrashed(result.value.trashed, gt);
   };
 
@@ -530,6 +535,10 @@ function SkillRow({
       );
       return;
     }
+    recordBehavior("skills_mcp_page.action", {
+      environmentId,
+      data: { action: "toggle_skill", enabled: next },
+    });
     reportTrashed(result.value.trashed, gt);
   };
   const collectFrom = async (driver: AgentLibraryDriver) => {

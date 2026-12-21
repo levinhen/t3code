@@ -24,6 +24,7 @@ import { useState } from "react";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { backlogEnvironment, type EnvironmentBacklogItem } from "../../state/backlog";
+import { recordBehavior } from "../../state/behaviorLog";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
@@ -89,7 +90,9 @@ export function useBacklogActions() {
       prompt: item.text,
       ...(item.taskGroupId === null ? {} : { taskGroupId: item.taskGroupId }),
     });
-    if (opened !== null) await remove(entry, gt`Moved to a new thread`);
+    if (opened === null) return;
+    recordBehavior("status_page.card_acted", { data: { action: "start_backlog" } });
+    await remove(entry, gt`Moved to a new thread`);
   });
   return { add, remove, start };
 }

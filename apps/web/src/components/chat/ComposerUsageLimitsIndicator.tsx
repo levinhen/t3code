@@ -27,6 +27,7 @@ import { Fragment, memo } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
+import { recordBehavior } from "../../state/behaviorLog";
 import { formatRelativeElapsed, formatUpcomingTimestamp } from "../../timestampFormat";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
@@ -62,7 +63,11 @@ export const ComposerUsageLimitsIndicator = memo(function ComposerUsageLimitsInd
   const { label, left } = tightest;
   const tone = limitTone(left);
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(open, { reason }) => {
+        if (open) recordBehavior("usage_limits_card.opened", { environmentId, data: { reason } });
+      }}
+    >
       <PopoverTrigger
         openOnHover
         render={

@@ -258,6 +258,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.threadsMoveWorkspace]: "orchestration",
   [WS_METHODS.threadsTranslateTurn]: "orchestration",
   [WS_METHODS.threadsRecordNextStepActivity]: "orchestration",
+  [WS_METHODS.behaviorLogRecord]: "orchestration",
   [WS_METHODS.threadsSubscribeNextStepOffers]: "orchestration",
   [WS_METHODS.backlogSubscribe]: "orchestration",
   [WS_METHODS.backlogAdd]: "orchestration",

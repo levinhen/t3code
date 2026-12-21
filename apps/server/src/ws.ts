@@ -4622,6 +4622,7 @@ const layerWsRpc = (
               behaviorLog.recordNextStepActivity(input),
               nextStepOffers.recordActivity(input),
             ),
+          [WS_METHODS.behaviorLogRecord]: behaviorLog.recordClientEvent,
           [WS_METHODS.threadsSubscribeNextStepOffers]: (_input) => nextStepOffers.subscribe(),
           [WS_METHODS.backlogSubscribe]: (_input) => backlog.subscribe(),
           [WS_METHODS.backlogAdd]: backlog.add,

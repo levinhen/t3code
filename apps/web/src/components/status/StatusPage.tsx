@@ -54,6 +54,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useBacklogItems } from "../../state/backlog";
+import { withCardActivity } from "../../state/behaviorLog";
 import { useProjects, useQuietThreadShells } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentScopeDenied } from "../../state/session";
@@ -237,7 +238,7 @@ export function StatusPage(props: {
     }),
   );
 
-  const handlers: CardHandlers = { onOpen, onMenu, onSettle, onStop, onContinue, onPutOff };
+  const handlers = withCardActivity({ onOpen, onMenu, onSettle, onStop, onContinue, onPutOff });
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),

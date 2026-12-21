@@ -16,6 +16,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { isMacPlatform } from "../../lib/utils";
+import { recordBehavior } from "../../state/behaviorLog";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
@@ -135,6 +136,10 @@ export default function WorkflowEditPanel({
     setProblems(result.value.problems);
     setWritten(result.value.changed);
     if (!result.value.changed) return;
+    recordBehavior("workflow_form.saved", {
+      environmentId,
+      data: { workflow, problems: result.value.problems.length },
+    });
     drafts.delete(draftKey);
     // Saved and loading cleanly: nothing is left to show here.
     if (result.value.problems.length === 0) {

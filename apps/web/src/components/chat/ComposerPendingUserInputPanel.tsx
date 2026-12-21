@@ -31,6 +31,7 @@ import {
   UserInputTranslationStatus,
   useUserInputTranslation,
 } from "./TurnTranslation";
+import { recordBehavior } from "~/state/behaviorLog";
 
 interface PendingUserInputPanelProps {
   pendingUserInputs: PendingUserInput[];
@@ -178,6 +179,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   };
 
   const selectOptionFromShortcut = useEffectEvent(handleOptionSelection);
+  const recordDigitPick = useEffectEvent((digit: number, inComposer: boolean, modifier: boolean) =>
+    recordBehavior("question_digit_shortcut.picked", {
+      thread: threadRef,
+      data: { digit, inComposer, modifier },
+    }),
+  );
   const cardRef = useRef<HTMLDivElement>(null);
   // The composer holds a question's typed answer, so while it is empty a digit can only mean an option.
   const isOwnEmptyComposer = useEffectEvent((target: EventTarget | null) => {
@@ -249,6 +256,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       if (!option) return;
       event.preventDefault();
       if (event.repeat) return;
+      recordDigitPick(digit, isComposerEditorElement(target), event.altKey || event.ctrlKey);
       selectOptionFromShortcut(activeQuestion.id, option.value ?? option.label);
     };
     ownerDocument.addEventListener("keydown", handler);

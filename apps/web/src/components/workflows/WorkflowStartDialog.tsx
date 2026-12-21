@@ -17,6 +17,7 @@ import { PlayIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { randomUUID } from "../../lib/utils";
+import { recordBehavior } from "../../state/behaviorLog";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
@@ -110,7 +111,13 @@ export function WorkflowStartDialog({
       },
     });
     setBusy(false);
-    if (result._tag === "Success") return onStarted(result.value.runId);
+    if (result._tag === "Success") {
+      recordBehavior("workflows_page.run_submitted", {
+        environmentId,
+        data: { workflow: workflow.name, input: json === null ? "form" : "json" },
+      });
+      return onStarted(result.value.runId);
+    }
     if (!isAtomCommandInterrupted(result)) setProblem(String(squashAtomCommandFailure(result)));
   };
 

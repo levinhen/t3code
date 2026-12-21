@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { readWorkflowPane } from "../components/workflows/workflowPane.logic";
 import { WorkflowsPage, type WorkflowsSearch } from "../components/workflows/WorkflowsPage";
+import { recordBehavior } from "../state/behaviorLog";
 
 const PARAM_MAX = 200;
 const paramGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -48,5 +49,6 @@ export const Route = createFileRoute("/_chat/workflows")({
     show: raw.show === "runs" || raw.show === "workflows" ? raw.show : undefined,
     create: raw.create === true || raw.create === "true" ? true : undefined,
   }),
+  onEnter: () => recordBehavior("workflows_page.opened"),
   component: WorkflowsPage,
 });
