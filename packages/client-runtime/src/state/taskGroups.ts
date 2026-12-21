@@ -55,9 +55,9 @@ export interface TaskGroupBlock<G, T> {
 }
 
 /**
- * Pulls the members of live (unarchived) groups out of the thread list. Snoozed members stay in
- * the rest so they wait in the Snoozed shelf like any other thread, and return to their group
- * when they wake. An archived group lists nothing: its members read as ordinary threads.
+ * Pulls live groups' members out of the thread list. A group whose open members are all snoozed
+ * goes whole to `snoozedBlocks`; otherwise its snoozed members stay in the rest, waiting in the
+ * Snoozed shelf alone until they wake. Archived groups list nothing.
  */
 export function partitionTaskGroupMembers<
   G extends TaskGroupRef,
@@ -73,6 +73,8 @@ export function partitionTaskGroupMembers<
   readonly leavingKey?: string | null;
 }): {
   readonly blocks: readonly TaskGroupBlock<G, T>[];
+  /** Groups snoozed whole; their `openThreads` are the snoozed members. */
+  readonly snoozedBlocks: readonly TaskGroupBlock<G, T>[];
   readonly memberKeys: ReadonlySet<string>;
   readonly rest: readonly T[];
 } {
@@ -81,45 +83,66 @@ export function partitionTaskGroupMembers<
       .filter((group) => group.archivedAt === null)
       .map((group) => [taskGroupKey(group.environmentId, group.id), group] as const),
   );
-  if (live.size === 0) return { blocks: [], memberKeys: new Set(), rest: input.threads };
+  if (live.size === 0) {
+    return { blocks: [], snoozedBlocks: [], memberKeys: new Set(), rest: input.threads };
+  }
   const open = new Map<string, T[]>();
+  const snoozed = new Map<string, T[]>();
   const settled = new Map<string, T[]>();
-  const memberKeys = new Set<string>();
-  const rest: T[] = [];
-  for (const thread of input.threads) {
-    const key = threadTaskGroupKey(thread);
-    const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-    if (
-      key === null ||
-      !live.has(key) ||
-      threadKey === input.leavingKey ||
-      input.isSnoozed(thread)
-    ) {
-      rest.push(thread);
-      continue;
-    }
-    memberKeys.add(threadKey);
-    const target = input.isSettled(thread) ? settled : open;
+  const push = (target: Map<string, T[]>, key: string, thread: T) => {
     const list = target.get(key);
     if (list) list.push(thread);
     else target.set(key, [thread]);
+  };
+  for (const thread of input.threads) {
+    const key = threadTaskGroupKey(thread);
+    const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+    if (key === null || !live.has(key) || threadKey === input.leavingKey) continue;
+    push(input.isSnoozed(thread) ? snoozed : input.isSettled(thread) ? settled : open, key, thread);
   }
-  const blocks = [...live]
-    .flatMap(([key, group]) => {
-      const openThreads = open.get(key) ?? [];
-      const settledThreads = settled.get(key) ?? [];
-      if (!input.keepEmptyGroups && openThreads.length + settledThreads.length === 0) return [];
-      return [
-        {
-          key,
-          group,
-          openThreads: sortActiveThreadsByOrderKey(openThreads),
-          settledThreads: sortSettledThreads(settledThreads),
-        },
-      ];
-    })
-    .sort((left, right) => compareTaskGroups(left.group, right.group));
-  return { blocks, memberKeys, rest };
+  const memberKeys = new Set<string>();
+  const addMembers = (threads: readonly T[]) => {
+    for (const thread of threads) {
+      memberKeys.add(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)));
+    }
+  };
+  const blocks: TaskGroupBlock<G, T>[] = [];
+  const snoozedBlocks: TaskGroupBlock<G, T>[] = [];
+  for (const [key, group] of live) {
+    const openThreads = open.get(key) ?? [];
+    const snoozedThreads = snoozed.get(key) ?? [];
+    const settledThreads = settled.get(key) ?? [];
+    const whollySnoozed = openThreads.length === 0 && snoozedThreads.length > 0;
+    if (
+      !whollySnoozed &&
+      !input.keepEmptyGroups &&
+      openThreads.length + settledThreads.length === 0
+    )
+      continue;
+    const members = whollySnoozed ? snoozedThreads : openThreads;
+    addMembers(members);
+    addMembers(settledThreads);
+    (whollySnoozed ? snoozedBlocks : blocks).push({
+      key,
+      group,
+      openThreads: sortActiveThreadsByOrderKey(members),
+      settledThreads: sortSettledThreads(settledThreads),
+    });
+  }
+  const byGroup = (left: TaskGroupBlock<G, T>, right: TaskGroupBlock<G, T>) =>
+    compareTaskGroups(left.group, right.group);
+  return {
+    blocks: blocks.sort(byGroup),
+    snoozedBlocks: snoozedBlocks.sort(byGroup),
+    memberKeys,
+    rest:
+      memberKeys.size === 0
+        ? input.threads
+        : input.threads.filter(
+            (thread) =>
+              !memberKeys.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+          ),
+  };
 }
 
 /** Pinned groups first, oldest pin on top; then the newest group first. Activity never reorders. */

@@ -1,18 +1,24 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { AuthOrchestrationOperateScope, TaskGroupColor } from "@t3tools/contracts";
+import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, part, plural, useGT, useMessages, type Msg } from "gt-react-native";
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { Menu } from "../../components/ui/Menu";
+import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
+import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import type { EnvironmentTaskGroupShell } from "../../state/taskGroups";
 import { openRoom } from "../rooms/room-navigation";
+import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import {
   completeTaskGroup,
   ungroupTaskGroup,
@@ -23,6 +29,7 @@ import {
   setTaskGroupPinned,
 } from "./taskGroupActions";
 import { setTaskGroupCollapsed, setTaskGroupSettledExpanded } from "./thread-list-task-group-ui";
+import { resolveThreadListSnoozeMenuSelection, resolveThreadListSnoozePresets } from "./threadList";
 import type {
   ThreadListCompletedTaskGroupsItem,
   ThreadListTaskGroupDot,
@@ -30,6 +37,7 @@ import type {
   ThreadListTaskGroupListItem,
   ThreadListTaskGroupSettledItem,
 } from "./threadListTaskGroupItems";
+import type { TaskGroupSnoozeHandlers } from "./useTaskGroupSnooze";
 
 type Pane = "screen" | "sidebar";
 
@@ -135,10 +143,11 @@ function TaskGroupMemberRail(props: {
 export function ThreadListTaskGroupItemView(props: {
   readonly item: ThreadListTaskGroupListItem;
   readonly pane: Pane;
+  readonly snooze: TaskGroupSnoozeHandlers;
 }) {
   switch (props.item.type) {
     case "v2-task-group":
-      return <TaskGroupHeaderRow item={props.item} pane={props.pane} />;
+      return <TaskGroupHeaderRow item={props.item} pane={props.pane} snooze={props.snooze} />;
     case "v2-task-group-settled":
       return <TaskGroupSettledFoldRow item={props.item} pane={props.pane} />;
     case "v2-task-groups-completed":
@@ -150,6 +159,8 @@ function groupMenuActions(
   group: EnvironmentTaskGroupShell,
   gt: ReturnType<typeof useGT>,
   resolve: ReturnType<typeof useMessages>,
+  // Null where the server cannot snooze.
+  snooze: { readonly snoozed: boolean; readonly presets: ReadonlyArray<SnoozePreset> } | null,
 ): MenuAction[] {
   return [
     ...(group.room == null
@@ -170,6 +181,25 @@ function groupMenuActions(
     group.pinnedAt === null
       ? { id: "pin", title: gt`Pin task group`, image: "pin" }
       : { id: "unpin", title: gt`Unpin task group`, image: "pin.slash" },
+    ...(snooze === null
+      ? []
+      : snooze.snoozed
+        ? [{ id: "wake", title: gt`Wake task group`, image: "clock" }]
+        : [
+            {
+              id: "snooze",
+              title: gt`Snooze task group`,
+              image: "clock",
+              subactions: [
+                ...snooze.presets.map((preset) => ({
+                  id: `snooze:${preset.id}`,
+                  title: preset.label,
+                  subtitle: preset.whenLabel,
+                })),
+                { id: "snooze:custom", title: gt({ context: "custom snooze time" })`Custom…` },
+              ],
+            },
+          ]),
     {
       id: "complete",
       title: gt`Complete task group`,
@@ -191,8 +221,29 @@ function runGroupMenuAction(
   event: string,
   navigation: Parameters<typeof openRoom>[0],
   resolve: ReturnType<typeof useMessages>,
+  snooze: {
+    readonly handlers: TaskGroupSnoozeHandlers;
+    readonly presets: ReadonlyArray<SnoozePreset>;
+    readonly presetSettings: ReadonlyArray<SnoozePresetSetting> | undefined;
+    readonly openCustom: () => void;
+  },
 ) {
   if (event === "room") return openRoom(navigation, group.environmentId, group.id);
+  if (event === "wake") return snooze.handlers.wake(group);
+  if (event === "snooze:custom") return snooze.openCustom();
+  const selection = resolveThreadListSnoozeMenuSelection(
+    { event, displayedPresets: snooze.presets, now: new Date(), presets: snooze.presetSettings },
+    resolve,
+  );
+  if (selection._tag === "selected") {
+    return snooze.handlers.snooze(group, selection.preset.snoozedUntil);
+  }
+  if (selection._tag === "expired") {
+    return Dialog.alert(
+      resolve(msg("Could not snooze thread")),
+      resolve(msg("That snooze time has passed. Choose another time.")),
+    );
+  }
   const color = TaskGroupColor.literals.find((candidate) => event === `color:${candidate}`);
   if (color !== undefined) return setTaskGroupColor(group, color);
   if (event === "rename") return renameTaskGroup(group, resolve);
@@ -205,16 +256,44 @@ function runGroupMenuAction(
 const TaskGroupHeaderRow = memo(function TaskGroupHeaderRow(props: {
   readonly item: ThreadListTaskGroupHeaderItem;
   readonly pane: Pane;
+  readonly snooze: TaskGroupSnoozeHandlers;
 }) {
   const gt = useGT();
   const resolve = useMessages();
   const navigation = useNavigation();
-  const { group, collapsed, memberCount, dot, groupKey } = props.item;
+  const { group, collapsed, memberCount, dot, groupKey, snoozed } = props.item;
   const canOperate = useEnvironmentScope(group.environmentId, AuthOrchestrationOperateScope);
+  const snoozeSupported = useAtomValue(threadListEnvironmentsAtom, (environments) =>
+    environments.snoozeEnvironmentIds.has(group.environmentId),
+  );
+  const presetSettings = useAtomValue(threadListEnvironmentsAtom, (environments) =>
+    environments.snoozePresetsByEnvironmentId.get(group.environmentId),
+  );
+  // The menu's preset times follow the clock only while the menu can offer them.
+  const nowMinuteMs = useNowMinuteMs(canOperate && snoozeSupported && !snoozed);
+  const presets =
+    canOperate && snoozeSupported && !snoozed
+      ? resolveThreadListSnoozePresets(
+          {
+            secondary: "snooze",
+            now: new Date(nowMinuteMs).toISOString(),
+            presets: presetSettings,
+          },
+          resolve,
+        )
+      : [];
+  const [customSnoozeOpen, setCustomSnoozeOpen] = useState(false);
   const colors = COLORS[group.color];
-  const actions = canOperate ? groupMenuActions(group, gt, resolve) : [];
+  const actions = canOperate
+    ? groupMenuActions(group, gt, resolve, snoozeSupported ? { snoozed, presets } : null)
+    : [];
   const onPressAction = ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) =>
-    runGroupMenuAction(group, nativeEvent.event, navigation, resolve);
+    runGroupMenuAction(group, nativeEvent.event, navigation, resolve, {
+      handlers: props.snooze,
+      presets,
+      presetSettings,
+      openCustom: () => setCustomSnoozeOpen(true),
+    });
   const countLabel = gt`${plural(
     { count: memberCount },
     { one: part`${{ count: memberCount }} thread`, other: part`${{ count: memberCount }} threads` },
@@ -300,6 +379,15 @@ const TaskGroupHeaderRow = memo(function TaskGroupHeaderRow(props: {
           </Pressable>
         </Menu>
       )}
+      {customSnoozeOpen ? (
+        <CustomSnoozeSheet
+          onClose={() => setCustomSnoozeOpen(false)}
+          onSnooze={(snoozedUntil) => {
+            setCustomSnoozeOpen(false);
+            props.snooze.snooze(group, snoozedUntil);
+          }}
+        />
+      ) : null}
     </View>
   );
 });

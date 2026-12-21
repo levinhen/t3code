@@ -1,6 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import {
   AuthOrchestrationOperateScope,
@@ -9,6 +10,7 @@ import {
   type ScopedProjectRef,
   type TaskGroupUpdateInput,
 } from "@t3tools/contracts";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useRouter } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
@@ -30,24 +32,42 @@ import { taskGroupEnvironment, type EnvironmentTaskGroupShell } from "../../stat
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { TASK_GROUP_COLORS, taskGroupColorClasses } from "../../taskGroupColors";
 import { useUiStateStore } from "../../uiStateStore";
+import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { taskGroupFolderPath } from "../room/room.logic";
+import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { useSidebarMobile } from "../ui/sidebar";
 import { taskGroupKey } from "./taskGroups.logic";
 
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 
+type TaskGroupMembersBlock = {
+  readonly key: string;
+  readonly openThreads: readonly EnvironmentThreadShell[];
+  readonly settledThreads: readonly EnvironmentThreadShell[];
+};
+
+/** The group menu's snooze entry, given by the sidebar, which owns parking and its navigation. */
+export interface TaskGroupSnoozeActions {
+  /** Every unsettled member, wherever the list shows it. */
+  readonly members: readonly EnvironmentThreadShell[];
+  readonly timestampFormat: TimestampFormat;
+  readonly snooze: (
+    members: readonly EnvironmentThreadShell[],
+    preset: Pick<SnoozePreset, "snoozedUntil">,
+  ) => void;
+  readonly wake: (members: readonly EnvironmentThreadShell[]) => void;
+}
+
 /** The sidebar's task group handlers: new thread, rename, collapse, restore, and the group menu. */
 export function useForkSidebarTaskGroups(input: {
   readonly taskGroups: ReadonlyArray<EnvironmentTaskGroupShell>;
-  readonly taskGroupBlocks: ReadonlyArray<{
-    readonly key: string;
-    readonly openThreads: readonly EnvironmentThreadShell[];
-    readonly settledThreads: readonly EnvironmentThreadShell[];
-  }>;
+  readonly taskGroupBlocks: ReadonlyArray<TaskGroupMembersBlock>;
+  /** Groups waiting whole in the Snoozed shelf. */
+  readonly snoozedTaskGroupBlocks: ReadonlyArray<TaskGroupMembersBlock>;
   readonly projects: ReturnType<typeof useProjects>;
   readonly newThreadContext: ReturnType<typeof useHandleNewThread>;
 }) {
-  const { taskGroupBlocks, projects, newThreadContext } = input;
+  const { taskGroupBlocks, snoozedTaskGroupBlocks, projects, newThreadContext } = input;
   const { handleNewThread } = newThreadContext;
   const gt = useGT();
   const m = useMessages();
@@ -109,7 +129,9 @@ export function useForkSidebarTaskGroups(input: {
     return project ? scopeProjectRef(project.environmentId, project.id) : null;
   };
   const taskGroupMembers = (groupKey: string) => {
-    const block = taskGroupBlocks.find((candidate) => candidate.key === groupKey);
+    const block = [...taskGroupBlocks, ...snoozedTaskGroupBlocks].find(
+      (candidate) => candidate.key === groupKey,
+    );
     return block ? [...block.openThreads, ...block.settledThreads] : EMPTY_THREADS;
   };
   const startThreadInTaskGroup = useStableCallback(
@@ -154,16 +176,53 @@ export function useForkSidebarTaskGroups(input: {
       group: EnvironmentTaskGroupShell,
       position: { x: number; y: number },
       source: ContextMenuSource,
+      snooze?: TaskGroupSnoozeActions,
     ) => {
       const api = readLocalApi();
       if (!api) return;
       void (async () => {
         const canOperate = readEnvironmentScope(group.environmentId, AuthOrchestrationOperateScope);
         const groupKey = taskGroupKey(group.environmentId, group.id);
-        const sharedFolder = taskGroupFolderPath(
-          appAtomRegistry.get(serverEnvironment.configValueAtom(group.environmentId)),
-          group.id,
+        const serverConfig = appAtomRegistry.get(
+          serverEnvironment.configValueAtom(group.environmentId),
         );
+        const sharedFolder = taskGroupFolderPath(serverConfig, group.id);
+        const snoozedWhole = snoozedTaskGroupBlocks.some((block) => block.key === groupKey);
+        const menuOpenedAt = new Date();
+        const snoozePresets =
+          snooze === undefined || snoozedWhole
+            ? []
+            : resolveSnoozePresets(menuOpenedAt, snooze.timestampFormat, group.environmentId, m);
+        const snoozeItems: ContextMenuItem<string>[] =
+          snooze === undefined || serverConfig == null
+            ? []
+            : snoozedWhole
+              ? [{ id: "wake", label: gt`Wake task group`, icon: "clock", separatorBefore: true }]
+              : [
+                  {
+                    id: "snooze",
+                    label: gt`Snooze task group`,
+                    icon: "clock",
+                    separatorBefore: true,
+                    disabled:
+                      snooze.members.length === 0 ||
+                      !snooze.members.every((thread) =>
+                        canSnooze(thread, { now: menuOpenedAt.toISOString() }),
+                      ),
+                    children: [
+                      ...snoozePresets.map((preset) => ({
+                        id: `snooze:${preset.id}`,
+                        label: preset.label,
+                        detail: preset.whenLabel,
+                      })),
+                      {
+                        id: "snooze:custom",
+                        label: gt`Custom…`,
+                        separatorBefore: snoozePresets.length > 0,
+                      },
+                    ],
+                  },
+                ];
         const items: ContextMenuItem<string>[] =
           group.archivedAt !== null
             ? [
@@ -210,12 +269,13 @@ export function useForkSidebarTaskGroups(input: {
                 group.pinnedAt !== null
                   ? { id: "unpin", label: gt`Unpin task group`, icon: "pin-off" }
                   : { id: "pin", label: gt`Pin task group`, icon: "pin" },
+                ...snoozeItems,
                 {
                   id: "archive",
                   label: gt`Complete task group`,
                   detail: gt`Settles threads, deletes the folder`,
                   icon: "circle-check",
-                  separatorBefore: true,
+                  separatorBefore: snoozeItems.length === 0,
                 },
                 {
                   id: "delete",
@@ -245,6 +305,20 @@ export function useForkSidebarTaskGroups(input: {
             environmentId: group.environmentId,
             input: { taskGroupId: group.id, ...input },
           });
+        if (action.startsWith("snooze:") && snooze !== undefined) {
+          const preset =
+            action === "snooze:custom"
+              ? await requestCustomSnooze()
+              : pickSnoozePreset(
+                  snoozePresets,
+                  action.slice("snooze:".length),
+                  snooze.timestampFormat,
+                  group.environmentId,
+                  m,
+                );
+          if (preset) snooze.snooze(snooze.members, preset);
+          return;
+        }
         if (action.startsWith("color:")) {
           const color = TASK_GROUP_COLORS.find((candidate) => `color:${candidate}` === action);
           if (color !== undefined && color !== group.color) update({ color });
@@ -280,6 +354,9 @@ export function useForkSidebarTaskGroups(input: {
             return;
           case "regenerate":
             regenerateName(group);
+            return;
+          case "wake":
+            snooze?.wake(snooze.members.filter((thread) => thread.snoozedUntil != null));
             return;
           case "pin":
           case "unpin":

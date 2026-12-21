@@ -108,6 +108,7 @@ import {
   withTaskGroupRail,
 } from "../threads/thread-list-task-group-items";
 import { isThreadListTaskGroupListItem } from "../threads/threadListTaskGroupItems";
+import { useTaskGroupSnooze } from "../threads/useTaskGroupSnooze";
 import {
   insertThreadListShelfSpacer,
   ThreadListShelfSpacer,
@@ -607,6 +608,7 @@ export function HomeScreen(props: HomeScreenProps) {
     onBeforeEnterSelection: () => openSwipeableRef.current?.close(),
   });
   const homeListItems = insertThreadListShelfSpacer(threadListItems);
+  const taskGroupSnooze = useTaskGroupSnooze(props.threads, props.bulkActions);
   const hasAnyThreads =
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
@@ -678,7 +680,11 @@ export function HomeScreen(props: HomeScreenProps) {
     }
     if (isThreadListTaskGroupListItem(item)) {
       return (
-        <ThreadListTaskGroupItemView item={item} pane={sidebarSurface ? "sidebar" : "screen"} />
+        <ThreadListTaskGroupItemView
+          item={item}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          snooze={taskGroupSnooze}
+        />
       );
     }
     if (item.type === "list-pending") {

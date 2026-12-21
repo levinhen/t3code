@@ -314,9 +314,13 @@ import {
   partitionTaskGroupMembers,
   sidebarJoinKey,
   sidebarTaskGroupDropKey,
+  sidebarTaskGroupRowId,
 } from "./sidebar/taskGroups.logic";
 import { useForkSidebarTaskGroups } from "./sidebar/forkSidebarTaskGroups";
-import { forkSidebarTaskGroupRegion } from "./sidebar/forkSidebarTaskGroupRegion";
+import {
+  forkSidebarTaskGroupRegion,
+  sharedSnoozedUntil,
+} from "./sidebar/forkSidebarTaskGroupRegion";
 import { useForkSidebarDrop, useForkSidebarThreadMaps } from "./sidebar/forkSidebarDrop";
 import { useForkSidebarQuickDelete } from "./sidebar/forkSidebarQuickDelete";
 import { DraggableThreadRow } from "./sidebar/forkDraggableThreadRow";
@@ -709,8 +713,12 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
-  const taskGroupBlocks = partition.taskGroupBlocks.map((block) => {
-    const collapsed = subtreeExpandedById[taskGroupExpansionKey(block.key)] === false;
+  const taskGroupBlockView = (
+    block: (typeof partition.taskGroupBlocks)[number],
+    closedShelf = false,
+  ) => {
+    const collapsed =
+      closedShelf || subtreeExpandedById[taskGroupExpansionKey(block.key)] === false;
     const settledExpanded = subtreeExpandedById[taskGroupSettledExpansionKey(block.key)] === true;
     const members = [...block.openThreads, ...block.settledThreads];
     return {
@@ -729,7 +737,21 @@ function useSidebarThreads(input: {
         ? members.filter((thread) => threadShellKey(thread) !== routeRowThreadKey)
         : EMPTY_THREADS,
     };
-  });
+  };
+  const taskGroupBlocks = partition.taskGroupBlocks.map((block) => taskGroupBlockView(block));
+  // A closed Snoozed shelf still shows the open thread, inside its closed group.
+  const snoozedTaskGroupBlocks = partition.snoozedTaskGroupBlocks.flatMap((block) =>
+    snoozedShelfExpanded
+      ? [taskGroupBlockView(block)]
+      : [...block.openThreads, ...block.settledThreads].some(
+            (thread) => threadShellKey(thread) === shelfRouteThreadKey,
+          )
+        ? [taskGroupBlockView(block, true)]
+        : [],
+  );
+  const snoozedGroupMembers = partition.snoozedTaskGroupBlocks.flatMap(
+    (block) => block.openThreads,
+  );
   const orderedThreads = [
     ...pinnedThreads,
     ...taskGroupBlocks.flatMap((block) => [
@@ -740,6 +762,10 @@ function useSidebarThreads(input: {
       ? activeThreads
       : projectFolders.flatMap((folder) => folder.threads)),
     ...visibleWorkingThreads,
+    ...snoozedTaskGroupBlocks.flatMap((block) => [
+      ...block.visibleOpenThreads,
+      ...block.visibleSettledThreads,
+    ]),
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
   ];
@@ -757,16 +783,17 @@ function useSidebarThreads(input: {
     ...partition,
     workingShelfEnabled,
     taskGroupBlocks,
+    snoozedTaskGroupBlocks,
+    snoozedCount: snoozedThreads.length + snoozedGroupMembers.length,
     threads,
     searchableThreads:
       optimisticDrop === null
         ? partition.searchableThreads
         : [
             ...pinnedThreads,
-            ...partition.taskGroupBlocks.flatMap((block) => [
-              ...block.openThreads,
-              ...block.settledThreads,
-            ]),
+            ...[...partition.taskGroupBlocks, ...partition.snoozedTaskGroupBlocks].flatMap(
+              (block) => [...block.openThreads, ...block.settledThreads],
+            ),
             ...activeThreads,
             ...workingThreads,
             ...snoozedThreads,
@@ -805,7 +832,7 @@ function useSidebarThreads(input: {
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
-    snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
+    snoozedThreadKeys: new Set([...snoozedThreads, ...snoozedGroupMembers].map(threadShellKey)),
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
@@ -927,10 +954,14 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     snoozedThreads: partition.snoozedThreads,
     settledThreads: partition.settledThreads,
     taskGroupBlocks: groupPartition.blocks,
+    snoozedTaskGroupBlocks: groupPartition.snoozedBlocks,
     taskGroupMemberKeys: groupPartition.memberKeys,
     visibleThreads: visible,
     searchableThreads: [
-      ...groupPartition.blocks.flatMap((block) => [...block.openThreads, ...block.settledThreads]),
+      ...[...groupPartition.blocks, ...groupPartition.snoozedBlocks].flatMap((block) => [
+        ...block.openThreads,
+        ...block.settledThreads,
+      ]),
       ...partition.searchableThreads,
     ],
     snoozeNow: preciseNow,
@@ -1579,7 +1610,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     draggableThreadKeys,
     activeThreads,
     workingThreads,
-    snoozedThreads,
     settledThreads,
     visibleThreads,
     inboxReturnAt,
@@ -1612,6 +1642,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeys,
     activeKeys,
     taskGroupBlocks,
+    snoozedTaskGroupBlocks,
+    snoozedCount,
     taskGroupMemberKeys,
   } = useSidebarThreads({
     projectScopeKey,
@@ -1636,6 +1668,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const taskGroupUi = useForkSidebarTaskGroups({
     taskGroups,
     taskGroupBlocks,
+    snoozedTaskGroupBlocks,
     projects,
     newThreadContext,
   });
@@ -2602,8 +2635,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const canShowEmptyState =
     !isSearchingThreads &&
     !hasProjectFolders &&
-    pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
-      0 &&
+    pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedCount === 0 &&
     (settledCount === 0 || scopedProjectGroups.length > 0);
   const showEmptyState = useComposerDraftStore(
     (store) =>
@@ -2656,7 +2688,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
-        snoozedThreads.length +
+        snoozedCount +
         settledCount ===
         0
     ) {
@@ -2674,8 +2706,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       items.push({ kind: "marker", marker: "working-header" });
       items.push(...rowsOf(visibleWorkingThreads, "working"));
     }
-    if (snoozedThreads.length > 0) {
+    if (snoozedCount > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
+      if (snoozedTaskGroupBlocks.length > 0) {
+        items.push({ kind: "marker", marker: "snoozed-task-groups" });
+      }
       items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
     }
     items.push({ kind: "marker", marker: "settled-header" });
@@ -2760,7 +2795,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           `${folder.group.projectKey}:${folder.canShowLess}:${folder.threads.map(threadShellKey).join(",")}`,
       )
       .join("\n") ?? "",
-    taskGroupBlocks
+    [...taskGroupBlocks, ...snoozedTaskGroupBlocks]
       .map((block) =>
         [...block.visibleOpenThreads, ...block.visibleSettledThreads].map(threadShellKey).join(","),
       )
@@ -3308,6 +3343,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     }
   };
+
+  const openTaskGroupMenu = useStableCallback(
+    (
+      group: EnvironmentTaskGroupShell,
+      position: { x: number; y: number },
+      source: ContextMenuSource,
+    ) =>
+      taskGroupUi.openContextMenu(group, position, source, {
+        members: filterVisibleThreadListThreads(listedThreads, { delegatedUnderParent }).filter(
+          (thread) =>
+            thread.environmentId === group.environmentId &&
+            thread.taskGroupId === group.id &&
+            thread.settledOverride !== "settled",
+        ),
+        timestampFormat,
+        snooze: (members, preset) => void snoozeThreads(members, preset),
+        wake: (members) => {
+          for (const member of members) {
+            attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
+          }
+        },
+      }),
+  );
 
   const handleMultiSelectContextMenu = useStableCallback(
     async (position: { x: number; y: number }, source: ContextMenuSource) => {
@@ -4305,7 +4363,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 settledExpanded={settledShelfExpanded}
                 settledVisibleCount={settledVisibleCount}
                 routeThreadKey={routeRowThreadKey}
-                snoozedThreadCount={snoozedThreads.length}
+                snoozedThreadCount={snoozedCount}
               >
                 <ul
                   ref={attachTreeRef}
@@ -4335,6 +4393,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       dragState === null || isContextDrag
                         ? undefined
                         : groupOutlines.get(dragState.activeKey);
+                    // A group snoozed whole to one time shows it once, on its header.
+                    const sharedWakeGroupRows = new Set(
+                      snoozedTaskGroupBlocks.flatMap((block) =>
+                        sharedSnoozedUntil(block.openThreads) === null
+                          ? []
+                          : [sidebarTaskGroupRowId(block.key)],
+                      ),
+                    );
                     const appendThreadRows = (
                       target: ReactNode[],
                       thread: EnvironmentThreadShell,
@@ -4457,7 +4523,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
                           snoozedUntil={
-                            section === "snoozed" && !outline?.sharedWakeAt
+                            section === "snoozed" &&
+                            !outline?.sharedWakeAt &&
+                            !(groupRow !== undefined && sharedWakeGroupRows.has(groupRow))
                               ? (thread.snoozedUntil ?? null)
                               : null
                           }
@@ -4740,9 +4808,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                       switch (item.marker) {
                         case "task-groups":
+                        case "snoozed-task-groups":
                           items.push(
                             forkSidebarTaskGroupRegion({
-                              blocks: taskGroupBlocks,
+                              section: item.marker === "task-groups" ? "active" : "snoozed",
+                              blocks:
+                                item.marker === "task-groups"
+                                  ? taskGroupBlocks
+                                  : snoozedTaskGroupBlocks,
                               appendThreadRows,
                               groupByFolder: taskGroupDirectoryGrouping,
                               projectGroups,
@@ -4758,6 +4831,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                       activeKey: dragState.activeKey,
                                     },
                               ui: taskGroupUi,
+                              onContextMenu: openTaskGroupMenu,
                             }),
                           );
                           break;
@@ -4823,7 +4897,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="snoozed-header"
                               className={cn(workingThreads.length === 0 && "mt-auto")}
                               label={gt({ context: "sidebar section" })`Snoozed`}
-                              count={snoozedThreads.length}
+                              count={snoozedCount}
                               toggle={{
                                 expanded: snoozedShelfExpanded,
                                 onToggle: toggleSnoozedShelf,
@@ -4837,7 +4911,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="settled-shelf-header"
                               marker="settled-header"
                               className={cn(
-                                workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
+                                workingThreads.length + snoozedCount === 0 && "mt-auto",
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
                               count={settledCount}

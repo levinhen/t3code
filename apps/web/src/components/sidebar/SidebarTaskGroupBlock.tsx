@@ -34,6 +34,7 @@ import { RefreshIcon } from "../ui/refresh-icon";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SortableSidebarMarker } from "./SidebarListMarkers";
+import { SnoozeWakeLabel } from "./SidebarThreadRow";
 import { sidebarTaskGroupDropId, sidebarTaskGroupRowId } from "./taskGroups.logic";
 import { useTaskGroupListMotion } from "./useTaskGroupListMotion";
 
@@ -64,12 +65,15 @@ type GroupMenuHandler = (
   source: ContextMenuSource,
 ) => void;
 
-/** One sortable row holding every task group, so the list's drag projection measures them as one. */
-export function SidebarTaskGroupRegion(props: { readonly children: ReactNode }) {
+/** One sortable row holding a section's task groups, so the drag projection measures them as one. */
+export function SidebarTaskGroupRegion(props: {
+  readonly marker: "task-groups" | "snoozed-task-groups";
+  readonly children: ReactNode;
+}) {
   return (
     <SortableSidebarMarker
-      marker="task-groups"
-      data-testid="sidebar-task-groups"
+      marker={props.marker}
+      data-testid={`sidebar-${props.marker}`}
       className="relative mx-0.5 mb-1"
     >
       <ul role="presentation" className="flex flex-col gap-1.5">
@@ -88,6 +92,8 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
   readonly group: EnvironmentTaskGroupShell;
   readonly collapsed: boolean;
   readonly memberCount: number;
+  /** When a group snoozed whole wakes, if its members share the time; shown instead of the count. */
+  readonly snoozedUntil: string | null;
   /** Members a closed group hides; its dot speaks for them. */
   readonly hiddenThreads: readonly EnvironmentThreadShell[];
   readonly canOperate: boolean;
@@ -226,6 +232,8 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
                 <span className="font-medium text-primary">
                   <T>Add here</T>
                 </span>
+              ) : props.snoozedUntil !== null ? (
+                <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
               ) : (
                 props.memberCount
               )}

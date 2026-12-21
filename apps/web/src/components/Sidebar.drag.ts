@@ -370,6 +370,9 @@ export function createSidebarSortingStrategy(input: {
         items.some((item) => item.kind === "marker" && item.marker === "snoozed-header"))
     ) {
       marker("snoozed-header");
+      if (items.some((item) => item.kind === "marker" && item.marker === "snoozed-task-groups")) {
+        marker("snoozed-task-groups");
+      }
       projected.push(...groups.snoozed);
     }
     marker("settled-header");

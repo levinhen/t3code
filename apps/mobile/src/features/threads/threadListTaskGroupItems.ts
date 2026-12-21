@@ -12,6 +12,8 @@ export interface ThreadListTaskGroupHeaderItem {
   readonly collapsed: boolean;
   readonly memberCount: number;
   readonly dot: ThreadListTaskGroupDot | null;
+  /** The group waits whole in the Snoozed shelf. */
+  readonly snoozed: boolean;
 }
 
 /** The fold that holds a group's settled members, at the bottom of the group. */
@@ -59,7 +61,8 @@ export function threadListTaskGroupItemsAreEqual(
         previous.group === item.group &&
         previous.collapsed === item.collapsed &&
         previous.memberCount === item.memberCount &&
-        previous.dot === item.dot
+        previous.dot === item.dot &&
+        previous.snoozed === item.snoozed
       );
     case "v2-task-group-settled":
       return (

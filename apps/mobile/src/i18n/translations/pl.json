@@ -26910,6 +26910,8 @@
   "b67bfec99e65dbbb": "Color",
   "20b0ba4904b0f5cb": "Pin task group",
   "7b1e6fcaf31d45ff": "Unpin task group",
+  "9fcfe4701565fb8e": "Wake task group",
+  "ecf38fcbba586f41": "Snooze task group",
   "4210355b2482d06d": "Complete task group",
   "19deb8760543be48": "Settles threads, deletes the folder",
   "9eb0ebbaaf683c8a": "Deletes the shared folder",

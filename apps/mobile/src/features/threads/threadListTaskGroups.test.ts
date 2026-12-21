@@ -64,10 +64,13 @@ function layout(
     searchQuery: "",
     now: NOW,
     selectedThreadKey: null,
+    snoozedShelfExpanded: false,
     ui: NO_UI,
     ...options,
   });
 }
+
+const SHELF = { snoozedShelfExpanded: true, shelfDisabled: false };
 
 describe("layoutThreadListTaskGroups", () => {
   it("moves open members into their group, so each thread shows once", () => {
@@ -95,14 +98,40 @@ describe("layoutThreadListTaskGroups", () => {
     expect(searching.blocks).toEqual([]);
   });
 
-  it("leaves snoozed members in the ordinary list", () => {
+  it("leaves snoozed members in the ordinary list while the group has an open member", () => {
+    const open = makeThread("open", { taskGroupId: groupA });
     const snoozed = makeThread("snoozed", {
       taskGroupId: groupA,
       snoozedUntil: "2026-06-03T00:00:00.000Z",
     });
-    const result = layout([snoozed], [makeGroup(groupA)]);
+    const result = layout([open, snoozed], [makeGroup(groupA)]);
     expect(result.rest).toEqual([snoozed]);
-    expect(result.blocks[0]!.members).toEqual([]);
+    expect(result.blocks[0]!.members.map((item) => item.thread.id)).toEqual(["open"]);
+    expect(result.snoozedMemberCount).toBe(0);
+  });
+
+  it("moves a group snoozed whole to the Snoozed shelf, shown while the shelf is open", () => {
+    const snoozed = makeThread("snoozed", {
+      taskGroupId: groupA,
+      snoozedUntil: "2026-06-03T00:00:00.000Z",
+    });
+    const closed = layout([snoozed], [makeGroup(groupA)]);
+    expect(closed.rest).toEqual([]);
+    expect(closed.blocks).toEqual([]);
+    expect(closed.snoozedBlocks).toEqual([]);
+    expect(closed.snoozedMemberCount).toBe(1);
+
+    const open = layout([snoozed], [makeGroup(groupA)], { snoozedShelfExpanded: true });
+    expect(open.snoozedBlocks[0]!.header).toMatchObject({ snoozed: true, collapsed: false });
+    expect(open.snoozedBlocks[0]!.members.map((item) => [item.thread.id, item.snoozed])).toEqual([
+      ["snoozed", true],
+    ]);
+
+    const selected = layout([snoozed], [makeGroup(groupA)], {
+      selectedThreadKey: threadKey("snoozed"),
+    });
+    expect(selected.snoozedBlocks[0]!.header).toMatchObject({ collapsed: true });
+    expect(selected.snoozedBlocks[0]!.members.map((item) => item.thread.id)).toEqual(["snoozed"]);
   });
 
   it("folds settled members until the fold is opened", () => {
@@ -196,7 +225,7 @@ describe("insertThreadListTaskGroupItems", () => {
       ],
       pendingTasks: [],
     });
-    const placed = insertThreadListTaskGroupItems(items, result, {});
+    const placed = insertThreadListTaskGroupItems(items, result, {}, SHELF);
     const summary = placed.map((item: ThreadListRowItem) =>
       item.type === "list-thread" ? `${item.type}:${item.item.thread.id}` : item.type,
     );
@@ -213,8 +242,50 @@ describe("insertThreadListTaskGroupItems", () => {
 
   it("returns the items themselves when there is nothing to place", () => {
     const items = buildThreadListRowItems({ items: [], pendingTasks: [] });
-    expect(insertThreadListTaskGroupItems(items, { rest: [], blocks: [], completed: [] }, {})).toBe(
-      items,
-    );
+    expect(
+      insertThreadListTaskGroupItems(
+        items,
+        { rest: [], blocks: [], snoozedBlocks: [], snoozedMemberCount: 0, completed: [] },
+        {},
+        SHELF,
+      ),
+    ).toBe(items);
+  });
+
+  it("opens a Snoozed shelf for a group snoozed whole, counting its members", () => {
+    const loose = makeThread("loose");
+    const snoozed = makeThread("snoozed", {
+      taskGroupId: groupA,
+      snoozedUntil: "2026-06-03T00:00:00.000Z",
+    });
+    const result = layout([loose, snoozed], [makeGroup(groupA)], { snoozedShelfExpanded: true });
+    const items = buildThreadListRowItems({
+      items: [
+        {
+          thread: loose,
+          variant: "card",
+          snoozed: false,
+          pinned: false,
+          wokeAt: null,
+          isLast: true,
+        },
+      ],
+      pendingTasks: [],
+    });
+    const placed = insertThreadListTaskGroupItems(items, result, {}, SHELF);
+    expect(
+      placed.map((item: ThreadListRowItem) =>
+        item.type === "list-thread"
+          ? `${item.type}:${item.item.thread.id}`
+          : item.type === "list-snoozed-shelf"
+            ? `${item.type}:${item.count}`
+            : item.type,
+      ),
+    ).toEqual([
+      "list-thread:loose",
+      "list-snoozed-shelf:1",
+      "v2-task-group",
+      "list-thread:snoozed",
+    ]);
   });
 });

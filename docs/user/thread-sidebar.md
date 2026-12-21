@@ -106,8 +106,11 @@ uses. On any new thread, **Task group** under the composer picks a group for it 
 **New task group** to start one when you send.
 
 Settled threads fold into the group's own **Settled** list. Snoozed threads wait in **Snoozed**
-and return to their group when they wake. **Complete task group** settles its threads and moves
-the group to **Completed tasks**, below **Settled**. **Restore task group** brings it back with
+and return to their group when they wake. **Snooze task group** in the group's menu snoozes all
+of its open threads until the same time, and the whole group waits in **Snoozed** with that wake
+time. **Wake task group** brings it back. A thread that wakes early or joins the group brings the
+group back with just that thread; the others stay snoozed. **Complete task group** settles its
+threads and moves the group to **Completed tasks**, below **Settled**. **Restore task group** brings it back with
 the threads that completing it settled. **Ungroup threads**
 removes the group and keeps every thread; **Undo** in the notice that follows brings the group back
 with its threads. Turn on **Settings → Labs → Task group folders** to
@@ -115,9 +118,9 @@ split each group by project. A group belongs to one machine, so threads on other
 join it.
 
 On mobile, each open group shows as a block below your pinned threads. Tap its header to fold it,
-or long-press it or tap **⋯** to rename it, write a new name, change the colour, pin it, complete
-it, or ungroup its threads. A thread's menu has **Task group**, and the new-thread composer has
-the same **Task group** picker as on web. Completed groups gather in **Completed tasks** at the end
+or long-press it or tap **⋯** to rename it, write a new name, change the colour, pin it, snooze or
+wake it, complete it, or ungroup its threads. A thread's menu has **Task group**, and the
+new-thread composer has the same **Task group** picker as on web. Completed groups gather in **Completed tasks** at the end
 of the list, where you can restore or ungroup them.
 
 Each open group has a shared folder. Its agents, and the agents they delegate to, keep plans,

@@ -34,8 +34,12 @@ type SidebarTaskGroupBlockView = TaskGroupBlock<
   readonly hiddenThreads: readonly EnvironmentThreadShell[];
 };
 
-/** The sidebar's task group blocks; member rows come from the sidebar's own row renderer. */
+/**
+ * The sidebar's task group blocks, at the top of Active or, for groups snoozed whole, of Snoozed.
+ * Member rows come from the sidebar's own row renderer.
+ */
 export function forkSidebarTaskGroupRegion(input: {
+  readonly section: "active" | "snoozed";
   readonly blocks: ReadonlyArray<SidebarTaskGroupBlockView>;
   readonly appendThreadRows: (
     target: ReactNode[],
@@ -53,8 +57,10 @@ export function forkSidebarTaskGroupRegion(input: {
   /** The group the dragged thread is over, unless the drag only carries context. */
   readonly dropTarget: { readonly groupKey: string; readonly activeKey: string } | null;
   readonly ui: ReturnType<typeof useForkSidebarTaskGroups>;
+  readonly onContextMenu: ReturnType<typeof useForkSidebarTaskGroups>["openContextMenu"];
 }): ReactNode {
-  const { blocks, appendThreadRows, dropTarget, ui } = input;
+  const { section, blocks, appendThreadRows, dropTarget, ui } = input;
+  const marker = section === "snoozed" ? "snoozed-task-groups" : "task-groups";
   const projectGroupKeyByProjectKey = new Map(
     input.projectGroups.flatMap((group) =>
       group.memberProjects.map(
@@ -63,7 +69,7 @@ export function forkSidebarTaskGroupRegion(input: {
     ),
   );
   return (
-    <SidebarTaskGroupRegion key="task-groups">
+    <SidebarTaskGroupRegion key={marker} marker={marker}>
       {blocks.map((block) => {
         const rowId = sidebarTaskGroupRowId(block.key);
         const groupOperable = readEnvironmentScope(
@@ -77,7 +83,7 @@ export function forkSidebarTaskGroupRegion(input: {
             appendThreadRows(
               memberRows,
               thread,
-              thread.settledOverride === "settled" ? "settled" : "active",
+              thread.settledOverride === "settled" ? "settled" : section,
               undefined,
               rowId,
             );
@@ -115,7 +121,7 @@ export function forkSidebarTaskGroupRegion(input: {
               );
             }
             for (const thread of folder.threads) {
-              appendThreadRows(memberRows, thread, "active", undefined, rowId);
+              appendThreadRows(memberRows, thread, section, undefined, rowId);
             }
           }
           for (const thread of block.visibleSettledThreads) {
@@ -129,6 +135,7 @@ export function forkSidebarTaskGroupRegion(input: {
             group={block.group}
             collapsed={block.collapsed}
             memberCount={block.openThreads.length + block.settledThreads.length}
+            snoozedUntil={section === "snoozed" ? sharedSnoozedUntil(block.openThreads) : null}
             hiddenThreads={block.hiddenThreads}
             canOperate={groupOperable}
             canStartThread={
@@ -157,10 +164,16 @@ export function forkSidebarTaskGroupRegion(input: {
             onCommitRename={ui.commitRename}
             onCancelRename={ui.cancelRename}
             onRegenerateName={ui.regenerateName}
-            onContextMenu={ui.openContextMenu}
+            onContextMenu={input.onContextMenu}
           />
         );
       })}
     </SidebarTaskGroupRegion>
   );
+}
+
+/** The wake time every member shares, or null when they wake apart. */
+export function sharedSnoozedUntil(threads: readonly EnvironmentThreadShell[]): string | null {
+  const first = threads[0]?.snoozedUntil ?? null;
+  return first !== null && threads.every((thread) => thread.snoozedUntil === first) ? first : null;
 }

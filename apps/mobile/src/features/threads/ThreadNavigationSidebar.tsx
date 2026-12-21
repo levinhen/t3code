@@ -95,6 +95,7 @@ import {
 } from "./thread-list-items";
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
 import { ThreadListTaskGroupItemView, withTaskGroupRail } from "./thread-list-task-group-items";
+import { useTaskGroupSnooze } from "./useTaskGroupSnooze";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
@@ -351,6 +352,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKey,
   });
   const now = useThreadListNow(threads);
+  const taskGroupSnooze = useTaskGroupSnooze(threads, threadListActions);
   const {
     providersByEnvironmentId,
     machineByEnvironmentId,
@@ -690,7 +692,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       case "v2-task-group":
       case "v2-task-group-settled":
       case "v2-task-groups-completed":
-        return <ThreadListTaskGroupItemView item={item} pane="sidebar" />;
+        return <ThreadListTaskGroupItemView item={item} pane="sidebar" snooze={taskGroupSnooze} />;
       case "list-group":
         return (
           <ThreadListGroupHeader

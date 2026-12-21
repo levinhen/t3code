@@ -83,15 +83,42 @@ describe("partitionTaskGroupMembers", () => {
     expect(ids(result.blocks.flatMap((block) => block.openThreads))).toEqual([]);
   });
 
-  it("keeps snoozed members in the rest, and a thread leaving its group out of it", () => {
+  it("keeps a thread leaving its group out of it", () => {
     const leaving = thread("leaving", "g1");
+    const result = partition([thread("stays", "g1"), leaving], [group("g1")], {
+      leavingKey: `${environmentId}:${leaving.id}`,
+    });
+    expect(ids(result.rest)).toEqual(["leaving"]);
+    expect(ids(result.blocks[0]!.openThreads)).toEqual(["stays"]);
+  });
+
+  it("keeps a group with an open member in place, its snoozed members in the rest", () => {
     const result = partition(
-      [thread("snoozed", "g1", { snoozedUntil: "2099-01-01T00:00:00.000Z" }), leaving],
+      [thread("open", "g1"), thread("snoozed", "g1", { snoozedUntil: "2099-01-01T00:00:00.000Z" })],
       [group("g1")],
-      { leavingKey: `${environmentId}:${leaving.id}` },
     );
-    expect(ids(result.rest)).toEqual(["snoozed", "leaving"]);
-    expect(result.memberKeys.size).toBe(0);
+    expect(ids(result.rest)).toEqual(["snoozed"]);
+    expect(ids(result.blocks[0]!.openThreads)).toEqual(["open"]);
+    expect(result.snoozedBlocks).toHaveLength(0);
+  });
+
+  it("moves a group whose open members are all snoozed to the snoozed blocks, settled ones too", () => {
+    const result = partition(
+      [
+        thread("a", "g1", { snoozedUntil: "2099-01-01T00:00:00.000Z" }),
+        thread("b", "g1", { snoozedUntil: "2099-01-02T00:00:00.000Z" }),
+        thread("done", "g1", { settledOverride: "settled", settledAt: "2026-11-26T11:00:00.000Z" }),
+        thread("loose", null),
+      ],
+      [group("g1")],
+      { keepEmptyGroups: false },
+    );
+    expect(ids(result.rest)).toEqual(["loose"]);
+    expect(result.blocks).toHaveLength(0);
+    expect(result.snoozedBlocks).toHaveLength(1);
+    expect(ids(result.snoozedBlocks[0]!.openThreads).toSorted()).toEqual(["a", "b"]);
+    expect(ids(result.snoozedBlocks[0]!.settledThreads)).toEqual(["done"]);
+    expect(result.memberKeys.size).toBe(3);
   });
 
   it("hides empty groups only when asked to", () => {

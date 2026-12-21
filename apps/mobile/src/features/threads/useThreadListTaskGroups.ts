@@ -25,6 +25,8 @@ export function useThreadListTaskGroups(input: {
   readonly snoozeEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly selectedThreadKey: string | null;
+  readonly snoozedShelfExpanded: boolean;
+  readonly shelfPreferencesLoaded: boolean;
 }) {
   const messages = useMessages();
   const groups = useTaskGroups();
@@ -39,6 +41,8 @@ export function useThreadListTaskGroups(input: {
     snoozeEnvironmentIds,
     queuedThreadKeys,
     selectedThreadKey,
+    snoozedShelfExpanded,
+    shelfPreferencesLoaded,
   } = input;
   const layout = useMemo(
     () =>
@@ -53,6 +57,7 @@ export function useThreadListTaskGroups(input: {
         snoozeEnvironmentIds,
         queuedThreadKeys,
         selectedThreadKey,
+        snoozedShelfExpanded,
         ui,
       }),
     [
@@ -66,19 +71,28 @@ export function useThreadListTaskGroups(input: {
       snoozeEnvironmentIds,
       queuedThreadKeys,
       selectedThreadKey,
+      snoozedShelfExpanded,
       ui,
     ],
   );
   const snoozeLabelNow = `${input.now.slice(0, 16)}:00.000Z`;
   const insert = useCallback(
     (items: ThreadListRowItem[]) =>
-      insertThreadListTaskGroupItems(items, layout, {
-        snoozeLabelNow,
-        snoozeEnvironmentIds,
-        queuedThreadKeys,
-        resolve: messages,
-      }),
-    [layout, snoozeLabelNow, snoozeEnvironmentIds, queuedThreadKeys, messages],
+      insertThreadListTaskGroupItems(
+        items,
+        layout,
+        { snoozeLabelNow, snoozeEnvironmentIds, queuedThreadKeys, resolve: messages },
+        { snoozedShelfExpanded, shelfDisabled: !shelfPreferencesLoaded },
+      ),
+    [
+      layout,
+      snoozeLabelNow,
+      snoozeEnvironmentIds,
+      queuedThreadKeys,
+      messages,
+      snoozedShelfExpanded,
+      shelfPreferencesLoaded,
+    ],
   );
   return { layout, insert };
 }

@@ -42,8 +42,14 @@ export interface ThreadListTaskGroupLayout {
   /** The threads the ordinary shelves arrange: all but the members shown in a group. */
   readonly rest: ReadonlyArray<EnvironmentThreadShell>;
   readonly blocks: ReadonlyArray<TaskGroupBlockLayout>;
+  /** Groups snoozed whole, as the Snoozed shelf shows them. */
+  readonly snoozedBlocks: ReadonlyArray<TaskGroupBlockLayout>;
+  /** The snoozed members of those groups, shown or not, for the shelf's count. */
+  readonly snoozedMemberCount: number;
   readonly completed: ReadonlyArray<EnvironmentTaskGroupShell>;
 }
+
+const NO_BLOCKS: ReadonlyArray<TaskGroupBlockLayout> = [];
 
 const threadKey = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
   `${thread.environmentId}:${thread.id}`;
@@ -63,7 +69,8 @@ function hiddenMembersDot(
 
 /**
  * Pulls each open task group's members out of the list into a block, like the web sidebar.
- * Snoozed members wait in the Snoozed shelf, and a search lists every match loose.
+ * Snoozed members wait in the Snoozed shelf, a group snoozed whole as a block there, and a
+ * search lists every match loose.
  */
 export function layoutThreadListTaskGroups(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -79,19 +86,27 @@ export function layoutThreadListTaskGroups(input: {
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
   readonly selectedThreadKey: string | null;
+  readonly snoozedShelfExpanded: boolean;
   readonly ui: ThreadListTaskGroupUi;
 }): ThreadListTaskGroupLayout {
+  const loose = (
+    completed: ReadonlyArray<EnvironmentTaskGroupShell>,
+  ): ThreadListTaskGroupLayout => ({
+    rest: input.threads,
+    blocks: NO_BLOCKS,
+    snoozedBlocks: NO_BLOCKS,
+    snoozedMemberCount: 0,
+    completed,
+  });
   const groups =
     input.environmentId === null
       ? input.groups
       : input.groups.filter((group) => group.environmentId === input.environmentId);
-  if (groups.length === 0 || foldSearchQuery(input.searchQuery).length > 0) {
-    return { rest: input.threads, blocks: [], completed: [] };
-  }
+  if (groups.length === 0 || foldSearchQuery(input.searchQuery).length > 0) return loose([]);
   const completed = groups
     .filter((group) => group.archivedAt !== null)
     .sort((left, right) => (right.archivedAt ?? "").localeCompare(left.archivedAt ?? ""));
-  if (completed.length === groups.length) return { rest: input.threads, blocks: [], completed };
+  if (completed.length === groups.length) return loose(completed);
 
   const projectKeys = input.projectRefs
     ? new Set(input.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`))
@@ -131,8 +146,12 @@ export function layoutThreadListTaskGroups(input: {
     input.selectedThreadKey === null
       ? []
       : threads.filter((thread) => threadKey(thread) === input.selectedThreadKey);
-  const blocks = partition.blocks.map((block): TaskGroupBlockLayout => {
-    const collapsed = input.ui.collapsedKeys.has(block.key);
+  const blockLayout = (
+    block: (typeof partition.blocks)[number],
+    snoozed: boolean,
+    closedShelf = false,
+  ): TaskGroupBlockLayout => {
+    const collapsed = closedShelf || input.ui.collapsedKeys.has(block.key);
     const settledExpanded = input.ui.settledExpandedKeys.has(block.key);
     // A closed group still shows the open thread, as the web sidebar does.
     const openThreads = collapsed ? selectedOnly(block.openThreads) : block.openThreads;
@@ -152,13 +171,14 @@ export function layoutThreadListTaskGroups(input: {
         collapsed,
         memberCount: block.openThreads.length + block.settledThreads.length,
         dot: hidden.length === 0 ? null : hiddenMembersDot(hidden),
+        snoozed,
       },
       members: openThreads.map((thread) => ({
         thread,
-        variant: "card",
-        snoozed: false,
+        variant: snoozed ? "slim" : "card",
+        snoozed,
         pinned: false,
-        wokeAt: resolveThreadListWokeAt(thread, { now: input.now }),
+        wokeAt: snoozed ? null : resolveThreadListWokeAt(thread, { now: input.now }),
         isLast: false,
       })),
       settledFold:
@@ -181,8 +201,21 @@ export function layoutThreadListTaskGroups(input: {
         isLast: false,
       })),
     };
-  });
-  return { rest, blocks, completed };
+  };
+  const blocks = partition.blocks.map((block) => blockLayout(block, false));
+  // A closed shelf still shows the open thread, inside its closed group.
+  const snoozedBlocks = partition.snoozedBlocks.flatMap((block) =>
+    input.snoozedShelfExpanded
+      ? [blockLayout(block, true)]
+      : selectedOnly([...block.openThreads, ...block.settledThreads]).length > 0
+        ? [blockLayout(block, true, true)]
+        : [],
+  );
+  const snoozedMemberCount = partition.snoozedBlocks.reduce(
+    (count, block) => count + block.openThreads.length,
+    0,
+  );
+  return { rest, blocks, snoozedBlocks, snoozedMemberCount, completed };
 }
 
 /**
@@ -193,20 +226,28 @@ export function insertThreadListTaskGroupItems(
   items: ThreadListRowItem[],
   layout: ThreadListTaskGroupLayout,
   rowOptions: Omit<Parameters<typeof buildThreadListRowItems>[0], "items" | "pendingTasks">,
+  shelf: { readonly snoozedShelfExpanded: boolean; readonly shelfDisabled: boolean },
 ): ThreadListRowItem[] {
-  if (layout.blocks.length === 0 && layout.completed.length === 0) return items;
+  if (
+    layout.blocks.length === 0 &&
+    layout.completed.length === 0 &&
+    layout.snoozedMemberCount === 0
+  ) {
+    return items;
+  }
   const memberRows = (members: ReadonlyArray<ThreadListItem>, color: TaskGroupColor) =>
     members.length === 0
       ? []
       : buildThreadListRowItems({ ...rowOptions, items: members, pendingTasks: [] }).map((row) =>
           row.type === "list-thread" ? { ...row, taskGroupRail: color } : row,
         );
-  const groupItems = layout.blocks.flatMap((block): ThreadListRowItem[] => [
+  const blockItems = (block: TaskGroupBlockLayout): ThreadListRowItem[] => [
     block.header,
     ...memberRows(block.members, block.header.group.color),
     ...(block.settledFold === null ? [] : [block.settledFold]),
     ...memberRows(block.settledMembers, block.header.group.color),
-  ]);
+  ];
+  const groupItems = layout.blocks.flatMap(blockItems);
   let at = 0;
   while (at < items.length) {
     const item = items[at]!;
@@ -233,5 +274,26 @@ export function insertThreadListTaskGroupItems(
             groups: layout.completed,
           },
         ];
-  return [...before, ...groupItems, ...items.slice(at), ...completedItem];
+  const listed = [...before, ...groupItems, ...items.slice(at)];
+  if (layout.snoozedMemberCount > 0) {
+    const shelfAt = listed.findIndex((item) => item.type === "list-snoozed-shelf");
+    const existing = listed[shelfAt];
+    // With no loose snoozed rows, the shelf goes where it would be: above Settled.
+    const at =
+      shelfAt !== -1
+        ? shelfAt
+        : listed.findIndex((item) => item.type === "list-settled-shelf") === -1
+          ? listed.length
+          : listed.findIndex((item) => item.type === "list-settled-shelf");
+    const header: ThreadListRowItem = {
+      type: "list-snoozed-shelf",
+      key: "list-snoozed-shelf",
+      count:
+        (existing?.type === "list-snoozed-shelf" ? existing.count : 0) + layout.snoozedMemberCount,
+      expanded: shelf.snoozedShelfExpanded,
+      disabled: shelf.shelfDisabled,
+    };
+    listed.splice(at, shelfAt === -1 ? 0 : 1, header, ...layout.snoozedBlocks.flatMap(blockItems));
+  }
+  return [...listed, ...completedItem];
 }

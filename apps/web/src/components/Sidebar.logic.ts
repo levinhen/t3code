@@ -217,6 +217,8 @@ export type SidebarListMarker =
   | "pinned-header"
   /** One row holding every live task group, at the top of Active. */
   | "task-groups"
+  /** One row holding the groups snoozed whole, at the top of Snoozed. */
+  | "snoozed-task-groups"
   | "active-placeholder"
   | "settled-placeholder"
   | "pinned-divider"
