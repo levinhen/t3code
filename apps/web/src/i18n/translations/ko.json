@@ -34707,24 +34707,72 @@
   "9e415f0ae5ad30e1": "제공자 업데이트가 중단되었습니다",
   "4afadde233fc4014": "Could not save to To start",
   "e49e7e2145142ca2": "Could not remove from To start",
+  "3c72e3972fa0c46a": "Could not set the reminder",
+  "e8261d451677b564": "Reminder cleared",
+  "d639e5eafb740018": [
+    "Will remind you ",
+    [
+      "time"
+    ]
+  ],
   "fed8f00fae64b275": "Moved to a new thread",
   "caccd1a36049b630": "To start",
+  "57e30227ec9c3d30": [
+    [
+      "count"
+    ],
+    " with a reminder"
+  ],
   "40a3fdca9db01464": "Removed from To start",
   "02ff753118ef0b2e": "What to start later",
   "26abe4bd18904aa6": "What to start later, as you'd ask an agent",
   "75caf74f220a8d5c": "Pick a project",
   "e6a5bc95a3a456dc": "Project not found",
+  "c5c357a3406cc332": [
+    "Reminder: ",
+    [
+      "time"
+    ]
+  ],
   "647091ff0876af5b": "Start in a new thread",
   "571b56b0ee3b48a9": "Remove from To start",
+  "1b07f11fcd07f528": "Custom reminder",
+  "b5af350a8264e9af": "Choose when this To start item reminds you.",
+  "fefbf293e9353806": "Remind in",
+  "ee3764abaca99a41": "Set reminder",
+  "070ae22bbeb0b2e6": "Remind me",
   "96fb06ab09c21d64": "Nothing saved for later. Agents add here when you ask them to.",
+  "9d2748d7b5cbb3cb": "Remind me",
+  "1520d287b9c3af44": "Clear reminder",
   "cafe19d928e8b874": "Needs you",
   "2ce9690a1c23a660": "In progress",
   "0ca9ff57aa5549fd": "Just finished",
   "8d7fa850485d5d12": "To continue",
   "bc81c9a11179455e": "Ready to settle",
+  "e1edf5d542fbd2fb": "Reminders",
   "675ace56292fd9f2": "Filter by project",
   "5295c299abfb016e": "All",
   "dcb47916fc66aaf5": "Nothing waiting on you",
+  "dbb4e0c9ede54810": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " reminder waiting on you"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " reminders waiting on you"
+        ]
+      }
+    ]
+  ],
   "7c800a835f281fe0": [
     [
       "count",
@@ -34744,6 +34792,12 @@
         ]
       }
     ]
+  ],
+  "c540bc6798c45330": [
+    [
+      "count"
+    ],
+    " things waiting on you"
   ],
   "47d9d5847a769e34": "Open the first thread here, then use Next in the thread's title bar",
   "fba5625201651634": "Start with the first",
@@ -34852,6 +34906,7 @@
   ],
   "2475acdf5490c3f7": "Status",
   "d7295fd13015710d": "Older",
+  "22b95d239278dd01": "To start reminder",
   "aed147971ae54e39": "복사하지 못했습니다",
   "6f1987ad33d55517": [
     [

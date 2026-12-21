@@ -4,6 +4,7 @@ import {
   scopeProjectRef,
 } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { isBacklogReminderDue } from "@t3tools/client-runtime/state/backlog";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import {
   isAtomCommandInterrupted,
@@ -18,17 +19,38 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { PlayIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import {
+  AlarmClockIcon,
+  AlarmClockOffIcon,
+  PlayIcon,
+  PlusIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
 import { useState } from "react";
 
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { cn } from "../../lib/utils";
 import { backlogEnvironment, type EnvironmentBacklogItem } from "../../state/backlog";
 import { recordBehavior } from "../../state/behaviorLog";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel, formatUpcomingTimestamp } from "../../timestampFormat";
+import { requestCustomSnooze } from "../customSnoozeDialogStore";
+import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuItemDetail,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -41,6 +63,8 @@ export function useBacklogActions() {
   const newThread = useNewThreadHandler();
   const addItem = useAtomCommand(backlogEnvironment.add, { reportFailure: false });
   const removeItem = useAtomCommand(backlogEnvironment.remove, { reportFailure: false });
+  const setItemReminder = useAtomCommand(backlogEnvironment.setReminder, { reportFailure: false });
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const fail = (title: string, result: AtomCommandResult<unknown, unknown>) => {
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     toastManager.add(
@@ -83,6 +107,46 @@ export function useBacklogActions() {
       }),
     );
   });
+  const writeReminder = async (entry: EnvironmentBacklogItem, remindAt: string | null) => {
+    const result = await setItemReminder({
+      environmentId: entry.environmentId,
+      input: { id: entry.item.id, remindAt },
+    });
+    if (result._tag === "Failure") fail(gt`Could not set the reminder`, result);
+    return result._tag === "Success" && result.value.item !== null;
+  };
+  /** Moves or clears when the item reminds the user, with an Undo back to the time it had. */
+  const setReminder = useStableCallback(
+    async (entry: EnvironmentBacklogItem, remindAt: string | null) => {
+      if (!(await writeReminder(entry, remindAt))) return;
+      const previous = entry.item.remindAt ?? null;
+      const toastId = toastManager.add(
+        stackedThreadToast({
+          type: "success",
+          title:
+            remindAt === null
+              ? gt`Reminder cleared`
+              : gt`Will remind you ${{
+                  time: formatUpcomingTimestamp(
+                    remindAt,
+                    timestampFormat,
+                    Date.now(),
+                    undefined,
+                    m,
+                  ),
+                }}`,
+          description: entry.item.text,
+          actionProps: {
+            children: gt`Undo`,
+            onClick: () => {
+              toastManager.close(toastId);
+              void writeReminder(entry, previous);
+            },
+          },
+        }),
+      );
+    },
+  );
   /** Opens a new thread with the item in its composer, and takes it off the list. */
   const start = useStableCallback(async (entry: EnvironmentBacklogItem) => {
     const { item } = entry;
@@ -94,7 +158,7 @@ export function useBacklogActions() {
     recordBehavior("status_page.card_acted", { data: { action: "start_backlog" } });
     await remove(entry, gt`Moved to a new thread`);
   });
-  return { add, remove, start };
+  return { add, remove, start, setReminder };
 }
 
 const restoreInput = (item: BacklogItem): BacklogAddInput => ({
@@ -102,6 +166,7 @@ const restoreInput = (item: BacklogItem): BacklogAddInput => ({
   projectId: item.projectId,
   taskGroupId: item.taskGroupId,
   sourceThreadId: item.sourceThreadId,
+  ...(item.remindAt == null ? {} : { remindAt: item.remindAt }),
 });
 
 const projectKeyOf = (project: Pick<EnvironmentProject, "environmentId" | "id">) =>
@@ -116,6 +181,8 @@ export function StatusBacklogSection(props: {
   readonly addRequest: string | null;
   readonly onAddRequestDone: () => void;
   readonly nowMs: number;
+  /** Due items sit in Reminders above, so an empty list here is not "nothing saved". */
+  readonly hasDueReminders: boolean;
 }) {
   const gt = useGT();
   const actions = useBacklogActions();
@@ -133,7 +200,10 @@ export function StatusBacklogSection(props: {
     setFormOpen(false);
     props.onAddRequestDone();
   };
-  const title = gt({ context: "status board column: work the user means to start later" })`To start`;
+  const title = gt({
+    context: "status board column: work the user means to start later",
+  })`To start`;
+  const scheduled = props.items.filter((entry) => entry.item.remindAt != null).length;
   return (
     <section data-status-column="backlog" aria-label={title}>
       <FoldHeader
@@ -147,7 +217,7 @@ export function StatusBacklogSection(props: {
         }
         title={title}
         count={props.items.length}
-        detail={null}
+        detail={scheduled === 0 ? null : gt`${{ count: scheduled }} with a reminder`}
         action={
           formShown ? null : (
             <CardAction label={gt`Add to To start`} onClick={() => setFormOpen(true)}>
@@ -172,7 +242,7 @@ export function StatusBacklogSection(props: {
             />
           ) : null}
           {props.items.length === 0 ? (
-            formShown ? null : (
+            formShown || props.hasDueReminders ? null : (
               <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
                 <T context="empty To start column on the status board">
                   Nothing saved for later. Agents add here when you ask them to.
@@ -189,6 +259,7 @@ export function StatusBacklogSection(props: {
                   nowMs={props.nowMs}
                   onStart={actions.start}
                   onRemove={(removed) => actions.remove(removed, gt`Removed from To start`)}
+                  onSetReminder={actions.setReminder}
                 />
               ))}
             </RowList>
@@ -292,23 +363,25 @@ function BacklogAddForm(props: {
   );
 }
 
-function BacklogItemRow(props: {
+/** A To start item; one whose reminder has come also sits in the Status page's Reminders. */
+export function BacklogItemRow(props: {
   readonly entry: EnvironmentBacklogItem;
   readonly projectTitle: string | null;
   readonly nowMs: number;
   readonly onStart: (entry: EnvironmentBacklogItem) => void;
   readonly onRemove: (entry: EnvironmentBacklogItem) => void;
+  readonly onSetReminder: (entry: EnvironmentBacklogItem, remindAt: string | null) => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const { entry } = props;
   const denied = useEnvironmentScopeDenied(entry.environmentId, AuthOrchestrationOperateScope);
   const canStart = !denied && props.projectTitle !== null;
+  const remindAt = entry.item.remindAt ?? null;
+  const due = isBacklogReminderDue(entry.item, props.nowMs);
   return (
-    <div
-      data-backlog-item
-      className="group/card relative transition-colors hover:bg-accent/40"
-    >
+    <div data-backlog-item className="group/card relative transition-colors hover:bg-accent/40">
       <button
         type="button"
         aria-label={gt`Start in a new thread: ${{ prompt: entry.item.text }}`}
@@ -322,6 +395,26 @@ function BacklogItemRow(props: {
           <span className="min-w-0 flex-1 truncate">
             {props.projectTitle ?? gt`Project not found`}
           </span>
+          {remindAt === null ? null : (
+            <span
+              data-backlog-reminder={due ? "due" : "scheduled"}
+              className={cn(
+                "flex shrink-0 items-center gap-1 tabular-nums",
+                due && "font-medium text-warning-foreground",
+              )}
+            >
+              <AlarmClockIcon aria-hidden className="size-3" />
+              {gt({ context: "when a To start item reminds the user" })`Reminder: ${{
+                time: formatUpcomingTimestamp(
+                  remindAt,
+                  timestampFormat,
+                  props.nowMs,
+                  undefined,
+                  messages,
+                ),
+              }}`}
+            </span>
+          )}
           <span className="shrink-0 tabular-nums">
             {formatRelativeTimeLabel(entry.item.createdAt, props.nowMs, messages)}
           </span>
@@ -334,11 +427,88 @@ function BacklogItemRow(props: {
               <PlayIcon />
             </CardAction>
           ) : null}
+          <BacklogReminderMenu entry={entry} onSetReminder={props.onSetReminder} />
           <CardAction label={gt`Remove from To start`} onClick={() => props.onRemove(entry)}>
             <Trash2Icon />
           </CardAction>
         </CardToolbar>
       )}
     </div>
+  );
+}
+
+/** When the item reminds the user: the snooze options, a custom time, or no reminder. */
+function BacklogReminderMenu(props: {
+  readonly entry: EnvironmentBacklogItem;
+  readonly onSetReminder: (entry: EnvironmentBacklogItem, remindAt: string | null) => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { entry } = props;
+  const [presets, setPresets] = useState<ReadonlyArray<SnoozePreset>>([]);
+  const pick = (id: string) => {
+    const choice = pickSnoozePreset(presets, id, timestampFormat, entry.environmentId, m);
+    if (choice) props.onSetReminder(entry, choice.snoozedUntil);
+  };
+  const pickCustom = async () => {
+    const choice = await requestCustomSnooze({
+      title: gt`Custom reminder`,
+      description: gt`Choose when this To start item reminds you.`,
+      durationLabel: gt({ context: "how long until a reminder" })`Remind in`,
+      confirm: gt({ context: "verb, confirm button for a reminder time" })`Set reminder`,
+    });
+    if (choice) props.onSetReminder(entry, choice.snoozedUntil);
+  };
+  return (
+    <Menu
+      onOpenChange={(open) => {
+        if (!open) return;
+        // A reminder needs a time, so the snooze menu's "Indefinitely" stays out.
+        setPresets(
+          resolveSnoozePresets(new Date(), timestampFormat, entry.environmentId, m).filter(
+            (preset) => preset.id !== "indefinite",
+          ),
+        );
+      }}
+    >
+      <MenuTrigger
+        render={
+          <Button
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={gt`Remind me`}
+            onClick={(event) => event.stopPropagation()}
+          />
+        }
+      >
+        <AlarmClockIcon />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuGroup>
+          <MenuGroupLabel>
+            <T context="menu heading: when a To start item reminds the user">Remind me</T>
+          </MenuGroupLabel>
+          {presets.map((preset) => (
+            <MenuItem key={preset.id} onClick={() => pick(preset.id)}>
+              {preset.label}
+              <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+            </MenuItem>
+          ))}
+          <MenuItem onClick={() => void pickCustom()}>
+            <T>Custom…</T>
+          </MenuItem>
+        </MenuGroup>
+        {entry.item.remindAt == null ? null : (
+          <>
+            <MenuSeparator />
+            <MenuItem onClick={() => props.onSetReminder(entry, null)}>
+              <AlarmClockOffIcon />
+              <T>Clear reminder</T>
+            </MenuItem>
+          </>
+        )}
+      </MenuPopup>
+    </Menu>
   );
 }

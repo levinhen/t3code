@@ -4627,6 +4627,7 @@ const layerWsRpc = (
           [WS_METHODS.backlogSubscribe]: (_input) => backlog.subscribe(),
           [WS_METHODS.backlogAdd]: backlog.add,
           [WS_METHODS.backlogRemove]: backlog.remove,
+          [WS_METHODS.backlogSetReminder]: backlog.setReminder,
           [WS_METHODS.serverMachineTranslationUsage]: () => turnTranslation.usage,
           [WS_METHODS.threadsMoveWorkspace]: (input) =>
             threadWorkspace

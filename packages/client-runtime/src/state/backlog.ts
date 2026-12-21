@@ -13,6 +13,60 @@ export interface EnvironmentBacklogItem {
   readonly item: BacklogItem;
 }
 
+/** Whether the item's reminder time has come. */
+export function isBacklogReminderDue(item: BacklogItem, nowMs: number): boolean {
+  return item.remindAt != null && Date.parse(item.remindAt) <= nowMs;
+}
+
+/**
+ * Items whose reminder has come, soonest due first, and the rest of the To start list in its
+ * order. An item with a reminder still ahead stays in the rest.
+ */
+export function splitDueBacklogItems(
+  entries: ReadonlyArray<EnvironmentBacklogItem>,
+  nowMs: number,
+): {
+  readonly due: ReadonlyArray<EnvironmentBacklogItem>;
+  readonly rest: ReadonlyArray<EnvironmentBacklogItem>;
+} {
+  const due = entries.filter((entry) => isBacklogReminderDue(entry.item, nowMs));
+  if (due.length === 0) return { due, rest: entries };
+  return {
+    due: due.sort((left, right) =>
+      (left.item.remindAt ?? "").localeCompare(right.item.remindAt ?? ""),
+    ),
+    rest: entries.filter((entry) => !isBacklogReminderDue(entry.item, nowMs)),
+  };
+}
+
+const reminderKey = ({ environmentId, item }: EnvironmentBacklogItem) =>
+  `${environmentId}:${item.id}:${item.remindAt ?? ""}`;
+
+/**
+ * Items whose reminder came while they were watched, and the state to compare with next time.
+ * An item first seen already due stays quiet: its time passed while nobody was looking, and the
+ * Status page and badge still show it. Moving a reminder starts it over.
+ */
+export function newlyDueBacklogItems(
+  previous: ReadonlyMap<string, boolean>,
+  entries: ReadonlyArray<EnvironmentBacklogItem>,
+  nowMs: number,
+): {
+  readonly due: ReadonlyArray<EnvironmentBacklogItem>;
+  readonly next: Map<string, boolean>;
+} {
+  const next = new Map<string, boolean>();
+  const due: EnvironmentBacklogItem[] = [];
+  for (const entry of entries) {
+    if (entry.item.remindAt == null) continue;
+    const key = reminderKey(entry);
+    const isDue = isBacklogReminderDue(entry.item, nowMs);
+    if (isDue && previous.get(key) === false) due.push(entry);
+    next.set(key, isDue);
+  }
+  return { due, next };
+}
+
 export function createBacklogEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
   connectedEnvironmentIdsAtom: Atom.Atom<ReadonlyArray<EnvironmentId>>,
@@ -62,6 +116,10 @@ export function createBacklogEnvironmentAtoms<R, E>(
     remove: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:commands:backlog:remove",
       tag: WS_METHODS.backlogRemove,
+    }),
+    setReminder: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:commands:backlog:set-reminder",
+      tag: WS_METHODS.backlogSetReminder,
     }),
   };
 }

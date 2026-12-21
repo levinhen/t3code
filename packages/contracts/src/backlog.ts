@@ -25,6 +25,8 @@ export const BacklogItem = Schema.Struct({
   /** The thread it came from, such as one whose next step the user put off. */
   sourceThreadId: Schema.NullOr(ThreadId),
   createdAt: IsoDateTime,
+  /** When the item comes back to remind the user. Servers from before reminders omit it. */
+  remindAt: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
 });
 export type BacklogItem = typeof BacklogItem.Type;
 
@@ -33,8 +35,22 @@ export const BacklogAddInput = Schema.Struct({
   projectId: ProjectId,
   taskGroupId: Schema.optionalKey(Schema.NullOr(TaskGroupId)),
   sourceThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
+  remindAt: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
 });
 export type BacklogAddInput = typeof BacklogAddInput.Type;
+
+/** Sets when the item reminds the user, or clears it with null. */
+export const BacklogSetReminderInput = Schema.Struct({
+  id: BacklogItemId,
+  remindAt: Schema.NullOr(IsoDateTime),
+});
+export type BacklogSetReminderInput = typeof BacklogSetReminderInput.Type;
+
+export const BacklogSetReminderResult = Schema.Struct({
+  /** The item as changed; null when it was already gone. */
+  item: Schema.NullOr(BacklogItem),
+});
+export type BacklogSetReminderResult = typeof BacklogSetReminderResult.Type;
 
 export const BacklogRemoveInput = Schema.Struct({ id: BacklogItemId });
 export type BacklogRemoveInput = typeof BacklogRemoveInput.Type;
@@ -50,13 +66,15 @@ export const BacklogSnapshot = Schema.Struct({ items: Schema.Array(BacklogItem) 
 export type BacklogSnapshot = typeof BacklogSnapshot.Type;
 
 export class BacklogError extends Schema.TaggedError<BacklogError>()("BacklogError", {
-  reason: Schema.Literals(["unknown-project", "unavailable"]),
+  reason: Schema.Literals(["unknown-project", "invalid-time", "unavailable"]),
   cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
     return this.reason === "unknown-project"
       ? "The project was not found."
-      : "The backlog is unavailable.";
+      : this.reason === "invalid-time"
+        ? "The reminder time is not a valid date."
+        : "The backlog is unavailable.";
   }
 }
 

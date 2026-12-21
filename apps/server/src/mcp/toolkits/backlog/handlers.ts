@@ -1,4 +1,5 @@
 import { BacklogItemId, OrchestratorMcpFailure, type BacklogError } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -13,9 +14,21 @@ const failure = (code: "invalid_request" | "orchestration_error", message: strin
 
 const fromBacklogError = (error: BacklogError) =>
   failure(
-    error.reason === "unknown-project" ? "invalid_request" : "orchestration_error",
+    error.reason === "unavailable" ? "orchestration_error" : "invalid_request",
     error.message,
   );
+
+/** A reminder an agent sets must parse and lie ahead, which catches a wrong year or zone. */
+export const futureReminder = Effect.fn("BacklogTool.futureReminder")(function* (remindAt: string) {
+  const parsed = DateTime.make(remindAt.trim());
+  if (Option.isNone(parsed)) {
+    return yield* failure("invalid_request", "`remindAt` must be an ISO 8601 time with an offset.");
+  }
+  if (DateTime.toEpochMillis(parsed.value) <= DateTime.toEpochMillis(yield* DateTime.now)) {
+    return yield* failure("invalid_request", "`remindAt` is in the past.");
+  }
+  return DateTime.formatIso(parsed.value);
+});
 
 // Optional so toolkit tests need no backlog; the server always has it.
 const backlog = Effect.serviceOption(Backlog.Backlog).pipe(
@@ -36,27 +49,46 @@ const list = backlog.pipe(
       text: item.text,
       projectId: item.projectId,
       createdAt: item.createdAt,
+      ...(item.remindAt ? { remindAt: item.remindAt } : {}),
     })),
     message: items.length === 0 ? "The list is empty." : `${items.length} item(s), newest first.`,
   })),
 );
 
 const change = Effect.fn("BacklogTool.change")(function* (input: {
-  readonly action: "add" | "remove";
+  readonly action: "add" | "remind" | "remove";
   readonly text?: string;
   readonly itemId?: string;
+  readonly remindAt?: string | null;
 }) {
   const service = yield* backlog;
-  if (input.action === "remove") {
+  if (input.action !== "add") {
     const itemId = input.itemId?.trim();
-    if (!itemId) return yield* failure("invalid_request", "remove needs `itemId`.");
+    if (!itemId) return yield* failure("invalid_request", `${input.action} needs \`itemId\`.`);
+    const id = BacklogItemId.make(itemId);
+    if (input.action === "remove") {
+      const { item } = yield* service.remove({ id }).pipe(Effect.mapError(fromBacklogError));
+      return { message: item === null ? "No item has that id." : "Removed." };
+    }
+    if (input.remindAt === undefined) {
+      return yield* failure("invalid_request", "remind needs `remindAt`, or null to clear it.");
+    }
+    const remindAt = input.remindAt === null ? null : yield* futureReminder(input.remindAt);
     const { item } = yield* service
-      .remove({ id: BacklogItemId.make(itemId) })
+      .setReminder({ id, remindAt })
       .pipe(Effect.mapError(fromBacklogError));
-    return { message: item === null ? "No item has that id." : "Removed." };
+    if (item === null) return { message: "No item has that id." };
+    return {
+      itemId: item.id,
+      message: remindAt === null ? "Reminder cleared." : `It reminds the user at ${remindAt}.`,
+    };
   }
   const text = input.text?.trim();
   if (!text) return yield* failure("invalid_request", "add needs `text`.");
+  const remindAt =
+    input.remindAt === undefined || input.remindAt === null
+      ? null
+      : yield* futureReminder(input.remindAt);
   const scope = yield* McpInvocationContext.McpInvocationContext.pipe(
     Effect.flatMap((context) => McpInvocationContext.requireThreadScope(context, "t3_backlog")),
   );
@@ -77,9 +109,16 @@ const change = Effect.fn("BacklogTool.change")(function* (input: {
       projectId: shell.projectId,
       taskGroupId: shell.taskGroupId ?? null,
       sourceThreadId: shell.id,
+      remindAt,
     })
     .pipe(Effect.mapError(fromBacklogError));
-  return { itemId: item.id, message: "Saved to the user's To start list." };
+  return {
+    itemId: item.id,
+    message:
+      remindAt === null
+        ? "Saved to the user's To start list."
+        : `Saved to the user's To start list. It reminds them at ${remindAt}.`,
+  };
 });
 
 export const layer = McpToolAccess.toLayer(BacklogToolkit, {
@@ -88,9 +127,10 @@ export const layer = McpToolAccess.toLayer(BacklogToolkit, {
     McpToolAccess.reads(() => list),
     McpToolAccess.actsAsCaller((input) =>
       change({
-        action: input.action === "remove" ? "remove" : "add",
+        action: input.action === "remove" || input.action === "remind" ? input.action : "add",
         ...(input.text === undefined ? {} : { text: input.text }),
         ...(input.itemId === undefined ? {} : { itemId: input.itemId }),
+        ...(input.remindAt === undefined ? {} : { remindAt: input.remindAt }),
       }),
     ),
   ),

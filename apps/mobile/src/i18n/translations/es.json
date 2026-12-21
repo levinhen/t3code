@@ -19644,6 +19644,7 @@
   "0ca9ff57aa5549fd": "Just finished",
   "8d7fa850485d5d12": "To continue",
   "caccd1a36049b630": "To start",
+  "fba6c1247be92172": "Reminders",
   "bc81c9a11179455e": "Ready to settle",
   "d22b5cbb5ddb5949": "Add to To start",
   "26abe4bd18904aa6": "What to start later, as you'd ask an agent",
@@ -19651,6 +19652,26 @@
   "bd3eb121e41826a9": "No se pudieron cargar los borradores.",
   "40f3538d17142585": "T3 Code, Status",
   "dcb47916fc66aaf5": "Nothing waiting on you",
+  "dbb4e0c9ede54810": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " reminder waiting on you"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " reminders waiting on you"
+        ]
+      }
+    ]
+  ],
   "7c800a835f281fe0": [
     [
       "count",
@@ -19670,6 +19691,12 @@
         ]
       }
     ]
+  ],
+  "c540bc6798c45330": [
+    [
+      "count"
+    ],
+    " things waiting on you"
   ],
   "3ed80ac3f4ac6ccc": "Nothing saved for later. Agents add here when you ask them to.",
   "6fae1d766af8e4fd": "Nothing here",
@@ -19695,12 +19722,19 @@
       }
     ]
   ],
+  "1b07f11fcd07f528": "Custom reminder",
+  "ee3764abaca99a41": "Set reminder",
   "b27b42499eb1d00c": "Continue with the next step",
   "c2fad966e46bc240": "Save the next step to To start",
   "d7d74ac6a9f96f6a": "Stop",
   "c83302e59dd9c71f": "Settle",
   "647091ff0876af5b": "Start in a new thread",
+  "070ae22bbeb0b2e6": "Remind me",
+  "cca973157a250b32": "Custom…",
+  "88ea45df21b5aa50": "Clear reminder",
   "571b56b0ee3b48a9": "Remove from To start",
+  "3c72e3972fa0c46a": "Could not set the reminder",
+  "6899b043726cca2a": "That time has passed. Choose another time.",
   "e6a5bc95a3a456dc": "Project not found",
   "0d2a85d48239cedd": "Unknown thread",
   "5b15cc4a666cd28c": [
@@ -19721,6 +19755,12 @@
           " subs"
         ]
       }
+    ]
+  ],
+  "c5c357a3406cc332": [
+    "Reminder: ",
+    [
+      "time"
     ]
   ],
   "06eaa31e4413f4f0": "Open parent thread",

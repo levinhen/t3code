@@ -10,6 +10,7 @@ import {
   type StatusSubGroupCard,
 } from "@t3tools/client-runtime/state/status-board";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { isBacklogReminderDue, splitDueBacklogItems } from "@t3tools/client-runtime/state/backlog";
 import {
   scopedProjectKey,
   scopeProjectRef,
@@ -83,7 +84,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarInset } from "../ui/sidebar";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { StatusBacklogSection, useBacklogActions } from "./StatusBacklog";
+import { BacklogItemRow, StatusBacklogSection, useBacklogActions } from "./StatusBacklog";
 import { CardAction, CardToolbar, FoldHeader, RowList } from "./statusCardParts";
 
 type ProviderEntries = ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>;
@@ -282,23 +283,28 @@ export function StatusPage(props: {
   for (const column of STATUS_COLUMNS) {
     for (const card of fullBoard[column]) {
       const key = statusCardProjectKey(card);
-      if (key !== null) projectCounts.set(key, (projectCounts.get(key) ?? 0) + statusCardCount(card));
+      if (key !== null)
+        projectCounts.set(key, (projectCounts.get(key) ?? 0) + statusCardCount(card));
     }
   }
   for (const entry of backlogItems) {
     const key = backlogProjectKeyOf(entry);
-    projectCounts.set(key, projectCounts.get(key) ?? 0);
+    const due = isBacklogReminderDue(entry.item, nowMs) ? 1 : 0;
+    projectCounts.set(key, (projectCounts.get(key) ?? 0) + due);
   }
-  if (projectFilter !== null && !projectCounts.has(projectFilter)) projectCounts.set(projectFilter, 0);
+  if (projectFilter !== null && !projectCounts.has(projectFilter))
+    projectCounts.set(projectFilter, 0);
   const projectChips = [...projectCounts]
     .filter(([key]) => projectByKey.has(key))
     .sort((left, right) => right[1] - left[1]);
 
   const board = statusBoardForProject(fullBoard, projectFilter);
-  const shownBacklog =
+  const shownBacklog = splitDueBacklogItems(
     projectFilter === null
       ? backlogItems
-      : backlogItems.filter((entry) => backlogProjectKeyOf(entry) === projectFilter);
+      : backlogItems.filter((entry) => backlogProjectKeyOf(entry) === projectFilter),
+    nowMs,
+  );
   // With one project picked, rows leave its name out.
   const projectTitleOf = (thread: SidebarThreadSummary) =>
     projectFilter === null
@@ -325,11 +331,18 @@ export function StatusPage(props: {
     continue: countOf(board.continue),
     idle: countOf(board.idle),
   };
-  const waiting = counts.attention + counts.done + counts.continue;
-  const breakdown = (["attention", "done", "continue", "working"] as const)
-    .filter((column) => counts[column] > 0)
-    .map((column) => `${columnTitle[column]} ${counts[column]}`)
-    .join(" · ");
+  const remindersTitle = gt({
+    context: "status page section: To start items whose reminder time has come",
+  })`Reminders`;
+  const waitingThreads = counts.attention + counts.done + counts.continue;
+  const waiting = waitingThreads + shownBacklog.due.length;
+  const breakdown = [
+    ...(["attention", "done", "continue"] as const)
+      .filter((column) => counts[column] > 0)
+      .map((column) => `${columnTitle[column]} ${counts[column]}`),
+    ...(shownBacklog.due.length > 0 ? [`${remindersTitle} ${shownBacklog.due.length}`] : []),
+    ...(counts.working > 0 ? [`${columnTitle.working} ${counts.working}`] : []),
+  ].join(" · ");
   const nextShortcut = shortcutLabelForCommand(keybindings, "thread.nextNeedsYou");
 
   // New items go under the picked project, else the one the user worked in last.
@@ -379,7 +392,11 @@ export function StatusPage(props: {
   const renderSection = (column: "attention" | "done" | "continue") =>
     board[column].length === 0 ? null : (
       <section key={column} data-status-column={column} aria-label={columnTitle[column]}>
-        <SectionHeader dotClass={COLUMN_DOT[column]} title={columnTitle[column]} count={counts[column]} />
+        <SectionHeader
+          dotClass={COLUMN_DOT[column]}
+          title={columnTitle[column]}
+          count={counts[column]}
+        />
         <RowList hot={column === "attention"}>
           {board[column].map((card) => renderCard(column, card))}
         </RowList>
@@ -439,30 +456,60 @@ export function StatusPage(props: {
                 <p className="text-xl font-semibold tracking-tight">
                   {waiting === 0
                     ? gt`Nothing waiting on you`
-                    : gt`${plural(
-                        { count: waiting },
-                        {
-                          one: part`${{ count: waiting }} thread waiting on you`,
-                          other: part`${{ count: waiting }} threads waiting on you`,
-                        },
-                      )}`}
+                    : waitingThreads === 0
+                      ? gt`${plural(
+                          { count: waiting },
+                          {
+                            one: part`${{ count: waiting }} reminder waiting on you`,
+                            other: part`${{ count: waiting }} reminders waiting on you`,
+                          },
+                        )}`
+                      : waiting === waitingThreads
+                        ? gt`${plural(
+                            { count: waiting },
+                            {
+                              one: part`${{ count: waiting }} thread waiting on you`,
+                              other: part`${{ count: waiting }} threads waiting on you`,
+                            },
+                          )}`
+                        : gt`${{ count: waiting }} things waiting on you`}
                 </p>
                 {breakdown === "" ? null : (
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">{breakdown}</p>
                 )}
               </div>
-              {waiting > 0 ? (
+              {waitingThreads > 0 ? (
                 <SharedTooltipTrigger
                   label={`${gt`Open the first thread here, then use Next in the thread's title bar`}${nextShortcut ? ` (${nextShortcut})` : ""}`}
-                  render={
-                    <Button size="sm" onClick={() => goToNextNeedsYou(router, m, board)} />
-                  }
+                  render={<Button size="sm" onClick={() => goToNextNeedsYou(router, m, board)} />}
                 >
                   {gt`Start with the first`}
                 </SharedTooltipTrigger>
               ) : null}
             </div>
             {renderSection("attention")}
+            {shownBacklog.due.length === 0 ? null : (
+              <section data-status-column="reminders" aria-label={remindersTitle}>
+                <SectionHeader
+                  dotClass="bg-warning"
+                  title={remindersTitle}
+                  count={shownBacklog.due.length}
+                />
+                <RowList hot>
+                  {shownBacklog.due.map((entry) => (
+                    <BacklogItemRow
+                      key={`${entry.environmentId}:${entry.item.id}`}
+                      entry={entry}
+                      projectTitle={projectByKey.get(backlogProjectKeyOf(entry))?.title ?? null}
+                      nowMs={nowMs}
+                      onStart={backlog.start}
+                      onRemove={(removed) => backlog.remove(removed, gt`Removed from To start`)}
+                      onSetReminder={backlog.setReminder}
+                    />
+                  ))}
+                </RowList>
+              </section>
+            )}
             {renderSection("done")}
             {renderSection("continue")}
             {board.working.length === 0 ? null : (
@@ -490,7 +537,9 @@ export function StatusPage(props: {
                 <FoldHeader
                   open={idleOpen}
                   onToggle={() => setIdleOpen(!idleOpen)}
-                  marker={<span aria-hidden className={cn("size-2 rounded-full", COLUMN_DOT.idle)} />}
+                  marker={
+                    <span aria-hidden className={cn("size-2 rounded-full", COLUMN_DOT.idle)} />
+                  }
                   title={columnTitle.idle}
                   count={counts.idle}
                   detail={
@@ -531,12 +580,13 @@ export function StatusPage(props: {
                 ) : null}
               </section>
               <StatusBacklogSection
-                items={shownBacklog}
+                items={shownBacklog.rest}
                 projects={projects}
                 defaultProjectKey={defaultProjectKey}
                 addRequest={props.addRequest}
                 onAddRequestDone={props.onAddRequestDone}
                 nowMs={nowMs}
+                hasDueReminders={shownBacklog.due.length > 0}
               />
             </div>
           </div>
@@ -573,9 +623,7 @@ function ProjectChip(props: {
       )}
     >
       <span className="max-w-40 truncate">{props.label}</span>
-      {props.count === null ? null : (
-        <span className="tabular-nums opacity-65">{props.count}</span>
-      )}
+      {props.count === null ? null : <span className="tabular-nums opacity-65">{props.count}</span>}
     </button>
   );
 }

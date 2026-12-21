@@ -35,6 +35,8 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
+export type CustomSnoozeCopy = { readonly title: string; readonly confirm: string };
+
 const durationAmounts = Array.from({ length: 99 }, (_, index) => index + 1);
 const modes = [
   { value: "date", label: msg("Date and time") },
@@ -49,6 +51,8 @@ const units = [
 export function CustomSnoozeSheet(props: {
   readonly onClose: () => void;
   readonly onSnooze: (snoozedUntil: string) => void;
+  /** Replaces the snooze wording when the sheet picks another kind of time. */
+  readonly copy?: CustomSnoozeCopy | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -107,6 +111,7 @@ export function CustomSnoozeSheet(props: {
             height={popoverHeight}
             onClose={props.onClose}
             onSubmit={submit}
+            copy={props.copy}
           >
             <Host
               matchContents={{ vertical: true }}
@@ -221,6 +226,7 @@ function SnoozePopoverNavigation(props: {
   readonly height: number;
   readonly onClose: () => void;
   readonly onSubmit: () => void;
+  readonly copy: CustomSnoozeCopy | undefined;
   readonly children: ReactNode;
 }) {
   const gt = useGT();
@@ -230,11 +236,11 @@ function SnoozePopoverNavigation(props: {
         <View style={{ width: props.width, height: props.height }}>
           <StandaloneStack>
             <SheetHeader
-              title={gt`Custom snooze`}
+              title={props.copy?.title ?? gt`Custom snooze`}
               onCancel={props.onClose}
               accessibilityLabel={gt`Cancel custom snooze`}
               confirm={{
-                label: gt({ context: "verb, confirm button" })`Snooze`,
+                label: props.copy?.confirm ?? gt({ context: "verb, confirm button" })`Snooze`,
                 onPress: props.onSubmit,
               }}
             />

@@ -42,9 +42,13 @@ import {
   snoozePickerLabels,
 } from "./customSnoozeDate";
 
+export type CustomSnoozeCopy = { readonly title: string; readonly confirm: string };
+
 type Props = {
   readonly onClose: () => void;
   readonly onSnooze: (snoozedUntil: string) => void;
+  /** Replaces the snooze wording when the sheet picks another kind of time. */
+  readonly copy?: CustomSnoozeCopy | undefined;
 };
 
 const roundedCorner = Shape.RoundedCorner;
@@ -153,7 +157,7 @@ export function CustomSnoozeSheet(props: Props) {
                 verticalArrangement={{ spacedBy: 16 }}
                 modifiers={[fillMaxWidth(), padding(24, 24, 24, 16)]}
               >
-                <Text style={titleTypography}>{gt`Custom snooze`}</Text>
+                <Text style={titleTypography}>{props.copy?.title ?? gt`Custom snooze`}</Text>
                 <RNHostView matchContents={{ vertical: true }} modifiers={[fillMaxWidth()]}>
                   <SegmentedControl
                     variant="card"
@@ -264,7 +268,7 @@ export function CustomSnoozeSheet(props: Props) {
                     colors={{ contentColor: colors["--color-foreground"] }}
                   >
                     <Text style={bodyTypography}>
-                      {gt({ context: "verb, confirm button" })`Snooze`}
+                      {props.copy?.confirm ?? gt({ context: "verb, confirm button" })`Snooze`}
                     </Text>
                   </TextButton>
                 </Row>

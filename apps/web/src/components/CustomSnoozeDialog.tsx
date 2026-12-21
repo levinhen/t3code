@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
-import { finishCustomSnooze } from "./customSnoozeDialogStore";
+import { finishCustomSnooze, type CustomSnoozeCopy } from "./customSnoozeDialogStore";
 import {
   localSnoozeDate,
   localSnoozeTime,
@@ -42,7 +42,7 @@ function startOfLocalDay(ms: number) {
   return day;
 }
 
-export function CustomSnoozeDialog() {
+export function CustomSnoozeDialog(props: { readonly copy?: CustomSnoozeCopy | undefined }) {
   const gt = useGT();
   const locale = useFormattingLocale();
   const id = useId();
@@ -91,11 +91,9 @@ export function CustomSnoozeDialog() {
           }}
         >
           <DialogHeader>
-            <DialogTitle>
-              <T>Custom snooze</T>
-            </DialogTitle>
+            <DialogTitle>{props.copy?.title ?? <T>Custom snooze</T>}</DialogTitle>
             <DialogDescription>
-              <T>Choose when snoozed threads return to your inbox.</T>
+              {props.copy?.description ?? <T>Choose when snoozed threads return to your inbox.</T>}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
@@ -190,7 +188,7 @@ export function CustomSnoozeDialog() {
                       }}
                     >
                       <Label htmlFor={`${id}-amount`}>
-                        <T>Snooze for</T>
+                        {props.copy?.durationLabel ?? <T>Snooze for</T>}
                       </Label>
                       <NumberFieldGroup>
                         <NumberFieldDecrement aria-label={gt`Decrease duration`} />
@@ -242,28 +240,28 @@ export function CustomSnoozeDialog() {
             )}
           </DialogPanel>
           <DialogFooter>
-            <Button
-              type="button"
-              size="multiline"
-              variant="ghost-muted"
-              className="sm:mr-auto"
-              onClick={() => {
-                finishCustomSnooze(null);
-                void navigate({
-                  to: "/settings/threads",
-                  hash: "snooze-options",
-                });
-              }}
-            >
-              <Settings2Icon />
-              <T>Edit snooze options</T>
-            </Button>
+            {props.copy ? null : (
+              <Button
+                type="button"
+                size="multiline"
+                variant="ghost-muted"
+                className="sm:mr-auto"
+                onClick={() => {
+                  finishCustomSnooze(null);
+                  void navigate({
+                    to: "/settings/threads",
+                    hash: "snooze-options",
+                  });
+                }}
+              >
+                <Settings2Icon />
+                <T>Edit snooze options</T>
+              </Button>
+            )}
             <Button type="button" variant="outline" onClick={() => finishCustomSnooze(null)}>
               <T>Cancel</T>
             </Button>
-            <Button type="submit">
-              <T context="verb">Snooze</T>
-            </Button>
+            <Button type="submit">{props.copy?.confirm ?? <T context="verb">Snooze</T>}</Button>
           </DialogFooter>
         </form>
       </DialogPopup>

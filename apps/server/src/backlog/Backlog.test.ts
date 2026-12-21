@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { EventId, ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts";
+import { BacklogItemId, EventId, ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -93,6 +93,39 @@ it.layer(layer)("Backlog", (it) => {
         .pipe(Effect.flip);
       assert.strictEqual(error.reason, "unknown-project");
     }),
+  );
+
+  it.effect(
+    "keeps a reminder time in UTC, moves it, clears it and refuses one that is no date",
+    () =>
+      Effect.gen(function* () {
+        yield* createProject;
+        const backlog = yield* Backlog.Backlog;
+        const item = yield* backlog.add({
+          text: "Batch OCR trial",
+          projectId,
+          remindAt: "2027-01-21T10:00:00+08:00",
+        });
+        assert.strictEqual(item.remindAt, "2027-01-21T02:00:00.000Z");
+
+        const moved = yield* backlog.setReminder({ id: item.id, remindAt: "2027-02-01T01:00:00Z" });
+        assert.strictEqual(moved.item?.remindAt, "2027-02-01T01:00:00.000Z");
+        const listed = (yield* backlog.list()).items.find((each) => each.id === item.id);
+        assert.strictEqual(listed?.remindAt, "2027-02-01T01:00:00.000Z");
+
+        const cleared = yield* backlog.setReminder({ id: item.id, remindAt: null });
+        assert.strictEqual(cleared.item?.remindAt, null);
+
+        const invalid = yield* backlog
+          .setReminder({ id: item.id, remindAt: "next month" })
+          .pipe(Effect.flip);
+        assert.strictEqual(invalid.reason, "invalid-time");
+        const missing = yield* backlog.setReminder({
+          id: BacklogItemId.make("missing"),
+          remindAt: null,
+        });
+        assert.strictEqual(missing.item, null);
+      }),
   );
 
   it.effect("streams the list again after each change", () =>

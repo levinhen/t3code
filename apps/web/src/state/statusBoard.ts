@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { minuteTick } from "@t3tools/client-runtime/clock";
+import { isBacklogReminderDue } from "@t3tools/client-runtime/state/backlog";
 import {
   buildStatusBoard,
   nextNeedsYouOrder,
@@ -37,8 +38,17 @@ export const statusBoardAtom = Atom.make((get) =>
   }),
 ).pipe(Atom.withLabel("web-status-board"));
 
-export const statusNeedsYouCountAtom = Atom.make((get) =>
-  statusNeedsYouCount(get(statusBoardAtom)),
+/** To start items whose reminder has come. */
+export const dueBacklogCountAtom = Atom.make((get) => {
+  const nowMs = Date.parse(`${get(minuteAtom)}:00.000Z`);
+  return get(backlogEnvironment.allItemsAtom).filter((entry) =>
+    isBacklogReminderDue(entry.item, nowMs),
+  ).length;
+}).pipe(Atom.withLabel("web-status-board:due-backlog-count"));
+
+/** Threads that need the user or just finished, and To start items whose reminder has come. */
+export const statusNeedsYouCountAtom = Atom.make(
+  (get) => statusNeedsYouCount(get(statusBoardAtom)) + get(dueBacklogCountAtom),
 ).pipe(Atom.withLabel("web-status-board:needs-you-count"));
 
 /** How many threads besides the open one "next needs you" would visit. */

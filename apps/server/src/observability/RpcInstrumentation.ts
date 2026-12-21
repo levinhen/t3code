@@ -263,6 +263,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.backlogSubscribe]: "orchestration",
   [WS_METHODS.backlogAdd]: "orchestration",
   [WS_METHODS.backlogRemove]: "orchestration",
+  [WS_METHODS.backlogSetReminder]: "orchestration",
   [WS_METHODS.serverMachineTranslationUsage]: "server",
   [WS_METHODS.shellOpenInEditor]: "workspace",
   [WS_METHODS.filesystemBrowse]: "workspace",

@@ -2,7 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { LegendList } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentBacklogItem } from "@t3tools/client-runtime/state/backlog";
+import {
+  isBacklogReminderDue,
+  splitDueBacklogItems,
+  type EnvironmentBacklogItem,
+} from "@t3tools/client-runtime/state/backlog";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -16,6 +20,7 @@ import {
   type StatusSubGroupCard,
   type StatusThreadCard,
 } from "@t3tools/client-runtime/state/status-board";
+import { threadTitleSnoozes } from "@t3tools/client-runtime/state/thread-list";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import type { MenuAction } from "@react-native-menu/menu";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -41,6 +46,7 @@ import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { backlogEnvironment } from "../../state/backlog";
+import { serverEnvironment } from "../../state/server";
 import { useProjects } from "../../state/entities";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -64,6 +70,7 @@ import {
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { openSettings } from "../settings/settings-navigation";
+import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
 import { setNewTaskGroupChoice } from "../threads/new-task-group-choice";
 import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-items";
 import {
@@ -78,10 +85,11 @@ import {
 import { resolveThreadListRowStatus, threadHasUnseenCompletion } from "../threads/threadList";
 
 /** The board's columns in the order they need the user, then the folded ones. */
-type StatusSection = StatusColumn | "backlog";
+type StatusSection = StatusColumn | "reminders" | "backlog";
 
 const SECTIONS: ReadonlyArray<StatusSection> = [
   "attention",
+  "reminders",
   "done",
   "continue",
   "working",
@@ -100,6 +108,9 @@ const COLUMN_TITLES: Readonly<Record<StatusSection, string | Msg>> = {
     context: "status board column: threads whose agent offered a next step the user has not taken",
   })`To continue`,
   backlog: msg({ context: "status board column: work the user means to start later" })`To start`,
+  reminders: msg({
+    context: "status board column: To start items whose reminder time has come",
+  })`Reminders`,
   idle: msg({
     context: "status board column: threads with nothing left to do, ready to settle",
   })`Ready to settle`,
@@ -111,6 +122,7 @@ const COLUMN_TINT: Readonly<Record<StatusSection, string>> = {
   done: "accent-adaptive-emerald-700-300",
   continue: "accent-primary",
   backlog: "accent-foreground-muted",
+  reminders: "accent-warning-foreground",
   idle: "accent-foreground-muted",
 };
 
@@ -121,7 +133,8 @@ type StatusItem =
   | {
       readonly kind: "summary";
       readonly key: string;
-      readonly waiting: number;
+      readonly waitingThreads: number;
+      readonly reminders: number;
       readonly breakdown: string;
     }
   | {
@@ -133,7 +146,12 @@ type StatusItem =
       readonly folded: boolean | null;
     }
   | { readonly kind: "empty"; readonly key: string; readonly column: StatusSection }
-  | { readonly kind: "backlog"; readonly key: string; readonly entry: EnvironmentBacklogItem }
+  | {
+      readonly kind: "backlog";
+      readonly key: string;
+      readonly column: "reminders" | "backlog";
+      readonly entry: EnvironmentBacklogItem;
+    }
   | {
       readonly kind: "thread";
       readonly key: string;
@@ -240,6 +258,8 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
   const backlogItems = useAtomValueWhileVisible(backlogEnvironment.allItemsAtom, visible);
   const addBacklogItem = useAtomCommand(backlogEnvironment.add, "save to To start");
   const removeBacklogItem = useAtomCommand(backlogEnvironment.remove, "remove from To start");
+  const setBacklogReminder = useAtomCommand(backlogEnvironment.setReminder, "set the reminder");
+  const [customReminderFor, setCustomReminderFor] = useState<EnvironmentBacklogItem | null>(null);
   const recordNextStep = useAtomCommand(orchestrationEnvironment.v2.recordNextStepActivity, {
     reportFailure: false,
     reportDefect: false,
@@ -279,10 +299,12 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
     query,
   );
   const needle = query.trim().toLocaleLowerCase();
-  const backlog =
+  const { due: reminders, rest: backlog } = splitDueBacklogItems(
     needle === ""
       ? backlogItems
-      : backlogItems.filter((entry) => entry.item.text.toLocaleLowerCase().includes(needle));
+      : backlogItems.filter((entry) => entry.item.text.toLocaleLowerCase().includes(needle)),
+    nowMs,
+  );
   const projectTitles = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project.title] as const),
   );
@@ -295,16 +317,39 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
     {
       kind: "summary",
       key: "summary",
-      waiting: countOf("attention") + countOf("done") + countOf("continue"),
-      breakdown: (["attention", "done", "continue", "working"] as const)
-        .filter((column) => countOf(column) > 0)
-        .map((column) => `${m(COLUMN_TITLES[column])} ${countOf(column)}`)
-        .join(" · "),
+      waitingThreads: countOf("attention") + countOf("done") + countOf("continue"),
+      reminders: reminders.length,
+      breakdown: [
+        ...(["attention", "done", "continue"] as const)
+          .filter((column) => countOf(column) > 0)
+          .map((column) => `${m(COLUMN_TITLES[column])} ${countOf(column)}`),
+        ...(reminders.length > 0 ? [`${m(COLUMN_TITLES.reminders)} ${reminders.length}`] : []),
+        ...(countOf("working") > 0 ? [`${m(COLUMN_TITLES.working)} ${countOf("working")}`] : []),
+      ].join(" · "),
     },
   ];
   for (const column of SECTIONS) {
     const foldable = FOLDED_SECTIONS.has(column);
     const folded = isFolded(column);
+    if (column === "reminders") {
+      if (reminders.length === 0) continue;
+      items.push({
+        kind: "header",
+        key: "header:reminders",
+        column,
+        count: reminders.length,
+        folded: null,
+      });
+      for (const entry of reminders) {
+        items.push({
+          kind: "backlog",
+          key: `reminder:${entry.environmentId}:${entry.item.id}`,
+          column,
+          entry,
+        });
+      }
+      continue;
+    }
     if (column === "backlog") {
       items.push({
         kind: "header",
@@ -314,11 +359,13 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
         folded,
       });
       if (folded) continue;
-      if (backlog.length === 0) items.push({ kind: "empty", key: "empty:backlog", column });
+      if (backlog.length === 0 && reminders.length === 0)
+        items.push({ kind: "empty", key: "empty:backlog", column });
       for (const entry of backlog) {
         items.push({
           kind: "backlog",
           key: `backlog:${entry.environmentId}:${entry.item.id}`,
+          column,
           entry,
         });
       }
@@ -461,6 +508,10 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
     });
     void removeBacklogItem({ environmentId, input: { id: item.id } });
   };
+  const remindBacklogItem = (
+    { environmentId, item }: EnvironmentBacklogItem,
+    remindAt: string | null,
+  ) => void setBacklogReminder({ environmentId, input: { id: item.id, remindAt } });
 
   return (
     <View className={sidebar ? "flex-1 bg-drawer" : "flex-1 bg-screen"}>
@@ -505,15 +556,25 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                       sidebar ? "text-drawer-foreground" : "text-foreground",
                     )}
                   >
-                    {item.waiting === 0
+                    {item.waitingThreads + item.reminders === 0
                       ? gt`Nothing waiting on you`
-                      : gt`${plural(
-                          { count: item.waiting },
-                          {
-                            one: part`${{ count: item.waiting }} thread waiting on you`,
-                            other: part`${{ count: item.waiting }} threads waiting on you`,
-                          },
-                        )}`}
+                      : item.waitingThreads === 0
+                        ? gt`${plural(
+                            { count: item.reminders },
+                            {
+                              one: part`${{ count: item.reminders }} reminder waiting on you`,
+                              other: part`${{ count: item.reminders }} reminders waiting on you`,
+                            },
+                          )}`
+                        : item.reminders === 0
+                          ? gt`${plural(
+                              { count: item.waitingThreads },
+                              {
+                                one: part`${{ count: item.waitingThreads }} thread waiting on you`,
+                                other: part`${{ count: item.waitingThreads }} threads waiting on you`,
+                              },
+                            )}`
+                          : gt`${{ count: item.waitingThreads + item.reminders }} things waiting on you`}
                   </Text>
                   {item.breakdown === "" ? null : (
                     <Text
@@ -539,7 +600,11 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                       tintColorClassName="accent-icon-muted"
                     />
                   )}
-                  <SymbolView name="circle.fill" size={8} tintColorClassName={COLUMN_TINT[column]} />
+                  <SymbolView
+                    name="circle.fill"
+                    size={8}
+                    tintColorClassName={COLUMN_TINT[column]}
+                  />
                   <Text
                     accessibilityRole="header"
                     className={cn(
@@ -637,10 +702,13 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                     null
                   }
                   sidebar={sidebar}
+                  nowMs={nowMs}
                   onStart={(entry) => void startBacklogItem(entry)}
                   onRemove={({ environmentId, item: removed }) =>
                     void removeBacklogItem({ environmentId, input: { id: removed.id } })
                   }
+                  onRemind={remindBacklogItem}
+                  onCustomRemind={setCustomReminderFor}
                 />
               );
             case "thread":
@@ -708,6 +776,16 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
           }
         }}
       />
+      {customReminderFor ? (
+        <CustomSnoozeSheet
+          copy={{
+            title: gt`Custom reminder`,
+            confirm: gt({ context: "verb, confirm button for a reminder time" })`Set reminder`,
+          }}
+          onClose={() => setCustomReminderFor(null)}
+          onSnooze={(remindAt) => remindBacklogItem(customReminderFor, remindAt)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -948,15 +1026,53 @@ const StatusBacklogRow = memo(function StatusBacklogRow(props: {
   readonly entry: EnvironmentBacklogItem;
   readonly projectTitle: string | null;
   readonly sidebar: boolean;
+  /** The list's minute, so the reminder presets and due tint follow the clock. */
+  readonly nowMs: number;
   readonly onStart: (entry: EnvironmentBacklogItem) => void;
   readonly onRemove: (entry: EnvironmentBacklogItem) => void;
+  readonly onRemind: (entry: EnvironmentBacklogItem, remindAt: string | null) => void;
+  readonly onCustomRemind: (entry: EnvironmentBacklogItem) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { entry } = props;
   const { foreground, muted } = rowColors(false, props.sidebar);
+  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(entry.environmentId));
   const canStart = props.projectTitle !== null;
+  const remindAt = entry.item.remindAt ?? null;
+  const due = isBacklogReminderDue(entry.item, props.nowMs);
+  const reminderLabel =
+    remindAt === null
+      ? null
+      : gt({ context: "when a To start item reminds the user" })`Reminder: ${{
+          time: new Date(remindAt).toLocaleString(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          }),
+        }}`;
+  const presets = serverConfig
+    ? threadTitleSnoozes(new Date(props.nowMs), serverConfig.settings.snoozePresets, m).filter(
+        (preset) => preset.id !== "indefinite",
+      )
+    : [];
   const actions: MenuAction[] = [
     ...(canStart ? [{ id: "start", title: gt`Start in a new thread`, image: "play" }] : []),
+    {
+      id: "remind-menu",
+      title: gt`Remind me`,
+      image: "alarm",
+      subactions: [
+        ...presets.map((preset) => ({
+          id: `remind:${preset.id}`,
+          title: preset.title,
+          subtitle: preset.subtitle,
+        })),
+        { id: "remind-custom", title: gt({ context: "custom reminder time" })`Custom…` },
+        ...(remindAt === null ? [] : [{ id: "remind-clear", title: gt`Clear reminder` }]),
+      ],
+    },
     {
       id: "remove",
       title: gt`Remove from To start`,
@@ -966,7 +1082,9 @@ const StatusBacklogRow = memo(function StatusBacklogRow(props: {
   ];
   return (
     <StatusRowFrame
-      accessibilityLabel={[entry.item.text, props.projectTitle].filter(Boolean).join(", ")}
+      accessibilityLabel={[entry.item.text, props.projectTitle, reminderLabel]
+        .filter(Boolean)
+        .join(", ")}
       selected={false}
       sidebar={props.sidebar}
       nested={false}
@@ -975,6 +1093,16 @@ const StatusBacklogRow = memo(function StatusBacklogRow(props: {
       onAction={(id) => {
         if (id === "start") props.onStart(entry);
         if (id === "remove") props.onRemove(entry);
+        if (id === "remind-custom") props.onCustomRemind(entry);
+        if (id === "remind-clear") props.onRemind(entry, null);
+        if (!id.startsWith("remind:")) return;
+        const at = presets.find((preset) => `remind:${preset.id}` === id)?.pick();
+        if (at) props.onRemind(entry, at);
+        else
+          Dialog.alert(
+            gt`Could not set the reminder`,
+            gt`That time has passed. Choose another time.`,
+          );
       }}
       onPress={() => {
         if (canStart) props.onStart(entry);
@@ -997,9 +1125,26 @@ const StatusBacklogRow = memo(function StatusBacklogRow(props: {
             <RelativeTime timestamp={entry.item.createdAt} />
           </Text>
         </View>
-        <Text className={cn("text-xs", muted)} numberOfLines={1}>
-          {props.projectTitle ?? gt`Project not found`}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Text className={cn("min-w-0 shrink text-xs", muted)} numberOfLines={1}>
+            {props.projectTitle ?? gt`Project not found`}
+          </Text>
+          {reminderLabel === null ? null : (
+            <View className="ml-auto flex-row items-center gap-1">
+              <SymbolView
+                name="alarm"
+                size={11}
+                tintColorClassName={due ? "accent-warning-foreground" : "accent-icon-muted"}
+              />
+              <Text
+                className={cn("text-xs tabular-nums", due ? "text-warning-foreground" : muted)}
+                numberOfLines={1}
+              >
+                {reminderLabel}
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
     </StatusRowFrame>
   );

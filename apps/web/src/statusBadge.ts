@@ -6,8 +6,8 @@ import { setNotificationBadge } from "./threadNotifications";
 
 /**
  * While the status badge setting is on, the app badge (dock, taskbar or favicon) counts the
- * threads that need the user or just finished, whatever the notification mode, and notifications
- * stop writing it.
+ * threads that need the user or just finished and the due To start reminders, whatever the
+ * notification mode, and notifications stop writing it.
  */
 export function startStatusBadge(registry: AtomRegistry.AtomRegistry): () => void {
   let enabled = getClientSettings().statusBadgeEnabled;

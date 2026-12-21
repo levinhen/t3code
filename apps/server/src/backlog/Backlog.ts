@@ -1,5 +1,6 @@
 // Work the user means to start later: the status board's "To start" column. Starting an item opens
-// a new thread on the client, which then removes the item.
+// a new thread on the client, which then removes the item. A reminder is only a time on the item:
+// clients compare it with their clock, so nothing on the server wakes for it.
 import {
   BacklogError,
   BacklogItemId,
@@ -10,6 +11,8 @@ import {
   type BacklogItem,
   type BacklogRemoveInput,
   type BacklogRemoveResult,
+  type BacklogSetReminderInput,
+  type BacklogSetReminderResult,
   type BacklogSnapshot,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -31,6 +34,7 @@ interface ItemRow {
   readonly task_group_id: string | null;
   readonly source_thread_id: string | null;
   readonly created_at: string;
+  readonly remind_at: string | null;
 }
 
 const itemOf = (row: ItemRow): BacklogItem => ({
@@ -40,9 +44,19 @@ const itemOf = (row: ItemRow): BacklogItem => ({
   taskGroupId: row.task_group_id === null ? null : TaskGroupId.make(row.task_group_id),
   sourceThreadId: row.source_thread_id === null ? null : ThreadId.make(row.source_thread_id),
   createdAt: row.created_at,
+  remindAt: row.remind_at,
 });
 
 const unavailable = (cause: unknown) => new BacklogError({ reason: "unavailable", cause });
+
+/** The time as UTC ISO, so clients and SQLite compare it as text. */
+const reminderTime = (remindAt: string | null | undefined) => {
+  if (remindAt === null || remindAt === undefined) return Effect.succeed(null);
+  const parsed = DateTime.make(remindAt);
+  return Option.isSome(parsed)
+    ? Effect.succeed(DateTime.formatIso(parsed.value))
+    : Effect.fail(new BacklogError({ reason: "invalid-time" }));
+};
 
 export class Backlog extends Context.Service<
   Backlog,
@@ -54,6 +68,9 @@ export class Backlog extends Context.Service<
     readonly remove: (
       input: BacklogRemoveInput,
     ) => Effect.Effect<BacklogRemoveResult, BacklogError>;
+    readonly setReminder: (
+      input: BacklogSetReminderInput,
+    ) => Effect.Effect<BacklogSetReminderResult, BacklogError>;
   }
 >()("t3/backlog/Backlog") {}
 
@@ -65,7 +82,7 @@ const make = Effect.gen(function* () {
 
   const list = Effect.fn("Backlog.list")(function* () {
     const rows = yield* sql<ItemRow>`
-      SELECT id, text, project_id, task_group_id, source_thread_id, created_at
+      SELECT id, text, project_id, task_group_id, source_thread_id, created_at, remind_at
       FROM fork_backlog_items
       ORDER BY created_at DESC, id DESC
     `.pipe(Effect.mapError(unavailable));
@@ -96,6 +113,7 @@ const make = Effect.gen(function* () {
       taskGroupId: input.taskGroupId ?? null,
       sourceThreadId: input.sourceThreadId ?? null,
       createdAt: DateTime.formatIso(yield* DateTime.now),
+      remindAt: yield* reminderTime(input.remindAt),
     };
     yield* sql`INSERT INTO fork_backlog_items ${sql.insert({
       id: item.id,
@@ -104,6 +122,7 @@ const make = Effect.gen(function* () {
       task_group_id: item.taskGroupId,
       source_thread_id: item.sourceThreadId,
       created_at: item.createdAt,
+      remind_at: item.remindAt ?? null,
     })}`.pipe(Effect.mapError(unavailable));
     yield* PubSub.publish(changes, undefined);
     return item;
@@ -112,7 +131,7 @@ const make = Effect.gen(function* () {
   const remove = Effect.fn("Backlog.remove")(function* (input: BacklogRemoveInput) {
     const rows = yield* sql<ItemRow>`
       DELETE FROM fork_backlog_items WHERE id = ${input.id}
-      RETURNING id, text, project_id, task_group_id, source_thread_id, created_at
+      RETURNING id, text, project_id, task_group_id, source_thread_id, created_at, remind_at
     `.pipe(Effect.mapError(unavailable));
     const [row] = rows;
     if (row === undefined) return { item: null };
@@ -120,7 +139,19 @@ const make = Effect.gen(function* () {
     return { item: itemOf(row) };
   });
 
-  return Backlog.of({ list, subscribe, add, remove });
+  const setReminder = Effect.fn("Backlog.setReminder")(function* (input: BacklogSetReminderInput) {
+    const remindAt = yield* reminderTime(input.remindAt);
+    const rows = yield* sql<ItemRow>`
+      UPDATE fork_backlog_items SET remind_at = ${remindAt} WHERE id = ${input.id}
+      RETURNING id, text, project_id, task_group_id, source_thread_id, created_at, remind_at
+    `.pipe(Effect.mapError(unavailable));
+    const [row] = rows;
+    if (row === undefined) return { item: null };
+    yield* PubSub.publish(changes, undefined);
+    return { item: itemOf(row) };
+  });
+
+  return Backlog.of({ list, subscribe, add, remove, setReminder });
 });
 
 export const layer = Layer.effect(Backlog, make);

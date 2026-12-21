@@ -616,6 +616,8 @@ import {
   BacklogItem,
   BacklogRemoveInput,
   BacklogRemoveResult,
+  BacklogSetReminderInput,
+  BacklogSetReminderResult,
   BacklogSnapshot,
   NextStepOffersSnapshot,
 } from "./backlog.ts";
@@ -655,6 +657,7 @@ export const WS_METHODS = {
   backlogSubscribe: "backlog.subscribe",
   backlogAdd: "backlog.add",
   backlogRemove: "backlog.remove",
+  backlogSetReminder: "backlog.setReminder",
   serverMachineTranslationUsage: "server.machineTranslationUsage",
 
   shellOpenInEditor: "shell.openInEditor",
@@ -2267,6 +2270,12 @@ const WsBacklogRemoveRpc = Rpc.make(WS_METHODS.backlogRemove, {
   error: BacklogRpcError,
 });
 
+const WsBacklogSetReminderRpc = Rpc.make(WS_METHODS.backlogSetReminder, {
+  payload: BacklogSetReminderInput,
+  success: BacklogSetReminderResult,
+  error: BacklogRpcError,
+});
+
 const WsServerMachineTranslationUsageRpc = Rpc.make(WS_METHODS.serverMachineTranslationUsage, {
   payload: Schema.Struct({}),
   success: Schema.Array(MachineTranslatorUsage),
@@ -3381,6 +3390,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBacklogSubscribeRpc,
   WsBacklogAddRpc,
   WsBacklogRemoveRpc,
+  WsBacklogSetReminderRpc,
   WsServerMachineTranslationUsageRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
