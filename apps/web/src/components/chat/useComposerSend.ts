@@ -54,7 +54,7 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { createModelSelection } from "@t3tools/shared/model";
-import { type SetStateAction, useLayoutEffect, useRef } from "react";
+import { type SetStateAction, useEffect, useLayoutEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
@@ -140,6 +140,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   countPreparingComposerImages,
   holdComposerSend,
+  holdComposerSendUntilEnded,
   watchComposerSendEdits,
 } from "./preparingComposerImages";
 import {
@@ -481,6 +482,16 @@ export function useComposerSend(input: ComposerSendInput) {
     pendingApprovalsRef.current = pendingApprovals;
     respondingRequestIdsRef.current = respondingRequestIds;
   }, [pendingApprovals, respondingRequestIds]);
+  const rewindHeldSendRef = useRef<ReturnType<typeof holdComposerSendUntilEnded> | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases a send held for "Edit from here" after the commit that ends the rewind, so the resend reads the rewound thread
+  useEffect(() => {
+    if (!isRevertingCheckpoint) rewindHeldSendRef.current?.end({ status: "ready" });
+  }, [isRevertingCheckpoint]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a send held for a rewind belongs to this view, so leaving it drops the hold and its banner
+  useEffect(() => {
+    const held = rewindHeldSendRef;
+    return () => held.current?.end({ status: "cancelled" });
+  }, []);
 
   const onSend = async (
     e?: { preventDefault: () => void },
@@ -536,6 +547,18 @@ export function useComposerSend(input: ComposerSendInput) {
     if (answeringQuestion && !startsSideChat && !directAnnotation) {
       if (readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) && activeThread) {
         onAdvanceActivePendingUserInput();
+      }
+      return;
+    }
+    // "Edit from here" puts the message back before the provider has rolled back, so a send
+    // made meanwhile waits for the rewind instead of being dropped.
+    if (isRevertingCheckpoint && !directAnnotation && !detachedOverride) {
+      const held = holdComposerSendUntilEnded(composerDraftTarget);
+      rewindHeldSendRef.current = held;
+      const { status } = await held.result;
+      if (rewindHeldSendRef.current === held) rewindHeldSendRef.current = null;
+      if (status === "ready" && isCurrentRouteThread()) {
+        void onSendLatest(undefined, dispatchMode, submissionIntent);
       }
       return;
     }

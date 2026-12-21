@@ -4597,7 +4597,7 @@ export default function ChatView(props: ChatViewProps) {
                                       threadHandoffSendBlockReason(activeThreadShell, messages) ??
                                       (isEnvironmentChanging
                                         ? gt`Preparing machine`
-                                        : isRevertingCheckpoint
+                                        : rewindLocksComposer
                                           ? gt`Rewinding conversation`
                                           : feedbackUploading
                                             ? gt`Sending feedback`

@@ -26,7 +26,8 @@ import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-check
 import { type ChatMessage } from "../../types";
 import { newThreadId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { useComposerDraftStore } from "../../composerDraftStore";
+import { composerTargetKey, useComposerDraftStore } from "../../composerDraftStore";
+import { cancelHeldComposerSend } from "./preparingComposerImages";
 import { threadEnvironment } from "../../state/threads";
 import { waitForThreadShell } from "../../state/entities";
 import { openRevertConfirm } from "./ChatOverlayHosts";
@@ -183,6 +184,8 @@ export function useTimelineRewind(input: TimelineRewindInput) {
         });
       },
     });
+    // A send held for this rewind must not land on the thread it failed to rewind.
+    if (rewind.error !== null) cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
     setRewind(null);
     if (rewind.error !== null) setThreadError(activeThread.id, rewind.error);
   };

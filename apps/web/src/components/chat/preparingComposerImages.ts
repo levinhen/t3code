@@ -253,13 +253,40 @@ export function holdComposerSend(
 ): Promise<HeldComposerSendResult> | null {
   const targetKey = composerTargetKey(draftTarget);
   if (countPreparingComposerImages(targetKey) === 0) return null;
+  return holdSend(draftTarget, (settle) =>
+    usePreparingComposerImageStore.subscribe((state) => {
+      if (state.byTargetKey[targetKey]) return;
+      // Let joinPreparedImagesToDraft finish inserting compressed images in this tick first.
+      queueMicrotask(() => settle({ status: "ready" }));
+    }),
+  );
+}
+
+/** Holds a send, shown and cancelled like one waiting on images, until the caller ends it. */
+export function holdComposerSendUntilEnded(draftTarget: ComposerThreadTarget): {
+  readonly result: Promise<HeldComposerSendResult>;
+  readonly end: (result: HeldComposerSendResult) => void;
+} {
+  let end: (result: HeldComposerSendResult) => void = () => {};
+  const result = holdSend(draftTarget, (settle) => {
+    end = settle;
+    return () => {};
+  });
+  return { result, end: (outcome) => end(outcome) };
+}
+
+function holdSend(
+  draftTarget: ComposerThreadTarget,
+  wait: (settle: (result: HeldComposerSendResult) => void) => () => void,
+): Promise<HeldComposerSendResult> {
+  const targetKey = composerTargetKey(draftTarget);
   if (heldSends.has(targetKey)) return Promise.resolve({ status: "cancelled" });
   return new Promise((resolve) => {
     let draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
     const settle = (result: HeldComposerSendResult) => {
       if (heldSends.get(targetKey) !== settle) return;
       heldSends.delete(targetKey);
-      stopWatchingImages();
+      stopWaiting();
       stopWatchingDraft();
       useHeldSendStore.setState((state) => {
         const targetKeys = { ...state.targetKeys };
@@ -269,11 +296,7 @@ export function holdComposerSend(
       resolve(result);
     };
     heldSends.set(targetKey, settle);
-    const stopWatchingImages = usePreparingComposerImageStore.subscribe((state) => {
-      if (state.byTargetKey[targetKey]) return;
-      // Let joinPreparedImagesToDraft finish inserting compressed images in this tick first.
-      queueMicrotask(() => settle({ status: "ready" }));
-    });
+    const stopWaiting = wait(settle);
     const stopWatchingDraft = useComposerDraftStore.subscribe((state) => {
       const next = state.getComposerDraft(draftTarget);
       if (

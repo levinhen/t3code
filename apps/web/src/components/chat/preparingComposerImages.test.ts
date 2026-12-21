@@ -8,6 +8,7 @@ import {
   cancelHeldComposerSend,
   cancelPreparingComposerImages,
   holdComposerSend,
+  holdComposerSendUntilEnded,
   getPreparingComposerImages,
   joinPreparedImagesToDraft,
   movedPreparingImageThread,
@@ -64,6 +65,15 @@ it("holds a message send until its images join the draft, and cancels on edit, c
     await expect(cancelled).resolves.toEqual({ status: "cancelled" });
     cancelPreparingComposerImages(target);
   }
+
+  // A send made during "Edit from here" waits for the rewind to end; an edit still drops it.
+  const rewound = holdComposerSendUntilEnded(draftTarget);
+  rewound.end({ status: "ready" });
+  await expect(rewound.result).resolves.toEqual({ status: "ready" });
+  const editedDuringRewind = holdComposerSendUntilEnded(draftTarget);
+  drafts.setPrompt(draftTarget, "edited while rewinding");
+  editedDuringRewind.end({ status: "ready" });
+  await expect(editedDuringRewind.result).resolves.toEqual({ status: "cancelled" });
 });
 
 it("distinguishes draft edits from attachment progress while routing a send", () => {
