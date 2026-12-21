@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - copy-on-write copies and bulk lstat need node:fs.
+// oxlint-disable effecttsgo/node-builtin-import -- copy-on-write copies and bulk lstat need node:fs.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
@@ -35,6 +35,8 @@ const MAX_LIST_BYTES = 256 * 1024 * 1024;
 const FILE_BATCH = 256;
 const LINE_REPORT_MS = 1000;
 const LOCK_RETRY = "1 second";
+// In the worktree's own Git folder, which moves with it: the key of the snapshot it holds.
+const READY_MARKER = "t3-prewarm-ready";
 // The template's own Git runs no hooks and fetches no LFS objects; generators read sources only.
 const TEMPLATE_GIT = [
   "-c",
@@ -99,6 +101,11 @@ export class WorktreePrewarm extends Context.Service<
       /** A new checkout cannot have changed inputs; an older one is checked first. */
       readonly fresh: boolean;
       readonly allowCommand: boolean;
+      /**
+       * A worktree kept ready for a later thread: it remembers which snapshot it holds, so the
+       * thread that takes it skips the copy, or replaces the outputs when its HEAD moved.
+       */
+      readonly ready?: boolean;
       readonly onLine?: (line: string) => Effect.Effect<void>;
     }) => Effect.Effect<{
       readonly script: ProjectScript;
@@ -733,15 +740,40 @@ export const make = Effect.gen(function* () {
       ? (script as ProjectScript & { readonly prewarm: ProjectScriptPrewarm })
       : null;
 
+  const readyMarker = (worktreePath: string) =>
+    gitOk("gitDir", worktreePath, ["rev-parse", "--path-format=absolute", "--git-dir"]).pipe(
+      Effect.map((stdout) => path.join(stdout.trim(), READY_MARKER)),
+    );
+
   const prepareAndFill = Effect.fn("WorktreePrewarm.prepareAndFill")(function* (input: {
     readonly project: PrewarmProject;
     readonly script: ProjectScript & { readonly prewarm: ProjectScriptPrewarm };
     readonly worktreePath: string;
     readonly allowCommand: boolean;
+    readonly ready: boolean;
     readonly onLine: ((line: string) => Effect.Effect<void>) | undefined;
   }) {
     const described = yield* describe(input.worktreePath, "HEAD");
     const key = yield* keyFor(input.worktreePath, described.commit, input.script);
+    const markerPath = yield* readyMarker(input.worktreePath);
+    const marker = yield* io("read the ready marker", () =>
+      NodeFSP.readFile(markerPath, "utf8").catch(() => null),
+    );
+    if (marker !== null) {
+      // A thread's worktree fills like any other from here on.
+      if (!input.ready)
+        yield* io("clear the ready marker", () => NodeFSP.rm(markerPath, { force: true }));
+      if (marker === key) return outcome("applied", "kept from the ready worktree");
+      // Made for an earlier HEAD: none of those outputs may outlive their sources.
+      const stale = yield* listOutputs(input.worktreePath, input.script.prewarm);
+      yield* io("remove stale outputs", () =>
+        Promise.all(
+          stale.map((file) => NodeFSP.rm(path.join(input.worktreePath, file), { force: true })),
+        ),
+      );
+      if (input.ready)
+        yield* io("clear the ready marker", () => NodeFSP.rm(markerPath, { force: true }));
+    }
     for (let attempt = 0; attempt < 2; attempt++) {
       const snapshot = yield* snapshotFor({ ...input, ...described, key });
       if (snapshot === null) {
@@ -749,6 +781,8 @@ export const make = Effect.gen(function* () {
       }
       const filled = yield* fill(snapshot, input.worktreePath);
       if (filled !== null) {
+        if (input.ready)
+          yield* io("write the ready marker", () => NodeFSP.writeFile(markerPath, key));
         return outcome(
           "applied",
           `${describeFill(filled)}${filled.commit === described.commit ? "" : ` (made at ${filled.commit.slice(0, 10)})`}`,
@@ -790,6 +824,7 @@ export const make = Effect.gen(function* () {
         script,
         worktreePath: input.worktreePath,
         allowCommand: input.allowCommand,
+        ready: input.ready === true,
         onLine: input.onLine,
       });
     });

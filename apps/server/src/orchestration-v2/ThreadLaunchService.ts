@@ -62,6 +62,7 @@ import type * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { parseGitCloneProgressLine } from "../project/gitCloneProgress.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
+import * as ReadyWorktrees from "../project/ReadyWorktrees.ts";
 import * as WorktreePrewarm from "../project/WorktreePrewarm.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -354,6 +355,7 @@ const make = Effect.gen(function* () {
   const checkpointStore = yield* CheckpointStore.CheckpointStore;
   const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   const worktreePrewarm = yield* Effect.serviceOption(WorktreePrewarm.WorktreePrewarm);
+  const readyWorktrees = yield* Effect.serviceOption(ReadyWorktrees.ReadyWorktrees);
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const textGeneration = yield* TextGeneration.TextGeneration;
@@ -975,7 +977,16 @@ const make = Effect.gen(function* () {
                     baseRefName,
                     path: null,
                   },
-                  { progress },
+                  {
+                    progress,
+                    ...(yield* ReadyWorktrees.forLaunch({
+                      service: readyWorktrees,
+                      project,
+                      onTaken: setupTracker.stage(threadId, "checkout", {
+                        detail: "from a ready worktree",
+                      }),
+                    })),
+                  },
                 )
                 .pipe(
                   Effect.catchIf(

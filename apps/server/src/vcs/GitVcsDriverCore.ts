@@ -10173,7 +10173,18 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
                   ).pipe(Effect.ignore),
                 ),
               );
-        yield* (
+        const readyWorktree = sparsePatterns === null ? options?.readyWorktree : undefined;
+        const readyOrCheckout = <A, E, R>(checkout: Effect.Effect<A, E, R>) =>
+          readyWorktree === undefined
+            ? checkout
+            : readyWorktree({
+                cwd: input.cwd,
+                worktreePath,
+                checkoutRef,
+                checkoutWorkers,
+                lockReason,
+              }).pipe(Effect.flatMap((taken) => (taken ? Effect.void : checkout)));
+        yield* readyOrCheckout(
           fastCheckout
             ? checkoutCache
                 .create({
@@ -10184,7 +10195,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
                   lockReason,
                 })
                 .pipe(Effect.flatMap((cloned) => (cloned ? Effect.void : stockCheckout)))
-            : stockCheckout
+            : stockCheckout,
         ).pipe(
           Effect.andThen(sparseCheckout),
           Effect.andThen(

@@ -1,9 +1,10 @@
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_UNIFIED_SETTINGS, MAX_READY_WORKTREES } from "@t3tools/contracts/settings";
 import { useGT } from "gt-react";
 
 import { AdvancedSettings } from "./AdvancedSettings";
 import { BranchNamingSettings } from "./BranchNamingSettings";
 import { WorktreeSubmodulesRow } from "./ProjectDefaultsSettings";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
@@ -14,7 +15,11 @@ import {
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { WorktreeCleanupSection, WorktreesDirectoryRow } from "./StorageSettings";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  useScopedSettings,
+  useScopedSettingsMixed,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 
 function StartFromRemoteRow() {
   const gt = useGT();
@@ -49,6 +54,56 @@ function StartFromRemoteRow() {
           }
           aria-label={gt`Start new worktrees from remote by default`}
         />
+      }
+    />
+  );
+}
+
+const READY_WORKTREE_COUNTS = Array.from({ length: MAX_READY_WORKTREES + 1 }, (_, count) =>
+  String(count),
+);
+
+/** Per project only: each one is a full checkout kept on disk. */
+function ReadyWorktreesRow() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const { scope } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const mixed = useScopedSettingsMixed(["readyWorktrees"]);
+  if (scope.kind !== "project" && scope.kind !== "checkout") return null;
+  const label = (count: string) => (count === "0" ? gt`Off` : count);
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["readyWorktrees"]}
+      mixed={mixed}
+      {...searchableSetting("ready-worktrees")}
+      description={gt`Keeps worktrees checked out at the base branch’s latest commit, with prewarmed outputs filled in, so a new thread starts in one without waiting for the checkout. Each one is a full copy of the project on disk.`}
+      control={
+        <Select
+          value={mixed ? null : String(settings.readyWorktrees)}
+          onValueChange={(value) => {
+            if (value !== null) updateSettings({ readyWorktrees: Number(value) });
+          }}
+        >
+          <SelectTrigger size="sm" aria-label={gt`Ready worktrees`}>
+            <SelectValue>
+              {(value: string | null) =>
+                value === null
+                  ? gt({ context: "values differ across targets" })`Mixed`
+                  : label(value)
+              }
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup align="end" alignItemWithTrigger={false}>
+            {READY_WORKTREE_COUNTS.map((count) => (
+              <SelectItem key={count} value={count}>
+                {label(count)}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
       }
     />
   );
@@ -103,6 +158,7 @@ export function WorktreesSettingsPanel() {
       >
         {!isProjectScope && <WorktreesDirectoryRow />}
         <StartFromRemoteRow />
+        <ReadyWorktreesRow />
         <FastWorktreeCheckoutRow />
         <AdvancedSettings targetIds={[searchableSetting("worktree-submodules").id]}>
           <WorktreeSubmodulesRow />

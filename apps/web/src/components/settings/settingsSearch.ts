@@ -1094,6 +1094,16 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "ready-worktrees",
+    title: msg("Ready worktrees"),
+    to: "/settings/worktrees",
+    scope: "project",
+    searchTerms: [
+      msg({ context: "settings section about creating worktrees" })`Creation`,
+      msg("pool prewarm warm checkout ahead new thread fast start"),
+    ],
+  },
+  {
     id: "add-project-starts-in",
     title: msg("Add project starts in"),
     to: "/settings/threads",

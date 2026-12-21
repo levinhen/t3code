@@ -179,6 +179,14 @@ export interface CreateWorktreeProgress {
   }) => Effect.Effect<void, never>;
 }
 
+export interface ReadyWorktreeCheckout {
+  readonly cwd: string;
+  readonly worktreePath: string;
+  readonly checkoutRef: string;
+  readonly checkoutWorkers: string;
+  readonly lockReason: string | undefined;
+}
+
 export interface CreateWorktreeOptions {
   readonly progress?: CreateWorktreeProgress;
   /** Null or omitted defers to the checkout's t3.json. */
@@ -186,6 +194,11 @@ export interface CreateWorktreeOptions {
   readonly worktreesDirectory?: string;
   /** Clone the checkout from the macOS worktree checkout cache. */
   readonly fastCheckout?: boolean;
+  /**
+   * Puts a worktree kept ready ahead of time at `worktreePath` with `checkoutRef` checked out,
+   * or returns false to leave the checkout to Git.
+   */
+  readonly readyWorktree?: (input: ReadyWorktreeCheckout) => Effect.Effect<boolean>;
   /**
    * The caller writes the index right away, so finish the index refresh before returning instead
    * of swapping it in later under index.lock.
