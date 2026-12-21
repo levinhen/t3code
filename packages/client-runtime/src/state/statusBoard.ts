@@ -289,3 +289,46 @@ export function buildStatusBoard(input: {
   }
   return columns;
 }
+
+/** Threads that need you or just finished: the count the Status button and the app badge show. */
+export function statusNeedsYouCount(board: StatusBoard): number {
+  return [...board.attention, ...board.done].reduce(
+    (total, card) => total + statusCardCount(card),
+    0,
+  );
+}
+
+const NEXT_NEEDS_YOU_COLUMNS = ["attention", "done", "continue"] as const;
+
+/** Keys of the threads "next needs you" visits: by column in this order, newest first in each. */
+export function nextNeedsYouOrder(board: StatusBoard): ReadonlyArray<string> {
+  return NEXT_NEEDS_YOU_COLUMNS.flatMap((column) =>
+    board[column]
+      .flatMap((card) => (card.kind === "thread" ? [card.thread] : card.threads))
+      .sort((left, right) => activityMs(right) - activityMs(left))
+      .map(keyOf),
+  );
+}
+
+/**
+ * The thread after `currentKey` in `nextNeedsYouOrder`, wrapping to the top; null when no other
+ * thread waits. Opening a finished thread marks it read and drops it from the order, so a current
+ * thread missing from it resumes after its place in `previousOrder`, the order of the jump that
+ * opened it, instead of going back to a thread the user already passed.
+ */
+export function nextNeedsYou(
+  board: StatusBoard,
+  currentKey: string | null,
+  previousOrder: ReadonlyArray<string> = [],
+): string | null {
+  const order = nextNeedsYouOrder(board);
+  const others = order.filter((key) => key !== currentKey);
+  const first = others[0];
+  if (first === undefined || currentKey === null) return first ?? null;
+  const at = order.indexOf(currentKey);
+  if (at !== -1) return order[at + 1] ?? first;
+  const previousAt = previousOrder.indexOf(currentKey);
+  if (previousAt === -1) return first;
+  const later = new Set(previousOrder.slice(previousAt + 1));
+  return others.find((key) => later.has(key)) ?? first;
+}

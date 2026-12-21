@@ -156,6 +156,14 @@ restored group starts with an empty one, so keep anything that must last in your
 
 Customize presets in **Settings → Threads → Snooze options** (durations like `3 hours` or times like `9:00 PM tomorrow`), or pick **Snooze → Custom…** for an exact date/time or duration. **Snooze → Indefinitely** keeps a thread snoozed until you wake it (it still wakes early on approvals, questions, errors, or new messages). Choose **Wake thread** to bring a thread back early.
 
+## See what needs you
+
+**Status** at the bottom of the sidebar (a tab on mobile) shows your open threads by what they are doing: **Needs you**, **In progress**, **Just finished**, **To continue** (the agent suggested a next step), and **Ready to settle**, plus **To start** for work you saved for later. On web and desktop, the button shows how many threads need you or just finished.
+
+Press `Mod+Shift+U`, or choose **Go to the next thread that needs you** in the command palette, to open the next of those threads: threads that need you first, then unread results, then suggested next steps, newest first in each. Pressing it again moves on through the rest, then starts over.
+
+The app icon shows the same count, even with notifications off (in a browser, the tab icon shows it). The desktop app hides it while a window has focus. To show unread notifications there instead, turn off **Settings → General → App icon badge**.
+
 ## Link a pull request
 
 The server automatically links open PRs matching an unsettled thread's branch. On web/desktop, right-click any PR link in a thread and choose **Link to thread** or **Unlink from thread** to override it.

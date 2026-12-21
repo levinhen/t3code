@@ -897,6 +897,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("notification toast popup completion input approval failure")],
   },
   {
+    id: "status-badge",
+    title: msg("App icon badge"),
+    to: "/settings/general",
+    searchTerms: [msg("badge dock taskbar favicon count status needs you finished unread")],
+  },
+  {
     id: "language",
     title: msg("Language"),
     to: "/settings/general",

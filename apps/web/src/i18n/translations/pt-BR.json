@@ -12313,6 +12313,7 @@
   "c239ef746faef305": "Usar o T3 Code em outro app (MCP)",
   "c4a57796810f295b": "Abrir workflows",
   "89c5937d397f44de": "Open status",
+  "eea488954a5ff64e": "Go to the next thread that needs you",
   "d22b5cbb5ddb5949": "Add to To start",
   "cb786d50180baabf": "Abrir uso",
   "43bf8f748f083289": "Focar a próxima área do workspace",
@@ -16544,6 +16545,7 @@
       }
     ]
   ],
+  "1ff1dbbca28b1ac7": "Nothing else needs you right now",
   "81f473568aa60ee9": [
     "Microfone ",
     [
@@ -30672,6 +30674,7 @@
   "7e162f5e585f704e": "Thread: parar",
   "fc6b079f314157b8": "Thread: anterior",
   "1c49865d3474a6fc": "Thread: próxima",
+  "7c51f24eaefff8cf": "Thread: Next Needing You",
   "b81f5fc9003057ee": "Thread: turno anterior",
   "173fd40dfa216f55": "Thread: próximo turno",
   "30d79ff11cedf981": "Thread: alternar entre lida e não lida",
@@ -33318,6 +33321,7 @@
   "4289aa2fe13992f5": "Idioma",
   "3ac964c639e5b2de": "Formato de horário",
   "6a994710fa6038b8": "Notificações no app",
+  "21d95fc416abd396": "App icon badge",
   "34e6a30e96e3a25c": "Agrupamento de projetos",
   "c1ad7ceaf68ebad5": "Ordem dos projetos",
   "557a6e22489fb58d": "Seção Trabalhando",
@@ -34624,6 +34628,7 @@
     " ",
     "/ 30 s"
   ],
+  "5faafdc10dbd22ed": "Show how many threads need you or just finished on the app icon, even with notifications off. Replaces the unread notification count.",
   "cabd8a3de13ec801": "Quaisquer arquivos locais",
   "4d6851557ad60082": "Alterações sem commit",
   "768b9a26068535b1": "Arquivos rastreados editados",
@@ -36504,6 +36509,7 @@
   "f1c5283ef348ebb4": "thread tempo limite atividade barra lateral",
   "06fc34ffaa476b64": "notificação som alerta conclusão resposta aprovação desktop",
   "e53926e46882fb86": "notificação aviso pop-up conclusão resposta aprovação falha",
+  "f426cc6cff63e782": "badge dock taskbar favicon count status needs you finished unread",
   "5ac8ffe5a0115823": "idioma localidade tradução inglês english deutsch alemão español espanhol français francês português portuguese brasil brasileiro chinês 中文 japonês 日本語 coreano 한국어 russo русский sueco swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "horário relógio localidade sistema navegador so 12 horas 24 horas",
   "91e5a5c66217e7d0": "saída token parágrafo em buffer aguardar turno legado",
@@ -37053,6 +37059,13 @@
   "3cef7762c22f5fb1": "Dispensar até o status do provedor mudar",
   "7850945996b703ff": "Sub-thread",
   "94114843aa9864c6": "Nest under this thread",
+  "cf16429ae3b0cea4": [
+    "Status · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
   "b0e1ed77fe1f9ef3": [
     [
       "count",

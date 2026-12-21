@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  buildStatusBoard,
   statusCardCount,
   type StatusColumn,
   type StatusSubGroupCard,
@@ -54,16 +53,11 @@ import { useThreadActions } from "../../hooks/useThreadActions";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
-import { useBacklogItems, useNextStepOffers } from "../../state/backlog";
-import {
-  useDelegatedUnderParent,
-  useHiddenThreadKeys,
-  useIdleSubagents,
-  useProjects,
-  useQuietThreadShells,
-} from "../../state/entities";
+import { useBacklogItems } from "../../state/backlog";
+import { useProjects, useQuietThreadShells } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentScopeDenied } from "../../state/session";
+import { useStatusBoard } from "../../state/statusBoard";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -149,16 +143,13 @@ export function StatusPage(props: {
   const m = useMessages();
   const router = useRouter();
   const threads = useQuietThreadShells();
-  const nextSteps = useNextStepOffers();
+  const board = useStatusBoard();
   const backlogItems = useBacklogItems();
   const backlog = useBacklogActions();
   const recordNextStep = useAtomCommand(orchestrationEnvironment.v2.recordNextStepActivity, {
     reportFailure: false,
     reportDefect: false,
   });
-  const delegatedUnderParent = useDelegatedUnderParent();
-  const idleSubagents = useIdleSubagents();
-  const hiddenThreadKeys = useHiddenThreadKeys();
   const projects = useProjects();
   const providerEntries = useAtomValue(sidebarProviderEntriesAtom);
   const nowMinute = useNowMinute();
@@ -248,14 +239,6 @@ export function StatusPage(props: {
 
   const handlers: CardHandlers = { onOpen, onMenu, onSettle, onStop, onContinue, onPutOff };
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
-  const board = buildStatusBoard({
-    threads,
-    delegatedUnderParent,
-    idleSubagents,
-    hiddenThreadKeys,
-    nextSteps,
-    now: `${nowMinute}:00.000Z`,
-  });
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );

@@ -12337,6 +12337,7 @@
   "c239ef746faef305": "Usar T3 Code en otra app (MCP)",
   "c4a57796810f295b": "Abrir flujos de trabajo",
   "89c5937d397f44de": "Open status",
+  "eea488954a5ff64e": "Go to the next thread that needs you",
   "d22b5cbb5ddb5949": "Add to To start",
   "cb786d50180baabf": "Abrir uso",
   "43bf8f748f083289": "Enfocar la siguiente área de trabajo",
@@ -16568,6 +16569,7 @@
       }
     ]
   ],
+  "1ff1dbbca28b1ac7": "Nothing else needs you right now",
   "81f473568aa60ee9": [
     "Micrófono ",
     [
@@ -30727,6 +30729,7 @@
   "7e162f5e585f704e": "Hilo: detener",
   "fc6b079f314157b8": "Hilo: anterior",
   "1c49865d3474a6fc": "Hilo: siguiente",
+  "7c51f24eaefff8cf": "Thread: Next Needing You",
   "b81f5fc9003057ee": "Hilo: turno anterior",
   "173fd40dfa216f55": "Hilo: turno siguiente",
   "30d79ff11cedf981": "Hilo: Alternar entre leído y no leído",
@@ -33372,6 +33375,7 @@
   "4289aa2fe13992f5": "Idioma",
   "3ac964c639e5b2de": "Formato de hora",
   "6a994710fa6038b8": "Notificaciones en la app",
+  "21d95fc416abd396": "App icon badge",
   "34e6a30e96e3a25c": "Agrupación de proyectos",
   "c1ad7ceaf68ebad5": "Orden de proyectos",
   "557a6e22489fb58d": "Sección En curso",
@@ -34676,6 +34680,7 @@
     " ",
     "/ 30 s"
   ],
+  "5faafdc10dbd22ed": "Show how many threads need you or just finished on the app icon, even with notifications off. Replaces the unread notification count.",
   "cabd8a3de13ec801": "Cualquier archivo local",
   "4d6851557ad60082": "Cambios sin commit",
   "768b9a26068535b1": "Archivos con seguimiento editados",
@@ -36558,6 +36563,7 @@
   "f1c5283ef348ebb4": "hilo tiempo de espera actividad barra lateral",
   "06fc34ffaa476b64": "notificación sonido alerta finalización respuesta aprobación escritorio",
   "e53926e46882fb86": "notificación aviso emergente finalización respuesta aprobación error",
+  "f426cc6cff63e782": "badge dock taskbar favicon count status needs you finished unread",
   "5ac8ffe5a0115823": "locale traducción english inglés deutsch alemán español spanish français francés português portugués brasil brasileño chino 中文 japonés 日本語 coreano 한국어 ruso русский sueco swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "marca de tiempo reloj configuración regional sistema navegador so 12 horas 24 horas",
   "91e5a5c66217e7d0": "salida token párrafo en búfer esperar turno heredado",
@@ -37106,6 +37112,13 @@
   "3cef7762c22f5fb1": "Descartar hasta que cambie el estado del proveedor",
   "7850945996b703ff": "Sub-thread",
   "94114843aa9864c6": "Nest under this thread",
+  "cf16429ae3b0cea4": [
+    "Status · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
   "b0e1ed77fe1f9ef3": [
     [
       "count",

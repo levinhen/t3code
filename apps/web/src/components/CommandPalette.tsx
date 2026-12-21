@@ -65,6 +65,7 @@ import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
+  BellDotIcon,
   BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
@@ -120,6 +121,7 @@ import { useActiveCopyReferenceTarget } from "../hooks/useActiveCopyReferenceTar
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { copyActiveReference, resolveActiveReferenceCopyTarget } from "../lib/copyThreadReference";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
+import { goToNextNeedsYou } from "../shortcuts/nextNeedsYouCommand";
 import {
   queueWorkspaceFocusFromPalette,
   restoreWorkspaceFocusFromPalette,
@@ -2134,6 +2136,18 @@ function OpenCommandPaletteDialog(props: {
     icon: <SquareKanbanIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/status" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:next-needs-you",
+    searchTerms: ["next", "needs you", "waiting", "finished", "unread", "attention", "status"],
+    title: gt`Go to the next thread that needs you`,
+    icon: <BellDotIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "thread.nextNeedsYou",
+    run: async () => {
+      goToNextNeedsYou(router, messages);
     },
   });
 

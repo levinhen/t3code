@@ -10430,6 +10430,7 @@
   "c239ef746faef305": "다른 앱에서 T3 Code 사용(MCP)",
   "c4a57796810f295b": "워크플로 열기",
   "89c5937d397f44de": "Open status",
+  "eea488954a5ff64e": "Go to the next thread that needs you",
   "d22b5cbb5ddb5949": "Add to To start",
   "cb786d50180baabf": "사용량 열기",
   "43bf8f748f083289": "다음 작업 영역으로 포커스 이동",
@@ -14294,6 +14295,7 @@
       }
     ]
   ],
+  "1ff1dbbca28b1ac7": "Nothing else needs you right now",
   "81f473568aa60ee9": [
     "마이크 ",
     [
@@ -27550,6 +27552,7 @@
   "7e162f5e585f704e": "스레드: 중지",
   "fc6b079f314157b8": "스레드: 이전",
   "1c49865d3474a6fc": "스레드: 다음",
+  "7c51f24eaefff8cf": "Thread: Next Needing You",
   "b81f5fc9003057ee": "스레드: 이전 턴",
   "173fd40dfa216f55": "스레드: 다음 턴",
   "30d79ff11cedf981": "스레드: 읽음/읽지 않음 전환",
@@ -30064,6 +30067,7 @@
   "4289aa2fe13992f5": "언어",
   "3ac964c639e5b2de": "시간 형식",
   "6a994710fa6038b8": "앱 내 알림",
+  "21d95fc416abd396": "App icon badge",
   "34e6a30e96e3a25c": "프로젝트 그룹화",
   "c1ad7ceaf68ebad5": "프로젝트 순서",
   "557a6e22489fb58d": "작업 중 섹션",
@@ -31362,6 +31366,7 @@
     " ",
     "/ 30초"
   ],
+  "5faafdc10dbd22ed": "Show how many threads need you or just finished on the app icon, even with notifications off. Replaces the unread notification count.",
   "cabd8a3de13ec801": "모든 로컬 파일",
   "4d6851557ad60082": "커밋되지 않은 변경 사항",
   "768b9a26068535b1": "편집된 추적 파일",
@@ -33156,6 +33161,7 @@
   "f1c5283ef348ebb4": "스레드 시간 제한 활동 사이드바",
   "06fc34ffaa476b64": "알림 소리 경고 완료 입력 승인 데스크톱",
   "e53926e46882fb86": "알림 토스트 팝업 완료 입력 승인 실패",
+  "f426cc6cff63e782": "badge dock taskbar favicon count status needs you finished unread",
   "5ac8ffe5a0115823": "로캘 번역 언어 english 영어 deutsch 독일어 español 스페인어 français 프랑스어 português 포르투갈어 brasil 브라질 중국어 中文 일본어 日本語 한국어 korean русский 스웨덴어 swedish svenska 러시아어 sprache idioma langue 语言 言語 язык",
   "c07429ef849c64c3": "타임스탬프 시계 로캘 시스템 브라우저 OS 12시간 24시간",
   "91e5a5c66217e7d0": "출력 토큰 문단 버퍼링 대기 턴 레거시",
@@ -33674,6 +33680,13 @@
   "3cef7762c22f5fb1": "제공자 상태가 바뀔 때까지 닫기",
   "7850945996b703ff": "Sub-thread",
   "94114843aa9864c6": "Nest under this thread",
+  "cf16429ae3b0cea4": [
+    "Status · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
   "b0e1ed77fe1f9ef3": [
     [
       "count",

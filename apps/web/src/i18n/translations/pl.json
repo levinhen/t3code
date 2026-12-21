@@ -16286,6 +16286,7 @@
   "c239ef746faef305": "Użyj T3 Code w innej aplikacji (MCP)",
   "c4a57796810f295b": "Otwórz przepływy pracy",
   "89c5937d397f44de": "Open status",
+  "eea488954a5ff64e": "Go to the next thread that needs you",
   "d22b5cbb5ddb5949": "Add to To start",
   "cb786d50180baabf": "Otwórz użycie",
   "43bf8f748f083289": "Przejdź do następnego obszaru workspace",
@@ -21091,6 +21092,7 @@
       }
     ]
   ],
+  "1ff1dbbca28b1ac7": "Nothing else needs you right now",
   "81f473568aa60ee9": [
     "Mikrofon ",
     [
@@ -36885,6 +36887,7 @@
   "7e162f5e585f704e": "Wątek: Zatrzymaj",
   "fc6b079f314157b8": "Wątek: Poprzedni",
   "1c49865d3474a6fc": "Wątek: Następny",
+  "7c51f24eaefff8cf": "Thread: Next Needing You",
   "b81f5fc9003057ee": "Wątek: Poprzednia tura",
   "173fd40dfa216f55": "Wątek: Następna tura",
   "30d79ff11cedf981": "Wątek: Przełącz stan przeczytania",
@@ -39737,6 +39740,7 @@
   "4289aa2fe13992f5": "Język",
   "3ac964c639e5b2de": "Format czasu",
   "6a994710fa6038b8": "Powiadomienia w aplikacji",
+  "21d95fc416abd396": "App icon badge",
   "34e6a30e96e3a25c": "Grupowanie projektów",
   "c1ad7ceaf68ebad5": "Kolejność projektów",
   "557a6e22489fb58d": "Sekcja robocza",
@@ -41051,6 +41055,7 @@
     " ",
     "/ 30 s"
   ],
+  "5faafdc10dbd22ed": "Show how many threads need you or just finished on the app icon, even with notifications off. Replaces the unread notification count.",
   "cabd8a3de13ec801": "Dowolne lokalne pliki",
   "4d6851557ad60082": "Niezacommitowane zmiany",
   "768b9a26068535b1": "Edytowane pliki śledzone",
@@ -43125,6 +43130,7 @@
   "f1c5283ef348ebb4": "wątek limit czasu aktywność panel boczny",
   "06fc34ffaa476b64": "powiadomienie dźwięk alert zakończenie wejście zatwierdzenie pulpit",
   "e53926e46882fb86": "powiadomienie toast wyskakujące zakończenie wejście zatwierdzenie niepowodzenie",
+  "f426cc6cff63e782": "badge dock taskbar favicon count status needs you finished unread",
   "5ac8ffe5a0115823": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "znacznik czasu zegar ustawienia regionalne system przeglądarka system operacyjny 12 godzinny 24 godzinny",
   "91e5a5c66217e7d0": "wyjście token akapit buforowany czekaj tura starszy tryb",
@@ -43827,6 +43833,13 @@
   "3cef7762c22f5fb1": "Ukryj do zmiany stanu dostawcy",
   "7850945996b703ff": "Sub-thread",
   "94114843aa9864c6": "Nest under this thread",
+  "cf16429ae3b0cea4": [
+    "Status · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
   "b0e1ed77fe1f9ef3": [
     [
       "count",

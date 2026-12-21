@@ -13,8 +13,11 @@ import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
   buildStatusBoard,
+  nextNeedsYou,
+  nextNeedsYouOrder,
   nextStepOffersByThread,
   resolveStatusColumn,
+  statusNeedsYouCount,
   type StatusBoard,
 } from "./statusBoard.ts";
 import type { IdleSubagentChildren } from "./threadShell.ts";
@@ -314,5 +317,85 @@ describe("buildStatusBoard", () => {
     // An unread result keeps its column and still shows the step.
     const [unread] = result.done;
     expect(unread?.kind === "thread" ? unread.nextStep?.prompt : null).toBe("continue unread");
+  });
+});
+
+describe("nextNeedsYou", () => {
+  const at = (minute: number) => `2026-03-09T11:${String(minute).padStart(2, "0")}:00.000Z`;
+  const read = "2026-03-09T11:59:00.000Z";
+  // Finished at `minute`; unread unless the user visited after it.
+  const finished = (minute: number, visitedAt = "2026-03-09T10:00:00.000Z") => ({
+    latestRun: run("completed", at(minute)),
+    lastVisitedAt: visitedAt,
+  });
+  const offerFor = (id: string, minute: number): NextStepOffer => ({
+    threadId: ThreadId.make(id),
+    runId: run("completed", at(minute)).runId,
+    prompt: `continue ${id}`,
+    stepCount: 1,
+  });
+  const nextSteps = nextStepOffersByThread([
+    { environmentId: env, offers: [offerFor("continue", 30)] },
+  ]);
+  const threads = [
+    thread("asking-old", { hasPendingUserInput: true, ...finished(5, read) }),
+    thread("asking-new", { hasPendingApprovals: true, ...finished(20, read) }),
+    thread("done-old", finished(10)),
+    thread("done-new", finished(40)),
+    thread("continue", finished(30, read)),
+    thread("working", { runtime: runtime("running") }),
+    thread("idle", finished(50, read)),
+    thread("parent", finished(1, read)),
+    sub("sub-a", "parent", { hasPendingUserInput: true, ...finished(15, read) }),
+    sub("sub-b", "parent", { hasPendingUserInput: true, ...finished(25, read) }),
+  ];
+  const ids = (keys: ReadonlyArray<string | null>) =>
+    keys.map((each) => (each === null ? null : each.slice(each.indexOf(":") + 1)));
+
+  it("goes through needs you, just finished, then to continue, newest first in each", () => {
+    const result = board(threads, { nextSteps });
+    expect(ids(nextNeedsYouOrder(result))).toEqual([
+      "sub-b",
+      "asking-new",
+      "sub-a",
+      "asking-old",
+      "done-new",
+      "done-old",
+      "continue",
+    ]);
+    // Grouped subs count one each; to continue and in progress are not counted.
+    expect(statusNeedsYouCount(result)).toBe(6);
+  });
+
+  it("opens the thread after the current one and wraps, never the current one", () => {
+    const result = board(threads, { nextSteps });
+    expect(ids([nextNeedsYou(result, null)])).toEqual(["sub-b"]);
+    expect(ids([nextNeedsYou(result, key("idle"))])).toEqual(["sub-b"]);
+    expect(ids([nextNeedsYou(result, key("asking-new"))])).toEqual(["sub-a"]);
+    expect(ids([nextNeedsYou(result, key("continue"))])).toEqual(["sub-b"]);
+
+    const alone = board([thread("asking", { hasPendingUserInput: true }), thread("idle")]);
+    expect(nextNeedsYou(alone, key("asking"))).toBeNull();
+    expect(nextNeedsYou(board([thread("idle")]), null)).toBeNull();
+  });
+
+  it("resumes after a finished thread that opening it marked read", () => {
+    const before = board(threads, { nextSteps });
+    const previousOrder = nextNeedsYouOrder(before);
+    // Opening done-new reads it, so it leaves the board.
+    const after = board(
+      threads.map((each) => (each.id === "done-new" ? { ...each, lastVisitedAt: read } : each)),
+      { nextSteps },
+    );
+    expect(ids([nextNeedsYou(after, key("done-new"), previousOrder)])).toEqual(["done-old"]);
+    // Without the order it came from, the walk starts over.
+    expect(ids([nextNeedsYou(after, key("done-new"))])).toEqual(["sub-b"]);
+    // Nothing left after it: back to the top.
+    const lastRead = board(
+      threads.map((each) =>
+        each.id === "continue" ? { ...each, latestRun: run("completed", at(31)) } : each,
+      ),
+    );
+    expect(ids([nextNeedsYou(lastRead, key("continue"), previousOrder)])).toEqual(["sub-b"]);
   });
 });

@@ -12316,6 +12316,7 @@
   "c239ef746faef305": "Använd T3 Code i en annan app (MCP)",
   "c4a57796810f295b": "Öppna arbetsflöden",
   "89c5937d397f44de": "Open status",
+  "eea488954a5ff64e": "Go to the next thread that needs you",
   "d22b5cbb5ddb5949": "Add to To start",
   "cb786d50180baabf": "Öppna användning",
   "43bf8f748f083289": "Fokusera nästa område i arbetsytan",
@@ -16530,6 +16531,7 @@
       }
     ]
   ],
+  "1ff1dbbca28b1ac7": "Nothing else needs you right now",
   "81f473568aa60ee9": [
     "Mikrofon ",
     [
@@ -30669,6 +30671,7 @@
   "7e162f5e585f704e": "Tråd: stoppa",
   "fc6b079f314157b8": "Tråd: föregående",
   "1c49865d3474a6fc": "Tråd: nästa",
+  "7c51f24eaefff8cf": "Thread: Next Needing You",
   "b81f5fc9003057ee": "Tråd: föregående omgång",
   "173fd40dfa216f55": "Tråd: nästa omgång",
   "30d79ff11cedf981": "Tråd: Växla mellan läst och oläst",
@@ -33309,6 +33312,7 @@
   "4289aa2fe13992f5": "Språk",
   "3ac964c639e5b2de": "Tidsformat",
   "6a994710fa6038b8": "Aviseringar i appen",
+  "21d95fc416abd396": "App icon badge",
   "34e6a30e96e3a25c": "Projektgruppering",
   "c1ad7ceaf68ebad5": "Projektordning",
   "557a6e22489fb58d": "Avsnittet Arbetar",
@@ -34617,6 +34621,7 @@
     " ",
     "/ 30 s"
   ],
+  "5faafdc10dbd22ed": "Show how many threads need you or just finished on the app icon, even with notifications off. Replaces the unread notification count.",
   "cabd8a3de13ec801": "Alla lokala filer",
   "4d6851557ad60082": "Ej committade ändringar",
   "768b9a26068535b1": "Redigerade spårade filer",
@@ -36501,6 +36506,7 @@
   "f1c5283ef348ebb4": "tråd tidsgräns aktivitet sidofält",
   "06fc34ffaa476b64": "avisering ljud varning slutförd indata godkännande skrivbord",
   "e53926e46882fb86": "avisering toast popup slutförd indata godkännande fel",
+  "f426cc6cff63e782": "badge dock taskbar favicon count status needs you finished unread",
   "5ac8ffe5a0115823": "språk lokal översättning svenska swedish english engelska deutsch tyska español spanska français franska português portugisiska brasil brasiliansk kinesiska 中文 japanska 日本語 koreanska 한국어 ryska русский sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "tidsstämpel klocka språk system webbläsare os 12 timmar 24 timmar",
   "91e5a5c66217e7d0": "utdata token stycke buffrad vänta omgång äldre",
@@ -37049,6 +37055,13 @@
   "3cef7762c22f5fb1": "Stäng tills leverantörsstatusen ändras",
   "7850945996b703ff": "Sub-thread",
   "94114843aa9864c6": "Nest under this thread",
+  "cf16429ae3b0cea4": [
+    "Status · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
   "b0e1ed77fe1f9ef3": [
     [
       "count",

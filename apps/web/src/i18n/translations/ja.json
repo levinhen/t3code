@@ -10306,6 +10306,7 @@
   "c239ef746faef305": "他のアプリで T3 Code を使用 (MCP)",
   "c4a57796810f295b": "ワークフローを開く",
   "89c5937d397f44de": "Open status",
+  "eea488954a5ff64e": "Go to the next thread that needs you",
   "d22b5cbb5ddb5949": "Add to To start",
   "cb786d50180baabf": "使用量を開く",
   "43bf8f748f083289": "次のワークスペース領域にフォーカス",
@@ -14228,6 +14229,7 @@
       }
     ]
   ],
+  "1ff1dbbca28b1ac7": "Nothing else needs you right now",
   "81f473568aa60ee9": [
     "マイク ",
     [
@@ -27512,6 +27514,7 @@
   "7e162f5e585f704e": "スレッド: 停止",
   "fc6b079f314157b8": "スレッド: 前へ",
   "1c49865d3474a6fc": "スレッド: 次へ",
+  "7c51f24eaefff8cf": "Thread: Next Needing You",
   "b81f5fc9003057ee": "スレッド: 前のターン",
   "173fd40dfa216f55": "スレッド: 次のターン",
   "30d79ff11cedf981": "スレッド：既読と未読を切り替え",
@@ -30008,6 +30011,7 @@
   "4289aa2fe13992f5": "言語",
   "3ac964c639e5b2de": "時刻の形式",
   "6a994710fa6038b8": "アプリ内通知",
+  "21d95fc416abd396": "App icon badge",
   "34e6a30e96e3a25c": "プロジェクトのグループ化",
   "c1ad7ceaf68ebad5": "プロジェクトの並び順",
   "557a6e22489fb58d": "「作業中」セクション",
@@ -31307,6 +31311,7 @@
     " ",
     "/ 30 秒"
   ],
+  "5faafdc10dbd22ed": "Show how many threads need you or just finished on the app icon, even with notifications off. Replaces the unread notification count.",
   "cabd8a3de13ec801": "ローカルファイルがある場合",
   "4d6851557ad60082": "コミットされていない変更",
   "768b9a26068535b1": "編集された追跡対象ファイル",
@@ -33099,6 +33104,7 @@
   "f1c5283ef348ebb4": "スレッド タイムアウト アクティビティ サイドバー timeout",
   "06fc34ffaa476b64": "通知 サウンド アラート 完了 入力 承認 デスクトップ notification sound",
   "e53926e46882fb86": "通知 トースト ポップアップ 完了 入力 承認 失敗 notification toast",
+  "f426cc6cff63e782": "badge dock taskbar favicon count status needs you finished unread",
   "5ac8ffe5a0115823": "言語 ロケール 翻訳 english 英語 deutsch ドイツ語 español スペイン語 français フランス語 português ポルトガル語 brasil chinese 中文 中国語 japanese 日本語 korean 한국어 韓国語 russian русский スウェーデン語 swedish svenska ロシア語 sprache idioma langue 语言 言語 언어 язык language",
   "c07429ef849c64c3": "タイムスタンプ 時計 ロケール システム ブラウザー OS 12 時間制 24 時間制 timestamp clock",
   "91e5a5c66217e7d0": "出力 トークン 段落 バッファー 待機 ターン レガシー streaming",
@@ -33614,6 +33620,13 @@
   "3cef7762c22f5fb1": "プロバイダーのステータスが変わるまで非表示",
   "7850945996b703ff": "Sub-thread",
   "94114843aa9864c6": "Nest under this thread",
+  "cf16429ae3b0cea4": [
+    "Status · ",
+    [
+      "count"
+    ],
+    " waiting on you"
+  ],
   "b0e1ed77fe1f9ef3": [
     [
       "count",

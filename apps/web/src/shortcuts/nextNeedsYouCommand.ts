@@ -1,0 +1,50 @@
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { nextNeedsYou, nextNeedsYouOrder } from "@t3tools/client-runtime/state/status-board";
+import type { AnyRouter } from "@tanstack/react-router";
+import { msg, mSource, type M } from "gt-react";
+
+import { isCommandPaletteOpen } from "../commandPaletteBus";
+import { toastManager } from "../components/ui/toast";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { statusBoardAtom } from "../state/statusBoard";
+import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
+import { registerCommands } from "./dispatcher";
+
+// The order the last jump went by, so the walk goes on past a thread that opening it marked read.
+let previousOrder: ReadonlyArray<string> = [];
+
+/** Opens the next thread that needs the user (see `nextNeedsYou`), or says that none does. */
+export function goToNextNeedsYou(router: AnyRouter, m: M = mSource): void {
+  const board = appAtomRegistry.get(statusBoardAtom);
+  const target = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
+  const currentKey = target?.kind === "server" ? scopedThreadKey(target.threadRef) : null;
+  const next = nextNeedsYou(board, currentKey, previousOrder);
+  const threadRef = next === null ? null : parseScopedThreadKey(next);
+  if (threadRef === null) {
+    toastManager.add({
+      id: "next-needs-you",
+      type: "info",
+      title: m(msg("Nothing else needs you right now")),
+      timeout: 2000,
+    });
+    return;
+  }
+  previousOrder = nextNeedsYouOrder(board);
+  void router.navigate({
+    to: "/$environmentId/$threadId",
+    params: buildThreadRouteParams(threadRef),
+  });
+}
+
+export function installNextNeedsYouCommand(router: AnyRouter, m: M = mSource): () => void {
+  return registerCommands(
+    {
+      "thread.nextNeedsYou": (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) goToNextNeedsYou(router, m);
+      },
+    },
+    { when: () => !isCommandPaletteOpen() },
+  );
+}
