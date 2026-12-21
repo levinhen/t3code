@@ -106,13 +106,18 @@ the agent, the continuation starts cold as before.
   snapshot and marks it started so echoed frames and `command_lifecycle` settle cleanly. Turns with
   a queued steer, an in-flight control request, or in-process SDK MCP servers take the cold path.
 - An agent with no prompt open is held too when its thread is continued, if the work it awaits
-  reports back by itself: a Claude CLI whose background roster holds only shells, and Antigravity
-  (`handOffIdle`), whose awaited commands hold its turn open. The shim answers the continuation
-  itself, so the agent never sees it; Claude's also replays the CLI's last roster. Startup recovery
-  has already cleared what the next adapter needs, so the continuation carries it: Claude's awaited
-  task ids (`awaitedBackgroundTaskIds`), and the source run's cancelled command rows marked
-  `completionWake` (`awaitedCommands`), which `AcpAdapterV2` takes over so the joined turn stays
-  Working until they end. A Claude background subagent and Grok's background tasks keep the cold
-  path: they need adapter state the next server cannot rebuild.
+  reports back by itself: a Claude CLI whose background roster holds only shells and subagents, and
+  Antigravity (`handOffIdle`), whose awaited commands hold its turn open. The shim answers the
+  continuation itself, so the agent never sees it; Claude's also replays the CLI's last roster and
+  the start of each subagent still running, so the next adapter puts the subagent's later output in
+  the child thread it already has. Startup recovery has already cleared what the next adapter
+  needs, so the continuation carries it: Claude's awaited task ids (`awaitedBackgroundTaskIds`),
+  and the source run's cancelled command rows marked `completionWake` (`awaitedCommands`), which
+  `AcpAdapterV2` takes over so the joined turn stays Working until they end. Grok's background
+  tasks keep the cold path: they need adapter state the next server cannot rebuild.
+- [HotSwapMatrix.test.ts](../../apps/server/src/providerKeeper/HotSwapMatrix.test.ts) records
+  which agent states each provider joins or restarts cold, running the real adapter on its mock
+  agent through a real keeper. A new held state or keeper protocol needs its row there. Providers
+  that do not spawn through the keeper (Cursor, Grok, Muse Code, OpenCode, Pi) always restart cold.
 - Linux keeps agents in their cgroup lease and Windows has no process groups, so both still run
   agents as server children.

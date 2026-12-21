@@ -34,6 +34,8 @@ export interface ClaudeHandoffSnapshot {
   readonly launch: ClaudeLaunchFingerprint | undefined;
   /** The CLI's last `background_tasks_changed` level, which a successor's roster starts from. */
   readonly backgroundTasks?: Json | undefined;
+  /** `task_started` of subagents still running, which a successor places their frames by. */
+  readonly subagentStarts?: ReadonlyArray<Json> | undefined;
 }
 
 const DECLINED = "The turn ended when its server was replaced.";
@@ -187,6 +189,11 @@ export const makeClaudeHandoffShim = (
   let initialized = adopted?.initialized ?? false;
   let hasSdkMcpServers = adopted?.hasSdkMcpServers ?? false;
   let backgroundTasks = adopted?.backgroundTasks;
+  const subagentStarts = new Map<string, Json>();
+  for (const started of adopted?.subagentStarts ?? []) {
+    const taskId = text(started.task_id);
+    if (taskId !== undefined) subagentStarts.set(taskId, started);
+  }
   /** Whether the CLI is running a turn, including one it started by itself. */
   let turnOpen = false;
   const launchFingerprint =
@@ -242,6 +249,12 @@ export const makeClaudeHandoffShim = (
           turnOpen = true;
         } else if (message.subtype === "background_tasks_changed" && Array.isArray(message.tasks)) {
           backgroundTasks = message;
+        } else if (message.subtype === "task_started" && message.task_type === "local_agent") {
+          const taskId = text(message.task_id);
+          if (taskId !== undefined) subagentStarts.set(taskId, message);
+        } else if (message.subtype === "task_notification") {
+          const taskId = text(message.task_id);
+          if (taskId !== undefined) subagentStarts.delete(taskId);
         }
         return;
       case "assistant":
@@ -278,20 +291,25 @@ export const makeClaudeHandoffShim = (
     const replayed = [
       ...(options.withInit && init !== undefined && !queuedInit ? [line(init)] : []),
       ...(backgroundTasks === undefined ? [] : [line(backgroundTasks)]),
+      ...[...subagentStarts.values()].map(line),
       ...(options.joined === undefined ? [] : [options.joined]),
     ];
     for (const { message } of queued) observe(message);
     return [...replayed, ...queued.map((entry) => entry.line)];
   };
 
-  // Only shells and Monitors: a background subagent streams frames a successor cannot place.
-  const idleWithBackgroundShells = () => {
+  // Shells, Monitors, and subagents whose start a successor gets replayed to place their frames.
+  const idleWithBackgroundWork = () => {
     const tasks = rosterTasks(backgroundTasks);
     return (
       pendingPrompts.length === 0 &&
       !turnOpen &&
       tasks.length > 0 &&
-      tasks.every((task) => task.task_type === "local_bash")
+      tasks.every(
+        (task) =>
+          task.task_type === "local_bash" ||
+          (task.task_type === "local_agent" && subagentStarts.has(text(task.task_id) ?? "")),
+      )
     );
   };
 
@@ -443,14 +461,14 @@ export const makeClaudeHandoffShim = (
       return true;
     },
     inFlightPromptUuid: (id) => (awaiting && id === sessionId ? pendingPrompts[0] : undefined),
-    // Hold only a settled-init single-prompt turn, or an idle CLI running background shells, with no
+    // Hold only a settled-init single-prompt turn, or an idle CLI running background work, with no
     // pending approvals/hooks/control requests and no in-process SDK MCP servers that would die with
     // this server.
     holdable: () =>
       initialized &&
       !hasSdkMcpServers &&
       !awaiting &&
-      (pendingPrompts.length === 1 || idleWithBackgroundShells()) &&
+      (pendingPrompts.length === 1 || idleWithBackgroundWork()) &&
       asked.size === 0 &&
       sent.size === 0,
     sessionIds: () => (sessionId === undefined ? [] : [sessionId]),
@@ -463,6 +481,7 @@ export const makeClaudeHandoffShim = (
       hasSdkMcpServers,
       launch: launchFingerprint,
       backgroundTasks,
+      subagentStarts: [...subagentStarts.values()],
     }),
   };
 };

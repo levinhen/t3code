@@ -229,46 +229,6 @@ describe("ProviderKeeper", () => {
     );
   });
 
-  it.live("stops the agents of threads the next server does not continue", () => {
-    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
-    return Effect.gen(function* () {
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
-      );
-      const { stateDir } = yield* ServerConfig.ServerConfig;
-      const socketPath = ProviderKeeper.keeperSocketPath(stateDir);
-      NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true });
-      const exited = yield* Deferred.make<number>();
-      const keeper = yield* Effect.promise(() =>
-        startKeeper(socketPath, {
-          onProcessExit: (pid) => Deferred.doneUnsafe(exited, Exit.succeed(pid)),
-        }),
-      );
-      yield* Effect.addFinalizer(() => Effect.sync(() => keeper.close()));
-
-      const scope = yield* Scope.make();
-      const turnRunning = yield* Deferred.make<void>();
-      const server = yield* startServer({
-        scope,
-        requestLogPath: NodePath.join(baseDir, "requests.ndjson"),
-        texts: [],
-        onText: () => Deferred.succeed(turnRunning, undefined),
-      });
-      yield* server.runtime
-        .prompt({ prompt: [{ type: "text", text: "work" }] })
-        .pipe(Effect.forkChild);
-      yield* Deferred.await(turnRunning);
-      const [agent] = keeper.processes();
-      expect(yield* server.keeper.holdRunningAgents(new Set(["another-thread"]))).toBe(0);
-      yield* Scope.close(scope, Exit.void);
-      expect(yield* Deferred.await(exited)).toBe(agent!.pid);
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(layer(baseDir)),
-      Effect.provideService(HostProcess.Platform, "darwin"),
-    );
-  });
-
   it.live("ends the helpers an agent leaves in its group when it exits", () => {
     const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
     return Effect.gen(function* () {

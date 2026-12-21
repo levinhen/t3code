@@ -3,7 +3,8 @@
 /**
  * Minimal Claude Code CLI (`--version` + stream-json control protocol) for hot-swap tests.
  * Env: CLAUDE_MOCK_WAIT_FOR_SIGUSR2, CLAUDE_MOCK_REQUEST_LOG, CLAUDE_MOCK_PID_PATH, CLAUDE_MOCK_ECHO_MODE,
- * CLAUDE_MOCK_CALL_STOP_HOOK=1, CLAUDE_MOCK_BACKGROUND_SHELL=1 (a shell that ends on SIGUSR2).
+ * CLAUDE_MOCK_CALL_STOP_HOOK=1, CLAUDE_MOCK_BACKGROUND_SHELL=1 (a shell that ends on SIGUSR2),
+ * CLAUDE_MOCK_BACKGROUND_SUBAGENT=1 (an Agent run in the background that ends on SIGUSR2).
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -31,7 +32,10 @@ const pidPath = process.env.CLAUDE_MOCK_PID_PATH;
 const echoMode = (process.env.CLAUDE_MOCK_ECHO_MODE ?? "early") as "early" | "result_only" | "none";
 const callStopHook = process.env.CLAUDE_MOCK_CALL_STOP_HOOK === "1";
 const backgroundShell = process.env.CLAUDE_MOCK_BACKGROUND_SHELL === "1";
+const backgroundSubagent = process.env.CLAUDE_MOCK_BACKGROUND_SUBAGENT === "1";
 const SHELL_TASK_ID = "mockshell1";
+const AGENT_TASK_ID = "a0mockagent0001";
+const AGENT_TOOL_USE_ID = "toolu_mock_agent_1";
 
 const sessionId = flagValue("--resume") ?? flagValue("--session-id") ?? NodeCrypto.randomUUID();
 const model = flagValue("--model") ?? "claude-haiku-4-5-20251001";
@@ -60,6 +64,8 @@ const logRequest = (entry: Record<string, unknown>) => {
 
 let sentInit = false;
 let shellStarted = false;
+let subagentStarted = false;
+let subagentRunning = false;
 let stopHookCallbackId: string | undefined;
 let runningTurn: { interrupted: boolean } | undefined;
 const pendingHookAnswers = new Map<string, () => void>();
@@ -236,6 +242,131 @@ const finishShellOnSignal = async () => {
   });
 };
 
+/** A frame the background subagent streams; the parent tool use places it. */
+const emitSubagentText = (text: string) =>
+  write({
+    type: "assistant",
+    session_id: sessionId,
+    uuid: NodeCrypto.randomUUID(),
+    parent_tool_use_id: AGENT_TOOL_USE_ID,
+    message: {
+      id: `msg_${NodeCrypto.randomUUID()}`,
+      type: "message",
+      role: "assistant",
+      model,
+      content: [{ type: "text", text }],
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 10, output_tokens: 5 },
+    },
+  });
+
+/** Like Claude Code's Agent tool with run_in_background: the launch answers at once. */
+const startSubagent = () => {
+  write({
+    type: "assistant",
+    session_id: sessionId,
+    uuid: NodeCrypto.randomUUID(),
+    parent_tool_use_id: null,
+    message: {
+      id: `msg_${NodeCrypto.randomUUID()}`,
+      type: "message",
+      role: "assistant",
+      model,
+      content: [
+        {
+          type: "tool_use",
+          id: AGENT_TOOL_USE_ID,
+          name: "Agent",
+          input: {
+            description: "Mock subagent",
+            prompt: "Do the mock work.",
+            subagent_type: "general-purpose",
+            run_in_background: true,
+          },
+        },
+      ],
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 10, output_tokens: 5 },
+    },
+  });
+  writeRoster([{ task_id: AGENT_TASK_ID, task_type: "local_agent", description: "Mock subagent" }]);
+  write({
+    type: "system",
+    subtype: "task_started",
+    task_id: AGENT_TASK_ID,
+    tool_use_id: AGENT_TOOL_USE_ID,
+    description: "Mock subagent",
+    subagent_type: "general-purpose",
+    is_backgrounded: true,
+    spawn_depth: 1,
+    task_type: "local_agent",
+    prompt: "Do the mock work.",
+    uuid: NodeCrypto.randomUUID(),
+    session_id: sessionId,
+  });
+  write({
+    type: "user",
+    session_id: sessionId,
+    uuid: NodeCrypto.randomUUID(),
+    parent_tool_use_id: null,
+    message: {
+      role: "user",
+      content: [
+        {
+          tool_use_id: AGENT_TOOL_USE_ID,
+          type: "tool_result",
+          content: [
+            {
+              type: "text",
+              text: `Async agent launched successfully.\nagentId: ${AGENT_TASK_ID}\nThe agent is working in the background.`,
+            },
+          ],
+        },
+      ],
+    },
+  });
+};
+
+/** The subagent reports one step, then finishes on SIGUSR2 and wakes the idle CLI. */
+const runSubagent = async () => {
+  emitSubagentText("sub step 1");
+  await released();
+  emitSubagentText("sub step 2");
+  writeRoster([]);
+  write({
+    type: "system",
+    subtype: "task_notification",
+    task_id: AGENT_TASK_ID,
+    tool_use_id: AGENT_TOOL_USE_ID,
+    status: "completed",
+    output_file: `/tmp/${AGENT_TASK_ID}.output`,
+    summary: "sub final report",
+    uuid: NodeCrypto.randomUUID(),
+    session_id: sessionId,
+  });
+  writeInit(undefined);
+  emitTextChunk(`msg_${NodeCrypto.randomUUID()}`, "subagent done");
+  write({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    duration_ms: 10,
+    duration_api_ms: 5,
+    num_turns: 1,
+    result: "subagent done",
+    stop_reason: "end_turn",
+    session_id: sessionId,
+    total_cost_usd: 0,
+    usage: { input_tokens: 10, output_tokens: 10 },
+    modelUsage: {},
+    permission_denials: [],
+    uuid: NodeCrypto.randomUUID(),
+    origin: { kind: "task-notification" },
+  });
+};
+
 const playTurn = async (promptUuid: string | undefined) => {
   const turn = { interrupted: false };
   runningTurn = turn;
@@ -261,6 +392,10 @@ const playTurn = async (promptUuid: string | undefined) => {
       session_id: sessionId,
     });
     void finishShellOnSignal();
+  }
+  if (backgroundSubagent && !subagentStarted) {
+    subagentStarted = true;
+    startSubagent();
   }
   let body = "";
   if (waitsForSignal) {
@@ -300,6 +435,10 @@ const playTurn = async (promptUuid: string | undefined) => {
       ? { user_message_uuids: [promptUuid] }
       : {}),
   });
+  if (subagentStarted && !subagentRunning) {
+    subagentRunning = true;
+    void runSubagent();
+  }
 };
 
 const extractStopHook = (hooks: unknown): string | undefined => {

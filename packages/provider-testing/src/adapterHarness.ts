@@ -213,6 +213,7 @@ export interface StartTurnOptions {
   readonly nativeThreadHasTurns?: boolean;
   readonly restartContinuationOfRunId?: RunId;
   readonly continueInFlight?: true;
+  readonly awaitedCommands?: ProviderAdapter.ProviderAdapterTurnInput["awaitedCommands"];
   readonly carriedSteerMessageIds?: ReadonlyArray<MessageId>;
 }
 
@@ -316,6 +317,11 @@ export interface AdapterHarness {
     readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
     readonly existingProviderThread?: OrchestrationV2ProviderThread;
     readonly forceNewNativeThread?: boolean;
+    /** Loads this stored provider thread instead of ensuring one, as a restarted server does. */
+    readonly resume?: {
+      readonly providerThread: OrchestrationV2ProviderThread;
+      readonly restartContinuationRunId?: RunId;
+    };
   }) => Effect.Effect<ThreadHandle, ProviderAdapter.ProviderAdapterError>;
   readonly events: () => ReadonlyArray<ProviderAdapter.ProviderAdapterEvent>;
   readonly eventsOf: <Type extends ProviderAdapter.ProviderAdapterEvent["type"]>(
@@ -657,19 +663,30 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
         ...defaultRuntimePolicy,
         ...threadOptions.runtimePolicy,
       });
-      const initialProviderThread = yield* session.ensureThread({
-        threadId,
-        modelSelection,
-        runtimePolicy: policy,
-        providerSessionId,
-        ...(threadOptions.title === undefined ? {} : { title: threadOptions.title }),
-        ...(threadOptions.existingProviderThread === undefined
-          ? {}
-          : { existingProviderThread: threadOptions.existingProviderThread }),
-        ...(threadOptions.forceNewNativeThread === undefined
-          ? {}
-          : { forceNewNativeThread: threadOptions.forceNewNativeThread }),
-      });
+      const { resume } = threadOptions;
+      const initialProviderThread = yield* resume !== undefined
+        ? session.resumeThread({
+            providerThread: resume.providerThread,
+            threadId,
+            modelSelection,
+            runtimePolicy: policy,
+            ...(resume.restartContinuationRunId === undefined
+              ? {}
+              : { restartContinuationRunId: resume.restartContinuationRunId }),
+          })
+        : session.ensureThread({
+            threadId,
+            modelSelection,
+            runtimePolicy: policy,
+            providerSessionId,
+            ...(threadOptions.title === undefined ? {} : { title: threadOptions.title }),
+            ...(threadOptions.existingProviderThread === undefined
+              ? {}
+              : { existingProviderThread: threadOptions.existingProviderThread }),
+            ...(threadOptions.forceNewNativeThread === undefined
+              ? {}
+              : { forceNewNativeThread: threadOptions.forceNewNativeThread }),
+          });
 
       let currentProviderThread = initialProviderThread;
       let appliedProviderThreadEventIndex = recorded.length - 1;
@@ -770,6 +787,9 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
           ...(turnOptions.continueInFlight === undefined
             ? {}
             : { continueInFlight: turnOptions.continueInFlight }),
+          ...(turnOptions.awaitedCommands === undefined
+            ? {}
+            : { awaitedCommands: turnOptions.awaitedCommands }),
         };
         return { input, runOrdinal: ordinal, providerTurnOrdinal };
       };
