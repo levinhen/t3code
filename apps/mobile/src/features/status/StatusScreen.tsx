@@ -9,6 +9,7 @@ import {
   buildStatusBoard,
   STATUS_COLUMNS,
   statusCardCount,
+  statusCardSubCount,
   type StatusBoard,
   type StatusCard,
   type StatusColumn,
@@ -164,6 +165,8 @@ interface StatusRowHandlers {
 }
 
 /** A turn Stop can interrupt. */
+const NO_SUBS: ReadonlyArray<EnvironmentThreadShell> = [];
+
 const isStoppable = (thread: EnvironmentThreadShell) =>
   thread.runtime !== null &&
   ["queued", "starting", "preparing", "running", "waiting"].includes(thread.runtime.status);
@@ -645,6 +648,8 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                 <StatusThreadRow
                   thread={item.card.thread}
                   parent={item.card.parent}
+                  subs={item.card.subs}
+                  subCount={statusCardSubCount(item.card)}
                   nextStep={item.card.nextStep}
                   column={item.column}
                   nested={false}
@@ -660,6 +665,8 @@ export function StatusScreen(props: { readonly sidebar?: boolean } = {}) {
                 <StatusThreadRow
                   thread={item.thread}
                   parent={null}
+                  subs={NO_SUBS}
+                  subCount={0}
                   nextStep={null}
                   column={item.column}
                   nested
@@ -779,6 +786,9 @@ function StatusRowFrame(props: {
 const StatusThreadRow = memo(function StatusThreadRow(props: {
   readonly thread: EnvironmentThreadShell;
   readonly parent: EnvironmentThreadShell | null;
+  /** Subs folded into this row; `subCount` adds the ones the shell left out. */
+  readonly subs: ReadonlyArray<EnvironmentThreadShell>;
+  readonly subCount: number;
   readonly nextStep: NextStepOffer | null;
   readonly column: StatusColumn;
   readonly nested: boolean;
@@ -797,7 +807,7 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
     goalActive: thread.goal?.status === "active",
     unread: status === "ready" && threadHasUnseenCompletion(thread),
   });
-  const canStop = props.column === "working" && isStoppable(thread);
+  const stoppable = props.column === "working" ? [thread, ...props.subs].filter(isStoppable) : [];
   const canSettle =
     props.parent === null &&
     !props.nested &&
@@ -814,7 +824,7 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
           { id: "put-off", title: gt`Save the next step to To start`, image: "text.badge.plus" },
         ]
       : []),
-    ...(canStop ? [{ id: "stop", title: gt`Stop`, image: "stop.fill" }] : []),
+    ...(stoppable.length > 0 ? [{ id: "stop", title: gt`Stop`, image: "stop.fill" }] : []),
     ...(canSettle ? [{ id: "settle", title: gt`Settle`, image: "checkmark.circle" }] : []),
   ];
   const subtitle = props.nested
@@ -822,12 +832,18 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
     : props.parent !== null
       ? `↳ ${props.parent.title}`
       : props.projectTitle;
+  const subCount = props.subCount;
+  const subsLabel =
+    subCount === 0
+      ? null
+      : gt`${plural({ count: subCount }, { one: part`${{ count: subCount }} sub`, other: part`${{ count: subCount }} subs` })}`;
   return (
     <StatusRowFrame
       accessibilityLabel={[
         thread.title,
         statusLabel?.label == null ? null : m(statusLabel.label),
         subtitle,
+        subsLabel,
       ]
         .filter((part) => part !== null)
         .join(", ")}
@@ -837,7 +853,7 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
       menuTitle={thread.title}
       actions={actions}
       onAction={(id) => {
-        if (id === "stop") handlers.onStop([thread]);
+        if (id === "stop") handlers.onStop(stoppable);
         if (id === "settle") handlers.onSettle(thread);
         if (id === "continue" && nextStep) handlers.onContinue(thread, nextStep);
         if (id === "put-off" && nextStep) handlers.onPutOff(thread, nextStep);
@@ -878,7 +894,7 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
             <RelativeTime timestamp={activityTimestamp(thread)} />
           </Text>
         </View>
-        {statusLabel || subtitle ? (
+        {statusLabel || subtitle || subsLabel ? (
           <View className="flex-row items-center gap-2">
             {statusLabel ? (
               <ThreadRowStatus
@@ -900,6 +916,9 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
               <Text className={cn("min-w-0 flex-1 text-xs", muted)} numberOfLines={1}>
                 {subtitle}
               </Text>
+            ) : null}
+            {subsLabel ? (
+              <Text className={cn("ml-auto text-xs tabular-nums", muted)}>{subsLabel}</Text>
             ) : null}
           </View>
         ) : null}

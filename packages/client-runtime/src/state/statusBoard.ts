@@ -33,10 +33,14 @@ export interface StatusThreadCard {
   readonly kind: "thread";
   readonly key: string;
   readonly thread: EnvironmentThreadShell;
-  /** The thread it is nested under, for a sub that is alone in its column. */
+  /** The thread it is nested under, for a sub shown on its own. */
   readonly parent: EnvironmentThreadShell | null;
   /** The next step the thread's latest run offered and the user has not acted on. */
   readonly nextStep: NextStepOffer | null;
+  /** The family's subs that are not waiting on the user, folded into its top thread's card. */
+  readonly subs: ReadonlyArray<EnvironmentThreadShell>;
+  /** Finished subs the shell left out, counted with `subs`. */
+  readonly unloadedSubCount: number;
 }
 
 /** A parent's subs that share a column. */
@@ -57,6 +61,11 @@ export type StatusBoard = Readonly<Record<StatusColumn, ReadonlyArray<StatusCard
 
 export function statusCardCount(card: StatusCard): number {
   return card.kind === "thread" ? 1 : card.threads.length + card.unloadedCount;
+}
+
+/** How many subs a thread card folds in. */
+export function statusCardSubCount(card: StatusThreadCard): number {
+  return card.subs.length + card.unloadedSubCount;
 }
 
 const keyOf = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
@@ -154,6 +163,9 @@ function activityMs(thread: EnvironmentThreadShell | null): number {
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
+const byActivity = (left: EnvironmentThreadShell, right: EnvironmentThreadShell) =>
+  activityMs(right) - activityMs(left);
+
 function cardActivityMs(card: StatusCard): number {
   if (card.kind === "thread") return activityMs(card.thread);
   return card.threads.length === 0
@@ -163,8 +175,10 @@ function cardActivityMs(card: StatusCard): number {
 
 /**
  * Every thread whose family is not settled, snoozed, archived or hidden, by column. Subs (threads
- * the thread lists nest under another) that share a parent and a column become one card; a thread
- * waiting on the user always shows, so a parked parent cannot hide its sub's question.
+ * the thread lists nest under another) fold into their family's top thread card unless they wait
+ * on the user; those that do, and subs whose top thread is not listed, share one card per parent
+ * and column. A thread waiting on the user always shows, so a parked parent cannot hide its sub's
+ * question.
  */
 export function buildStatusBoard(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -221,6 +235,8 @@ export function buildStatusBoard(input: {
     (thread) =>
       thread.lineage.sideChat !== true && thread.lineage.workflowStep !== true && !hidden(thread),
   );
+  const listedKeys = new Set(listed.map(keyOf));
+  const topOf = (key: string) => ancestorsOf(key).at(-1) ?? key;
   // A parent repeats its sub's request; the sub's own card already shows it.
   const representedRequests = new Set(
     listed
@@ -255,11 +271,30 @@ export function buildStatusBoard(input: {
     return bucket;
   };
 
+  const families = new Map<
+    string,
+    { subs: EnvironmentThreadShell[]; unloadedCount: number; working: boolean }
+  >();
+  const familyOf = (topKey: string) => {
+    let family = families.get(topKey);
+    if (family === undefined) {
+      family = { subs: [], unloadedCount: 0, working: false };
+      families.set(topKey, family);
+    }
+    return family;
+  };
+
   const nextStepOf = (thread: EnvironmentThreadShell) => {
     const offer = input.nextSteps.get(keyOf(thread));
     return offer !== undefined && offer.runId === thread.latestRun?.runId ? offer : null;
   };
 
+  const tops: Array<{
+    key: string;
+    thread: EnvironmentThreadShell;
+    column: StatusColumn;
+    nextStep: NextStepOffer | null;
+  }> = [];
   for (const listedThread of listed) {
     const key = keyOf(listedThread);
     const thread = representedRequests.has(key)
@@ -271,7 +306,11 @@ export function buildStatusBoard(input: {
     if (column !== "attention" && !unparked(key)) continue;
     const parentKey = parentOf.get(key);
     if (parentKey === undefined) {
-      columns[column].push({ kind: "thread", key, thread, parent: null, nextStep });
+      tops.push({ key, thread, column, nextStep });
+    } else if (column !== "attention" && listedKeys.has(topOf(key))) {
+      const family = familyOf(topOf(key));
+      family.subs.push(thread);
+      family.working ||= column === "working";
     } else {
       bucketFor(column, parentKey).threads.push(thread);
     }
@@ -282,9 +321,28 @@ export function buildStatusBoard(input: {
     if (parent === undefined || hidden(parent) || !unparked(parentKey)) continue;
     const unloaded = idle.threadKeys.filter((key) => !byKey.has(key));
     if (unloaded.length === 0) continue;
+    if (listedKeys.has(topOf(parentKey))) {
+      familyOf(topOf(parentKey)).unloadedCount += unloaded.length;
+      continue;
+    }
     const bucket = bucketFor("idle", parentKey);
     bucket.unloadedCount += unloaded.length;
     bucket.unloadedFailedCount += unloaded.filter((key) => idle.failedThreadKeys.has(key)).length;
+  }
+
+  for (const top of tops) {
+    const family = families.get(top.key);
+    // A family with a sub still at work is not ready to settle.
+    const column = top.column === "idle" && family?.working === true ? "working" : top.column;
+    columns[column].push({
+      kind: "thread",
+      key: top.key,
+      thread: top.thread,
+      parent: null,
+      nextStep: top.nextStep,
+      subs: family === undefined ? [] : [...family.subs].sort(byActivity),
+      unloadedSubCount: family?.unloadedCount ?? 0,
+    });
   }
 
   for (const [key, bucket] of buckets) {
@@ -292,15 +350,21 @@ export function buildStatusBoard(input: {
     const [only] = bucket.threads;
     columns[bucket.column].push(
       bucket.threads.length === 1 && bucket.unloadedCount === 0 && only !== undefined
-        ? { kind: "thread", key: keyOf(only), thread: only, parent, nextStep: nextStepOf(only) }
+        ? {
+            kind: "thread",
+            key: keyOf(only),
+            thread: only,
+            parent,
+            nextStep: nextStepOf(only),
+            subs: [],
+            unloadedSubCount: 0,
+          }
         : {
             kind: "subs",
             key,
             parentKey: bucket.parentKey,
             parent,
-            threads: [...bucket.threads].sort(
-              (left, right) => activityMs(right) - activityMs(left),
-            ),
+            threads: [...bucket.threads].sort(byActivity),
             unloadedCount: bucket.unloadedCount,
             unloadedFailedCount: bucket.unloadedFailedCount,
           },

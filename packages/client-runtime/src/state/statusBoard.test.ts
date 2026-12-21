@@ -96,12 +96,16 @@ function board(
     now: NOW,
   });
 }
-/** Each column as card keys, with a sub group's members after its key. */
+/** Each column as card keys: a sub group's members in brackets, a thread's folded subs in braces. */
 function shape(result: StatusBoard) {
   const describeCards = (column: keyof StatusBoard) =>
     result[column].map((card) =>
       card.kind === "thread"
-        ? card.thread.id
+        ? card.subs.length + card.unloadedSubCount === 0
+          ? card.thread.id
+          : `${card.thread.id} {${card.subs.map((each) => each.id).join(",")}${
+              card.unloadedSubCount > 0 ? ` +${card.unloadedSubCount}` : ""
+            }}`
         : `${card.key} [${card.threads.map((each) => each.id).join(",")}${
             card.unloadedCount > 0 ? ` +${card.unloadedCount}` : ""
           }]`,
@@ -168,30 +172,75 @@ describe("resolveStatusColumn", () => {
 });
 
 describe("buildStatusBoard", () => {
-  it("merges a parent's subs once per column", () => {
+  it("folds subs into their top thread, except the ones waiting on the user", () => {
     const parent = thread("parent", {
       runtime: runtime("running"),
       blockedOnThreadWait: true,
       pendingSubagentRequest: "approval",
     });
+    const finished = { latestRun: run("completed", "2026-03-09T11:00:00.000Z") };
     const result = board([
       parent,
       sub("sub-a", "parent", { runtime: runtime("running") }),
-      sub("sub-b", "parent", { runtime: runtime("running") }),
+      sub("sub-b", "parent", { ...finished, lastVisitedAt: "2026-03-09T10:00:00.000Z" }),
       sub("sub-c", "parent", { hasPendingApprovals: true }),
-      sub("sub-d", "parent"),
+      sub("sub-d", "parent", { hasPendingUserInput: true }),
       sub("sub-e", "parent"),
+      sub("nested", "sub-e"),
     ]);
     expect(shape(result)).toEqual({
-      // The sub asks; its parent, which repeats the request, stays at work.
-      attention: ["sub-c"],
-      working: ["parent", `working:${key("parent")} [sub-a,sub-b]`],
+      // The subs ask; their parent, which repeats the request, stays at work.
+      attention: [`attention:${key("parent")} [sub-c,sub-d]`],
+      working: ["parent {sub-a,sub-e,nested,sub-b}"],
       done: [],
       continue: [],
-      idle: [`idle:${key("parent")} [sub-d,sub-e]`],
+      idle: [],
     });
+    expect(statusNeedsYouCount(result)).toBe(2);
+  });
+
+  it("keeps a sub that asks on its own card under its parent", () => {
+    const result = board([thread("parent"), sub("sub", "parent", { hasPendingUserInput: true })]);
+    expect(shape(result).attention).toEqual(["sub"]);
     const lone = result.attention[0];
     expect(lone?.kind === "thread" ? lone.parent?.id : null).toBe("parent");
+  });
+
+  it("moves a family whose sub is still at work out of ready to settle", () => {
+    const finished = { latestRun: run("completed", "2026-03-09T11:00:00.000Z") };
+    const result = board(
+      [
+        thread("idle", { ...finished, lastVisitedAt: "2026-03-09T11:30:00.000Z" }),
+        sub("running", "idle", { runtime: runtime("running") }),
+        thread("unread", { ...finished, lastVisitedAt: "2026-03-09T10:00:00.000Z" }),
+        sub("also-running", "unread", { runtime: runtime("running") }),
+      ],
+      {},
+    );
+    expect(shape(result)).toEqual({
+      attention: [],
+      working: ["idle {running}"],
+      // An unread result still waits on the user.
+      done: ["unread {also-running}"],
+      continue: [],
+      idle: [],
+    });
+  });
+
+  it("groups subs whose top thread is not listed by parent and column", () => {
+    const result = board(
+      [
+        thread("hidden"),
+        sub("sub-a", "hidden", { runtime: runtime("running") }),
+        sub("sub-b", "hidden", { runtime: runtime("running") }),
+      ],
+      {
+        hiddenThreadKeys: new Set([
+          threadKey({ environmentId: env, threadId: ThreadId.make("hidden") }),
+        ]),
+      },
+    );
+    expect(shape(result).working).toEqual([`working:${key("hidden")} [sub-a,sub-b]`]);
   });
 
   it("keeps a parent's request when no shown sub carries it", () => {
@@ -219,11 +268,11 @@ describe("buildStatusBoard", () => {
       working: [],
       done: [],
       continue: [],
-      idle: ["active", "settled-under-active"],
+      idle: ["active {settled-under-active}"],
     });
   });
 
-  it("counts finished subs the shell left out under their parent", () => {
+  it("counts finished subs the shell left out with their top thread", () => {
     const idleSubagents = new Map([
       [
         key("parent"),
@@ -250,9 +299,7 @@ describe("buildStatusBoard", () => {
       ],
       { idleSubagents },
     );
-    expect(shape(result).idle).toEqual(["parent", `idle:${key("parent")} [loaded +2]`]);
-    const group = result.idle[1];
-    expect(group?.kind === "subs" ? group.unloadedFailedCount : null).toBe(1);
+    expect(shape(result).idle).toEqual(["parent {loaded +2}"]);
   });
 
   it("leaves out side chats, workflow steps and hidden threads", () => {
@@ -422,7 +469,7 @@ describe("statusBoardForProject", () => {
       shape(statusBoardForProject(result, scopedProjectKey(scopeProjectRef(env, other)))),
     ).toEqual({
       attention: ["theirs"],
-      working: ["parent", `working:${key("parent")} [sub-a,sub-b]`],
+      working: ["parent {sub-a,sub-b}"],
       done: [],
       continue: [],
       idle: [],

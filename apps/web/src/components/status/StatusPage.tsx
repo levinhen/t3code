@@ -3,6 +3,7 @@ import {
   statusBoardForProject,
   statusCardCount,
   statusCardProjectKey,
+  statusCardSubCount,
   STATUS_COLUMNS,
   type StatusCard,
   type StatusColumn,
@@ -354,6 +355,7 @@ export function StatusPage(props: {
         column={column}
         thread={card.thread}
         parent={card.parent}
+        subCount={statusCardSubCount(card)}
         nextStep={card.nextStep}
         providerEntry={providerEntryOf(providerEntries, card.thread)}
         projectTitle={projectTitleOf(card.thread)}
@@ -645,6 +647,8 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
   readonly column: StatusColumn;
   readonly thread: SidebarThreadSummary;
   readonly parent: SidebarThreadSummary | null;
+  /** Subs folded into this row, shown as a count. */
+  readonly subCount: number;
   readonly nextStep: NextStepOffer | null;
   readonly providerEntry: SidebarProviderEntry | null;
   /** Null leaves the project out, as when the page shows one project. */
@@ -707,6 +711,7 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
             >
               {thread.title}
             </span>
+            {props.subCount === 0 ? null : <SubCountBadge count={props.subCount} />}
             {detailLine || props.projectTitle === null ? null : (
               <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground">
                 {props.projectTitle}
@@ -786,6 +791,16 @@ const StatusThreadRow = memo(function StatusThreadRow(props: {
   );
 });
 
+function SubCountBadge(props: { readonly count: number }) {
+  const gt = useGT();
+  const { count } = props;
+  return (
+    <span className="shrink-0 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+      {gt`${plural({ count }, { one: part`${{ count }} sub`, other: part`${{ count }} subs` })}`}
+    </span>
+  );
+}
+
 /** A thread at work, small enough that the running ones fit a line or two. */
 const StatusRunningChip = memo(function StatusRunningChip(props: {
   readonly card: StatusCard;
@@ -802,18 +817,19 @@ const StatusRunningChip = memo(function StatusRunningChip(props: {
     AuthOrchestrationOperateScope,
   );
   if (lead === null) return null;
-  const members = card.kind === "thread" ? [card.thread] : card.threads;
+  const members = card.kind === "thread" ? [card.thread, ...card.subs] : card.threads;
   const stoppable = denied ? [] : members.filter(isStoppable);
-  const count = statusCardCount(card);
-  const startedAt = members[0]?.latestRun?.startedAt ?? null;
+  const count = card.kind === "thread" ? statusCardSubCount(card) : statusCardCount(card);
+  // A family kept at work by its subs dates from the sub that runs, not the idle top thread.
+  const startedAt = (members.find(isStoppable) ?? members[0])?.latestRun?.startedAt ?? null;
   const time =
     startedAt === null
       ? relativeTime(lead, props.nowMs, messages)
       : formatRelativeTimeLabel(startedAt, props.nowMs, messages);
   const subsLabel =
-    card.kind === "subs"
-      ? gt`${plural({ count }, { one: part`${{ count }} sub`, other: part`${{ count }} subs` })}`
-      : null;
+    count === 0
+      ? null
+      : gt`${plural({ count }, { one: part`${{ count }} sub`, other: part`${{ count }} subs` })}`;
   return (
     <div
       data-status-card={card.kind === "thread" ? "thread" : "subs"}
@@ -833,11 +849,7 @@ const StatusRunningChip = memo(function StatusRunningChip(props: {
           <ThreadProviderIcon entry={providerEntryOf(props.providerEntries, lead)} />
         )}
         <span className="max-w-64 min-w-0 truncate">{lead.title}</span>
-        {subsLabel === null ? null : (
-          <span className="shrink-0 rounded-full bg-muted px-1.5 tabular-nums text-muted-foreground">
-            {subsLabel}
-          </span>
-        )}
+        {subsLabel === null ? null : <SubCountBadge count={count} />}
         <span className="grid shrink-0 place-items-center *:col-start-1 *:row-start-1">
           <span
             className={cn(
