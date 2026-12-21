@@ -481,15 +481,6 @@ export function buildSidebarThreadMenuItems(
             : []),
         ]
       : []),
-    ...(state.taskGroups
-      ? [
-          {
-            id: "task-group" as const,
-            label: resolve(msg("Task group")),
-            children: taskGroupChildren(state.taskGroups, resolve),
-          },
-        ]
-      : []),
     ...(state.canMoveWorkspace
       ? [
           {
@@ -540,6 +531,15 @@ export function buildSidebarThreadMenuItems(
                 ? resolve(msg("Regenerating…"))
                 : resolve(msg("Regenerate title")),
               disabled: state.isRegeneratingTitle,
+            },
+          ]
+        : []),
+      ...(state.taskGroups
+        ? [
+            {
+              id: "task-group" as const,
+              label: resolve(msg("Task group")),
+              children: taskGroupChildren(state.taskGroups, resolve),
             },
           ]
         : []),

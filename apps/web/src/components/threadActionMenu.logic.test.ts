@@ -115,6 +115,19 @@ describe("buildSidebarThreadMenuItems", () => {
     ]);
   });
 
+  it("lists Task group at the top level, not under Organize", () => {
+    const items = buildSidebarThreadMenuItems({
+      ...baseState,
+      grouped: false,
+      canMoveWorkspace: true,
+      taskGroups: { currentId: null, options: [] },
+    });
+    expect(items.map((item) => item.id)).toContain("task-group");
+    expect(
+      items.find((item) => item.id === "organize")?.children?.map((child) => child.id),
+    ).toEqual(["group", "move-workspace"]);
+  });
+
   it("offers continuing only a provider's own subagent, and only to operators", () => {
     const ids = (state: Partial<ThreadActionMenuState>) =>
       buildThreadActionMenuItems({ ...baseState, ...state }).map((item) => [
