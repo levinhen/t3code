@@ -23,6 +23,7 @@ import {
   readHtmlRenderKeyDown,
   readHtmlRenderLinkRequest,
 } from "@t3tools/shared/htmlRender";
+import { htmlTweaksMessage } from "@t3tools/shared/htmlTweaks";
 import {
   isMacPlatform,
   matchesKeybindingShortcut,
@@ -41,6 +42,7 @@ import {
 } from "react";
 import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
+import { HtmlTweakValuesContext } from "./htmlTweakValuesContext";
 import { createPositionMemory, PreviewPositionKey } from "./previewPosition";
 import type { PdfViewState } from "./PdfViewer";
 
@@ -312,6 +314,17 @@ function FileDocument(props: {
     const timer = setTimeout(() => setFrames(showRevision(next)), FILE_DOCUMENT_SWAP_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [next]);
+  const tweakValues = useContext(HtmlTweakValuesContext);
+  const postTweaks = (values: typeof tweakValues, frame: HTMLIFrameElement | null) => {
+    const page = frame?.contentWindow;
+    if (values && page) postMessageFrom(view, page, htmlTweaksMessage(values));
+  };
+  const onTweakValues = useEffectEvent((values: typeof tweakValues) => {
+    postTweaks(values, shownFrame.current);
+    postTweaks(values, nextFrame.current);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts the tweak values to the sandboxed page on screen
+  useEffect(() => onTweakValues(tweakValues), [tweakValues]);
   // The shown frame stays last so it paints on top and is never moved, which would reload it.
   return (
     <div className="relative min-h-0 flex-1">
@@ -328,6 +341,7 @@ function FileDocument(props: {
             inert={revision === next}
             aria-hidden={revision === next ? true : undefined}
             onLoad={(event) => {
+              postTweaks(tweakValues, event.currentTarget);
               const restore = revision === next ? scroll.current : restoreOnLoad.current;
               restoreOnLoad.current = null;
               if (restore === null) {

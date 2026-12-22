@@ -229,6 +229,10 @@
       "types": "./src/htmlRender.ts",
       "import": "./src/htmlRender.ts"
     },
+    "./htmlTweaks": {
+      "types": "./src/htmlTweaks.ts",
+      "import": "./src/htmlTweaks.ts"
+    },
     "./favicon": {
       "types": "./src/favicon.ts",
       "import": "./src/favicon.ts"

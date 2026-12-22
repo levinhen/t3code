@@ -1,3 +1,4 @@
+import "./filePreviewTweaks.js";
 import {
   FILE_PREVIEW_RESTORE_SCROLL_METHOD,
   FILE_PREVIEW_SCROLL_METHOD,
