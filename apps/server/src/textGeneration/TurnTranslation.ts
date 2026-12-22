@@ -1,4 +1,5 @@
 import {
+  isWrittenIn,
   type MachineTranslatorConfig,
   type MachineTranslatorUsage,
   TextGenerationError,
@@ -21,7 +22,7 @@ import * as ServerConfig from "../config.ts";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { prepareMarkdown } from "./machineTranslationMarkdown.ts";
+import { type MarkupMode, prepareMarkdown } from "./machineTranslationMarkdown.ts";
 import { makeUsageLedger, type UsageLedger } from "./machineTranslationUsage.ts";
 import {
   MACHINE_TRANSLATOR_DRIVERS,
@@ -125,7 +126,7 @@ const readAccount = Effect.fn("TurnTranslation.readAccount")(function* (
   return { apiKey, region: config.region, label };
 });
 
-/** One service translates every message of the turn, or fails as a whole. */
+/** One service translates the turn or fails as a whole; a line it garbles twice stays as written. */
 const translateWith = Effect.fn("TurnTranslation.translateWith")(function* (
   ledger: UsageLedger,
   config: MachineTranslatorConfig,
@@ -133,31 +134,61 @@ const translateWith = Effect.fn("TurnTranslation.translateWith")(function* (
   texts: ReadonlyArray<string>,
   targetLocale: string,
 ) {
-  const { label } = account;
   const driver = MACHINE_TRANSLATOR_DRIVERS[config.kind];
-  const prepared = texts.map((text) => prepareMarkdown(text, driver.markup));
-  const units = prepared.flatMap((message) => message.units);
-  const requests = batches(units, driver);
+  const send = (units: ReadonlyArray<string>, markup: MarkupMode) =>
+    Effect.forEach(batches(units, driver), (batch) =>
+      ledger
+        .reserve(config.kind, account, characterCount(batch))
+        .pipe(Effect.andThen(driver.translate(account, batch, targetLocale, markup))),
+    ).pipe(Effect.map((replies) => replies.flat()));
+  // Text already in the language would be billed and come back the same.
+  const messages = texts.flatMap((text, index) =>
+    isWrittenIn(text, targetLocale)
+      ? []
+      : [
+          {
+            index,
+            html: prepareMarkdown(text, "html"),
+            plain: prepareMarkdown(text, "plain"),
+            restored: new Array<string | undefined>(),
+          },
+        ],
+  );
+  const lines = messages.flatMap((message) =>
+    message.html.units.map((unit, position) => ({ message, position, unit })),
+  );
+  const units = lines.map((line) => line.unit);
   // A turn the free allowance can't finish sends nothing, rather than paying for half of it.
   yield* ledger.check(config.kind, account, characterCount(units));
-  const translated: string[] = [];
-  for (const batch of requests) {
-    yield* ledger.reserve(config.kind, account, characterCount(batch));
-    translated.push(...(yield* driver.translate(account, batch, targetLocale)));
-  }
-  let offset = 0;
-  const messages: string[] = [];
-  for (const message of prepared) {
-    const rebuilt = message.rebuild(translated.slice(offset, offset + message.units.length));
-    offset += message.units.length;
-    if (rebuilt === undefined) {
-      return yield* new MachineTranslatorRequestError({
-        detail: `${label} dropped code or links from its translation.`,
-      });
+  const replies = yield* send(units, "html");
+  lines.forEach(({ message, position }, line) => {
+    message.restored[position] = message.html.restore(position, replies[line] ?? "");
+  });
+  // Services sometimes drop or repeat a protected tag; bare tokens often survive where it didn't.
+  const garbled = lines.filter(({ message, position }) => message.restored[position] === undefined);
+  if (garbled.length > 0) {
+    const retried = yield* send(
+      garbled.map(({ message, position }) => message.plain.units[position] ?? ""),
+      "plain",
+    ).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+    garbled.forEach(({ message, position }, line) => {
+      const reply = retried[line];
+      if (reply !== undefined) message.restored[position] = message.plain.restore(position, reply);
+    });
+    const kept = garbled.filter(
+      ({ message, position }) => message.restored[position] === undefined,
+    ).length;
+    if (kept > 0) {
+      yield* Effect.logWarning(
+        `${account.label} lost code or links in ${kept} of ${units.length} lines; they stay as written.`,
+      );
     }
-    messages.push(rebuilt);
   }
-  return messages;
+  const translated = [...texts];
+  for (const message of messages) {
+    translated[message.index] = message.html.rebuild(message.restored);
+  }
+  return translated;
 });
 
 export const make = Effect.gen(function* () {

@@ -26,7 +26,6 @@ export class MachineTranslatorRequestError extends Schema.TaggedError<MachineTra
 
 export interface MachineTranslatorDriver {
   readonly name: string;
-  readonly markup: MarkupMode;
   /** Per request; services cap how many texts and characters one request carries. */
   readonly maxTexts: number;
   readonly maxCharacters: number;
@@ -34,6 +33,7 @@ export interface MachineTranslatorDriver {
     account: MachineTranslatorAccount,
     texts: ReadonlyArray<string>,
     targetLocale: string,
+    markup: MarkupMode,
   ) => Effect.Effect<ReadonlyArray<string>, MachineTranslatorRequestError, HttpClient.HttpClient>;
 }
 
@@ -150,10 +150,9 @@ const GoogleReply = Schema.Struct({
 
 const google: MachineTranslatorDriver = {
   name: MACHINE_TRANSLATOR_NAMES.google,
-  markup: "html",
   maxTexts: 128,
   maxCharacters: 5_000,
-  translate: (account, texts, targetLocale) => {
+  translate: (account, texts, targetLocale, markup) => {
     const locale = parseLocale(targetLocale);
     const target =
       locale.language === "zh"
@@ -167,7 +166,11 @@ const google: MachineTranslatorDriver = {
       "https://translation.googleapis.com/language/translate/v2",
     ).pipe(
       HttpClientRequest.setHeader("x-goog-api-key", account.apiKey),
-      HttpClientRequest.bodyJsonUnsafe({ q: texts, target, format: "html" }),
+      HttpClientRequest.bodyJsonUnsafe({
+        q: texts,
+        target,
+        format: markup === "html" ? "html" : "text",
+      }),
     );
     return sendJson(account.label, request, GoogleReply).pipe(
       Effect.map((reply) => reply.data.translations.map((entry) => entry.translatedText)),
@@ -183,10 +186,9 @@ const AzureReply = Schema.Array(
 
 const azure: MachineTranslatorDriver = {
   name: MACHINE_TRANSLATOR_NAMES.azure,
-  markup: "html",
   maxTexts: 100,
   maxCharacters: 10_000,
-  translate: (account, texts, targetLocale) => {
+  translate: (account, texts, targetLocale, markup) => {
     const locale = parseLocale(targetLocale);
     const target =
       locale.language === "zh"
@@ -199,7 +201,11 @@ const azure: MachineTranslatorDriver = {
     let request = HttpClientRequest.post(
       "https://api.cognitive.microsofttranslator.com/translate",
     ).pipe(
-      HttpClientRequest.setUrlParams({ "api-version": "3.0", to: target, textType: "html" }),
+      HttpClientRequest.setUrlParams({
+        "api-version": "3.0",
+        to: target,
+        textType: markup === "html" ? "html" : "plain",
+      }),
       HttpClientRequest.setHeader("Ocp-Apim-Subscription-Key", account.apiKey),
       HttpClientRequest.bodyJsonUnsafe(texts.map((text) => ({ Text: text }))),
     );

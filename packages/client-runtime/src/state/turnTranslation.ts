@@ -44,28 +44,6 @@ export function turnTranslationTexts(
   );
 }
 
-const SCRIPT_OF_LANGUAGE: Readonly<Record<string, RegExp>> = {
-  zh: /\p{Script=Han}/gu,
-  ja: /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu,
-  ko: /\p{Script=Hangul}/gu,
-};
-
-/**
- * Whether prose already reads in the language, judged by its script, so translating messages as
- * they land skips them. Only languages with a script of their own can be told apart this way.
- */
-export function isWrittenIn(text: string, locale: string): boolean {
-  const script = SCRIPT_OF_LANGUAGE[locale.split("-")[0] ?? ""];
-  if (script === undefined) return false;
-  const prose = text
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/`[^`\n]*`/g, " ")
-    .replace(/\S+:\/\/\S+/g, " ");
-  const native = prose.match(script)?.length ?? 0;
-  // One CJK character carries about as much as one Latin word.
-  return native > 0 && native >= (prose.match(/\p{Script=Latin}+/gu)?.length ?? 0);
-}
-
 /** What a question card shows, each text once: headers, questions, and option labels and descriptions. */
 export function userInputTranslationTexts(
   questions: ReadonlyArray<{

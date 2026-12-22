@@ -42,6 +42,14 @@ const GOOGLE: MachineTranslatorConfig = {
   enabled: true,
 };
 
+/** Drops the protected tags from a line saying "tags", and every placeholder from one saying "lost". */
+const garble = (text: string) =>
+  /lost/i.test(text)
+    ? text.replaceAll(/\{\{\d+\}\}/g, "")
+    : text.includes("tags")
+      ? text.replaceAll(/<span[^>]*>.*?<\/span>/g, "")
+      : text;
+
 /** Azure is out of quota; Google prefixes each text with "译 ". */
 const respond = (url: string, body: unknown): Response => {
   if (url.includes("microsofttranslator.com")) {
@@ -52,7 +60,7 @@ const respond = (url: string, body: unknown): Response => {
   }
   const { q } = body as { q: ReadonlyArray<string> };
   return Response.json({
-    data: { translations: q.map((text) => ({ translatedText: `译 ${text}` })) },
+    data: { translations: q.map((text) => ({ translatedText: `译 ${garble(text)}` })) },
   });
 };
 
@@ -304,5 +312,50 @@ it.effect("keeps a finished translation, so translating the same text again send
     );
     assert.deepStrictEqual(again, first);
     assert.lengthOf(yield* Ref.get(calls.http), 2);
+  }),
+);
+
+it.effect("retries a line whose code the service lost with bare placeholders, then keeps it", () =>
+  Effect.gen(function* () {
+    const calls = yield* makeCalls;
+    const result = yield* withTranslation(
+      calls,
+      { translationEngine: "machine", machineTranslators: [GOOGLE] },
+      translate({
+        texts: ["- Read `a.ts`.\n- Drops tags around `b.ts`.\n- Lost `c.ts` twice.", "Done."],
+        targetLocale: "zh",
+      }),
+    );
+    assert.deepStrictEqual(result.texts, [
+      "- 译 Read `a.ts`.\n- 译 Drops tags around `b.ts`.\n- Lost `c.ts` twice.",
+      "译 Done.",
+    ]);
+    const [, retry, ...rest] = yield* Ref.get(calls.http);
+    assert.lengthOf(rest, 0);
+    assert.deepStrictEqual(retry?.body, {
+      q: ["Drops tags around {{0}}.", "Lost {{0}} twice."],
+      target: "zh-CN",
+      format: "text",
+    });
+  }),
+);
+
+it.effect("sends no message already written in Chinese", () =>
+  Effect.gen(function* () {
+    const calls = yield* makeCalls;
+    const chinese = "改好了 `TurnTranslation.ts`，Google 的测试也通过了。";
+    const [mixed, onlyChinese] = yield* withTranslation(
+      calls,
+      { translationEngine: "machine", machineTranslators: [GOOGLE] },
+      Effect.all([
+        translate({ texts: [chinese, "Done."], targetLocale: "zh" }),
+        translate({ texts: [chinese], targetLocale: "zh" }),
+      ]),
+    );
+    assert.deepStrictEqual(mixed.texts, [chinese, "译 Done."]);
+    assert.deepStrictEqual(onlyChinese.texts, [chinese]);
+    const [google, ...rest] = yield* Ref.get(calls.http);
+    assert.lengthOf(rest, 0);
+    assert.deepStrictEqual(google?.body, { q: ["Done."], target: "zh-CN", format: "html" });
   }),
 );

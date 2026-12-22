@@ -1,18 +1,21 @@
 /**
  * Services translate prose, not Markdown: code, links, and URLs go out as placeholders and come back
- * into the same structure. "html" services keep tags and skip `translate="no"` elements; "plain"
- * services see bare tokens.
+ * into the same structure. "html" requests keep tags and skip `translate="no"` elements; "plain"
+ * requests see bare tokens.
  */
 export type MarkupMode = "html" | "plain";
 
 export interface PreparedMarkdown {
   /** The prose a service translates, in order. */
   readonly units: ReadonlyArray<string>;
-  /** The Markdown with every unit translated, or undefined when a translation lost a placeholder. */
-  readonly rebuild: (translated: ReadonlyArray<string>) => string | undefined;
+  /** A unit's translation with its code and links back, or undefined when it lost or repeated one. */
+  readonly restore: (unit: number, translated: string) => string | undefined;
+  /** The Markdown with each unit replaced by its restored translation; a missing one stays as written. */
+  readonly rebuild: (restored: ReadonlyArray<string | undefined>) => string;
 }
 
-type Part = string | { readonly unit: number; readonly protectedSpans: ReadonlyArray<string> };
+/** Markdown kept as written, or the index of a unit. */
+type Part = string | number;
 
 // Any indent: agents nest fences in list items.
 const FENCE = /^\s*(`{3,}|~{3,})/;
@@ -110,6 +113,8 @@ function restoreUnit(
 
 export function prepareMarkdown(markdown: string, mode: MarkupMode): PreparedMarkdown {
   const units: string[] = [];
+  const sources: string[] = [];
+  const unitSpans: string[][] = [];
   const parts: Part[] = [];
 
   /** Queues one line's or cell's prose for translation; its surrounding whitespace stays. */
@@ -136,8 +141,10 @@ export function prepareMarkdown(markdown: string, mode: MarkupMode): PreparedMar
       unit += mode === "html" ? escapeHtml(rest) : rest;
       if (mode === "html") unit = pairsAsTags(pairsAsTags(unit, "**", "b"), "~~", "s");
       if (/\p{L}/u.test(prose)) {
-        parts.push({ unit: units.length, protectedSpans });
+        parts.push(units.length);
         units.push(unit);
+        sources.push(body);
+        unitSpans.push(protectedSpans);
       } else {
         parts.push(body);
       }
@@ -178,22 +185,14 @@ export function prepareMarkdown(markdown: string, mode: MarkupMode): PreparedMar
 
   return {
     units,
-    rebuild: (translated) => {
-      let text = "";
-      for (const part of parts) {
-        if (typeof part === "string") {
-          text += part;
-          continue;
-        }
-        const unit = translated[part.unit];
-        const restored =
-          unit === undefined ? undefined : restoreUnit(unit, part.protectedSpans, mode);
-        if (restored === undefined) return undefined;
-        // Services pad replies; the line's own whitespace is already in place around the unit.
-        text += restored.trim();
-      }
-      return text;
-    },
+    restore: (unit, translated) => restoreUnit(translated, unitSpans[unit] ?? [], mode),
+    // Services pad replies; the line's own whitespace is already in place around the unit.
+    rebuild: (restored) =>
+      parts
+        .map((part) =>
+          typeof part === "string" ? part : (restored[part]?.trim() ?? sources[part]),
+        )
+        .join(""),
   };
 }
 

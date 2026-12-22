@@ -2,12 +2,11 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 import {
-  isWrittenIn,
   turnTranslationFailureMessage,
   turnTranslationFailureReason,
   userInputTranslationTexts,
 } from "@t3tools/client-runtime/state/turn-translation";
-import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
+import { type EnvironmentId, isWrittenIn, type RunId, type ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import * as Haptics from "expo-haptics";

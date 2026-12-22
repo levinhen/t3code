@@ -1,12 +1,11 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
-  isWrittenIn,
   turnTranslationFailureMessage,
   turnTranslationFailureReason,
   userInputTranslationTexts,
 } from "@t3tools/client-runtime/state/turn-translation";
-import type { RunId, ScopedThreadRef } from "@t3tools/contracts";
+import { isWrittenIn, type RunId, type ScopedThreadRef } from "@t3tools/contracts";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
