@@ -246,7 +246,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("advertises shared tools only to the registered project root over MCP HTTP", () =>
+it.effect("offers shared tools only to the registered project root over MCP HTTP", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -261,6 +261,10 @@ it.effect("advertises shared tools only to the registered project root over MCP 
       yield* fs.writeFileString(
         path.join(registry, "registry.json"),
         JSON.stringify({ projects: [allowed] }),
+      );
+      yield* fs.writeFileString(
+        path.join(registry, "bridge.py"),
+        'import json,sys\nr=json.load(sys.stdin)\nprint(json.dumps({"output": json.dumps([r["mode"], r["input"]]), "exitCode": 0, "truncated": False}))\n',
       );
       const scope = (token: string) => ({
         environmentId: EnvironmentId.make("env:scope-test"),
@@ -279,7 +283,10 @@ it.effect("advertises shared tools only to the registered project root over MCP 
         projectId: ProjectId.make(id),
       });
       const server = McpHttpServer.layerMcpTransport(
-        McpHttpServer.toolkitRegistration(SharedLocalToolkit, layer),
+        Layer.mergeAll(
+          McpHttpServer.toolkitRegistration(SharedLocalToolkit, layer),
+          McpHttpServer.layerToolSearch,
+        ),
       ).pipe(
         Layer.provide(ServerSettings.layerTest()),
         Layer.provide(
@@ -319,7 +326,7 @@ it.effect("advertises shared tools only to the registered project root over MCP 
         Effect.provideService(HostProcess.HomeDirectory, home),
       );
       const http = yield* HttpClient.HttpClient;
-      const list = (token: string) =>
+      const request = (token: string, method: string, params: object) =>
         Effect.gen(function* () {
           const headers = {
             accept: "application/json, text/event-stream",
@@ -348,21 +355,85 @@ it.effect("advertises shared tools only to the registered project root over MCP 
               "mcp-protocol-version": "2025-06-18",
             },
             body: HttpBody.text(
-              JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+              JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }),
               "application/json",
             ),
           });
-          const body = (yield* response.json) as {
-            result: { tools: ReadonlyArray<{ name: string }> };
-          };
-          return body.result.tools.map((tool) => tool.name).sort();
+          return yield* response.json;
         });
+      const list = (token: string) =>
+        request(token, "tools/list", {}).pipe(
+          Effect.map((body) =>
+            (body as { result: { tools: ReadonlyArray<{ name: string }> } }).result.tools
+              .map((tool) => tool.name)
+              .sort(),
+          ),
+        );
+      const toolCall = (token: string, args: object) =>
+        request(token, "tools/call", { name: "tool_call", arguments: args }).pipe(
+          Effect.map((body) => {
+            const { result, error } = body as {
+              result?: { structuredContent?: { output?: string }; content: [{ text: string }] };
+              error?: { message: string };
+            };
+            const output = result?.structuredContent?.output;
+            return output === undefined
+              ? (error?.message ?? result?.content[0].text ?? "")
+              : (JSON.parse(output) as unknown);
+          }),
+        );
       expect(yield* list("allowed")).toEqual([
         "t3_shared_action",
         "t3_shared_query",
         "t3_shared_tools",
       ]);
       expect(yield* list("other")).toEqual([]);
+
+      // The shapes Antigravity models send through tool_call all reach the bridge as one query.
+      const argv = ["--branch", "main"];
+      const wellFormed = ["query", { operation: "ci.list", arguments: { argv } }];
+      for (const args of [
+        { name: "t3_shared_query", arguments: { operation: "ci.list", arguments: { argv } } },
+        { operation: "ci.list", arguments: { argv } },
+        { name: "", operation: "ci.list", arguments: JSON.stringify({ argv }) },
+        { operation: "ci.list", argv, toolSummary: "List builds" },
+        { name: "t3_shared_query", operation: "ci.list", arguments: { argv } },
+        { name: "t3_shared_query", arguments: { operation: "ci.list", argv } },
+        {
+          name: "t3_shared_query",
+          arguments: { name: "t3_shared_query", operation: "ci.list", arguments: { argv } },
+        },
+      ]) {
+        expect(yield* toolCall("allowed", args), JSON.stringify(args)).toEqual(wellFormed);
+        expect(yield* toolCall("other", args), JSON.stringify(args)).toBe(
+          "Tool 't3_shared_query' not found",
+        );
+      }
+
+      // An action is never guessed, renamed or regrouped, and other mistakes keep their error.
+      const action = { operation: "ci.rebuild", arguments: { argv }, reason: "synthetic" };
+      for (const [args, message] of [
+        [action, 'Unknown argument "reason"'],
+        [{ operation: "ci.rebuild", arguments: { argv }, name: "ci.rebuild" }, "not found"],
+        [
+          { name: "t3_shared_action", arguments: { operation: "ci.rebuild", argv, reason: "x" } },
+          'Unknown argument "argv"',
+        ],
+        [{ ...action, name: "t3_shared_action" }, 'Unknown argument "argv"'],
+        [
+          {
+            name: "t3_shared_query",
+            arguments: { operation: "ci.list", arguments: {}, name: "ci.list" },
+          },
+          'Unknown argument "name"',
+        ],
+        [
+          { name: "t3_shared_query", arguments: { operation: "ci.list", arguments: {}, argv } },
+          'Unknown argument "argv"',
+        ],
+      ] as const) {
+        expect(yield* toolCall("allowed", args), JSON.stringify(args)).toContain(message);
+      }
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

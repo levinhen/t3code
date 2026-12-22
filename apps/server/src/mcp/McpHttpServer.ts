@@ -64,6 +64,7 @@ import * as McpClientInput from "./McpClientInput.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
+import * as ToolCallArguments from "./toolCallArguments.ts";
 import * as ToolFailures from "./ToolFailures.ts";
 import * as McpWebhookTransport from "./McpWebhookTransport.ts";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
@@ -1974,23 +1975,6 @@ const layerToolExposure = Layer.effect(
 const isMcpInternalError = Schema.is(McpSchema.InternalError);
 
 /**
- * agy requires a display-only `toolSummary` on every MCP call and models copy it into the
- * proxied arguments, where the target tool's strict argument check would reject the call.
- */
-const withoutUndeclaredToolSummary = (
-  args: Record<string, unknown>,
-  inputSchema: unknown,
-): Record<string, unknown> => {
-  if (!("toolSummary" in args)) return args;
-  const properties = Predicate.isObject(inputSchema)
-    ? (inputSchema as { readonly properties?: unknown }).properties
-    : undefined;
-  if (Predicate.isObject(properties) && "toolSummary" in properties) return args;
-  const { toolSummary: _toolSummary, ...rest } = args;
-  return rest;
-};
-
-/**
  * Runs a deferred T3 MCP tool by name for ACP harnesses that freeze their tool list
  * per turn. Registered directly on `McpServer` so image results pass through intact.
  */
@@ -2032,14 +2016,12 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
             }),
           );
         }
-        const record = Predicate.isObject(payload) ? payload : undefined;
+        const record = ToolCallArguments.namedToolCall(
+          Predicate.isObject(payload) ? payload : undefined,
+        );
         const name = typeof record?.name === "string" ? record.name.trim() : "";
         if (name.length === 0) {
-          const message =
-            record?.operation !== undefined
-              ? 'tool_call requires a name. For a read-only shared operation use tool_call({name:"t3_shared_query", arguments:{operation, arguments}}).'
-              : "name is required.";
-          return Effect.fail(new McpSchema.InvalidParams({ message }));
+          return Effect.fail(new McpSchema.InvalidParams({ message: "name is required." }));
         }
         if (name === McpToolExposure.TOOL_CALL || name === McpToolExposure.TOOL_SEARCH) {
           return Effect.fail(
@@ -2070,7 +2052,8 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
         return server
           .callTool({
             name,
-            arguments: withoutUndeclaredToolSummary(
+            arguments: ToolCallArguments.normalizeToolCallArguments(
+              name,
               args,
               server.tools.find((candidate) => candidate.tool.name === name)?.tool.inputSchema,
             ),
