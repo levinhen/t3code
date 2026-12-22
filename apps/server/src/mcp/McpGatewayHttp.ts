@@ -120,183 +120,189 @@ const makeHandler = Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     // The transport allows no browser Origin; refuse it before credentials, as the MCP spec requires.
     if (request.headers.origin !== undefined) return HttpServerResponse.empty({ status: 403 });
-    return yield* HotSwapMcpDrain.trackMcpRequest(
-      hotSwapDrain,
-      request,
+    return yield* HotSwapMcpDrain.trackMcpRequest(hotSwapDrain, request, ({ markLongLived }) =>
       Effect.gen(function* () {
         const url = requestUrl(request);
-    if (Option.isNone(url)) return HttpServerResponse.empty({ status: 400 });
-    const name = url.value.pathname.slice(McpGateway.MCP_GATEWAY_PATH_PREFIX.length);
-    if (name.length === 0 || name.includes("/")) return HttpServerResponse.empty({ status: 404 });
-    const method = request.method;
-    if (method !== "POST" && method !== "GET" && method !== "DELETE") {
-      return HttpServerResponse.empty({ status: 405, headers: { allow: "GET, POST, DELETE" } });
-    }
+        if (Option.isNone(url)) return HttpServerResponse.empty({ status: 400 });
+        const name = url.value.pathname.slice(McpGateway.MCP_GATEWAY_PATH_PREFIX.length);
+        if (name.length === 0 || name.includes("/"))
+          return HttpServerResponse.empty({ status: 404 });
+        const method = request.method;
+        if (method !== "POST" && method !== "GET" && method !== "DELETE") {
+          return HttpServerResponse.empty({ status: 405, headers: { allow: "GET, POST, DELETE" } });
+        }
 
-    // Only a provider session's own credential: outside MCP clients and linked environments
-    // authenticate to /mcp, never to a user's upstreams.
-    const bearer = parseBearerToken(request) ?? "";
-    const scope = yield* registry.resolve(bearer);
-    if (scope === undefined) {
-      yield* Effect.logWarning("mcp-gateway.refused", { server: name, reason: "credential" });
-      return HttpServerResponse.jsonUnsafe(
-        {
-          error: "invalid_mcp_credential",
-          message: "A valid T3 Code MCP credential is required.",
-        },
-        {
-          status: 401,
-          headers: {
-            "cache-control": "no-store",
-            "www-authenticate": 'Bearer error="invalid_token"',
-          },
-        },
-      );
-    }
-    const route = yield* gateway.upstream(scope, name);
-    const allowed =
-      route !== undefined && (yield* stillAllowed(scope.thread.threadId, route.upstream));
-    if (route === undefined || !allowed) {
-      yield* Effect.logWarning("mcp-gateway.refused", {
-        threadId: scope.thread.threadId,
-        server: name,
-        reason: route === undefined ? "not_routed" : "not_allowed",
-      });
-      return HttpServerResponse.empty({ status: 404 });
-    }
-    const { upstream } = route;
+        // Only a provider session's own credential: outside MCP clients and linked environments
+        // authenticate to /mcp, never to a user's upstreams.
+        const bearer = parseBearerToken(request) ?? "";
+        const scope = yield* registry.resolve(bearer);
+        if (scope === undefined) {
+          yield* Effect.logWarning("mcp-gateway.refused", { server: name, reason: "credential" });
+          return HttpServerResponse.jsonUnsafe(
+            {
+              error: "invalid_mcp_credential",
+              message: "A valid T3 Code MCP credential is required.",
+            },
+            {
+              status: 401,
+              headers: {
+                "cache-control": "no-store",
+                "www-authenticate": 'Bearer error="invalid_token"',
+              },
+            },
+          );
+        }
+        const route = yield* gateway.upstream(scope, name);
+        const allowed =
+          route !== undefined && (yield* stillAllowed(scope.thread.threadId, route.upstream));
+        if (route === undefined || !allowed) {
+          yield* Effect.logWarning("mcp-gateway.refused", {
+            threadId: scope.thread.threadId,
+            server: name,
+            reason: route === undefined ? "not_routed" : "not_allowed",
+          });
+          return HttpServerResponse.empty({ status: 404 });
+        }
+        const { upstream } = route;
 
-    // An upstream session belongs to the credential it was created for; an unknown one is
-    // answered as expired, so the agent starts its own.
-    const sessionId = request.headers[SESSION_HEADER];
-    if (sessionId !== undefined && !route.ownsSession(sessionId)) {
-      return HttpServerResponse.empty({ status: 404 });
-    }
+        // An upstream session belongs to the credential it was created for; an unknown one is
+        // answered as expired, so the agent starts its own.
+        const sessionId = request.headers[SESSION_HEADER];
+        if (sessionId !== undefined && !route.ownsSession(sessionId)) {
+          return HttpServerResponse.empty({ status: 404 });
+        }
 
-    let body: Uint8Array | undefined;
-    if (method === "POST") {
-      const declared = Number(request.headers["content-length"] ?? "0");
-      if (declared > MAX_REQUEST_BYTES) return HttpServerResponse.empty({ status: 413 });
-      const read = yield* readBounded(request).pipe(
-        Effect.asSome,
-        Effect.catchTags({ RequestTooLarge: () => Effect.succeedNone }),
-      );
-      if (Option.isNone(read)) return HttpServerResponse.empty({ status: 413 });
-      body = read.value;
-    }
+        let body: Uint8Array | undefined;
+        if (method === "POST") {
+          const declared = Number(request.headers["content-length"] ?? "0");
+          if (declared > MAX_REQUEST_BYTES) return HttpServerResponse.empty({ status: 413 });
+          const read = yield* readBounded(request).pipe(
+            Effect.asSome,
+            Effect.catchTags({ RequestTooLarge: () => Effect.succeedNone }),
+          );
+          if (Option.isNone(read)) return HttpServerResponse.empty({ status: 413 });
+          body = read.value;
+          const decodedMethod = decodeMethod(new TextDecoder().decode(body));
+          if (
+            Option.isSome(decodedMethod) &&
+            HotSwapMcpDrain.isLongLivedMcpMethod(decodedMethod.value.method)
+          ) {
+            markLongLived();
+          }
+        }
 
-    const forwarded: Record<string, string> = {};
-    for (const [header, value] of Object.entries(request.headers)) {
-      if (value !== undefined && isForwardedRequestHeader(header)) forwarded[header] = value;
-    }
-    if (sessionId !== undefined) forwarded[SESSION_HEADER] = sessionId;
-    // Header names are case-insensitive; the configured Authorization must not outlive the token.
-    const configured = Object.fromEntries(
-      Object.entries(mcpServerVariableRecord(upstream.transport.headers)).filter(
-        ([header]) => header.toLowerCase() !== "authorization",
-      ),
-    );
-    // Scoped to this request, so an agent that hangs up cancels the upstream call too.
-    const http = HttpClient.withScope(client);
-    const send = (token: string) => {
-      let outgoing = HttpClientRequest.make(method)(upstream.transport.url).pipe(
-        HttpClientRequest.setHeaders({ ...configured, ...forwarded }),
-        HttpClientRequest.bearerToken(token),
-      );
-      if (body !== undefined) {
-        outgoing = HttpClientRequest.bodyUint8Array(
-          outgoing,
-          body,
-          request.headers["content-type"] ?? "application/json",
+        const forwarded: Record<string, string> = {};
+        for (const [header, value] of Object.entries(request.headers)) {
+          if (value !== undefined && isForwardedRequestHeader(header)) forwarded[header] = value;
+        }
+        if (sessionId !== undefined) forwarded[SESSION_HEADER] = sessionId;
+        // Header names are case-insensitive; the configured Authorization must not outlive the token.
+        const configured = Object.fromEntries(
+          Object.entries(mcpServerVariableRecord(upstream.transport.headers)).filter(
+            ([header]) => header.toLowerCase() !== "authorization",
+          ),
         );
-      }
-      return http.execute(outgoing).pipe(
-        // A redirect would carry the token to an address nobody configured.
-        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-        Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-        // Span attributes would record the upstream URL.
-        Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-      );
-    };
+        // Scoped to this request, so an agent that hangs up cancels the upstream call too.
+        const http = HttpClient.withScope(client);
+        const send = (token: string) => {
+          let outgoing = HttpClientRequest.make(method)(upstream.transport.url).pipe(
+            HttpClientRequest.setHeaders({ ...configured, ...forwarded }),
+            HttpClientRequest.bearerToken(token),
+          );
+          if (body !== undefined) {
+            outgoing = HttpClientRequest.bodyUint8Array(
+              outgoing,
+              body,
+              request.headers["content-type"] ?? "application/json",
+            );
+          }
+          return http.execute(outgoing).pipe(
+            // A redirect would carry the token to an address nobody configured.
+            Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+            Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+            // Span attributes would record the upstream URL.
+            Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
+          );
+        };
 
-    // Startup failures live in Settings. Only a failed call mid-turn needs a chat prompt.
-    const handshake = body === undefined || isHandshake(body);
-    const signInRequired = Effect.sync(() => route.setSignInRequired(true)).pipe(
-      Effect.andThen(handshake ? Effect.void : notices.announce(scope.thread.threadId, name)),
-      Effect.as(
-        refuse(401, "mcp_sign_in_required", `Sign in to ${name} in T3 Code, then try again.`),
-      ),
-    );
-    /**
-     * Authorization as of now, checked right before anything goes upstream: the credential still
-     * resolves to this session, the route is still current, and settings still allow it.
-     */
-    const authorized = Effect.gen(function* () {
-      const current = yield* registry.resolve(bearer);
-      return (
-        current?.thread.providerSessionId === scope.thread.providerSessionId &&
-        current.thread.threadId === scope.thread.threadId &&
-        (yield* route.active) &&
-        (yield* stillAllowed(scope.thread.threadId, upstream))
-      );
-    });
-    const revokedResponse = HttpServerResponse.empty({ status: 404 });
-    /** Runs `work` unless the route ends first; undefined when it did. */
-    const whileRouted = <A, E, R>(work: Effect.Effect<A, E, R>) =>
-      Effect.raceFirst(
-        work.pipe(Effect.map((value) => ({ value }))),
-        route.ended.pipe(Effect.as(undefined)),
-      );
+        // Startup failures live in Settings. Only a failed call mid-turn needs a chat prompt.
+        const handshake = body === undefined || isHandshake(body);
+        const signInRequired = Effect.sync(() => route.setSignInRequired(true)).pipe(
+          Effect.andThen(handshake ? Effect.void : notices.announce(scope.thread.threadId, name)),
+          Effect.as(
+            refuse(401, "mcp_sign_in_required", `Sign in to ${name} in T3 Code, then try again.`),
+          ),
+        );
+        /**
+         * Authorization as of now, checked right before anything goes upstream: the credential still
+         * resolves to this session, the route is still current, and settings still allow it.
+         */
+        const authorized = Effect.gen(function* () {
+          const current = yield* registry.resolve(bearer);
+          return (
+            current?.thread.providerSessionId === scope.thread.providerSessionId &&
+            current.thread.threadId === scope.thread.threadId &&
+            (yield* route.active) &&
+            (yield* stillAllowed(scope.thread.threadId, upstream))
+          );
+        });
+        const revokedResponse = HttpServerResponse.empty({ status: 404 });
+        /** Runs `work` unless the route ends first; undefined when it did. */
+        const whileRouted = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+          Effect.raceFirst(
+            work.pipe(Effect.map((value) => ({ value }))),
+            route.ended.pipe(Effect.as(undefined)),
+          );
 
-    const token = yield* whileRouted(oauth.accessToken(upstream));
-    if (token === undefined) return revokedResponse;
-    if (token.value === undefined) return yield* signInRequired;
-    if (!(yield* authorized)) return revokedResponse;
-    const sent = yield* whileRouted(send(token.value));
-    if (sent === undefined) return revokedResponse;
-    let response = sent.value;
-    if (response.status === 401) {
-      // The upstream may have revoked it early: refresh once, then ask for a new sign-in.
-      const next = yield* whileRouted(oauth.accessToken(upstream, token.value));
-      if (next === undefined) return revokedResponse;
-      if (next.value === undefined || next.value === token.value) return yield* signInRequired;
-      // Anything may have changed while the refresh waited.
-      if (!(yield* authorized)) return revokedResponse;
-      const retried = yield* whileRouted(send(next.value));
-      if (retried === undefined) return revokedResponse;
-      response = retried.value;
-      if (response.status === 401) return yield* signInRequired;
-    }
-    if (response.status >= 300 && response.status < 400) {
-      yield* Effect.logWarning("mcp-gateway.refused", {
-        threadId: scope.thread.threadId,
-        server: name,
-        reason: "upstream_redirect",
-      });
-      return refuse(502, "mcp_upstream_redirect", `${name} answered with a redirect.`);
-    }
-    const issued = response.headers[SESSION_HEADER];
-    if (issued !== undefined && response.status < 300) route.claimSession(issued);
-    if (response.status < 300) route.setSignInRequired(false);
-    if (method === "DELETE" && sessionId !== undefined && response.status < 300) {
-      route.dropSession(sessionId);
-    }
-    const headers: Record<string, string> = {
-      // Event streams must reach the agent as they arrive, not after compression buffers them.
-      "cache-control": "no-store, no-transform",
-    };
-    for (const [header, value] of Object.entries(response.headers)) {
-      if (value !== undefined && isForwardedResponseHeader(header)) headers[header] = value;
-    }
-    return HttpServerResponse.stream(
-      // Revoking the credential or changing settings ends a stream already open.
-      response.stream.pipe(Stream.interruptWhen(route.ended)),
-      {
-        status: response.status,
-        headers,
-        ...(headers["content-type"] ? { contentType: headers["content-type"] } : {}),
-      },
-    );
+        const token = yield* whileRouted(oauth.accessToken(upstream));
+        if (token === undefined) return revokedResponse;
+        if (token.value === undefined) return yield* signInRequired;
+        if (!(yield* authorized)) return revokedResponse;
+        const sent = yield* whileRouted(send(token.value));
+        if (sent === undefined) return revokedResponse;
+        let response = sent.value;
+        if (response.status === 401) {
+          // The upstream may have revoked it early: refresh once, then ask for a new sign-in.
+          const next = yield* whileRouted(oauth.accessToken(upstream, token.value));
+          if (next === undefined) return revokedResponse;
+          if (next.value === undefined || next.value === token.value) return yield* signInRequired;
+          // Anything may have changed while the refresh waited.
+          if (!(yield* authorized)) return revokedResponse;
+          const retried = yield* whileRouted(send(next.value));
+          if (retried === undefined) return revokedResponse;
+          response = retried.value;
+          if (response.status === 401) return yield* signInRequired;
+        }
+        if (response.status >= 300 && response.status < 400) {
+          yield* Effect.logWarning("mcp-gateway.refused", {
+            threadId: scope.thread.threadId,
+            server: name,
+            reason: "upstream_redirect",
+          });
+          return refuse(502, "mcp_upstream_redirect", `${name} answered with a redirect.`);
+        }
+        const issued = response.headers[SESSION_HEADER];
+        if (issued !== undefined && response.status < 300) route.claimSession(issued);
+        if (response.status < 300) route.setSignInRequired(false);
+        if (method === "DELETE" && sessionId !== undefined && response.status < 300) {
+          route.dropSession(sessionId);
+        }
+        const headers: Record<string, string> = {
+          // Event streams must reach the agent as they arrive, not after compression buffers them.
+          "cache-control": "no-store, no-transform",
+        };
+        for (const [header, value] of Object.entries(response.headers)) {
+          if (value !== undefined && isForwardedResponseHeader(header)) headers[header] = value;
+        }
+        return HttpServerResponse.stream(
+          // Revoking the credential or changing settings ends a stream already open.
+          response.stream.pipe(Stream.interruptWhen(route.ended)),
+          {
+            status: response.status,
+            headers,
+            ...(headers["content-type"] ? { contentType: headers["content-type"] } : {}),
+          },
+        );
       }),
     );
   }).pipe(

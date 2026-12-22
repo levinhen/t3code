@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Local Unix socket coordinates pre-SIGTERM drain with the desktop fork installer.
+// oxlint-disable effecttsgo/node-builtin-import -- Local Unix socket coordinates pre-SIGTERM drain with the desktop fork installer.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
@@ -35,6 +35,7 @@ export interface HotSwapMcpDrainShape {
   readonly awaitDraining: Effect.Effect<void>;
   readonly inFlightCount: () => number;
   readonly enter: () => (() => void) | undefined;
+  readonly releaseObserved: (source: unknown) => void;
   readonly beginDrain: (options?: {
     readonly timeoutMs?: number;
   }) => Effect.Effect<HotSwapMcpDrainResult>;
@@ -42,7 +43,7 @@ export interface HotSwapMcpDrainShape {
 }
 
 export class HotSwapMcpDrain extends Context.Service<HotSwapMcpDrain, HotSwapMcpDrainShape>()(
-  "t3/providerKeeper/HotSwapMcpDrain",
+  "t3/providerKeeper/hotSwapMcpDrain",
 ) {}
 
 export const drainSocketPath = (stateDir: string, pid: number): string => {
@@ -72,41 +73,64 @@ export const mcpDrainingResponse = (): HttpServerResponse.HttpServerResponse =>
     },
   );
 
+// MCP server-push streams stay open for the life of the client session and must not block drain.
+const LONG_LIVED_MCP_METHODS = new Set(["events/stream", "subscriptions/listen"]);
+
+export const isLongLivedMcpMethod = (method: unknown): boolean =>
+  typeof method === "string" && LONG_LIVED_MCP_METHODS.has(method);
+
 export const isLongLivedMcpRequest = (request: {
   readonly method?: string | undefined;
   readonly headers: Readonly<Record<string, string | ReadonlyArray<string> | undefined>>;
-}): boolean => request.method === "GET" || request.headers["mcp-method"] === "events/stream";
+}): boolean => request.method === "GET" || isLongLivedMcpMethod(request.headers["mcp-method"]);
+
+const interruptStreamOnDrain = (
+  response: HttpServerResponse.HttpServerResponse,
+  drain: HotSwapMcpDrainShape,
+): HttpServerResponse.HttpServerResponse => {
+  if (response.body._tag !== "Stream") return response;
+  return HttpServerResponse.setBody(
+    response,
+    HttpBody.stream(
+      Stream.interruptWhen(response.body.stream, drain.awaitDraining),
+      response.body.contentType,
+      response.body.contentLength,
+    ),
+  );
+};
 
 export const trackMcpRequest = <E, R>(
   drain: HotSwapMcpDrainShape | undefined,
   request: {
     readonly method?: string | undefined;
     readonly headers: Readonly<Record<string, string | ReadonlyArray<string> | undefined>>;
+    readonly source?: unknown;
   },
-  effect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+  run: (controls: {
+    readonly markLongLived: () => void;
+  }) => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
 ): Effect.Effect<HttpServerResponse.HttpServerResponse, E, R> => {
-  if (drain === undefined) return effect;
+  if (drain === undefined) return run({ markLongLived: () => {} });
   if (drain.isDraining()) return Effect.succeed(mcpDrainingResponse());
-  if (isLongLivedMcpRequest(request)) {
-    return effect.pipe(
-      Effect.map((response) => {
-        if (response.body._tag !== "Stream") return response;
-        return HttpServerResponse.setBody(
-          response,
-          HttpBody.stream(
-            Stream.interruptWhen(response.body.stream, drain.awaitDraining),
-            response.body.contentType,
-            response.body.contentLength,
-          ),
-        );
-      }),
+  let longLived = isLongLivedMcpRequest(request);
+  if (longLived) {
+    drain.releaseObserved(request.source);
+    return run({ markLongLived: () => {} }).pipe(
+      Effect.map((response) => interruptStreamOnDrain(response, drain)),
     );
   }
   const release = drain.enter();
   if (release === undefined) return Effect.succeed(mcpDrainingResponse());
   let transferred = false;
-  return effect.pipe(
+  const markLongLived = () => {
+    if (longLived) return;
+    longLived = true;
+    drain.releaseObserved(request.source);
+    release();
+  };
+  return run({ markLongLived }).pipe(
     Effect.map((response) => {
+      if (longLived) return interruptStreamOnDrain(response, drain);
       if (response.body._tag !== "Stream") return response;
       transferred = true;
       return HttpServerResponse.setBody(
@@ -130,6 +154,7 @@ export const make = Effect.fn("HotSwapMcpDrain.make")(function* (options?: {
   let draining = false;
   let inFlight = 0;
   const idleWaiters = new Set<() => void>();
+  const observedReleases = new WeakMap<object, () => void>();
 
   const notifyIdle = () => {
     if (!draining || inFlight > 0) return;
@@ -147,6 +172,14 @@ export const make = Effect.fn("HotSwapMcpDrain.make")(function* (options?: {
       inFlight = Math.max(0, inFlight - 1);
       notifyIdle();
     };
+  };
+
+  const releaseObserved = (source: unknown): void => {
+    if (typeof source !== "object" || source === null) return;
+    const release = observedReleases.get(source);
+    if (release === undefined) return;
+    observedReleases.delete(source);
+    release();
   };
 
   const beginDrain: HotSwapMcpDrainShape["beginDrain"] = Effect.fn("HotSwapMcpDrain.beginDrain")(
@@ -173,12 +206,15 @@ export const make = Effect.fn("HotSwapMcpDrain.make")(function* (options?: {
   const observeHttpServer: HotSwapMcpDrainShape["observeHttpServer"] = (server) => {
     server.on("request", (request, response) => {
       const pathname = request.url?.split("?", 1)[0];
-      const isMcp =
-        pathname === MCP_HTTP_PATH || pathname?.startsWith(MCP_GATEWAY_PREFIX) === true;
+      const isMcp = pathname === MCP_HTTP_PATH || pathname?.startsWith(MCP_GATEWAY_PREFIX) === true;
       if (!isMcp || isLongLivedMcpRequest(request)) return;
       const release = enter();
       if (release === undefined) return;
-      response.once("close", release);
+      observedReleases.set(request, release);
+      response.once("close", () => {
+        if (observedReleases.get(request) === release) observedReleases.delete(request);
+        release();
+      });
     });
     return server;
   };
@@ -188,6 +224,7 @@ export const make = Effect.fn("HotSwapMcpDrain.make")(function* (options?: {
     awaitDraining: Deferred.await(drainingDeferred),
     inFlightCount: () => inFlight,
     enter,
+    releaseObserved,
     beginDrain,
     observeHttpServer,
   } satisfies HotSwapMcpDrainShape;
@@ -196,56 +233,58 @@ export const make = Effect.fn("HotSwapMcpDrain.make")(function* (options?: {
 export const layerInMemory = (options?: { readonly defaultTimeoutMs?: number }) =>
   Layer.effect(HotSwapMcpDrain, make(options));
 
-const listenDrainSocket = (socketPath: string, service: HotSwapMcpDrainShape) =>
-  Effect.gen(function* () {
-    const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
-    return yield* Effect.acquireRelease(
-      Effect.callback<NodeNet.Server | undefined>((resume) => {
+const listenDrainSocket = Effect.fn("HotSwapMcpDrain.listenDrainSocket")(function* (
+  socketPath: string,
+  service: HotSwapMcpDrainShape,
+) {
+  const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
+  return yield* Effect.acquireRelease(
+    Effect.callback<NodeNet.Server | undefined>((resume) => {
+      try {
+        NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true, mode: 0o700 });
+        NodeFS.rmSync(socketPath, { force: true });
+      } catch {
+        resume(Effect.undefined);
+        return;
+      }
+      const server = NodeNet.createServer((socket) => {
+        socket.on("error", () => {});
+        void runPromise(service.beginDrain()).then(
+          (result) => {
+            if (!socket.destroyed) socket.end(`${JSON.stringify(result)}\n`);
+          },
+          () => {
+            if (!socket.destroyed) socket.end();
+          },
+        );
+      });
+      let settled = false;
+      const finish = (value: NodeNet.Server | undefined) => {
+        if (settled) return;
+        settled = true;
+        resume(Effect.succeed(value));
+      };
+      server.once("error", () => {
+        server.close();
+        finish(undefined);
+      });
+      server.listen(socketPath, () => {
         try {
-          NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true, mode: 0o700 });
-          NodeFS.rmSync(socketPath, { force: true });
+          NodeFS.chmodSync(socketPath, 0o600);
         } catch {
-          resume(Effect.undefined);
-          return;
+          // Directory mode 0o700 already scopes local access.
         }
-        const server = NodeNet.createServer((socket) => {
-          socket.on("error", () => {});
-          void runPromise(service.beginDrain()).then(
-            (result) => {
-              if (!socket.destroyed) socket.end(`${JSON.stringify(result)}\n`);
-            },
-            () => {
-              if (!socket.destroyed) socket.end();
-            },
-          );
-        });
-        let settled = false;
-        const finish = (value: NodeNet.Server | undefined) => {
-          if (settled) return;
-          settled = true;
-          resume(Effect.succeed(value));
-        };
-        server.once("error", () => {
-          server.close();
-          finish(undefined);
-        });
-        server.listen(socketPath, () => {
-          try {
-            NodeFS.chmodSync(socketPath, 0o600);
-          } catch {
-            // Directory mode 0o700 already scopes local access.
-          }
-          server.unref();
-          finish(server);
-        });
+        server.unref();
+        finish(server);
+      });
+    }),
+    (server) =>
+      Effect.sync(() => {
+        server?.close();
+        NodeFS.rmSync(socketPath, { force: true });
       }),
-      (server) =>
-        Effect.sync(() => {
-          server?.close();
-          NodeFS.rmSync(socketPath, { force: true });
-        }),
-    );
-  });
+  );
+});
 
 export const layer = Layer.effect(
   HotSwapMcpDrain,

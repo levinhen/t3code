@@ -605,14 +605,21 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     // The transport allows no browser Origin; refuse it before credentials, as the MCP spec requires.
     if (request.headers.origin !== undefined) return HttpServerResponse.empty({ status: 403 });
-    return yield* HotSwapMcpDrain.trackMcpRequest(
-      hotSwapDrain,
-      request,
+    return yield* HotSwapMcpDrain.trackMcpRequest(hotSwapDrain, request, ({ markLongLived }) =>
       Effect.gen(function* () {
         const admitted = yield* authenticateRequest(request);
         if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
         if (yield* isUndefinedNotification(request)) {
           return HttpServerResponse.empty({ status: 202 });
+        }
+        if (request.method === "POST") {
+          const body = yield* Effect.orElseSucceed(request.json, () => undefined);
+          if (
+            Predicate.isReadonlyObject(body) &&
+            HotSwapMcpDrain.isLongLivedMcpMethod(body.method)
+          ) {
+            markLongLived();
+          }
         }
         const linkExpiresAt = admitted.client?.linkExpiresAt;
         return yield* httpEffect.pipe(
