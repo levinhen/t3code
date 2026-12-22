@@ -68,6 +68,7 @@ const SECRET_COMMAND_DESCRIPTION = msg("Add a key or password, kept out of chat"
 const SIDE_COMMAND_DESCRIPTION = msg("Ask a side question in a new side chat");
 const BTW_COMMAND_DESCRIPTION = msg("Same as /side");
 const FORK_COMMAND_DESCRIPTION = msg("Fork from the last response");
+const DESIGN_COMMAND_DESCRIPTION = msg("Design a page step by step on its own screen");
 const CLEAR_COMMAND_DESCRIPTION = msg("Start a fresh session; earlier messages stay visible");
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
@@ -84,6 +85,7 @@ export function useComposerMenuItems({
   threadPullRequests,
   sideChatAvailable,
   sideChatDisabledReason,
+  designAvailable,
   freshSessionAvailable,
   forkAvailable,
   secretAvailable,
@@ -107,6 +109,7 @@ export function useComposerMenuItems({
   readonly threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
+  readonly designAvailable: boolean;
   readonly freshSessionAvailable: boolean;
   readonly forkAvailable: boolean;
   readonly secretAvailable: boolean;
@@ -327,6 +330,17 @@ export function useComposerMenuItems({
                 command: "fork",
                 label: "/fork",
                 description: messages(FORK_COMMAND_DESCRIPTION),
+              },
+            ] as const)
+          : []),
+        ...(designAvailable
+          ? ([
+              {
+                id: "slash:design",
+                type: "slash-command",
+                command: "design",
+                label: "/design",
+                description: messages(DESIGN_COMMAND_DESCRIPTION),
               },
             ] as const)
           : []),

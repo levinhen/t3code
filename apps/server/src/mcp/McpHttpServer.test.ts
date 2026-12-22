@@ -1867,6 +1867,13 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         failure: OrchestratorMcpFailure,
         failureMode: "return",
       });
+      const namedTool = Tool.make("echo", {
+        description: "Echoes a label.",
+        parameters: Schema.Struct({ name: Schema.String }),
+        success: Schema.Struct({ ok: Schema.Boolean }),
+        failure: OrchestratorMcpFailure,
+        failureMode: "return",
+      });
       const OptionalToolkit = Toolkit.make(
         tool("t3_dispatch", "Starts agents."),
         tool("create_threads", "Creates threads."),
@@ -1876,6 +1883,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         oversizedTool,
         smallBudgetTool,
         disabledTool,
+        namedTool,
       );
       const reads = McpToolAccess.reads(() => Effect.succeed({ ok: true }));
       const pngBytes = new Uint8Array([
@@ -1926,6 +1934,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
               oversized_budget_tool: reads,
               small_budget_tool: reads,
               disabled_secret: reads,
+              echo: reads,
             }),
           ),
           McpHttpServer.layerDeviceToolkit,
@@ -2036,6 +2045,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "device_list",
         "device_open",
         "device_screenshot",
+        "echo",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",
@@ -2133,9 +2143,6 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         arguments: JSON.stringify({ url: "https://example.com" }),
       });
       expect(fromJson.result?.structuredContent).toEqual({ ok: true });
-      const misplaced = yield* proxying.call("tool_call", { operation: "ci.list", arguments: {} });
-      expect(misplaced.error?.message).toContain('name:"t3_shared_query"');
-      expect(misplaced.error?.message).toContain("arguments:{operation, arguments}");
       expect((yield* proxying.call("tool_call", {})).error?.message).toBe("name is required.");
       for (const args of ["{", "[]", "null", "true", "42", '"{}"', null, [], false]) {
         const invalid = yield* proxying.call("tool_call", {
@@ -2144,11 +2151,24 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         });
         expect(invalid.error?.message).toBe("arguments must be a JSON object.");
       }
-      // Antigravity models copy agy's display-only toolSummary into the proxied arguments.
+      // Antigravity models copy agy's display-only toolSummary and the tool's own name into the
+      // proxied arguments.
       expect(
         (yield* proxying.call("tool_call", {
           name: "schedule_task",
-          arguments: { toolSummary: "Schedule a task" },
+          arguments: { toolSummary: "Schedule a task", name: "schedule_task" },
+        })).result?.structuredContent,
+      ).toEqual({ ok: true });
+      const otherName = yield* proxying.call("tool_call", {
+        name: "schedule_task",
+        arguments: { name: "preview_open" },
+      });
+      expect(otherName.result?.content?.[0]?.text).toContain('Unknown argument "name"');
+      // A tool that takes a name gets it, even when it equals the tool's.
+      expect(
+        (yield* proxying.call("tool_call", {
+          name: "echo",
+          arguments: { name: "echo" },
         })).result?.structuredContent,
       ).toEqual({ ok: true });
       // Core tools such as t3_dispatch also work through tool_call if the agent evicts them.
@@ -2182,6 +2202,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "device_list",
         "device_open",
         "device_screenshot",
+        "echo",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",

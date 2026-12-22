@@ -11,10 +11,12 @@ import {
   TaskGroupId,
   ThreadId,
 } from "@t3tools/contracts";
+import { routineSpan } from "@t3tools/shared/observability";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as Tracer from "effect/Tracer";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -156,6 +158,31 @@ const deliveryStatuses = (threadId: ThreadId) =>
   );
 
 describe("room deliveries", () => {
+  it.effect("a sweep with nothing to deliver makes only spans the trace file samples", () => {
+    const fake = makeFakeRoomThreads();
+    fake.addGroup(room, "Room");
+    fake.addThread("thread-claude", { taskGroupId: room, model: "claude-opus-5-5" });
+    return Effect.gen(function* () {
+      const { rooms, worker } = yield* services;
+      yield* rooms.open({ roomId: room });
+      const spans: Array<Tracer.NativeSpan> = [];
+      const tracer = Tracer.make({
+        span: (options) => {
+          const span = new Tracer.NativeSpan(options);
+          spans.push(span);
+          return span;
+        },
+      });
+      yield* worker.sweep.pipe(Effect.withTracer(tracer));
+
+      const own = spans.filter((span) => span.name.startsWith("Room"));
+      expect(own.length).toBeGreaterThan(0);
+      for (const span of own) {
+        expect(Object.fromEntries(span.attributes), span.name).toMatchObject(routineSpan);
+      }
+    }).pipe(Effect.provide(layerFor(fake)));
+  });
+
   it.effect("a request reaches its member, the reply wakes the asker, and a notify ends it", () => {
     const fake = makeFakeRoomThreads();
     fake.addGroup(room, "Auth refactor");

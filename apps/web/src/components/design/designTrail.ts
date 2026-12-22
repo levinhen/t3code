@@ -1,0 +1,91 @@
+import type { Design, DesignStep } from "@t3tools/contracts";
+import { type HtmlTweak, readHtmlTweaks } from "@t3tools/shared/htmlTweaks";
+import { msg } from "gt-react";
+
+import type { MessageResolver } from "~/i18n/messages";
+
+function stepLabel(step: DesignStep, m: MessageResolver): string | null {
+  switch (step._tag) {
+    case "Round": {
+      const [first = "", second = ""] = step.letters;
+      switch (step.from) {
+        case "brief":
+          return m(msg("Three directions"));
+        case "fresh":
+          return m(msg("Three new ones"));
+        case "near":
+          return m(msg`Three like ${{ letter: first }}`);
+        case "mix":
+          return m(msg`Mixed ${{ first }} and ${{ second }}`);
+        case "page":
+          return m(msg("Three more from the page"));
+        case "words":
+          return null;
+      }
+    }
+    case "Pick":
+      return m(msg`Chose ${{ letter: step.letter }}`);
+    case "Edit":
+      switch (step.change) {
+        case "phone":
+          return m(msg("Added the phone layout"));
+        case "bolder":
+          return m(msg("Bolder"));
+        case "calmer":
+          return m(msg("Calmer"));
+        case "words":
+          return null;
+      }
+    case "HandOff":
+      return null;
+  }
+}
+
+/** What one step did, in the user's language: a button's name, their own words, or both. */
+export function designStepText(step: DesignStep, m: MessageResolver): string | null {
+  const label = stepLabel(step, m);
+  const words = "words" in step && step.words !== "" ? `“${step.words}”` : null;
+  return label !== null && words !== null ? `${label} ${words}` : (label ?? words);
+}
+
+/** The choices that led here, in order. */
+export const designTrail = (steps: ReadonlyArray<DesignStep>, m: MessageResolver) =>
+  steps
+    .flatMap((step) => {
+      const text = designStepText(step, m);
+      return text === null ? [] : [text];
+    })
+    .join(" → ");
+
+/** The values a page's controls hold now, for the user and the next agent to read. */
+export const designValues = (tweaks: ReadonlyArray<HtmlTweak>) =>
+  tweaks.map(({ label, value }) => `${label} ${value}`).join(", ");
+
+/** The message that starts the implementation. It names the file in full: any checkout can read it. */
+export function designHandoffMessage(
+  input: {
+    readonly design: Pick<Design, "steps">;
+    readonly title: string;
+    readonly file: string;
+    readonly contents: string;
+    readonly phone: boolean;
+  },
+  m: MessageResolver,
+): string {
+  const values = designValues(readHtmlTweaks(input.contents));
+  const trail = designTrail(input.design.steps, m);
+  return [
+    m(msg`Build this design in the project: ${{ title: input.title }}`),
+    [
+      m(msg`Design file: \`${{ file: input.file }}\``),
+      ...(input.phone ? [m(msg("The same file has the phone layout, in its media queries."))] : []),
+      ...(values === "" ? [] : [m(msg`Values I settled on: ${{ values }}`)]),
+      ...(trail === "" ? [] : [m(msg`How we got there: ${{ trail }}`)]),
+    ].join("\n"),
+    m(
+      msg(
+        "Read the design file first. Use the project's own components and style variables rather than copying its CSS.",
+      ),
+    ),
+  ].join("\n\n");
+}

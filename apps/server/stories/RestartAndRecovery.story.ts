@@ -1,4 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
+import * as Effect from "effect/Effect";
+
+import { makeRestartLogRecorder } from "../src/observability/RestartLog.testkit.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 
 describe("Spec: Server Restart Continuation & Recovery", () => {
@@ -147,6 +151,69 @@ describe("Spec: Server Restart Continuation & Recovery", () => {
       );
     },
   );
+});
+
+describe("Spec: Restart log", () => {
+  const story = Story.make({ name: "restart-log", continueThreadsAfterServerUpdate: true });
+
+  it.effect("says for each cut turn whether it continued, or why not", () => {
+    const log = makeRestartLogRecorder();
+    const continued = Thread.ref("log-continued");
+    const waiting = Thread.ref("log-waiting");
+    const stopped = Thread.ref("log-stopped");
+    const sourceRuns = new Map<string, string>();
+    const remember = (thread: ReturnType<typeof Thread.ref>, name: string) =>
+      Story.projection(thread, (p) => {
+        sourceRuns.set(name, p.runs[0]!.id);
+      });
+    return story(
+      Story.runningTurn(continued, "refactor parser"),
+      Story.runningTurn(waiting, "run migration"),
+      Story.emit(Provider.approvalRequest(waiting, { id: "approval-log" })),
+      Story.runningTurn(stopped, "stop me before restart"),
+      Story.when(Thread.stop(stopped)),
+      Story.call(Provider.interruptTurn, { threadId: stopped }),
+      remember(continued, "continued"),
+      remember(waiting, "waiting"),
+      remember(stopped, "stopped"),
+
+      Story.reconcile("startup", { abortInFlightCalls: true }),
+      Story.turnStarts(continued),
+      Story.projection(continued, (p) => {
+        const byRun = new Map(
+          log.entries.flatMap((entry) =>
+            entry.event === "continuation" ? [[entry.sourceRunId as string, entry]] : [],
+          ),
+        );
+        // Its agent kept running, which only the turn start finds out.
+        assert.deepInclude(
+          log.entries.filter((entry) => entry.event === "resumed"),
+          { event: "resumed", threadId: p.thread.id, runId: p.runs[1]!.id, outcome: "joined" },
+        );
+        assert.equal(byRun.size, 3);
+        assert.deepInclude(byRun.get(sourceRuns.get("continued")!), {
+          outcome: "continued",
+          threadId: p.thread.id,
+          runId: p.runs[1]!.id,
+        });
+        assert.deepInclude(byRun.get(sourceRuns.get("waiting")!), {
+          outcome: "skipped",
+          reason: "runtime-request",
+        });
+        assert.deepInclude(byRun.get(sourceRuns.get("stopped")!), {
+          outcome: "skipped",
+          reason: "stop-requested",
+        });
+      }),
+    ).pipe(
+      log.provide,
+      Effect.provideService(ProcessKeeper.ProcessKeeper, {
+        spawner: ({ fallback }) => fallback,
+        continueInFlightPrompt: () => Effect.succeed(true),
+        watchJoin: () => Effect.succeed(Effect.succeed(true)),
+      }),
+    );
+  });
 });
 
 describe("Spec: Provider Runtime Recovery", () => {

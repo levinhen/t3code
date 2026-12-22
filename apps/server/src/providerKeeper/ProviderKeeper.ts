@@ -31,6 +31,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
+import * as RestartLog from "../observability/RestartLog.ts";
 import {
   type HandoffLaunch,
   type HandoffProtocol,
@@ -190,6 +191,8 @@ class KeptChild
   id: string | undefined;
   shim: HandoffShim;
   adopted = false;
+  /** Set when the keeper held an agent for this session that cannot serve this server. */
+  takeoverRefused: string | undefined;
   /** Stops all traffic while a hold is being negotiated. */
   frozen = false;
   /** Handed to the next server: this one only sees it exit. */
@@ -357,12 +360,16 @@ class KeptChild
   ) {
     const held = reply.snapshot as { readonly protocol?: unknown; readonly state?: unknown } | null;
     if (held === null || held.protocol !== this.spawn.protocol) return false;
-    if (this.protocol.compatible?.(held.state, launch) === false) return false;
+    if (this.protocol.compatible?.(held.state, launch) === false) {
+      this.takeoverRefused = "launch-changed";
+      return false;
+    }
     try {
       this.shim = this.protocol.make({ ...this.shimInput(), snapshot: held.state, launch });
       return true;
     } catch {
       // The shim refused: the held agent cannot serve what this server asked for.
+      this.takeoverRefused = "shim-refused";
       return false;
     }
   }
@@ -501,9 +508,14 @@ class KeptChild
     this.emit("exit", null, signal);
   }
 
-  async hold(threads: ReadonlySet<string>): Promise<boolean> {
-    if (this.exited || this.held || this.id === undefined || this.pid === undefined) return false;
-    if (!this.shim.holdable(threads)) return false;
+  /** Undefined once the keeper holds the agent, else why it does not. */
+  async hold(
+    threads: ReadonlySet<string>,
+  ): Promise<ProcessKeeper.HoldBlocker | "exited" | "keeper-refused" | undefined> {
+    if (this.exited || this.held) return "exited";
+    if (this.id === undefined || this.pid === undefined) return "starting";
+    const blocker = this.shim.holdBlocker(threads);
+    if (blocker !== undefined) return blocker;
     this.frozen = true;
     const keys = new Set(this.shim.sessionIds());
     if (this.spawn.sessionKey !== undefined) keys.add(this.spawn.sessionKey);
@@ -523,14 +535,14 @@ class KeptChild
       const writes = this.agentWrites;
       this.agentWrites = [];
       for (const text of writes) this.writeAgent(text);
-      return false;
+      return "keeper-refused";
     }
     this.held = true;
     this.agentWrites = [];
     this.frozenOutput = [];
     for (const socket of this.sockets) socket?.destroy();
     holdProcessGroup(this.pid, (signal) => this.emulateExit(signal));
-    return true;
+    return undefined;
   }
 
   kill(signal: NodeJS.Signals | number = "SIGTERM"): boolean {
@@ -670,6 +682,8 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
     return current;
   };
   const children = new Map<number, KeptChild>();
+  const restartLog = yield* RestartLog.RestartLog;
+  const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const pendingStarts = new Set<Promise<void>>();
 
   const launchKeptChild = (
@@ -684,7 +698,18 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
       pendingStarts.delete(tracked);
     });
     pendingStarts.add(tracked);
-    child.once("spawn", () => children.set(child.pid!, child));
+    child.once("spawn", () => {
+      children.set(child.pid!, child);
+      if (child.takeoverRefused === undefined) return;
+      runFork(
+        restartLog.record({
+          event: "takeover-refused",
+          protocol: spawn.protocol,
+          ...(spawn.threadId === undefined ? {} : { threadId: spawn.threadId }),
+          reason: child.takeoverRefused,
+        }),
+      );
+    });
     child.once("exit", () => {
       if (child.pid !== undefined && children.get(child.pid) === child) children.delete(child.pid);
     });
@@ -821,17 +846,33 @@ export const make = Effect.fn("ProviderKeeper.make")(function* () {
     return Number.isFinite(expiresAt) && (yield* Clock.currentTimeMillis) < expiresAt;
   });
 
-  const holdRunningAgents = (threadIds: ReadonlySet<string>) =>
-    Effect.promise(async () => {
-      const results = await Promise.all(
-        [...children.values()].map((child) => child.hold(threadIds)),
-      );
-      return results.filter(Boolean).length;
-    }).pipe(
-      Effect.tap((held) =>
-        held === 0 ? Effect.void : Effect.logInfo("Provider keeper holds running agents", { held }),
-      ),
+  const holdRunningAgents = Effect.fn("ProviderKeeper.holdRunningAgents")(function* (
+    threadIds: ReadonlySet<string>,
+  ) {
+    const agents = yield* Effect.forEach(
+      [...children.values()],
+      (child) =>
+        Effect.promise(async () => ({
+          threadIds: child.shim.threadIds(),
+          blocker: await child.hold(threadIds),
+        })),
+      { concurrency: "unbounded" },
     );
+    for (const threadId of threadIds) {
+      const own = agents.filter((agent) => agent.threadIds.includes(threadId));
+      const held = own.some((agent) => agent.blocker === undefined);
+      yield* restartLog.record({
+        event: "handover",
+        threadId,
+        ...(held
+          ? { outcome: "held" }
+          : { outcome: "cold", reason: own[0]?.blocker ?? "no-kept-agent" }),
+      });
+    }
+    const held = agents.filter((agent) => agent.blocker === undefined).length;
+    if (held > 0) yield* Effect.logInfo("Provider keeper holds running agents", { held });
+    return held;
+  });
 
   // Leaving stops every agent this server did not hand over.
   yield* Effect.addFinalizer(() =>

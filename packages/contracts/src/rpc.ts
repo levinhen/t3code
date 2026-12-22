@@ -635,6 +635,13 @@ import {
   DesignVersionsResult,
   DesignVersionsSyncInput,
 } from "./designVersions.ts";
+import {
+  Design,
+  DesignAddStepInput,
+  DesignCreateInput,
+  DesignError,
+  DesignsSnapshot,
+} from "./designs.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -645,6 +652,9 @@ export const WS_METHODS = {
   projectsWriteFile: "projects.writeFile",
   designVersionsSync: "designVersions.sync",
   designVersionsApply: "designVersions.apply",
+  designsSubscribe: "designs.subscribe",
+  designsCreate: "designs.create",
+  designsAddStep: "designs.addStep",
   projectsMutate: "projects.mutate",
   taskGroupCreate: "taskGroup.create",
   taskGroupUpdate: "taskGroup.update",
@@ -2124,6 +2134,27 @@ const WsDesignVersionsApplyRpc = Rpc.make(WS_METHODS.designVersionsApply, {
   error: Schema.Union([DesignVersionsError, EnvironmentAuthorizationError]),
 });
 
+const DesignRpcError = Schema.Union([DesignError, EnvironmentAuthorizationError]);
+
+const WsDesignsSubscribeRpc = Rpc.make(WS_METHODS.designsSubscribe, {
+  payload: Schema.Struct({}),
+  success: DesignsSnapshot,
+  error: DesignRpcError,
+  stream: true,
+});
+
+const WsDesignsCreateRpc = Rpc.make(WS_METHODS.designsCreate, {
+  payload: DesignCreateInput,
+  success: Design,
+  error: DesignRpcError,
+});
+
+const WsDesignsAddStepRpc = Rpc.make(WS_METHODS.designsAddStep, {
+  payload: DesignAddStepInput,
+  success: Design,
+  error: DesignRpcError,
+});
+
 const WsTaskGroupCreateRpc = Rpc.make(WS_METHODS.taskGroupCreate, {
   payload: TaskGroupCreateInput,
   success: TaskGroupResult,
@@ -3449,6 +3480,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsWriteFileRpc,
   WsDesignVersionsSyncRpc,
   WsDesignVersionsApplyRpc,
+  WsDesignsSubscribeRpc,
+  WsDesignsCreateRpc,
+  WsDesignsAddStepRpc,
   WsProjectsMutateRpc,
   WsTaskGroupCreateRpc,
   WsTaskGroupUpdateRpc,

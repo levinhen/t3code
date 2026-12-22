@@ -63,6 +63,25 @@ export interface ProcessKeeperChildProcess {
   off(event: "spawn", listener: () => void): this;
 }
 
+/** Why an agent cannot be handed to the next server. The local restart log keeps these. */
+export type HoldBlocker =
+  /** The agent asked this server something (an approval, a question, a hook) still unanswered. */
+  | "agent-request-open"
+  /** Background work the next server could not tell apart from a finished turn. */
+  | "background-task-unplaced"
+  | "idle"
+  | "not-continued"
+  | "other-thread-running"
+  /** The agent started a turn by itself, which no run of the next server continues. */
+  | "own-turn-running"
+  | "prompts-queued"
+  | "sdk-mcp-servers"
+  | "server-request-open"
+  | "starting"
+  | "subagent-running"
+  /** An earlier server left the turn running and this one never joined it. */
+  | "turn-not-joined";
+
 /**
  * Runs provider agents outside the server process, so a server that hands over (a hot swap of the
  * app) leaves their turns running and the next server takes them over. See

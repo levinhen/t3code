@@ -277,6 +277,7 @@ describe("ProviderKeeper", () => {
       NodeChildProcess.execFileSync("mkfifo", [fifo]);
       const reader = NodeFS.createReadStream(fifo);
       reader.on("data", () => {});
+      const agentReady = new Promise<void>((resolve) => reader.once("open", () => resolve()));
       const agentGone = new Promise<void>((resolve) => reader.once("end", () => resolve()));
       const agent = spawn!({
         command: "/bin/sh",
@@ -291,6 +292,8 @@ describe("ProviderKeeper", () => {
         }).trim(),
       );
 
+      // Opening a FIFO waits for its other end: an agent killed before that would never end the reader.
+      yield* Effect.promise(() => agentReady);
       process.kill(keeperPid, "SIGKILL");
       yield* Effect.promise(() => agentGone);
     }).pipe(

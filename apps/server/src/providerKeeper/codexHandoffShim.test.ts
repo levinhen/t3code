@@ -65,7 +65,7 @@ const runningTurn = () => {
 };
 
 const adopt = (shim: ReturnType<typeof makeCodexHandoffShim>) => {
-  expect(shim.holdable(CONTINUED)).toBe(true);
+  expect(shim.holdBlocker(CONTINUED)).toBeUndefined();
   const next = makeCodexHandoffShim(
     JSON.parse(JSON.stringify(shim.snapshot())) as CodexHandoffSnapshot,
   );
@@ -182,7 +182,7 @@ describe("makeCodexHandoffShim", () => {
 
   it("holds an app-server only while every running turn is a continued root turn", () => {
     const shim = runningTurn();
-    expect(shim.holdable(new Set(["thread:other"]))).toBe(false);
+    expect(shim.holdBlocker(new Set(["thread:other"]))).toBe("other-thread-running");
     shim.fromAgent(
       line({
         id: 9,
@@ -190,9 +190,9 @@ describe("makeCodexHandoffShim", () => {
         params: { threadId: "native-1", turnId: "turn-1" },
       }),
     );
-    expect(shim.holdable(CONTINUED)).toBe(false);
+    expect(shim.holdBlocker(CONTINUED)).toBe("agent-request-open");
     shim.fromClient(line({ id: 9, result: { decision: "accept" } }));
-    expect(shim.holdable(CONTINUED)).toBe(true);
+    expect(shim.holdBlocker(CONTINUED)).toBeUndefined();
     // A subagent the next server never resumed would run unwatched.
     shim.fromAgent(
       line({
@@ -208,18 +208,18 @@ describe("makeCodexHandoffShim", () => {
     shim.fromAgent(
       line({ method: "turn/started", params: { threadId: "native-child", turn: { id: "c1" } } }),
     );
-    expect(shim.holdable(CONTINUED)).toBe(false);
+    expect(shim.holdBlocker(CONTINUED)).toBe("subagent-running");
     shim.fromAgent(completed("native-child"));
-    expect(shim.holdable(CONTINUED)).toBe(true);
+    expect(shim.holdBlocker(CONTINUED)).toBeUndefined();
     shim.fromAgent(completed());
-    expect(shim.holdable(CONTINUED)).toBe(false);
+    expect(shim.holdBlocker(CONTINUED)).toBe("idle");
   });
 
   it("joins an idle thread's continuation to a turn that ends at once and owns its commands", () => {
     const shim = runningTurn();
     shim.fromAgent(command("item/started", "turn-1"));
     shim.fromAgent(completed());
-    expect(shim.holdable(new Set())).toBe(false);
+    expect(shim.holdBlocker(new Set())).toBe("other-thread-running");
     const next = adopt(shim);
     expect(next.continueInFlightPrompt("native-1")).toBe(true);
     const joined = next.fromClient(
@@ -246,7 +246,7 @@ describe("makeCodexHandoffShim", () => {
     expect(next.fromAgent(command("item/completed", "turn-1")).toClient).toEqual([
       command("item/completed", String(kept.id)),
     ]);
-    expect(next.holdable(CONTINUED)).toBe(false);
+    expect(next.holdBlocker(CONTINUED)).toBe("idle");
   });
 
   it("gives a joined running turn the commands it started before the swap", () => {
@@ -276,9 +276,9 @@ describe("makeCodexHandoffShim", () => {
         params: { threadId: "native-1", turn: { ...turn, status: "interrupted" } },
       }),
     );
-    expect(shim.holdable(CONTINUED)).toBe(false);
+    expect(shim.holdBlocker(CONTINUED)).toBe("idle");
     shim.fromAgent(command("item/started", "turn-0"));
-    expect(shim.holdable(CONTINUED)).toBe(true);
+    expect(shim.holdBlocker(CONTINUED)).toBeUndefined();
     shim.fromClient(
       line({
         id: 8,
@@ -287,17 +287,17 @@ describe("makeCodexHandoffShim", () => {
       }),
     );
     shim.fromAgent(line({ id: 4, result: { terminated: true } }));
-    expect(shim.holdable(CONTINUED)).toBe(false);
+    expect(shim.holdBlocker(CONTINUED)).toBe("idle");
   });
 
   it("holds an idle app-server only for running commands of continued root threads", () => {
     const shim = runningTurn();
     shim.fromAgent(completed());
     shim.fromAgent(command("item/started", "turn-1"));
-    expect(shim.holdable(CONTINUED)).toBe(true);
+    expect(shim.holdBlocker(CONTINUED)).toBeUndefined();
     // Unloading a thread ends its terminals.
     shim.fromAgent(line({ method: "thread/closed", params: { threadId: "native-1" } }));
-    expect(shim.holdable(CONTINUED)).toBe(false);
+    expect(shim.holdBlocker(CONTINUED)).toBe("idle");
     shim.fromAgent(
       line({
         method: "thread/started",
@@ -310,6 +310,6 @@ describe("makeCodexHandoffShim", () => {
       }),
     );
     shim.fromAgent(command("item/started", "c1", "native-child"));
-    expect(shim.holdable(CONTINUED)).toBe(false);
+    expect(shim.holdBlocker(CONTINUED)).toBe("subagent-running");
   });
 });

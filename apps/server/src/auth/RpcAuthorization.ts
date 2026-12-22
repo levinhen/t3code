@@ -49,6 +49,7 @@ export const RPC_REQUIRED_SCOPES = {
   [ORCHESTRATION_V2_WS_METHODS.getWorkflowScript]: AuthOrchestrationReadScope,
   [WS_METHODS.roomSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.backlogSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.designsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.threadsSubscribeNextStepOffers]: AuthOrchestrationReadScope,
   [WS_METHODS.roomHistory]: AuthOrchestrationReadScope,
   [WS_METHODS.roomGetMessage]: AuthOrchestrationReadScope,

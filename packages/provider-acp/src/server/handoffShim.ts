@@ -5,6 +5,8 @@
  * agent with no prompt open is handed over too, and its continuation ends at once, unseen.
  */
 
+import type { HoldBlocker } from "@t3tools/provider-core/server/ProcessKeeper";
+
 export type AcpJsonRpcId = string | number;
 
 export interface AcpHandoffSnapshot {
@@ -59,8 +61,11 @@ export interface AcpHandoffShim {
    * still running. False when there is no such turn, and the prompt then goes to the agent.
    */
   readonly continueInFlightPrompt: (sessionId: string) => boolean;
-  /** A turn is running (or `handOffIdle`) and nothing waits on a person, so a successor can carry it on. */
-  readonly holdable: () => boolean;
+  /**
+   * Why a successor cannot carry the agent on. Undefined when a turn is running (or `handOffIdle`)
+   * and nothing waits on a person.
+   */
+  readonly holdBlocker: () => HoldBlocker | undefined;
   readonly sessionIds: () => ReadonlyArray<string>;
   readonly snapshot: () => AcpHandoffSnapshot;
 }
@@ -505,12 +510,16 @@ export function makeAcpHandoffShim(
       orphan.continueRequested = true;
       return true;
     },
-    holdable: () =>
-      initialize !== undefined &&
-      (options.handOffIdle === true
-        ? sessions.size > 0
-        : [...outgoing.values()].some((request) => request.method === "session/prompt")) &&
-      ![...incoming.values()].some((request) => PERSON_WAITS.has(request.method)),
+    holdBlocker: () => {
+      if (initialize === undefined) return "starting";
+      if ([...incoming.values()].some((request) => PERSON_WAITS.has(request.method)))
+        return "agent-request-open";
+      const working =
+        options.handOffIdle === true
+          ? sessions.size > 0
+          : [...outgoing.values()].some((request) => request.method === "session/prompt");
+      return working ? undefined : "idle";
+    },
     sessionIds: () => [...sessions.keys()],
     snapshot,
   };

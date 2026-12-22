@@ -25,6 +25,7 @@ import {
 } from "../../testkit/hotSwap/ClaudeHotSwapDriver.ts";
 import { readRequestLog } from "../../testkit/hotSwap/HotSwapHarness.ts";
 import * as ServerConfig from "../config.ts";
+import { makeRestartLogRecorder } from "../observability/RestartLog.testkit.ts";
 import { startKeeper } from "./keeperWorker.ts";
 import * as ProviderKeeper from "./ProviderKeeper.ts";
 
@@ -118,6 +119,7 @@ describe("ProviderKeeper with Claude", () => {
   });
 
   it.live("is taken over only by a compatible Claude launch speaking its protocol", () => {
+    const log = makeRestartLogRecorder();
     const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-claude-"));
     return Effect.gen(function* () {
       yield* Effect.addFinalizer(() =>
@@ -199,7 +201,17 @@ describe("ProviderKeeper with Claude", () => {
       yield* Deferred.await(nextRunning);
       const pids = new Set(received(requestLogPath).map((entry) => entry.pid));
       expect(pids.size).toBe(2);
+      expect(log.entries).toEqual([
+        { event: "handover", threadId: THREAD, outcome: "held" },
+        {
+          event: "takeover-refused",
+          protocol: "claude",
+          threadId: THREAD,
+          reason: "launch-changed",
+        },
+      ]);
     }).pipe(
+      log.provide,
       Effect.scoped,
       Effect.provide(layer(baseDir)),
       Effect.provideService(HostProcess.Platform, "darwin"),

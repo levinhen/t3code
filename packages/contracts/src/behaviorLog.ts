@@ -10,6 +10,7 @@ export const BehaviorLogEvent = Schema.Literals([
   "status_page.opened",
   "status_page.card_acted",
   "next_needs_you.jumped",
+  "cross_review.requested",
   "workflows_page.opened",
   "workflows_page.run_submitted",
   "double_esc_stop.triggered",
@@ -23,6 +24,8 @@ export const BehaviorLogEvent = Schema.Literals([
   "html_preview.opened_external",
   "skills_mcp_page.action",
   "workflow_form.saved",
+  "design.started",
+  "design.handed_off",
 ]);
 export type BehaviorLogEvent = typeof BehaviorLogEvent.Type;
 

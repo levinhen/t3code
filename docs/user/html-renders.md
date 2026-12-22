@@ -10,14 +10,27 @@ Ask an agent for a visual (e.g. "show this as a chart" or "make a collage of the
 - **Preview browser**: Before publishing, agents verify their visual with T3 Code's bundled headless Chromium (~120 MB one-time download, shared with [remote browser tabs](./remote-access.md#browser-host-setup)).
 - **Network restrictions**: Previews can load public CDN assets but block private/local-network IPs. If Clash/Mihomo fake-IP DNS causes CDN loads to fail, inline the resource, add the host to `fake-ip-filter`, or switch proxy DNS to `redir-host`.
 
-## Adjust a design yourself
+## Design a page step by step
 
-Ask an agent to design a page you want to refine (e.g. "design a pricing page I can adjust"). It writes an HTML file in your project and links it. Open the file, and controls for the values that matter most, such as the accent color, corner radius, or layout, appear below the page.
+Send `/design` with what you want, such as `/design a pricing page for our invoicing tool`, from any thread or a new one. T3 Code starts a thread for the design and opens its design page: a screen that shows the pages themselves, with buttons for what comes next. It is available on web and desktop.
+
+1. **Brief**: The agent looks at your project and asks up to three questions. Answer the ones you care about.
+2. **Directions**: Three pages side by side. Pick one to go on, mix two, ask for three more like one, or start over with three new ones. Earlier rounds stay available.
+3. **Refine**: Move the sliders for color, spacing, and layout, or ask for a phone layout, a bolder or calmer version, or a change in your own words.
+4. **Hand off**: T3 Code writes a message with the design file, the values you settled on, and how you got there, and puts it in the composer of a new thread or of the thread you came from. Read it over and send it to have the design built in your project.
+
+Buttons that ask for new pages or changes run an agent turn. Picking a page, moving sliders, and going back to an earlier step do not.
+
+The design's thread is a normal thread in the sidebar. Open it any time to continue where you left off. **Conversation** shows its messages, and **Design page** brings you back. The files are in a `design/` folder in the project; a design started from a new worktree's draft goes in the project's main folder.
+
+### Controls and versions
+
+The same controls appear below the page when you open a design file in the file panel.
 
 - **Changes are immediate**: The page updates as you drag, and T3 Code saves the new value to the file. No agent turn runs, and the agent sees your values the next time it reads the file.
 - **Reset**: Puts back the values from before your changes. Edits the agent made meanwhile stay.
-- **Versions**: The history button above the page lists earlier states of the design, from your changes and the agent's. Pick one to put it back in the file; the state it replaces stays in the list, so you can return to it. T3 Code saves a version when the file is open in the panel, and keeps the last 30.
-- **Add your own control**: Put a comment after a CSS variable in the page's `<style>` block, on the same line. The variable must be used in the page's CSS.
+- **Versions**: The history button above the page lists earlier states of the design, from your changes and the agent's. Pick one to put it back in the file; the state it replaces stays in the list, so you can return to it. T3 Code saves a version when the file is open, and keeps the last 30.
+- **Add your own control**: Any HTML file in the project can have them. Put a comment after a CSS variable in the page's `<style>` block, on the same line. The variable must be used in the page's CSS.
 
 ```css
 :root {
@@ -28,14 +41,14 @@ Ask an agent to design a page you want to refine (e.g. "design a pricing page I 
 }
 ```
 
-Controls and versions are available on web and desktop, for files in the project that you can edit, up to 1 MB. For any other change, ask the agent.
+Controls and versions are available on web and desktop, for files in the project that you can edit, up to 1 MB.
 
-### Compare variants
+### Compare files in the file panel
 
-Ask for several directions (e.g. "design a pricing page, give me three options"). The agent writes one file per option, such as `pricing.a.html` and `pricing.b.html`, and opening any of them shows all of them side by side.
+HTML files named like `pricing.a.html` and `pricing.b.html` open side by side in the file panel.
 
 - **Open**: Shows one variant alone, with its controls and versions. The compare button above the page goes back.
-- **Use this one**: Copies the variant to `pricing.html`, where you and the agent go on. The variants stay, and a `pricing.html` that was already there becomes one of its versions.
+- **Use this one**: Copies the variant to `pricing.html`. The variants stay, and a `pricing.html` that was already there becomes one of its versions.
 
 ## MCP apps
 

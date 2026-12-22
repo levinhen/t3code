@@ -16,6 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as Tracer from "effect/Tracer";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vite-plus/test";
 
@@ -272,33 +273,71 @@ it.layer(layer)("ChromeBrowserChannel", (it) => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps a Chrome tab restored from hot-swap handoff open when the extension reconnects", () =>
-    Effect.gen(function* () {
-      const manager = yield* PreviewManager.PreviewManager;
-      const restoredKey = {
-        threadId: freshThreadId(),
-        tabId: PreviewTabId.make("tab-restored-chrome"),
-      };
-      yield* manager.restore({
-        threadId: restoredKey.threadId,
-        tabId: restoredKey.tabId,
-        navStatus: { _tag: "Success", url: "https://example.test/app", title: "App" },
-        canGoBack: false,
-        canGoForward: false,
-        profileId: BrowserProfileId.make("chrome:Default"),
-        runtime: "server",
-        automationOwner: "env\u0000session\u0000thread",
-        updatedAt: "2026-12-21T00:00:00.000Z",
-      });
-      const { next, answer } = yield* connectExtension;
-      const forgotten = { threadId: freshThreadId(), tabId: "tab-actually-stale" };
+  it.effect(
+    "keeps a Chrome tab restored from hot-swap handoff open when the extension reconnects",
+    () =>
+      Effect.gen(function* () {
+        const manager = yield* PreviewManager.PreviewManager;
+        const restoredKey = {
+          threadId: freshThreadId(),
+          tabId: PreviewTabId.make("tab-restored-chrome"),
+        };
+        yield* manager.restore({
+          threadId: restoredKey.threadId,
+          tabId: restoredKey.tabId,
+          navStatus: { _tag: "Success", url: "https://example.test/app", title: "App" },
+          canGoBack: false,
+          canGoForward: false,
+          profileId: BrowserProfileId.make("chrome:Default"),
+          runtime: "server",
+          automationOwner: "env\u0000session\u0000thread",
+          updatedAt: "2026-12-21T00:00:00.000Z",
+        });
+        const { next, answer } = yield* connectExtension;
+        const forgotten = { threadId: freshThreadId(), tabId: "tab-actually-stale" };
 
-      yield* answer({ type: "tabs", tabs: [restoredKey, forgotten] });
-      expect(yield* next).toEqual({ type: "close", ...forgotten });
+        yield* answer({ type: "tabs", tabs: [restoredKey, forgotten] });
+        expect(yield* next).toEqual({ type: "close", ...forgotten });
+        yield* answer({ type: "ping" });
+        expect(yield* next).toEqual({ type: "pong" });
+        const { sessions } = yield* manager.list({ threadId: restoredKey.threadId });
+        expect(sessions.map((session) => session.tabId)).toEqual([restoredKey.tabId]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("passes a tab's CDP frames on without a span for each", () =>
+    Effect.gen(function* () {
+      const spans: Array<string> = [];
+      const tracer = Tracer.make({
+        span: (options) => {
+          spans.push(options.name);
+          return new Tracer.NativeSpan(options);
+        },
+      });
+      const { channel, next, answer } = yield* connectExtension.pipe(Effect.withTracer(tracer));
+      const key = yield* openChromeTab;
+      const attached = yield* channel.awaitAttached(key, "5 seconds").pipe(Effect.forkChild);
+      yield* next;
+      yield* answer({ type: "attached", ...key });
+      yield* Fiber.join(attached);
+
+      const url = yield* channel.endpoint(key);
+      const frames = yield* Queue.unbounded<string>();
+      yield* Effect.acquireRelease(
+        Effect.callback<WebSocket>((resume) => {
+          const socket = new WebSocket(url);
+          socket.addEventListener("message", ({ data }) => Queue.offerUnsafe(frames, String(data)));
+          socket.addEventListener("open", () => resume(Effect.succeed(socket)));
+        }),
+        (socket) => Effect.sync(() => socket.close()),
+      );
+      const sent = ["frame-1", "frame-2", "frame-3"];
+      for (const message of sent) yield* answer({ type: "cdp", ...key, message });
+      expect(yield* Effect.forEach(sent, () => Queue.take(frames))).toEqual(sent);
       yield* answer({ type: "ping" });
       expect(yield* next).toEqual({ type: "pong" });
-      const { sessions } = yield* manager.list({ threadId: restoredKey.threadId });
-      expect(sessions.map((session) => session.tabId)).toEqual([restoredKey.tabId]);
+
+      expect(spans.filter((name) => name === "ChromeBrowserChannel.handleEvent")).toHaveLength(1);
     }).pipe(Effect.scoped),
   );
 

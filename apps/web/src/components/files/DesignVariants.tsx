@@ -105,9 +105,11 @@ function VariantCard(props: {
   );
 }
 
-function ScaledPage(props: { readonly children: ReactNode }) {
-  const [width, setWidth] = useState(PAGE_WIDTH);
-  const scale = Math.min(1, width / PAGE_WIDTH);
+/** A page laid out at `pageWidth` and shrunk to the space it gets. */
+export function ScaledPage(props: { readonly pageWidth?: number; readonly children: ReactNode }) {
+  const { pageWidth = PAGE_WIDTH } = props;
+  const [width, setWidth] = useState(pageWidth);
+  const scale = Math.min(1, width / pageWidth);
   const style: CSSProperties = {
     width: `${100 / scale}%`,
     height: `${100 / scale}%`,

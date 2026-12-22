@@ -17,6 +17,7 @@ import type {
   ProjectionRuntimeRecoveryState,
 } from "./ProjectionStore.ts";
 
+import * as RestartLog from "../observability/RestartLog.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -47,6 +48,23 @@ export function restartContinuationBlocked(
 ) {
   return restartContinuationBlockReason(...args) !== undefined;
 }
+
+/** Records why a turn that was running gets no continuation at all. */
+export const recordNotContinued = Effect.fnUntraced(function* (
+  projection: Parameters<typeof restartContinuationBlockReason>[0] &
+    Pick<ProjectionRuntimeRecoveryState, "thread" | "runs">,
+  now: DateTime.Utc,
+) {
+  const run = projection.runs.find((candidate) => candidate.status === "running");
+  if (run === undefined) return;
+  yield* RestartLog.record({
+    event: "continuation",
+    threadId: projection.thread.id,
+    sourceRunId: run.id,
+    outcome: "skipped",
+    reason: restartContinuationBlockReason(projection, run, now, false) ?? "not-resumable",
+  });
+});
 
 /** A Stop from the user, or from the parent that delegated the task, that a restart cut short. */
 export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRequested")(
@@ -206,8 +224,21 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     readonly cause?: BackgroundWorkLossCause;
   }) {
     const ids = { threadId: input.threadId, sourceRunId: input.sourceRunId };
+    const recordOutcome = (
+      outcome:
+        | { readonly outcome: "continued"; readonly runId: RunId | undefined }
+        | { readonly outcome: "skipped"; readonly reason: string },
+    ) =>
+      RestartLog.record({
+        event: "continuation",
+        ...ids,
+        ...outcome,
+        ...(input.cause === undefined ? {} : { cause: input.cause }),
+      });
     const skip = (reason: string) =>
-      Effect.logInfo("orchestration-v2.restart-continuation.skipped", { ...ids, reason });
+      Effect.logInfo("orchestration-v2.restart-continuation.skipped", { ...ids, reason }).pipe(
+        Effect.andThen(recordOutcome({ outcome: "skipped", reason })),
+      );
     const settings = yield* ServerSettings.ServerSettingsService;
     const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     if (!enabled) return yield* skip("settings-unavailable");
@@ -272,7 +303,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       return yield* Effect.logWarning("orchestration-v2.restart-continuation.skipped", {
         ...ids,
         reason: "restart-limit",
-      });
+      }).pipe(Effect.andThen(recordOutcome({ outcome: "skipped", reason: "restart-limit" })));
     }
     if (yield* restartStopRequested(threads.getThreadRecords, projection.thread, source))
       return yield* skip("stop-requested");
@@ -335,7 +366,9 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
           return Effect.logInfo("orchestration-v2.restart-continuation.dispatched", {
             ...ids,
             runId: created.event.runId,
-          });
+          }).pipe(
+            Effect.andThen(recordOutcome({ outcome: "continued", runId: created.event.runId })),
+          );
         }),
         // Disabled instances, and threads above a policy ceiling, cannot resume; still run success
         // cleanup so delegated children recover without futile retries.

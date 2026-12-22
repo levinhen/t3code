@@ -101,7 +101,7 @@ const runningTurn = () => {
 };
 
 const adopt = (shim: ReturnType<typeof makeClaudeHandoffShim>) => {
-  expect(shim.holdable()).toBe(true);
+  expect(shim.holdBlocker()).toBeUndefined();
   const snapshot = JSON.parse(JSON.stringify(shim.snapshot())) as ClaudeHandoffSnapshot;
   expect(claudeHandoffCompatible(snapshot, RESUME_LAUNCH)).toBe(true);
   return makeClaudeHandoffShim({
@@ -157,7 +157,7 @@ describe("makeClaudeHandoffShim", () => {
 
     const res = resultFrame();
     expect(next.fromAgent(res)).toEqual({ toClient: [res], toAgent: [] });
-    expect(next.holdable()).toBe(false);
+    expect(next.holdBlocker()).toBe("idle");
   });
 
   it("replays the completed result at once when the turn ended during the swap", () => {
@@ -180,7 +180,7 @@ describe("makeClaudeHandoffShim", () => {
     expect(joined.toAgent).toEqual([]);
     expect(joined.toClient).toEqual([initFrame, last, res]);
     expect(next.continueInFlightPrompt(SESSION)).toBe(false);
-    expect(next.holdable()).toBe(false);
+    expect(next.holdBlocker()).toBe("idle");
   });
 
   it("interrupts an orphaned turn and declines its requests before forwarding a new prompt", () => {
@@ -257,7 +257,7 @@ describe("makeClaudeHandoffShim", () => {
       }),
     );
     // An in-flight server control request blocks holding until it settles; simulate snapshot directly.
-    expect(shim.holdable()).toBe(false);
+    expect(shim.holdBlocker()).toBe("server-request-open");
     const snapshot = JSON.parse(JSON.stringify(shim.snapshot())) as ClaudeHandoffSnapshot;
     const next = makeClaudeHandoffShim({
       sessionKey: SESSION,
@@ -274,28 +274,28 @@ describe("makeClaudeHandoffShim", () => {
     ).toEqual({ toClient: [], toAgent: [] });
   });
 
-  it("enforces holdable guards for approvals, hooks, steers, SDK MCP servers, and task-notification results", () => {
-    // Before initialize completes: not holdable.
+  it("enforces hold guards for approvals, hooks, steers, SDK MCP servers, and task-notification results", () => {
+    // Before initialize completes: not held.
     const fresh = makeClaudeHandoffShim({ sessionKey: SESSION, launch: LAUNCH });
     fresh.fromClient(
       line({ type: "control_request", request_id: "i1", request: { subtype: "initialize" } }),
     );
     fresh.fromClient(line({ type: "user", parent_tool_use_id: null, uuid: PROMPT_UUID }));
-    expect(fresh.holdable()).toBe(false);
+    expect(fresh.holdBlocker()).toBe("starting");
     fresh.fromAgent(
       line({ type: "control_response", response: { subtype: "success", request_id: "i1" } }),
     );
-    expect(fresh.holdable()).toBe(true);
+    expect(fresh.holdBlocker()).toBeUndefined();
 
     // Pending can_use_tool blocks hold until answered; pending hook_callback blocks until cancelled.
     fresh.fromAgent(
       line({ type: "control_request", request_id: "perm-1", request: { subtype: "can_use_tool" } }),
     );
-    expect(fresh.holdable()).toBe(false);
+    expect(fresh.holdBlocker()).toBe("agent-request-open");
     fresh.fromClient(
       line({ type: "control_response", response: { subtype: "success", request_id: "perm-1" } }),
     );
-    expect(fresh.holdable()).toBe(true);
+    expect(fresh.holdBlocker()).toBeUndefined();
 
     fresh.fromAgent(
       line({
@@ -304,9 +304,9 @@ describe("makeClaudeHandoffShim", () => {
         request: { subtype: "hook_callback" },
       }),
     );
-    expect(fresh.holdable()).toBe(false);
+    expect(fresh.holdBlocker()).toBe("agent-request-open");
     fresh.fromAgent(line({ type: "control_cancel_request", request_id: "hook-1" }));
-    expect(fresh.holdable()).toBe(true);
+    expect(fresh.holdBlocker()).toBeUndefined();
 
     // Empty task-notification result and foreign-uuid result do not clear the running prompt.
     fresh.fromAgent(
@@ -319,11 +319,11 @@ describe("makeClaudeHandoffShim", () => {
         origin: { kind: "task-notification" },
       }),
     );
-    expect(fresh.holdable()).toBe(true);
+    expect(fresh.holdBlocker()).toBeUndefined();
     fresh.fromAgent(resultFrame("99999999-9999-4999-8999-999999999999"));
-    expect(fresh.holdable()).toBe(true);
+    expect(fresh.holdBlocker()).toBeUndefined();
 
-    // A queued steer makes the turn non-holdable.
+    // A queued steer blocks the hold.
     fresh.fromClient(
       line({
         type: "user",
@@ -331,9 +331,9 @@ describe("makeClaudeHandoffShim", () => {
         uuid: "55555555-5555-4555-8555-555555555555",
       }),
     );
-    expect(fresh.holdable()).toBe(false);
+    expect(fresh.holdBlocker()).toBe("prompts-queued");
 
-    // In-process SDK MCP servers make a session non-holdable.
+    // In-process SDK MCP servers block the hold.
     const withSdkMcp = makeClaudeHandoffShim({ sessionKey: SESSION, launch: LAUNCH });
     withSdkMcp.fromClient(
       line({
@@ -346,7 +346,7 @@ describe("makeClaudeHandoffShim", () => {
       line({ type: "control_response", response: { subtype: "success", request_id: "i2" } }),
     );
     withSdkMcp.fromClient(line({ type: "user", parent_tool_use_id: null, uuid: PROMPT_UUID }));
-    expect(withSdkMcp.holdable()).toBe(false);
+    expect(withSdkMcp.holdBlocker()).toBe("sdk-mcp-servers");
   });
 
   it("checks Claude launch compatibility beyond --session-id vs --resume", () => {
@@ -425,13 +425,13 @@ describe("makeClaudeHandoffShim", () => {
 
     it("is held only while no turn runs and every task is a shell", () => {
       const shim = idleWithShell();
-      expect(shim.holdable()).toBe(true);
+      expect(shim.holdBlocker()).toBeUndefined();
 
       // A turn the CLI starts by itself (a wake) is not held.
       shim.fromAgent(initFrame);
-      expect(shim.holdable()).toBe(false);
+      expect(shim.holdBlocker()).toBe("own-turn-running");
       shim.fromAgent(resultFrame(undefined, { origin: { kind: "task-notification" } }));
-      expect(shim.holdable()).toBe(true);
+      expect(shim.holdBlocker()).toBeUndefined();
 
       // A background subagent's frames could not be placed by the next server.
       shim.fromAgent(
@@ -440,11 +440,11 @@ describe("makeClaudeHandoffShim", () => {
           { task_id: "agent-1", task_type: "local_agent" },
         ]),
       );
-      expect(shim.holdable()).toBe(false);
+      expect(shim.holdBlocker()).toBe("background-task-unplaced");
 
       // Nothing left in the background: an idle CLI has nothing to keep.
       shim.fromAgent(roster([]));
-      expect(shim.holdable()).toBe(false);
+      expect(shim.holdBlocker()).toBe("idle");
     });
 
     it("answers a joined continuation at once and replays the roster before queued output", () => {
@@ -479,7 +479,7 @@ describe("makeClaudeHandoffShim", () => {
 
       // Later output passes straight through, and the CLI is idle with its shell again.
       expect(next.fromAgent(progress).toClient).toEqual([progress]);
-      expect(next.holdable()).toBe(true);
+      expect(next.holdBlocker()).toBeUndefined();
     });
 
     it("forwards a prompt that did not join, after what the CLI sent meanwhile", () => {
@@ -496,7 +496,7 @@ describe("makeClaudeHandoffShim", () => {
       const forwarded = next.fromClient(continuation);
       expect(forwarded.toAgent).toEqual([continuation]);
       expect(forwarded.toClient).toEqual([shellRoster, notification]);
-      expect(next.holdable()).toBe(true);
+      expect(next.holdBlocker()).toBeUndefined();
     });
   });
 });

@@ -398,6 +398,7 @@ import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
+import { useStartDesign } from "./design/useStartDesign";
 import { usePublishSideChatLauncher } from "./chat/sideChatLauncher";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -3606,6 +3607,32 @@ export default function ChatView(props: ChatViewProps) {
       if (activeThread) setThreadError(activeThread.id, message);
     },
   });
+  const startDesign = useStartDesign({
+    source:
+      !embedded &&
+      !poppedOut &&
+      canOperateThread &&
+      serverConfig?.environment.capabilities.designs === true &&
+      activeThread &&
+      activeProject
+        ? {
+            environmentId,
+            projectId: activeProject.id,
+            threadId: isServerThread ? activeThread.id : null,
+            draftId,
+            taskGroupId: activeThread.taskGroupId ?? null,
+            branch: activeThreadBranch,
+            worktreePath: activeThread.worktreePath,
+          }
+        : null,
+    readSettings: () => ({
+      runtimeMode,
+      modelSelection: composerRef.current?.getSendContext().selectedModelSelection,
+    }),
+    onError: (message) => {
+      if (activeThread) setThreadError(activeThread.id, message);
+    },
+  });
   // An embedded thread's commands run in its host's terminal, which is the host's checkout.
   const runsOutsideHostCheckout =
     embedded && (activeThread?.worktreePath ?? null) !== panelHostWorktreePath;
@@ -3856,6 +3883,7 @@ export default function ChatView(props: ChatViewProps) {
     acknowledgeActiveThreadWoke,
     onSideChat: sideChat.available ? sendSideChatStable : undefined,
     sideChatDisabledReason,
+    onDesign: startDesign,
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
@@ -4718,6 +4746,7 @@ export default function ChatView(props: ChatViewProps) {
                                 sideChatAvailable={sideChat.available}
                                 sideChatDisabledReason={sideChatDisabledReason}
                                 onForkLatest={onForkLatest}
+                                designAvailable={startDesign !== undefined}
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }

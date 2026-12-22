@@ -42,7 +42,7 @@ const runningTurn = (options?: AcpHandoffShimOptions) => {
 };
 
 const adopt = (shim: AcpHandoffShim, options?: AcpHandoffShimOptions) => {
-  expect(shim.holdable()).toBe(true);
+  expect(shim.holdBlocker()).toBeUndefined();
   const next = makeAcpHandoffShim(JSON.parse(JSON.stringify(shim.snapshot())), options);
   expect(
     parsed(next.fromClient(line({ id: 1, method: "initialize", params: {} })).toClient),
@@ -168,18 +168,18 @@ describe("makeAcpHandoffShim", () => {
         params: { sessionId: "s1", options: [] },
       }),
     );
-    expect(shim.holdable()).toBe(false);
+    expect(shim.holdBlocker()).toBe("agent-request-open");
     shim.fromClient(line({ id: 9, result: { outcome: { outcome: "cancelled" } } }));
-    expect(shim.holdable()).toBe(true);
+    expect(shim.holdBlocker()).toBeUndefined();
     shim.fromAgent(line({ id: 4, result: { stopReason: "end_turn" } }));
-    expect(shim.holdable()).toBe(false);
+    expect(shim.holdBlocker()).toBe("idle");
   });
 
   it("hands over an idle agent and answers its continuation without sending it on", () => {
     const shim = runningTurn({ handOffIdle: true });
     // The prompt ended, but the agent goes on running a command and will report it by itself.
     shim.fromAgent(line({ id: 4, result: { stopReason: "end_turn" } }));
-    expect(makeAcpHandoffShim().holdable()).toBe(false);
+    expect(makeAcpHandoffShim().holdBlocker()).toBe("starting");
     const next = adopt(shim, { handOffIdle: true });
     expect(next.fromAgent(update("command done")).toClient).toEqual([]);
     expect(next.continueInFlightPrompt("s1")).toBe(true);
@@ -193,13 +193,13 @@ describe("makeAcpHandoffShim", () => {
     ]);
     expect(next.fromAgent(update("reply")).toClient).toEqual([update("reply")]);
     // The joined agent is still idle, so the next swap hands it over again.
-    expect(next.holdable()).toBe(true);
+    expect(next.holdBlocker()).toBeUndefined();
   });
 
   it("holds an idle agent only when its flavor reports work after the prompt", () => {
     const shim = runningTurn();
     shim.fromAgent(line({ id: 4, result: { stopReason: "end_turn" } }));
-    expect(shim.holdable()).toBe(false);
+    expect(shim.holdBlocker()).toBe("idle");
   });
 
   it("passes an idle agent's output on before a prompt that is not the continuation", () => {

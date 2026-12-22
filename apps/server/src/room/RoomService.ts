@@ -42,6 +42,7 @@ import {
   roomLeadingMentions,
   roomRunOwner,
 } from "@t3tools/contracts";
+import { routineSpan } from "@t3tools/shared/observability";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -57,7 +58,12 @@ import * as RoomStore from "./RoomStore.ts";
 import * as RoomThreads from "./RoomThreads.ts";
 import { rosterLine } from "./roomDigest.ts";
 import { checkoutKeyOf, isMemberIdle, rosterEntryOf } from "./roomRuns.ts";
-import { familyRoomId, familyRootId, type ConversationScope } from "./threadFamilyRoom.ts";
+import {
+  familyRoomId,
+  familyRootId,
+  isFamilyChild,
+  type ConversationScope,
+} from "./threadFamilyRoom.ts";
 
 export interface MemberPostInput {
   readonly threadId: ThreadId;
@@ -136,8 +142,12 @@ export class RoomService extends Context.Service<
     readonly reconcileThread: (threadId: ThreadId) => Effect.Effect<void>;
     /** Whether the thread is a member of an open room now, for listing room tools. */
     readonly isMember: (threadId: ThreadId) => boolean;
-    /** Like `isMember`, reconciling a grouped thread first when its join signal has not run yet. */
+    /**
+     * Like `isMember`, read from the thread as it is now: a join or leave whose signal has not run
+     * yet already counts. Every MCP request asks, so it never reads a thread shell.
+     */
     readonly checkMember?: (threadId: ThreadId) => Effect.Effect<boolean>;
+    /** Whether the thread has a parent or task to talk to in its family room, as it is now. */
     readonly checkFamilyMember?: (threadId: ThreadId) => Effect.Effect<boolean>;
     /** Whether the thread's history, or that of a thread it was forked from, has room messages. */
     readonly hasRoomHistory: (threadId: ThreadId) => Effect.Effect<boolean>;
@@ -178,14 +188,14 @@ function renameLeadingMentions(text: string, joined: ReadonlyMap<string, string>
   return head + text.slice(bodyStart);
 }
 
-const eligibleRoomOf = (shell: OrchestrationV2ThreadShell | null): TaskGroupId | null =>
-  shell !== null &&
-  shell.deletedAt === null &&
-  shell.archivedAt === null &&
-  isListedThreadLineage(shell.lineage) &&
-  !isDelegatedAppThread(shell) &&
-  shell.taskGroupId != null
-    ? shell.taskGroupId
+const eligibleRoomOf = (thread: RoomThreads.RoomThreadRecord | null): TaskGroupId | null =>
+  thread !== null &&
+  thread.deletedAt === null &&
+  thread.archivedAt === null &&
+  isListedThreadLineage(thread.lineage) &&
+  !isDelegatedAppThread(thread) &&
+  thread.taskGroupId != null
+    ? thread.taskGroupId
     : null;
 
 const make = Effect.gen(function* () {
@@ -198,7 +208,6 @@ const make = Effect.gen(function* () {
   }>();
   const work = yield* Queue.sliding<void>(1);
   const members = new Map<ThreadId, RoomId>();
-  const familyEligibility = new Map<ThreadId, boolean>();
   /** The handle a user's message mentions an invited thread by, until the thread joins. */
   const invitedHandles = new Map<ThreadId, string>();
 
@@ -281,30 +290,30 @@ const make = Effect.gen(function* () {
 
   const join = Effect.fn("RoomService.join")(function* (
     roomId: RoomId,
-    shell: OrchestrationV2ThreadShell,
+    thread: RoomThreads.RoomThreadRecord,
   ) {
     // A thread whose history holds room messages may not keep a guest link, so it loses it first.
-    if (yield* threads.hasGuestShare(shell.id)) {
+    if (yield* threads.hasGuestShare(thread.id)) {
       yield* threads.closeGuestShare({
-        threadId: shell.id,
-        commandId: CommandId.make(`room:guest-share-close:${roomId}:${shell.id}:${yield* now}`),
+        threadId: thread.id,
+        commandId: CommandId.make(`room:guest-share-close:${roomId}:${thread.id}:${yield* now}`),
       });
     }
     const joined = yield* store.join({
       roomId,
-      threadId: shell.id,
+      threadId: thread.id,
       handle:
-        familyRootId(roomId) === shell.id
+        familyRootId(roomId) === thread.id
           ? "main"
-          : (invitedHandles.get(shell.id) ??
+          : (invitedHandles.get(thread.id) ??
             roomHandleFor({
-              model: shell.modelSelection.model,
-              providerInstanceId: shell.providerInstanceId,
+              model: thread.modelSelection.model,
+              providerInstanceId: thread.providerInstanceId,
             })),
       now: yield* now,
     });
     if (joined === null) return;
-    if (familyRootId(roomId) === null) members.set(shell.id, roomId);
+    if (familyRootId(roomId) === null) members.set(thread.id, roomId);
     yield* publishMessages(roomId, [joined.notice]);
     yield* publishRoom(roomId, { state: true, members: true });
   });
@@ -318,36 +327,42 @@ const make = Effect.gen(function* () {
     yield* requestWork;
   });
 
-  const familyRootOf = Effect.fn("RoomService.familyRootOf")(function* (threadId: ThreadId) {
-    const seen = new Set<ThreadId>();
+  /** The thread, its parents and the root of its family, or null when it can have no family. */
+  const familyChainOf = Effect.fn("RoomService.familyChainOf")(function* (threadId: ThreadId) {
+    const chain: Array<RoomThreads.RoomThreadRecord> = [];
     let id: ThreadId | null = threadId;
-    while (id !== null && !seen.has(id)) {
-      seen.add(id);
-      const shell: OrchestrationV2ThreadShell | null = yield* threads.getShell(id);
+    while (id !== null && !chain.some((seen) => seen.id === id)) {
+      const thread: RoomThreads.RoomThreadRecord | null = yield* threads.getThread(id);
       if (
-        shell === null ||
-        shell.deletedAt !== null ||
-        shell.archivedAt !== null ||
-        isProviderNativeSubagentThread(shell)
+        thread === null ||
+        thread.deletedAt !== null ||
+        thread.archivedAt !== null ||
+        isProviderNativeSubagentThread(thread)
       )
         return null;
-      if (shell.lineage.relationshipToParent !== "subagent")
-        return isListedThreadLineage(shell.lineage) ? shell.id : null;
-      id = shell.lineage.parentThreadId;
+      chain.push(thread);
+      if (thread.lineage.relationshipToParent !== "subagent")
+        return isListedThreadLineage(thread.lineage) ? { chain, root: thread } : null;
+      id = thread.lineage.parentThreadId;
     }
     return null;
   });
+
+  const familyRootOf = (threadId: ThreadId) =>
+    familyChainOf(threadId).pipe(Effect.map((family) => family?.root.id ?? null));
 
   const reconcileFamily = Effect.fn("RoomService.reconcileFamily")(function* (
     roomId: RoomId,
     create: boolean,
   ) {
-    const ids = yield* threads.listGroupThreadIds(roomId);
+    // The state first: listing walks the whole family, and most families have no room.
     const existing = yield* store.getState(roomId);
+    if (existing === null ? !create : existing.status !== "open") return;
+    const ids = yield* threads.listGroupThreadIds(roomId);
     if (existing === null) {
-      if (!create || ids.length < 2) return;
+      if (ids.length < 2) return;
       yield* store.open(roomId, yield* now);
-    } else if (existing.status !== "open") return;
+    }
     const wanted = new Set(ids);
     const current = yield* store.listMembers(roomId);
     for (const member of current)
@@ -355,8 +370,8 @@ const make = Effect.gen(function* () {
     const joined = new Set(current.map((member) => member.threadId));
     for (const id of ids) {
       if (joined.has(id)) continue;
-      const shell = yield* threads.getShell(id);
-      if (shell !== null) yield* join(roomId, shell);
+      const thread = yield* threads.getThread(id);
+      if (thread !== null) yield* join(roomId, thread);
     }
   });
 
@@ -375,21 +390,21 @@ const make = Effect.gen(function* () {
   /** Brings one thread's membership in line with its group and state. */
   const reconcileThread = Effect.fn("RoomService.reconcileThread")(
     function* (threadId: ThreadId) {
-      const shell = yield* threads.getShell(threadId);
+      const thread = yield* threads.getThread(threadId);
       const current = yield* store.memberOf(threadId);
-      const target = eligibleRoomOf(shell);
+      const target = eligibleRoomOf(thread);
       const targetState = target === null ? null : yield* store.getState(target);
       const desired = targetState?.status === "open" ? target : null;
       if (current !== null && current.roomId !== desired) yield* leave(current.roomId, threadId);
-      if (desired !== null && shell !== null && current?.roomId !== desired) {
-        yield* join(desired, shell);
+      if (desired !== null && thread !== null && current?.roomId !== desired) {
+        yield* join(desired, thread);
       }
       const family = yield* store.memberOf(threadId, "family");
       if (family !== null) yield* reconcileFamily(family.roomId, false);
       if (
         family === null &&
-        shell?.lineage.relationshipToParent === "subagent" &&
-        !isProviderNativeSubagentThread(shell)
+        thread?.lineage.relationshipToParent === "subagent" &&
+        !isProviderNativeSubagentThread(thread)
       ) {
         const root = yield* familyRootOf(threadId);
         if (root !== null) {
@@ -672,13 +687,40 @@ const make = Effect.gen(function* () {
     return member;
   });
 
-  const checkMember = Effect.fn("RoomService.checkMember")(
+  // Both checks run on every MCP request, so the local trace file samples them.
+  const checkMember = Effect.fn("RoomService.checkMember", { attributes: routineSpan })(
     function* (threadId: ThreadId) {
-      if (members.has(threadId)) return true;
-      const shell = yield* threads.getShell(threadId);
-      if (eligibleRoomOf(shell) === null) return false;
+      const roomId = eligibleRoomOf(yield* threads.getThread(threadId));
+      if (roomId === null) return false;
+      if ((yield* store.memberOf(threadId))?.roomId === roomId) return true;
+      if ((yield* store.getState(roomId))?.status !== "open") return false;
       yield* reconcileThread(threadId);
-      return members.has(threadId);
+      return (yield* store.memberOf(threadId))?.roomId === roomId;
+    },
+    Effect.orElseSucceed(() => false),
+  );
+
+  const checkFamilyMember = Effect.fn("RoomService.checkFamilyMember", { attributes: routineSpan })(
+    function* (threadId: ThreadId) {
+      const family = yield* familyChainOf(threadId);
+      if (family === null) return false;
+      const { chain, root } = family;
+      const existing = yield* store.memberOf(threadId, "family");
+      if (existing?.roomId === familyRoomId(root.id)) return true;
+      // Before the family has a room: a root needs one task, and a task the parents it came from.
+      if (chain.length === 1) {
+        for (const id of yield* threads.listTaskThreadIds(root.id)) {
+          const child = yield* threads.getThread(id);
+          if (child !== null && isFamilyChild(root, root.id, child)) return true;
+        }
+        return false;
+      }
+      for (const [index, child] of chain.slice(0, -1).entries()) {
+        const parentId = chain[index + 1]!.id;
+        if (!isFamilyChild(root, parentId, child)) return false;
+        if (!(yield* threads.listTaskThreadIds(parentId)).includes(child.id)) return false;
+      }
+      return true;
     },
     Effect.orElseSucceed(() => false),
   );
@@ -1145,10 +1187,7 @@ const make = Effect.gen(function* () {
   );
   yield* forkParked(
     Stream.runForEach(threads.signals, (signal) => {
-      if (signal.type === "membership") {
-        familyEligibility.clear();
-        return reconcileThread(signal.threadId);
-      }
+      if (signal.type === "membership") return reconcileThread(signal.threadId);
       if (signal.type !== "user-message") return requestWork;
       return Effect.gen(function* () {
         const member = yield* store.memberOf(signal.threadId, "family");
@@ -1186,27 +1225,7 @@ const make = Effect.gen(function* () {
     reconcileThread,
     isMember: (threadId) => members.has(threadId),
     checkMember,
-    checkFamilyMember: Effect.fn("RoomService.checkFamilyMember")(
-      function* (threadId) {
-        const cached = familyEligibility.get(threadId);
-        if (cached !== undefined) return cached;
-        const root = yield* familyRootOf(threadId);
-        const eligible =
-          root === null
-            ? false
-            : yield* Effect.gen(function* () {
-                const roomId = familyRoomId(root);
-                const existing = yield* store.memberOf(threadId, "family");
-                if (existing?.roomId === roomId) return true;
-                const ids = yield* threads.listGroupThreadIds(roomId);
-                return ids.length > 1 && ids.includes(threadId);
-              });
-        if (familyEligibility.size >= 512) familyEligibility.clear();
-        familyEligibility.set(threadId, eligible);
-        return eligible;
-      },
-      Effect.orElseSucceed(() => false),
-    ),
+    checkFamilyMember,
     hasRoomHistory,
     awaitWork: Queue.take(work),
     requestWork,

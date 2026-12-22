@@ -262,6 +262,10 @@
       "types": "./src/htmlDesignVariants.ts",
       "import": "./src/htmlDesignVariants.ts"
     },
+    "./designStudio": {
+      "types": "./src/designStudio.ts",
+      "import": "./src/designStudio.ts"
+    },
     "./favicon": {
       "types": "./src/favicon.ts",
       "import": "./src/favicon.ts"

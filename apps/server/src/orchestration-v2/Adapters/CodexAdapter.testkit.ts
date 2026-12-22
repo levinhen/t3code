@@ -146,7 +146,7 @@ export function layer(input: {
       Layer.mergeAll(
         layerReplayClientFactory,
         layerServerConfig,
-        ServerSettings.layerTest().pipe(Layer.orDie),
+        ServerSettings.layerTest({ autoCompactWindow: "" }).pipe(Layer.orDie),
         IdAllocator.layer,
         PortScanner.layerTest,
       ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),

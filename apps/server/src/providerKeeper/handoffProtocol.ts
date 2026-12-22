@@ -2,7 +2,10 @@ import {
   type AcpHandoffSnapshot,
   makeAcpHandoffShim,
 } from "@t3tools/provider-acp/server/handoffShim";
-import type { ProcessKeeperProtocol } from "@t3tools/provider-core/server/ProcessKeeper";
+import type {
+  HoldBlocker,
+  ProcessKeeperProtocol,
+} from "@t3tools/provider-core/server/ProcessKeeper";
 
 import {
   claudeHandoffCompatible,
@@ -34,8 +37,10 @@ export interface HandoffShim {
   readonly continueInFlightPrompt: (sessionId: string) => boolean;
   /** The prompt uuid of the running turn awaiting join for `sessionId`, when the protocol tracks it. */
   readonly inFlightPromptUuid?: (sessionId: string) => string | undefined;
-  /** Whether every running turn belongs to `threads` and nothing waits on this server. */
-  readonly holdable: (threads: ReadonlySet<string>) => boolean;
+  /** Undefined when every running turn belongs to `threads` and nothing waits on this server. */
+  readonly holdBlocker: (threads: ReadonlySet<string>) => HoldBlocker | undefined;
+  /** The T3 threads the agent serves, as far as the shim knows. */
+  readonly threadIds: () => ReadonlyArray<string>;
   /**
    * The answers, once the agent is handed over, to what this server still sends while it shuts
    * down: its requests fail at once instead of waiting out their timeouts.
@@ -79,14 +84,19 @@ const refuseJsonRpc = (line: string): ReadonlyArray<string> => {
 };
 
 /** A process that serves the one thread it was started for. */
-const holdableForThread =
-  (threadId: string | undefined, holdable: () => boolean) => (threads: ReadonlySet<string>) =>
-    threadId !== undefined && threads.has(threadId) && holdable();
+const servesThread = (
+  threadId: string | undefined,
+  holdBlocker: () => HoldBlocker | undefined,
+): Pick<HandoffShim, "holdBlocker" | "threadIds"> => ({
+  holdBlocker: (threads) =>
+    threadId !== undefined && threads.has(threadId) ? holdBlocker() : "not-continued",
+  threadIds: () => (threadId === undefined ? [] : [threadId]),
+});
 
 const acp: HandoffProtocol = {
   make: ({ snapshot, threadId, handOffIdle }) => {
     const shim = makeAcpHandoffShim(snapshot as AcpHandoffSnapshot | undefined, { handOffIdle });
-    return { ...shim, holdable: holdableForThread(threadId, shim.holdable), refuse: refuseJsonRpc };
+    return { ...shim, ...servesThread(threadId, shim.holdBlocker), refuse: refuseJsonRpc };
   },
 };
 
@@ -108,7 +118,7 @@ const claude: HandoffProtocol = {
     });
     return {
       ...shim,
-      holdable: holdableForThread(threadId, shim.holdable),
+      ...servesThread(threadId, shim.holdBlocker),
       refuse: refuseClaudeControl,
     };
   },

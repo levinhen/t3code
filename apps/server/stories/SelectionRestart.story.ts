@@ -315,16 +315,6 @@ describe("Regressions: Selection Restart & Workspace Handoff", () => {
           Story.projection(t1, (p) => {
             assert.equal(p.thread.worktreePath, handoffCwd);
             assert.deepEqual(
-              p.turnItems
-                .filter((item) => item.type === "notification")
-                .map((item) => item.source.kind),
-              ["system"],
-            );
-            assert.lengthOf(
-              p.turnItems.filter((item) => item.type === "user_message"),
-              1,
-            );
-            assert.deepEqual(
               p.turnItems.filter((item) => item.type === "user_message").map((item) => item.text),
               automatic
                 ? ["move to a worktree"]

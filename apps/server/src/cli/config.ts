@@ -38,7 +38,7 @@ export const traceFileConfig = Config.String("T3CODE_TRACE_FILE").pipe(
   Config.map(Option.getOrUndefined),
 );
 export const traceMaxFilesConfig = Config.Int("T3CODE_TRACE_MAX_FILES").pipe(
-  Config.withDefault(10),
+  Config.withDefault(20),
 );
 
 // `--log-level` takes lowercase names and `warning`; the env vars accept the same spellings.

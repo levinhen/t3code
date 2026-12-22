@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 
 import * as ServerConfig from "../../src/config.ts";
+import { makeRestartLogRecorder } from "../../src/observability/RestartLog.testkit.ts";
 import { startKeeper } from "../../src/providerKeeper/keeperWorker.ts";
 import * as ProviderKeeper from "../../src/providerKeeper/ProviderKeeper.ts";
 
@@ -97,6 +98,7 @@ export const runHotSwap = <State extends string>(input: {
 }) => {
   const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "hot-swap-"));
   const { driver, state } = input;
+  const log = makeRestartLogRecorder();
   return Effect.gen(function* () {
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
@@ -119,6 +121,14 @@ export const runHotSwap = <State extends string>(input: {
     expect(agent).toBeDefined();
     const continued = new Set(input.continued === false ? [] : [driver.threadId]);
     expect(yield* first.keeper.holdRunningAgents(continued)).toBe(input.expect === "joins" ? 1 : 0);
+    const handover = { event: "handover", threadId: driver.threadId };
+    expect(log.entries).toEqual(
+      input.continued === false
+        ? []
+        : input.expect === "joins"
+          ? [{ ...handover, outcome: "held" }]
+          : [{ ...handover, outcome: "cold", reason: "idle" }],
+    );
     yield* Scope.close(firstScope, Exit.void);
     if (input.expect === "cold") {
       expect(yield* Deferred.await(exited)).toBe(agent!.pid);
@@ -140,6 +150,7 @@ export const runHotSwap = <State extends string>(input: {
     expect(driver.received(baseDir)).toEqual({ prompts: 1, cancels: 0 });
   }).pipe(
     Effect.scoped,
+    log.provide,
     Effect.provide(layer(baseDir)),
     Effect.provideService(HostProcess.Platform, "darwin"),
   );

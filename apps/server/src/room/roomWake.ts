@@ -42,11 +42,10 @@ export type WakeRecipientsResult =
 const authorThreadId = (author: WakeAuthor) => (author.type === "agent" ? author.threadId : null);
 
 /**
- * Who a post wakes. A member's request or notify wakes whom it mentions, and its reply to a request
- * wakes the asker; a notify that mentions no one wakes no one else. The user's post wakes whom it
- * mentions, else the member it replies to, else every member. A broadcast passes muted and settled
- * members by, and a member's notify passes settled ones by. `mentions` are the handles the text
- * starts with; later ones in the text never count.
+ * A member's request or notify wakes whom it mentions; its reply to a request wakes the asker.
+ * The user's post wakes whom it mentions, else the member it replies to, else every member.
+ * A broadcast skips muted and settled members, a member's notify skips settled ones.
+ * `mentions` are only the handles the text starts with.
  */
 export function wakeRecipients(
   post: WakePost,

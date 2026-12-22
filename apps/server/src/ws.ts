@@ -301,6 +301,7 @@ import * as AgentLibrary from "./agentLibrary/AgentLibrary.ts";
 import * as TurnTranslation from "./textGeneration/TurnTranslation.ts";
 import * as LocalBehaviorLog from "./telemetry/LocalBehaviorLog.ts";
 import * as Backlog from "./backlog/Backlog.ts";
+import * as Designs from "./design/Designs.ts";
 import * as NextStepOffers from "./backlog/NextStepOffers.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
@@ -3415,6 +3416,7 @@ const layerWsRpc = (
         const behaviorLog = yield* LocalBehaviorLog.LocalBehaviorLog;
         const nextStepOffers = yield* NextStepOffers.NextStepOffers;
         const backlog = yield* Backlog.Backlog;
+        const designs = yield* Designs.Designs;
         const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
         const threadSearch = yield* ThreadSearch.ThreadSearch;
 
@@ -4785,6 +4787,9 @@ const layerWsRpc = (
             ),
           [WS_METHODS.designVersionsSync]: designVersions.sync,
           [WS_METHODS.designVersionsApply]: designVersions.apply,
+          [WS_METHODS.designsSubscribe]: (_input) => designs.subscribe(),
+          [WS_METHODS.designsCreate]: designs.create,
+          [WS_METHODS.designsAddStep]: designs.addStep,
           [WS_METHODS.taskGroupCreate]: (input) =>
             taskGroupService
               .create(input)
