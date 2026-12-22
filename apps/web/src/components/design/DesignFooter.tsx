@@ -1,12 +1,15 @@
-import { T } from "gt-react";
-import { MessageSquareTextIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { T, useGT } from "gt-react";
+import { MessageSquareTextIcon, XIcon } from "lucide-react";
+import type { ReactNode, Ref } from "react";
 
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 
+import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { InputGroup, InputGroupAddon } from "../ui/input-group";
 import { Spinner } from "../ui/spinner";
+import { Textarea } from "../ui/textarea";
 import type { DesignThread } from "./useDesignThread";
 
 /** What the agent is doing, with the way out when it needs the user or stopped. */
@@ -79,60 +82,113 @@ function DesignAgentStatus(props: {
   );
 }
 
-/** A step's bottom bar: the agent's state, the step's buttons, and the user's own words. */
+/**
+ * A step's bottom bar: one box that holds what the user selected, their words, and the buttons.
+ * All of them act on the same selection, and `next` says what sending does.
+ */
 export function DesignFooter(props: {
   readonly thread: DesignThread;
   readonly missing?: ReadonlyArray<string>;
   readonly onShowConversation: () => void;
-  readonly words: string;
-  readonly onWordsChange: (words: string) => void;
+  /** What the words and buttons are about; nothing for the step as a whole. */
+  readonly selection?: ReadonlyArray<DesignSelectionItem>;
+  /** Holds the selection's row while it is empty, so the first one does not move the page. */
+  readonly selectionHint?: string;
   readonly placeholder: string;
-  readonly onSend: () => void;
+  readonly next: {
+    readonly label: string;
+    readonly disabled: boolean;
+    readonly busy?: boolean;
+    readonly onClick?: () => void;
+  };
+  readonly inputRef?: Ref<HTMLTextAreaElement>;
   /** Lines up with a step that is a centered column of text. */
   readonly column?: boolean;
-  readonly children: ReactNode;
+  /** Ready-made requests, and ways to select. */
+  readonly children?: ReactNode;
 }) {
-  const canSend = canAskDesign(props.thread) && props.words.trim() !== "";
+  const { thread, next, selection = [], selectionHint, placeholder, inputRef, column } = props;
   return (
     <div
       className={cn(
         "shrink-0 border-t border-border/60",
-        props.column && "scrollbar-gutter-both overflow-hidden",
+        column && "scrollbar-gutter-both overflow-hidden",
       )}
     >
       <div
-        className={cn(
-          "flex flex-col gap-2 px-3 py-2.5",
-          props.column && "mx-auto w-full max-w-2xl px-6",
-        )}
+        className={cn("flex flex-col gap-2 px-3 py-2.5", column && "mx-auto w-full max-w-2xl px-6")}
       >
         <DesignAgentStatus
-          thread={props.thread}
+          thread={thread}
           missing={props.missing ?? []}
           onShowConversation={props.onShowConversation}
         />
-        <div className="flex flex-wrap items-center gap-2">{props.children}</div>
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canSend) props.onSend();
-          }}
-        >
-          <Input
-            aria-label={props.placeholder}
-            placeholder={props.placeholder}
-            value={props.words}
-            onChange={(event) => props.onWordsChange(event.currentTarget.value)}
+        <InputGroup>
+          {selection.length === 0 && selectionHint === undefined ? null : (
+            <InputGroupAddon align="block-start" className="min-h-8 flex-wrap">
+              {selection.length === 0 ? (
+                <span className="text-xs text-muted-foreground">{selectionHint}</span>
+              ) : null}
+              {selection.map((item) => (
+                <DesignSelectionChip key={item.key} item={item} />
+              ))}
+            </InputGroupAddon>
+          )}
+          <Textarea
+            unstyled
+            rows={1}
+            ref={inputRef}
+            aria-label={placeholder}
+            placeholder={placeholder}
+            value={thread.words}
+            onChange={(event) => thread.setWords(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey) return;
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.preventDefault();
+              if (hasDesignWords(thread) && !next.disabled) next.onClick?.();
+            }}
           />
-          <Button type="submit" variant="outline" disabled={!canSend}>
-            <T>Send</T>
-          </Button>
-        </form>
+          <InputGroupAddon align="block-end" className="flex-wrap">
+            {props.children}
+            <Button
+              size="sm"
+              className="ml-auto"
+              disabled={next.disabled}
+              onClick={() => next.onClick?.()}
+            >
+              {next.busy ? <Spinner /> : null}
+              {next.label}
+            </Button>
+          </InputGroupAddon>
+        </InputGroup>
       </div>
     </div>
   );
 }
+
+export interface DesignSelectionItem {
+  readonly key: string;
+  readonly label: string;
+  readonly onRemove: () => void;
+}
+
+function DesignSelectionChip({ item }: { readonly item: DesignSelectionItem }) {
+  const { label, onRemove } = item;
+  const gt = useGT();
+  return (
+    <ContextChip kind="element" className="min-w-0 text-xs">
+      <ContextChipLabel className="max-w-64" dir={textDirection(label)}>
+        {label}
+      </ContextChipLabel>
+      <ContextChipAction aria-label={gt`Deselect ${{ name: label }}`} onClick={onRemove}>
+        <XIcon />
+      </ContextChipAction>
+    </ContextChip>
+  );
+}
+
+export const hasDesignWords = ({ words }: DesignThread) => words.trim() !== "";
 
 /** Whether a button may start an agent turn now. */
 export const canAskDesign = ({ agent, canOperate }: DesignThread) =>

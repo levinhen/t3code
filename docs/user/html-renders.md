@@ -15,9 +15,11 @@ Ask an agent for a visual (e.g. "show this as a chart" or "make a collage of the
 Send `/design` with what you want, such as `/design a pricing page for our invoicing tool`, from any thread or a new one. T3 Code starts a thread for the design and opens its design page: a screen that shows the pages themselves, with buttons for what comes next. It is available on web and desktop.
 
 1. **Brief**: The agent looks at your project and asks up to three questions. Answer the ones you care about.
-2. **Directions**: Three pages side by side. Pick one to go on, mix two, ask for three more like one, or start over with three new ones. Earlier rounds stay available.
-3. **Refine**: Move the sliders for color, spacing, and layout, or ask for a phone layout, a bolder or calmer version, or a change in your own words.
+2. **Directions**: Three pages side by side. Select one to go on with it, or two to mix them. You can also ask for three more like one, or start over with three new ones. Earlier rounds stay available.
+3. **Refine**: Move the sliders for color, spacing, and layout, or ask for a phone layout, a bolder or calmer version, or a change in your own words. To change only some parts, turn on **Select on the page** and click them.
 4. **Hand off**: T3 Code writes a message with the design file, the values you settled on, and how you got there, and puts it in the composer of a new thread or of the thread you came from. Read it over and send it to have the design built in your project.
+
+The box at the bottom works on what you selected, which it lists above your words: with page B selected, what you type changes B. With no page selected in **Directions**, it asks for three new ones. The main button says what sending does.
 
 Buttons that ask for new pages or changes run an agent turn. Picking a page, moving sliders, and going back to an earlier step do not.
 

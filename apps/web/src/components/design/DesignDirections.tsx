@@ -17,7 +17,7 @@ import { Dialog, DialogPopup } from "../ui/dialog";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import { canAskDesign, DesignFooter } from "./DesignFooter";
+import { canAskDesign, DesignFooter, hasDesignWords } from "./DesignFooter";
 import { DesignPreview, ScaledDesignPreview } from "./DesignPreview";
 import { designStepText } from "./designTrail";
 import { useDesignFile, type DesignThread } from "./useDesignThread";
@@ -40,12 +40,13 @@ export function DesignDirections(props: {
   // Both hold only for the rounds they were made in: a new one opens by itself, with no choice.
   const [opened, setOpened] = useState<{ readonly rounds: number; readonly round: number }>();
   const [chosen, setChosen] = useState<{ round: number; letters: ReadonlyArray<string> }>();
-  const [words, setWords] = useState("");
   const [continuing, setContinuing] = useState(false);
   const [enlarged, setEnlarged] = useState<string | null>(null);
   const round = opened?.rounds === rounds ? opened.round : rounds;
-  const inOrderChosen = chosen?.round === round ? chosen.letters : [];
-  const letters = [...inOrderChosen].sort();
+  // The variant already being worked on stays selected, so words typed here are still about it.
+  const inOrderChosen =
+    chosen?.round === round ? chosen.letters : picked?.round === round ? [picked.letter] : [];
+  const letters = DESIGN_LETTERS.filter((letter) => inOrderChosen.includes(letter));
   const paths = DESIGN_LETTERS.map((letter) => designVariantPath(design, round, letter));
   // Fixed calls, one per letter: a round always has the same three files.
   const files = {
@@ -64,28 +65,32 @@ export function DesignDirections(props: {
         ? inOrderChosen.filter((other) => other !== letter)
         : [...inOrderChosen, letter].slice(-2),
     });
-  const ask = async (from: Extract<DesignRequest, { type: "round" }>["from"]) => {
-    const sent = await thread.request({
+  const ask = (from: Extract<DesignRequest, { type: "round" }>["from"]) =>
+    void thread.request({
       type: "round",
       from,
-      words,
-      ...(from === "fresh" ? {} : { variants: { round, letters } }),
+      ...(from === "near" || from === "mix" ? { variants: { round, letters } } : {}),
     });
-    if (sent) setWords("");
-  };
-  const continueWith = async (letter: string) => {
-    if (picked?.round === round && picked.letter === letter) return props.onContinue();
-    setContinuing(true);
-    const applied = await applyDesign(
-      {
-        environmentId: thread.threadRef.environmentId,
-        cwd: thread.cwd,
-        relativePath: designPagePath(design),
-      },
-      { _tag: "Variant", relativePath: designVariantPath(design, round, letter) },
-    );
-    if (applied) await thread.record({ _tag: "Pick", round, letter });
-    setContinuing(false);
+  const hasWords = hasDesignWords(thread);
+  /** Makes one variant the page and goes on with it; the user's words are its first change. */
+  const goOn = async (letter: string) => {
+    if (picked?.round !== round || picked.letter !== letter) {
+      setContinuing(true);
+      const recorded =
+        (await applyDesign(
+          {
+            environmentId: thread.threadRef.environmentId,
+            cwd: thread.cwd,
+            relativePath: designPagePath(design),
+          },
+          { _tag: "Variant", relativePath: designVariantPath(design, round, letter) },
+        )) && (await thread.record({ _tag: "Pick", round, letter }));
+      setContinuing(false);
+      if (!recorded) return;
+    } else if (!hasWords) {
+      return props.onContinue();
+    }
+    if (hasWords) await thread.request({ type: "edit", change: "words" });
   };
   const [first, second] = letters;
   const asked = design.steps.find((step) => step._tag === "Round" && step.round === round);
@@ -116,7 +121,7 @@ export function DesignDirections(props: {
             </span>
           )}
           <span>
-            <T>Pick one to go on, or two to mix.</T>
+            <T>Pick one to work on, or two to mix.</T>
           </span>
         </div>
         <div className="grid min-h-0 flex-1 auto-rows-[minmax(20rem,1fr)] grid-cols-[repeat(auto-fit,minmax(min(17rem,100%),1fr))] gap-3">
@@ -184,37 +189,59 @@ export function DesignDirections(props: {
         thread={thread}
         missing={missing}
         onShowConversation={props.onShowConversation}
-        words={words}
-        onWordsChange={setWords}
-        placeholder={gt`Or say it, such as: the colors of B with a smaller title`}
-        onSend={() => void ask("words")}
+        selection={letters.map((letter) => {
+          const { contents } = files[letter];
+          return {
+            key: letter,
+            label: [letter, contents === null ? "" : pageTitle(contents)].join(" ").trim(),
+            onRemove: () => toggle(letter),
+          };
+        })}
+        placeholder={
+          first === undefined
+            ? gt`Say what three new ones should be like, or pick one to change it`
+            : second === undefined
+              ? gt`Say what to change in ${{ letter: first }}`
+              : gt`Say how to mix ${{ first }} and ${{ second }}`
+        }
+        next={
+          second !== undefined
+            ? {
+                label: gt`Mix ${{ first }} and ${{ second }}`,
+                disabled: !canAsk,
+                onClick: () => ask("mix"),
+              }
+            : first !== undefined
+              ? {
+                  label: hasWords
+                    ? gt`Change ${{ letter: first }}`
+                    : gt`Go on with ${{ letter: first }}`,
+                  disabled:
+                    !thread.canWrite || !thread.canOperate || continuing || (hasWords && !canAsk),
+                  busy: continuing,
+                  onClick: () => void goOn(first),
+                }
+              : hasWords
+                ? { label: gt`Three new ones`, disabled: !canAsk, onClick: () => ask("words") }
+                : { label: gt`Pick one to go on`, disabled: true }
+        }
       >
         <Button
-          disabled={!thread.canWrite || !thread.canOperate || letters.length !== 1 || continuing}
-          onClick={() => first !== undefined && void continueWith(first)}
-        >
-          {continuing ? <Spinner /> : null}
-          {letters.length === 1 ? gt`Go on with ${{ letter: first }}` : gt`Pick one to go on`}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={!canAsk || letters.length !== 2}
-          onClick={() => void ask("mix")}
-        >
-          {letters.length === 2 ? gt`Mix ${{ first }} and ${{ second }}` : gt`Mix two`}
-        </Button>
-        <Button
+          size="sm"
           variant="outline"
           disabled={!canAsk || letters.length !== 1}
-          onClick={() => void ask("near")}
+          onClick={() => ask("near")}
         >
           {letters.length === 1
             ? gt`Three more like ${{ letter: first }}`
             : gt`Three more like one`}
         </Button>
-        <Button variant="outline" disabled={!canAsk} onClick={() => void ask("fresh")}>
-          <T>Three new ones</T>
-        </Button>
+        {/* With words and nothing picked, this is what sending them does. */}
+        {hasWords && letters.length === 0 ? null : (
+          <Button size="sm" variant="outline" disabled={!canAsk} onClick={() => ask("fresh")}>
+            <T>Three new ones</T>
+          </Button>
+        )}
       </DesignFooter>
       {enlarged === null ? null : (
         <Dialog open onOpenChange={(open) => !open && setEnlarged(null)}>

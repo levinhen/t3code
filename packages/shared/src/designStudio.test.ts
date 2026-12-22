@@ -98,6 +98,17 @@ describe("designRequest", () => {
     expect(step._tag === "Edit" && step.words.length).toBe(200);
   });
 
+  it("names what the user selected in the page, in the message and in the step", () => {
+    const { message, step } = designRequest(design, {
+      type: "edit",
+      change: "words",
+      words: "larger",
+      parts: [{ selector: "body > main > button", tag: '<button class="buy">', text: "Buy now" }],
+    });
+    expect(message).toContain('- `<button class="buy">` “Buy now” at `body > main > button`');
+    expect(step).toMatchObject({ words: "Buy now: larger" });
+  });
+
   it("sends the answers the user gave", () => {
     const { message } = designRequest(
       { folder: "design/pricing", steps: [] },
