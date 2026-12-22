@@ -1,5 +1,6 @@
 import { act, render, type Screen } from "../../test/render";
 import { EnvironmentId, type ProjectScript } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -195,7 +196,7 @@ describe("project action editor removed elsewhere", () => {
 describe("project action editor worktree delete switch", () => {
   it("saves the switch on a new action", async () => {
     setup();
-    onSubmit.mockResolvedValue(true);
+    onSubmit.mockResolvedValue(AsyncResult.success(undefined));
     await using screen = await render(null);
     await open(screen, {
       scriptId: null,

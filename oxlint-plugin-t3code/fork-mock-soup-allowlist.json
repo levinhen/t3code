@@ -1,0 +1,15 @@
+[
+  "apps/mobile/src/state/threadAutoTranslate.test.ts",
+  "apps/web/src/components/chat/ComposerPendingUserInputPanel.translation.browser.test.tsx",
+  "apps/web/src/components/chat/ComposerUsageLimitsIndicator.browser.test.tsx",
+  "apps/web/src/components/chat/NextStepsCard.browser.test.tsx",
+  "apps/web/src/components/chat/SecretRequestCard.browser.test.tsx",
+  "apps/web/src/components/room/RoomComposer.browser.test.tsx",
+  "apps/web/src/components/room/RoomMemberRequests.browser.test.tsx",
+  "apps/web/src/components/room/TaskGroupFolderPane.browser.test.tsx",
+  "apps/web/src/components/status/StatusBacklog.browser.test.tsx",
+  "apps/web/src/components/workflows/WorkflowCatalog.browser.test.tsx",
+  "apps/web/src/components/workflows/WorkflowCatalogFolders.browser.test.tsx",
+  "apps/web/src/components/workflows/WorkflowEditPanel.browser.test.tsx",
+  "apps/web/src/components/workflows/WorkflowsPageDefaultView.browser.test.tsx"
+]

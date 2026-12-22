@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { type RoomModelCandidate, type RoomSpeaker } from "./room.logic";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 // Literal class names, so Tailwind finds them. Ordered so the first members differ the most.
@@ -91,13 +92,18 @@ export function RoomMentionPill(props: {
 }) {
   const { speaker } = props;
   return (
-    <span
-      title={`@${props.handle}`}
-      className={cn(
-        "inline-flex max-w-64 items-center gap-1 rounded-full bg-secondary py-px pe-2 align-middle text-xs font-medium text-secondary-foreground",
-        speaker === undefined ? "ps-2" : "ps-0.5",
-        props.className,
-      )}
+    <SharedTooltipTrigger
+      label={`@${props.handle}`}
+      disabled={speaker === undefined}
+      render={
+        <span
+          className={cn(
+            "inline-flex max-w-64 items-center gap-1 rounded-full bg-secondary py-px pe-2 align-middle text-xs font-medium text-secondary-foreground",
+            speaker === undefined ? "ps-2" : "ps-0.5",
+            props.className,
+          )}
+        />
+      }
     >
       {speaker === undefined ? (
         `@${props.handle}`
@@ -109,7 +115,7 @@ export function RoomMentionPill(props: {
           </span>
         </>
       )}
-    </span>
+    </SharedTooltipTrigger>
   );
 }
 

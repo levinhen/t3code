@@ -22,7 +22,12 @@ vi.mock(import("~/hooks/useHandleNewThread"), async (original) => ({
 const addToBacklog = vi.fn(async () => true);
 vi.mock(import("../status/StatusBacklog"), async (original) => ({
   ...(await original()),
-  useBacklogActions: () => ({ add: addToBacklog, remove: vi.fn(), start: vi.fn() }),
+  useBacklogActions: () => ({
+    add: addToBacklog,
+    remove: vi.fn(),
+    start: vi.fn(),
+    setReminder: vi.fn(),
+  }),
 }));
 
 const environmentId = EnvironmentId.make("environment-next-steps");

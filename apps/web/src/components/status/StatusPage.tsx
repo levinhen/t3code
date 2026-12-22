@@ -449,7 +449,7 @@ export function StatusPage(props: {
             </div>
           ) : null}
         </WorkspacePageHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-5 pb-10">
             <div className="flex min-w-0 items-center gap-4">
               <div className="min-w-0 flex-1">
@@ -618,7 +618,7 @@ function ProjectChip(props: {
       aria-pressed={props.selected}
       onClick={props.onSelect}
       className={cn(
-        "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         props.selected
           ? "border-transparent bg-secondary text-foreground"
           : "text-muted-foreground hover:text-foreground",

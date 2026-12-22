@@ -496,15 +496,16 @@ export function useComposerSend(input: ComposerSendInput) {
     pendingApprovalsRef.current = pendingApprovals;
     respondingRequestIdsRef.current = respondingRequestIds;
   }, [pendingApprovals, respondingRequestIds]);
-  const rewindHeldSendRef = useRef<ReturnType<typeof holdComposerSendUntilEnded> | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases a send held for "Edit from here" after the commit that ends the rewind, so the resend reads the rewound thread
-  useEffect(() => {
-    if (!isRevertingCheckpoint) rewindHeldSendRef.current?.end({ status: "ready" });
-  }, [isRevertingCheckpoint]);
+  const rewindHeldSendRef = useRef<{
+    readonly hold: ReturnType<typeof holdComposerSendUntilEnded>;
+    readonly routeThreadKey: string;
+    readonly dispatchMode: ComposerDispatchMode;
+    readonly submissionIntent: ComposerSubmissionIntent;
+  } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a send held for a rewind belongs to this view, so leaving it drops the hold and its banner
   useEffect(() => {
     const held = rewindHeldSendRef;
-    return () => held.current?.end({ status: "cancelled" });
+    return () => held.current?.hold.end({ status: "cancelled" });
   }, []);
 
   // After a wait the composer can show another draft: another thread's, a question's answer, or a
@@ -606,13 +607,12 @@ export function useComposerSend(input: ComposerSendInput) {
     // "Edit from here" puts the message back before the provider has rolled back, so a send
     // made meanwhile waits for the rewind instead of being dropped.
     if (isRevertingCheckpoint && !directAnnotation && !detachedOverride) {
-      const held = holdComposerSendUntilEnded(composerDraftTarget);
-      rewindHeldSendRef.current = held;
-      const { status } = await held.result;
-      if (rewindHeldSendRef.current === held) rewindHeldSendRef.current = null;
-      if (status === "ready" && isCurrentRouteThread()) {
-        void onSendLatest(undefined, dispatchMode, submissionIntent);
-      }
+      rewindHeldSendRef.current = {
+        hold: holdComposerSendUntilEnded(composerDraftTarget),
+        routeThreadKey,
+        dispatchMode,
+        submissionIntent,
+      };
       return;
     }
 
@@ -2146,6 +2146,17 @@ export function useComposerSend(input: ComposerSendInput) {
   };
 
   const onSendLatest = useStableCallback(onSend);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sends what was held for "Edit from here" after the commit that ends the rewind, so it reads the rewound thread
+  useEffect(() => {
+    const held = rewindHeldSendRef.current;
+    if (isRevertingCheckpoint || held === null) return;
+    rewindHeldSendRef.current = null;
+    held.hold.end({ status: "ready" });
+    void held.hold.result.then(({ status }) => {
+      if (status !== "ready" || currentRouteThreadKeyRef.current !== held.routeThreadKey) return;
+      void onSendLatest(undefined, held.dispatchMode, held.submissionIntent);
+    });
+  }, [isRevertingCheckpoint, currentRouteThreadKeyRef, onSendLatest]);
   const reportDraftChangedBeforeSend = () => {
     if (currentRouteThreadKeyRef.current !== routeThreadKey || !activeThread) return;
     setThreadError(

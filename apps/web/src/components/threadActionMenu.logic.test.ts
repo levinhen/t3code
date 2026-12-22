@@ -120,6 +120,7 @@ describe("buildSidebarThreadMenuItems", () => {
       ...baseState,
       grouped: false,
       canMoveWorkspace: true,
+      confirmsDelete: true,
       taskGroups: { currentId: null, options: [] },
     });
     expect(items.map((item) => item.id)).toContain("task-group");

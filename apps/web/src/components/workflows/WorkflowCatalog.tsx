@@ -49,6 +49,7 @@ import {
   EmptyTitle,
 } from "../ui/empty";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { weekdayShortLabel } from "../settings/scheduledTasksSettings.logic";
@@ -289,9 +290,12 @@ function WorkflowCard({
     <li className="flex flex-col gap-2 rounded-lg border bg-card px-3 py-2.5">
       <div className="flex min-w-0 items-center gap-2">
         <WorkflowChip name={summary.name} />
-        <span className="min-w-0 truncate text-sm font-medium" title={summary.name}>
+        <SharedTooltipTrigger
+          label={summary.name}
+          render={<span className="min-w-0 truncate text-sm font-medium" />}
+        >
           {workflowNameInScope(summary.name)}
-        </span>
+        </SharedTooltipTrigger>
         <span className="shrink-0 truncate text-xs text-muted-foreground">
           {file === null ? `v${summary.version}` : `v${summary.version} · ${file}`}
         </span>
