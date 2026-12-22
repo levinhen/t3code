@@ -398,6 +398,7 @@ import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
+import { DesignComposerContext } from "./design/designComposer";
 import { useStartDesign } from "./design/useStartDesign";
 import { usePublishSideChatLauncher } from "./chat/sideChatLauncher";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
@@ -644,6 +645,8 @@ export default function ChatView(props: ChatViewProps) {
   // A thread pop-out draws the whole workspace in its own window. It is pinned to its thread:
   // only the main window's chat follows the app's route and takes app-wide actions.
   const poppedOut = !embedded && view !== window;
+  // Embedded there too, but as the route's own chat rather than a second one.
+  const onDesignPage = use(DesignComposerContext) !== null;
   const panelHostWorktreePath = useQuietThreadShellSelector(
     parentPanel?.hostRef ?? null,
     selectShellWorktreePath,
@@ -2781,7 +2784,7 @@ export default function ChatView(props: ChatViewProps) {
   useFocusComposerOnThreadOpen(
     activeThreadRef,
     workspaceLayoutElement,
-    !embedded,
+    !embedded || onDesignPage,
     terminalUiState.terminalOpen,
     isCoarsePointer ? ignoreComposerFocus : focusComposerStable,
   );
@@ -3609,7 +3612,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   const startDesign = useStartDesign({
     source:
-      !embedded &&
+      (!embedded || onDesignPage) &&
       !poppedOut &&
       canOperateThread &&
       serverConfig?.environment.capabilities.designs === true &&
@@ -4731,7 +4734,9 @@ export default function ChatView(props: ChatViewProps) {
                                     : composerBannerItems
                                 }
                                 nextStepsSlot={holdsNextStepsSlot ? nextStepsSlot : null}
-                                showNextNeedsYou={isServerThread && !embedded && !poppedOut}
+                                showNextNeedsYou={
+                                  isServerThread && (!embedded || onDesignPage) && !poppedOut
+                                }
                                 onQueueNextSteps={queueNextStepsStable}
                                 resumeCompactionTokens={resumeCompactionTokens}
                                 contextUsedTokens={sendContext?.usedTokens ?? null}

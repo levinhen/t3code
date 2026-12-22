@@ -163,6 +163,8 @@ import {
 } from "../../composerDraftStore";
 import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../../threadRoutes";
 import { CrossReviewBubble } from "./CrossReviewBubble";
+import { DesignComposerContext } from "../design/designComposer";
+import { DesignComposerBanner } from "../design/DesignComposerBanner";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { NextNeedsYouComposerTab } from "./NextNeedsYouButton";
@@ -434,6 +436,8 @@ function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
 
 export interface ChatComposerHandle {
   focusAtEnd: () => void;
+  /** Sends the draft as the send button does. */
+  submit: () => void;
   playInteractionEffect: (kind: ComposerFxKind) => void;
   focusAt: (cursor: number) => void;
   addDroppedFiles: (files: File[]) => void;
@@ -3326,6 +3330,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // An agent's next steps show on their own card, so the placeholder keeps its usual text.
   const offeredNextSteps = offeredPromptSuggestion === null ? null : promptNextSteps;
   const placeholderPromptSuggestion = offeredNextSteps === null ? offeredPromptSuggestion : null;
+  const designPlaceholder = use(DesignComposerContext)?.placeholder;
   // Tab fills the first step, then cycles through them while the draft still holds one unedited.
   const nextStepTab = (draft: string) => {
     if (offeredNextSteps === null) return null;
@@ -4675,6 +4680,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       focusAtEnd: () => {
         composerEditorRef.current?.focusAtEnd();
       },
+      submit: () => void submitComposerStable(),
       playInteractionEffect: composerFx.play,
       focusAt: (cursor: number) => {
         composerEditorRef.current?.focusAt(cursor);
@@ -5219,6 +5225,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         ) : null}
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
+          <DesignComposerBanner />
           <ReadAloudBar />
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
@@ -5508,7 +5515,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? gt`Choose a project above to start a thread`
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
-                              : (placeholderPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                              : (placeholderPromptSuggestion ??
+                                designPlaceholder ??
+                                m(DEFAULT_COMPOSER_PLACEHOLDER))
                     }
                     placeholderSuffix={
                       placeholderPromptSuggestion !== null ? (

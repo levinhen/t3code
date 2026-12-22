@@ -15,6 +15,7 @@ import {
   legacyReviewCommentSpans,
 } from "@t3tools/shared/composerContextLegacy";
 import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
+import { readDesignMessage } from "@t3tools/shared/designStudio";
 import { trimMessageText } from "@t3tools/shared/model";
 import { Schema } from "effect";
 import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
@@ -187,7 +188,7 @@ export function recallComposerMessage(
   const prompt = restoreTrailingTokenSpace(
     replaceComposerContextReferences(
       recallableComposerPrompt(
-        message.text,
+        readDesignMessage(message.text)?.words ?? message.text,
         new Set([
           ...[...threadRecords, ...environmentRecords].map((record) => record.contextId),
           ...attachmentChips.keys(),

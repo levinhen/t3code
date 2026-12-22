@@ -102,6 +102,7 @@ import {
   OwnerMessageAuthorContext,
   TimelineRowTimestamp,
 } from "./TimelineRowParts";
+import { designMessageText } from "../design/designTrail";
 import { linkPastedSecretReferences } from "@t3tools/client-runtime/secret-request";
 import { SavedSecretChip } from "./SavedSecretChip";
 import { UserMessageContextReferenceChip } from "./UserMessageContextChips";
@@ -692,7 +693,10 @@ function UserTimelineRow({
   const unknownAttachments = (row.message.attachments ?? []).filter(
     (attachment) => !isImageAttachment(attachment) && !isFileAttachment(attachment),
   );
-  const userMessage = resolveUserMessagePresentation(row.message);
+  const presentation = resolveUserMessagePresentation(row.message);
+  const design = designMessageText(row.message.text, m);
+  const userMessage =
+    design === null ? presentation : { ...presentation, text: design.words || design.about };
   const ownerAuthor =
     use(OwnerMessageAuthorContext) ?? gt({ context: "author of the user's own message" })`You`;
   const author = userMessage.attribution === "t3code" ? "T3 Code" : ownerAuthor;
@@ -1159,6 +1163,14 @@ function UserTimelineRow({
           data-user-message-attribution="t3code"
         >
           <T>Sent by T3 Code</T>
+        </p>
+      ) : null}
+      {design !== null && design.about !== "" && design.words !== "" ? (
+        <p
+          className="me-1 max-w-[80%] truncate text-2xs text-muted-foreground"
+          dir={textDirection(design.about)}
+        >
+          {design.about}
         </p>
       ) : null}
       {/* The row's heading already names the guest for screen readers. */}

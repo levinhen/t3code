@@ -10,12 +10,13 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
 import { T, useMessages } from "gt-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
+import { DesignPage } from "./design/DesignPage";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
@@ -36,8 +37,6 @@ import {
   type ThreadRouteRenderState,
   type ThreadRouteTarget,
 } from "../threadRoutes";
-
-const DesignPage = lazy(() => import("./design/DesignPage"));
 
 /**
  * Keeps the family of an open thread the shell leaves out (an older settled thread) in the shell
@@ -271,13 +270,11 @@ export function ThreadRouteView({
     );
   } else if (design !== null && serverThreadShell !== null) {
     view = (
-      <Suspense>
-        <DesignPage
-          key={scopedThreadKey(target.threadRef)}
-          threadRef={target.threadRef}
-          design={design}
-        />
-      </Suspense>
+      <DesignPage
+        key={scopedThreadKey(target.threadRef)}
+        threadRef={target.threadRef}
+        design={design}
+      />
     );
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
     view = (

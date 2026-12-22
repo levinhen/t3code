@@ -46,6 +46,8 @@ type SidebarContextProps = {
   setOpenMobile: (open: boolean) => void;
   isMobile: boolean;
   toggleSidebar: () => void;
+  /** Collapses the desktop sidebar until the returned function runs (see `useSidebarSetAside`). */
+  setAside: () => () => void;
   /** Runs before the desktop sidebar collapses. */
   onCollapse: (listener: () => void) => () => void;
 };
@@ -117,6 +119,16 @@ function useSidebarVisibility() {
   return isMobile ? openMobile : open;
 }
 
+/**
+ * Collapses the desktop sidebar while the calling page is mounted, for one that needs its room.
+ * The user can still open and close it there; leaving brings back how it was before.
+ */
+function useSidebarSetAside() {
+  const { setAside } = useSidebar();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the sidebar is the app shell's, so a page borrows its open state for as long as it is mounted
+  React.useLayoutEffect(() => setAside(), [setAside]);
+}
+
 /** Whether the mobile sidebar sheet covers the page; false outside a SidebarProvider. */
 function useMobileSidebarSheetMounted() {
   const context = React.use(SidebarContext);
@@ -166,6 +178,8 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
   };
   const listeners = new Set<() => void>();
   const collapseListeners = new Set<() => void>();
+  /** Whether it was open before a page set it aside; null while none does. */
+  let openBeforeAside: boolean | null = null;
   const publish = (next: SidebarOpenState) => {
     state = next;
     for (const listener of listeners) listener();
@@ -179,7 +193,8 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
       if (!isMobileViewport()) announceSidebarVisibility(open, m);
       publish({ ...state, open });
     }
-    if (storageKey) writeLocalStorageValue(storageKey, open, defaultOpen, Schema.Boolean);
+    if (storageKey && openBeforeAside === null)
+      writeLocalStorageValue(storageKey, open, defaultOpen, Schema.Boolean);
   };
   const setOpenMobile = (openMobile: boolean) => {
     if (openMobile !== state.openMobile) publish({ ...state, openMobile });
@@ -195,6 +210,15 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
     setOpen,
     setOpenMobile,
     toggle: () => (isMobileViewport() ? setOpenMobile(!state.openMobile) : setOpen(!state.open)),
+    setAside: () => {
+      openBeforeAside = state.open;
+      setOpen(false);
+      return () => {
+        const open = openBeforeAside ?? state.open;
+        openBeforeAside = null;
+        setOpen(open);
+      };
+    },
     onCollapse: (listener: () => void) => {
       collapseListeners.add(listener);
       return () => {
@@ -244,6 +268,7 @@ function SidebarProvider({
     setOpenMobile: store.setOpenMobile,
     state,
     toggleSidebar: store.toggle,
+    setAside: store.setAside,
     onCollapse: store.onCollapse,
   };
   const mobileContextValue = { isMobile, setOpenMobile: store.setOpenMobile };
@@ -1039,5 +1064,6 @@ export {
   useMobileSidebarSheetMounted,
   useSidebar,
   useSidebarMobile,
+  useSidebarSetAside,
   useSidebarVisibility,
 };

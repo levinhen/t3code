@@ -1,16 +1,15 @@
 import type { DesignRequest } from "@t3tools/shared/designStudio";
 import { designPagePath, designProgress } from "@t3tools/shared/designStudio";
-import { type HtmlPick, htmlPickName } from "@t3tools/shared/htmlPick";
 import { T, useGT } from "gt-react";
 import { MousePointerClickIcon } from "lucide-react";
-import { useRef, useState } from "react";
 
 import { HtmlPickContext } from "../files/htmlPickContext";
 import { HtmlTweaks } from "../files/HtmlTweaks";
 import { Button } from "../ui/button";
 import { Toggle } from "../ui/toggle";
-import { canAskDesign, DesignFooter, hasDesignWords } from "./DesignFooter";
+import { DesignFooter } from "./DesignFooter";
 import { ScaledDesignPreview } from "./DesignPreview";
+import { canAskDesign, type DesignSelection } from "./useDesignSelection";
 import { useDesignFile, type DesignThread } from "./useDesignThread";
 
 const PHONE_WIDTH = 390;
@@ -18,39 +17,24 @@ const PHONE_WIDTH = 390;
 /** Step 3: the chosen page with its controls, and changes only an agent can make. */
 export function DesignRefine(props: {
   readonly thread: DesignThread;
+  readonly selection: DesignSelection;
   readonly onShowConversation: () => void;
   readonly onHandOff: () => void;
 }) {
-  const { thread } = props;
+  const { thread, selection } = props;
+  const { parts, picking } = selection;
   const { design } = thread;
   const gt = useGT();
-  const [picking, setPicking] = useState(false);
-  const [parts, setParts] = useState<ReadonlyArray<HtmlPick>>([]);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const path = designPagePath(design);
   const file = useDesignFile(thread, path);
-  const { phone, picked } = designProgress(design.steps);
+  const { phone } = designProgress(design.steps);
   const canAsk = canAskDesign(thread);
-  const ask = async (request: DesignRequest) => {
-    if (!(await thread.request({ ...request, parts }))) return;
-    setParts([]);
-    setPicking(false);
-  };
-  const togglePart = (part: HtmlPick) =>
-    setParts((current) => {
-      const others = current.filter(({ selector }) => selector !== part.selector);
-      return others.length < current.length ? others : [...current, part];
-    });
-  const selecting = picking && canAsk;
+  const ask = (request: DesignRequest) => void selection.ask({ ...request, parts });
   const picker = {
-    picking: selecting,
+    picking,
     picked: parts.map(({ selector }) => selector),
-    onPick: (part: HtmlPick) => {
-      togglePart(part);
-      inputRef.current?.focus();
-    },
+    onPick: selection.pickPart,
   };
-  const hasWords = hasDesignWords(thread);
   return (
     <>
       <div className="@container flex min-h-0 flex-1 flex-col">
@@ -87,41 +71,18 @@ export function DesignRefine(props: {
       <DesignFooter
         thread={thread}
         onShowConversation={props.onShowConversation}
-        inputRef={inputRef}
-        selection={parts.map((part) => ({
-          key: part.selector,
-          label: htmlPickName(part),
-          onRemove: () => togglePart(part),
-        }))}
-        {...(selecting ? { selectionHint: gt`Click the parts you want to change` } : {})}
-        placeholder={
-          parts.length > 0
-            ? gt`Say what to change in what you selected`
-            : gt`Say what to change in ${{ letter: picked?.letter ?? "" }}`
-        }
-        next={
-          hasWords || parts.length > 0
-            ? {
-                label:
-                  parts.length > 0
-                    ? gt`Change what I selected`
-                    : gt`Change ${{ letter: picked?.letter ?? "" }}`,
-                disabled: !canAsk || !hasWords,
-                onClick: () => void ask({ type: "edit", change: "words" }),
-              }
-            : {
-                label: gt`Done, hand it off`,
-                disabled: thread.agent.type === "working",
-                onClick: props.onHandOff,
-              }
-        }
+        next={{
+          label: gt`Done, hand it off`,
+          disabled: thread.agent.type === "working",
+          onClick: props.onHandOff,
+        }}
       >
         <Toggle
           size="sm"
           variant="outline"
-          pressed={selecting}
+          pressed={picking}
           disabled={!canAsk || file.contents === null}
-          onPressedChange={setPicking}
+          onPressedChange={selection.setPicking}
         >
           <MousePointerClickIcon />
           <T context="button: clicks on the page then select its elements">Select on the page</T>
@@ -130,7 +91,7 @@ export function DesignRefine(props: {
           size="sm"
           variant="outline"
           disabled={!canAsk || phone || parts.length > 0}
-          onClick={() => void ask({ type: "edit", change: "phone" })}
+          onClick={() => ask({ type: "edit", change: "phone" })}
         >
           <T>Add the phone layout</T>
         </Button>
@@ -138,7 +99,7 @@ export function DesignRefine(props: {
           size="sm"
           variant="outline"
           disabled={!canAsk}
-          onClick={() => void ask({ type: "edit", change: "bolder" })}
+          onClick={() => ask({ type: "edit", change: "bolder" })}
         >
           <T>Bolder</T>
         </Button>
@@ -146,7 +107,7 @@ export function DesignRefine(props: {
           size="sm"
           variant="outline"
           disabled={!canAsk}
-          onClick={() => void ask({ type: "edit", change: "calmer" })}
+          onClick={() => ask({ type: "edit", change: "calmer" })}
         >
           <T>Calmer</T>
         </Button>
@@ -154,7 +115,7 @@ export function DesignRefine(props: {
           size="sm"
           variant="outline"
           disabled={!canAsk}
-          onClick={() => void ask({ type: "round", from: "page" })}
+          onClick={() => ask({ type: "round", from: "page" })}
         >
           <T>Three more from this</T>
         </Button>

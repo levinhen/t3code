@@ -16,8 +16,10 @@ import {
 } from "@t3tools/contracts";
 import {
   type DesignRequest,
+  designPagePath,
   designRequest,
   designRetryMessage,
+  designVariantPath,
 } from "@t3tools/shared/designStudio";
 import { msg, useMessages } from "gt-react";
 import { useState } from "react";
@@ -37,12 +39,14 @@ import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 
+import { applyDesign } from "../files/designFile";
 import { useProjectFileQuery } from "../files/projectFilesQueryState";
+import type { DesignTurn } from "./designComposer";
 
-/** What the design thread's agent is doing, for a page that does not show the conversation. */
+/** What the design thread's agent is doing. */
 export type DesignAgentState =
   | { readonly type: "working" }
-  /** An approval or a question, which only the conversation can answer. */
+  /** An approval or a question, which the conversation shows. */
   | { readonly type: "asking" }
   | { readonly type: "failed"; readonly error: string }
   | { readonly type: "idle" };
@@ -64,11 +68,8 @@ export function useDesignThread(threadRef: ScopedThreadRef, design: Design) {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canWrite = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
-  const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn);
   const addDesignStep = useAtomCommand(designEnvironment.addStep, { reportFailure: false });
   const [sending, setSending] = useState(false);
-  /** What the user is writing. Every step shares it, and whatever they ask for next takes it along. */
-  const [words, setWords] = useState("");
   /** The run that was latest at the last send: until another shows up, that send is starting. */
   const [sentAfterRun, setSentAfterRun] = useState<string | null>(null);
   const cwd = shell?.worktreePath ?? project?.workspaceRoot ?? null;
@@ -138,18 +139,30 @@ export function useDesignThread(threadRef: ScopedThreadRef, design: Design) {
     agent,
     canOperate,
     canWrite,
-    words,
-    setWords,
     record,
-    /** Asks for a round or a change, in the user's words if there are any. False when not sent. */
-    request: async (request: DesignRequest) => {
-      const { message, step } = designRequest(design, { ...request, words });
-      const sent = await sendMessage(message, step);
-      if (sent) setWords((current) => (current === words ? "" : current));
-      return sent;
+    /** Makes one variant the page. False when that failed. */
+    pick: async (round: number, letter: string) =>
+      (await applyDesign(
+        { environmentId, cwd, relativePath: designPagePath(design) },
+        { _tag: "Variant", relativePath: designVariantPath(design, round, letter) },
+      )) && (await record({ _tag: "Pick", round, letter })),
+    /** Asks for a round or a change. False when not sent. */
+    request: (request: DesignRequest) => {
+      const { message, step } = designRequest(design, request);
+      return sendMessage(message, step);
+    },
+    /** The same request for the composer to send, with what the user wrote and attached there. */
+    turn: (request: DesignRequest): DesignTurn => {
+      const { message, step } = designRequest(design, request);
+      return {
+        text: message,
+        onSent: () => {
+          setSentAfterRun(latestRunId);
+          void record(step);
+        },
+      };
     },
     retry: (paths: ReadonlyArray<string>) => sendMessage(designRetryMessage(paths)),
-    stop: () => void interruptTurn({ environmentId, input: { threadId } }),
   };
 }
 

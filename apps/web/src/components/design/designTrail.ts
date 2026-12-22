@@ -1,10 +1,13 @@
 import type { Design, DesignStep } from "@t3tools/contracts";
+import { type DesignAsk, readDesignMessage } from "@t3tools/shared/designStudio";
 import { type HtmlTweak, readHtmlTweaks } from "@t3tools/shared/htmlTweaks";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";
 
-function stepLabel(step: DesignStep, m: MessageResolver): string | null {
+type LabeledStep = DesignAsk | Exclude<DesignStep, { _tag: DesignAsk["_tag"] }>;
+
+function stepLabel(step: LabeledStep, m: MessageResolver): string | null {
   switch (step._tag) {
     case "Round": {
       const [first = "", second = ""] = step.letters;
@@ -46,6 +49,25 @@ export function designStepText(step: DesignStep, m: MessageResolver): string | n
   const label = stepLabel(step, m);
   const words = "words" in step && step.words !== "" ? `“${step.words}”` : null;
   return label !== null && words !== null ? `${label} ${words}` : (label ?? words);
+}
+
+/**
+ * What a design step's message shows in the conversation: what the user pressed and selected, and
+ * what they said. Null for a message the design page did not send.
+ */
+export function designMessageText(
+  text: string,
+  m: MessageResolver,
+): { readonly about: string; readonly words: string } | null {
+  const message = readDesignMessage(text);
+  if (message === null) return null;
+  const { ask, parts, answers, words } = message;
+  const label = ask === null ? null : stepLabel(ask, m);
+  const about = [...(label === null ? [] : [label]), ...parts].join(" · ");
+  return {
+    about: about === "" && words === "" ? m(msg("Finish the last step")) : about,
+    words: [words, answers].filter((part) => part !== "").join("\n\n"),
+  };
 }
 
 /** The choices that led here, in order. */

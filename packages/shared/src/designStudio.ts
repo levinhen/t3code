@@ -9,6 +9,7 @@ import {
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { replaceComposerContextReferences } from "./composerContextReferences.ts";
 import { type HtmlPick, htmlPickName } from "./htmlPick.ts";
 import { trimMessageText } from "./model.ts";
 
@@ -141,6 +142,8 @@ export type DesignRequest = (
 const list = (items: ReadonlyArray<string>) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
+/** Between the user's words and what the page adds for the agent. */
+const RULE = "---";
 const LANGUAGE = "Write everything I read in the language of my brief.";
 const DONE =
   "I already see the files, so do not open, render or link them. Reply with one short line.";
@@ -201,7 +204,7 @@ const EDITS = {
     "make it work well on a phone, 390 px wide, with media queries in the same file. Leave the desktop layout as it is",
   bolder: "make it bolder: stronger contrast, larger type and one daring choice",
   calmer: "make it calmer: fewer colors, softer contrast and more space",
-  words: "do what my words above say",
+  words: "do what my words above say. If they only ask something, answer it and change nothing",
 } as const;
 
 const code = (text: string) => `\`${text.replaceAll("`", "'")}\``;
@@ -216,7 +219,7 @@ export function designRequest(
 ): { readonly message: string; readonly step: DesignStep } {
   const words = request.words?.trim() ?? "";
   const parts = request.parts ?? [];
-  const said = words === "" ? [] : [words, "---"];
+  const said = words === "" ? [] : [words, RULE];
   const selected =
     parts.length === 0
       ? []
@@ -224,8 +227,9 @@ export function designRequest(
           `I selected these parts of the page. This is about them, so keep the rest as it is:\n${parts.map(partLine).join("\n")}`,
         ];
   const names = parts.map((part) => cut(htmlPickName(part), 24)).join(", ");
+  const plainWords = replaceComposerContextReferences(words, ({ label }) => label);
   const stepWords = cut(
-    [names, words].filter((text) => text !== "").join(": "),
+    [names, plainWords].filter((text) => text !== "").join(": "),
     DESIGN_STEP_WORDS_MAX_CHARS,
   );
   if (request.type === "edit") {
@@ -262,3 +266,61 @@ export function designRequest(
 /** Sent when a turn ended without the files it was asked for. */
 export const designRetryMessage = (paths: ReadonlyArray<string>) =>
   `I do not see ${list(paths.map((path) => `\`${path}\``))} yet. Finish the last step. ${DONE}`;
+
+/** What a step asks for, without the round it makes or the words that came with it. */
+export type DesignAsk =
+  | Pick<Extract<DesignStep, { _tag: "Round" }>, "_tag" | "from" | "letters">
+  | Pick<Extract<DesignStep, { _tag: "Edit" }>, "_tag" | "change">;
+
+function readAsk(task: string): DesignAsk | null {
+  for (const change of ["phone", "bolder", "calmer", "words"] as const) {
+    if (task.includes(`: ${EDITS[change]}.`)) return { _tag: "Edit", change };
+  }
+  const letters = (opening: string) =>
+    [
+      ...(task
+        .split("\n")
+        .find((line) => line.startsWith(opening))
+        ?.matchAll(/\/round-\d+\.([a-z])\.html`/g) ?? []),
+    ].map(([, letter]) => letter!.toUpperCase());
+  const near = letters("I like ");
+  if (near.length > 0) return { _tag: "Round", from: "near", letters: near };
+  const mix = letters("Mix ");
+  if (mix.length > 0) return { _tag: "Round", from: "mix", letters: mix };
+  const from = (
+    [
+      ["brief", "Make three directions for"],
+      ["fresh", "Make three new directions,"],
+      ["page", "Make three variations of"],
+      ["words", "Make three new pages from"],
+    ] as const
+  ).find(([, opening]) => task.includes(opening))?.[0];
+  return from === undefined ? null : { _tag: "Round", from, letters: [] };
+}
+
+/**
+ * Takes a message the design page sent apart again, so the conversation shows what the user said
+ * and chose instead of the instructions around it. Null for any other message.
+ */
+export function readDesignMessage(text: string): {
+  readonly words: string;
+  /** Null for the brief itself and for a retry. */
+  readonly ask: DesignAsk | null;
+  /** Names of the parts they selected. */
+  readonly parts: ReadonlyArray<string>;
+  /** The questions they answered, as a Markdown list; empty for none. */
+  readonly answers: string;
+} | null {
+  if (!text.trimEnd().endsWith(DONE)) return null;
+  const rule = `\n\n${RULE}\n\n`;
+  const at = text.lastIndexOf(rule);
+  const task = at === -1 ? text : text.slice(at + rule.length);
+  return {
+    words: at === -1 ? "" : text.slice(0, at),
+    ask: readAsk(task),
+    parts: [...task.matchAll(/^- `([^`]*)`(?: “(.*)”)? at `/gm)].map(
+      ([, tag, name]) => name ?? tag!,
+    ),
+    answers: /^My answers:\n((?:- .*(?:\n|$))+)/m.exec(task)?.[1]!.trimEnd() ?? "",
+  };
+}

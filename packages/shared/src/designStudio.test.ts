@@ -7,8 +7,12 @@ import {
   designProgress,
   designRequest,
   designTitle,
+  designRetryMessage,
   parseDesignCommand,
+  readDesignMessage,
   readDesignQuestions,
+  type DesignAsk,
+  type DesignRequest,
 } from "./designStudio.ts";
 
 const round = (number: number, from: "brief" | "near" = "brief"): DesignStep => ({
@@ -144,5 +148,91 @@ describe("readDesignQuestions", () => {
 
   it.each(["", "not json", "[]", '{"questions": "who"}'])("has none in %j", (json) => {
     expect(readDesignQuestions(json)).toEqual([]);
+  });
+});
+
+describe("readDesignMessage", () => {
+  const design = { folder: "design/定价页", steps: [round(1)] };
+  const read = (request: DesignRequest) =>
+    readDesignMessage(designRequest(design, request).message);
+  const variants = (...letters: string[]) => ({ round: 1, letters });
+
+  it.each<[DesignRequest, DesignAsk]>([
+    [
+      { type: "round", from: "brief" },
+      { _tag: "Round", from: "brief", letters: [] },
+    ],
+    [
+      { type: "round", from: "fresh" },
+      { _tag: "Round", from: "fresh", letters: [] },
+    ],
+    [
+      { type: "round", from: "near", variants: variants("B") },
+      { _tag: "Round", from: "near", letters: ["B"] },
+    ],
+    [
+      { type: "round", from: "mix", variants: variants("A", "C") },
+      { _tag: "Round", from: "mix", letters: ["A", "C"] },
+    ],
+    [
+      { type: "round", from: "page" },
+      { _tag: "Round", from: "page", letters: [] },
+    ],
+    [
+      { type: "round", from: "words" },
+      { _tag: "Round", from: "words", letters: [] },
+    ],
+    [
+      { type: "edit", change: "phone" },
+      { _tag: "Edit", change: "phone" },
+    ],
+    [
+      { type: "edit", change: "bolder" },
+      { _tag: "Edit", change: "bolder" },
+    ],
+    [
+      { type: "edit", change: "calmer" },
+      { _tag: "Edit", change: "calmer" },
+    ],
+    [
+      { type: "edit", change: "words" },
+      { _tag: "Edit", change: "words" },
+    ],
+  ])("reads back what %j asked for, with and without words", (request, ask) => {
+    expect(read(request)).toEqual({ words: "", ask, parts: [], answers: "" });
+    const words = "Mix it up\n\n---\n\nI like the header";
+    expect(read({ ...request, words })).toEqual({ words, ask, parts: [], answers: "" });
+  });
+
+  it("names the selected parts and keeps the answers", () => {
+    const button = { selector: "main > button", tag: "<button>", text: "Buy `now`" };
+    const image = { selector: "main > img", tag: "<img>", text: "" };
+    expect(read({ type: "edit", change: "bolder", parts: [button, image] })?.parts).toEqual([
+      "Buy `now`",
+      "<img>",
+    ]);
+    expect(
+      read({
+        type: "round",
+        from: "brief",
+        answers: [
+          { question: "Who is it for?", answer: "Teams" },
+          { question: "Tone?", answer: "Calm" },
+        ],
+      })?.answers,
+    ).toBe("- Who is it for? Teams\n- Tone? Calm");
+  });
+
+  it("reads the brief and a retry, and leaves other messages alone", () => {
+    const brief = designBriefMessage({
+      design: { folder: "design/pricing", originThreadId: null },
+      brief: "Pricing page",
+    });
+    expect(readDesignMessage(brief)).toMatchObject({ words: "Pricing page", ask: null });
+    expect(readDesignMessage(designRetryMessage(["a.html"]))).toMatchObject({
+      words: "",
+      ask: null,
+    });
+    expect(readDesignMessage("Make three new directions, please\n\n---\n\nthanks")).toBeNull();
   });
 });

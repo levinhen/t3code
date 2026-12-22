@@ -1,10 +1,11 @@
 import type { DesignStep } from "@t3tools/contracts";
+import { designRequest, designRetryMessage } from "@t3tools/shared/designStudio";
 import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { MessageResolver } from "~/i18n/messages";
 
-import { designHandoffMessage, designTrail } from "./designTrail";
+import { designHandoffMessage, designMessageText, designTrail } from "./designTrail";
 
 const english = ((message) => mSource(message)) as MessageResolver;
 
@@ -22,6 +23,43 @@ describe("designTrail", () => {
     expect(designTrail(steps, english)).toBe(
       "Three directions → Mixed A and C “the colors of C” → “more like a receipt” → Chose B → Added the phone layout",
     );
+  });
+});
+
+describe("designMessageText", () => {
+  const design = { folder: "design/pricing", steps: steps.slice(0, 1) };
+  const shown = (request: Parameters<typeof designRequest>[1]) =>
+    designMessageText(designRequest(design, request).message, english);
+
+  it("shows what was pressed and selected, and only the user's own words", () => {
+    expect(
+      shown({
+        type: "round",
+        from: "mix",
+        variants: { round: 1, letters: ["A", "C"] },
+        words: "the colors of C",
+      }),
+    ).toEqual({ about: "Mixed A and C", words: "the colors of C" });
+    expect(
+      shown({
+        type: "edit",
+        change: "words",
+        parts: [{ selector: "main > button", tag: "<button>", text: "Buy" }],
+        words: "make it green",
+      }),
+    ).toEqual({ about: "Buy", words: "make it green" });
+    expect(shown({ type: "edit", change: "words", words: "wider" })).toEqual({
+      about: "",
+      words: "wider",
+    });
+  });
+
+  it("names a retry and leaves ordinary messages alone", () => {
+    expect(designMessageText(designRetryMessage(["a.html"]), english)).toEqual({
+      about: "Finish the last step",
+      words: "",
+    });
+    expect(designMessageText("Why is the header so tall?", english)).toBeNull();
   });
 });
 

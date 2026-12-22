@@ -10598,7 +10598,6 @@
   "6b2743e5e1d65c18": "Somente quem pode executar agentes nesta máquina pode mover a conversa ou recusar.",
   "6b2748dff14da0f2": "Instância do provedor adicionada",
   "6b283ade3bc91978": "Verificações passando",
-  "6b354cb3f8b4e7bc": "There are no questions. Add what matters to you, or go straight on.",
   "6b3d4217064fa954": ["Diariamente às ", ["time"]],
   "6b3d4937bd201f1a": "Nenhum ambiente conectado",
   "6b3e8bc1f3ded083": "Mensagem",
@@ -11207,6 +11206,9 @@
   "712008dc3d24f18f": "Esta thread ainda não tem worktrees de repositório.",
   "712489f7d888b1d7": "Som de captura",
   "712cb9cb991c268c": "Read the design file first. Use the project's own components and style variables rather than copying its CSS.",
+  "351714a03a7d98e1": ["Sending mixes ", ["first"], " and ", ["second"]],
+  "96379b583d3e11eb": ["Sending changes ", ["letter"]],
+  "ff19060cef6904f9": "Only change",
   "7137f6f0bd5b92f5": ["em ", ["minutes"], " min"],
   "7139e4c2dc821fad": "Cache hit",
   "713e62905a105d79": "Rápido",
@@ -13217,6 +13219,7 @@
   "847dfcd39ed0f9a5": "Conecte um ambiente para inspecionar as ferramentas de controle de versão e as integrações de hospedagem dele.",
   "847e680908469878": "Nenhum commit neste branch.",
   "8487b3a8b24c7ce0": "Hand off",
+  "a67fc865f4991093": "Open the full conversation",
   "848822d3afa775b2": "Diminuir tamanho de leitura",
   "848e3a957d60d93d": "Dê um rótulo ao host.",
   "84971e17f765464c": "Remove skill",
@@ -13239,6 +13242,7 @@
     " não pode vincular de volta: sua sessão lá não pode criar vínculos."
   ],
   "84bb68a7744cae68": "Calmer",
+  "643be86b5be78f1c": "Finish the last step",
   "84c6b409bae93f31": "Add service",
   "84c79b5ed7054100": "Mensagem na fila não atualizada",
   "84c900d1ae72adc6": "Salvar",
@@ -20979,6 +20983,7 @@
   "d2995adfde039be9": "Ask anything. @ threads, $ skills, / commands",
   "d29cec697cb73237": "Iniciando as ferramentas do agente…",
   "d29dd5b18e59088b": "The agent reads your brief and the project first, then asks what would change the design most.",
+  "ad82eb019779b28a": "There are no questions. Say what matters to you, or go straight on.",
   "d2a1bf41151c3ed6": "Cole o código",
   "d2a72df6448d8909": [
     [
@@ -25360,15 +25365,12 @@
   "fff871900dfc17d9": "Leave blank",
   "fffe0c4762768026": "Redefinir tudo",
   "e87dfa56824a738b": "Show three directions",
-  "4b09a71535c6a8b0": "Say what three new ones should be like, or pick one to change it",
   "187f171d8ccbe3d9": ["Say what to change in ", ["letter"]],
   "9d44394e410e970d": ["Say how to mix ", ["first"], " and ", ["second"]],
-  "071f9a981e538e10": ["Change ", ["letter"]],
-  "55bbe147d3b08797": "Click the parts you want to change",
   "a260efa8eec66ee2": "Say what to change in what you selected",
-  "ab71d8a7849d9c4e": "Change what I selected",
   "3e7786a16516cddb": "Done, hand it off",
   "74168f716a64b493": "Select on the page",
   "42573af5c9dfd4e2": "Pick one to work on, or two to mix.",
-  "ccd7aee67d1e3de2": ["Deselect ", ["name"]]
+  "ccd7aee67d1e3de2": ["Deselect ", ["name"]],
+  "194245d672d1d731": "Deselect and send a plain message"
 }

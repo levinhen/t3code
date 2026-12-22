@@ -3,15 +3,17 @@ import { T, useGT } from "gt-react";
 import { useState } from "react";
 
 import { Toggle } from "../ui/toggle";
-import { canAskDesign, DesignFooter } from "./DesignFooter";
+import { DesignFooter } from "./DesignFooter";
+import { canAskDesign, type DesignSelection } from "./useDesignSelection";
 import { useDesignFile, type DesignThread } from "./useDesignThread";
 
 /** Step 1: the agent's questions about the brief, answered by picking. All of them are optional. */
 export function DesignBrief(props: {
   readonly thread: DesignThread;
+  readonly selection: DesignSelection;
   readonly onShowConversation: () => void;
 }) {
-  const { thread } = props;
+  const { thread, selection } = props;
   const gt = useGT();
   const [answers, setAnswers] = useState<Readonly<Record<string, string | undefined>>>({});
   const path = designQuestionsPath(thread.design);
@@ -19,7 +21,7 @@ export function DesignBrief(props: {
   const questions = file.contents === null ? [] : readDesignQuestions(file.contents);
   const canAsk = canAskDesign(thread);
   const start = () =>
-    void thread.request({
+    void selection.ask({
       type: "round",
       from: "brief",
       answers: questions.flatMap(({ question }) => {
@@ -34,13 +36,13 @@ export function DesignBrief(props: {
           <p className="text-sm text-muted-foreground">
             {questions.length > 0 ? (
               <T>Pick what fits. Leave out what you have no opinion on.</T>
-            ) : thread.agent.type === "working" ? (
+            ) : thread.agent.type === "working" || thread.agent.type === "asking" ? (
               <T>
                 The agent reads your brief and the project first, then asks what would change the
                 design most.
               </T>
             ) : (
-              <T>There are no questions. Add what matters to you, or go straight on.</T>
+              <T>There are no questions. Say what matters to you, or go straight on.</T>
             )}
           </p>
           {questions.map(({ question, options }) => (
@@ -70,7 +72,6 @@ export function DesignBrief(props: {
       <DesignFooter
         thread={thread}
         onShowConversation={props.onShowConversation}
-        placeholder={gt`Anything else it should know`}
         next={{ label: gt`Show three directions`, disabled: !canAsk, onClick: start }}
         column
       />

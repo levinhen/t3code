@@ -59,7 +59,7 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { createModelSelection } from "@t3tools/shared/model";
-import { type SetStateAction, useEffect, useLayoutEffect, useRef } from "react";
+import { type SetStateAction, use, useEffect, useLayoutEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
@@ -72,6 +72,7 @@ import {
   collapseExpandedComposerCursor,
 } from "../../composer-logic";
 import { type ChatMessage, DEFAULT_INTERACTION_MODE } from "../../types";
+import { DesignComposerContext, type DesignTurn } from "../design/designComposer";
 import { recordPromptSent } from "../GitHubStarPrompt";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -484,6 +485,7 @@ export function useComposerSend(input: ComposerSendInput) {
     setThreadError,
   });
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
+  const designComposer = use(DesignComposerContext);
   const composerSendGenerationRef = useRef(0);
   const environmentUnavailableSendToastSlotRef = useRef(0);
   // A send awaits uploads before it declines, so it reads the approvals pending by then.
@@ -534,6 +536,8 @@ export function useComposerSend(input: ComposerSendInput) {
     // What the user pressed send on; uploads below can take a while, and a redirect must not
     // decline approvals for a draft that changed meanwhile.
     let promptAtSend = detachedOverride ? detachedOverride.prompt : promptRef.current;
+    const prepareDesignTurn =
+      directAnnotation || detachedOverride ? null : (designComposer?.beginTurn() ?? null);
     const isCurrentRouteThread = () => currentRouteThreadKeyRef.current === routeThreadKey;
     const fork =
       !queuedRunEdit.isEditing &&
@@ -1292,6 +1296,29 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
     }
+    let designTurn: DesignTurn | null = null;
+    if (prepareDesignTurn !== null && !sendsToSubthreads && !shouldQueueBehindActiveRun) {
+      const draftBeforeDesign = useComposerDraftStore
+        .getState()
+        .getComposerDraft(composerDraftTarget);
+      sendInFlightRef.current = true;
+      designTurn = await prepareDesignTurn(messageTextForSend).finally(() => {
+        sendInFlightRef.current = false;
+      });
+      if (designTurn === null) return;
+      if (
+        composerDraftContentChanged(
+          draftBeforeDesign,
+          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget),
+        )
+      ) {
+        setThreadError(
+          threadIdForSend,
+          m(msg("Draft changed while preparing this message. Review it and send again.")),
+        );
+        return;
+      }
+    }
     // Records bind attachments by the id each side knows: the local id for the optimistic
     // row, the upload id (or local id on the data-URL path) on the wire; the server
     // rebinds them to the persisted id.
@@ -1320,7 +1347,7 @@ export function useComposerSend(input: ComposerSendInput) {
           model: ctxSelectedModel,
           models: ctxSelectedProviderModels,
           effort: ctxSelectedPromptEffort,
-          text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+          text: (designTurn?.text ?? messageTextForSend) || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
         });
     if (
       isCurrentRouteThread() &&
@@ -1879,6 +1906,7 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        designTurn?.onSent();
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,

@@ -12,18 +12,18 @@ Ask an agent for a visual (e.g. "show this as a chart" or "make a collage of the
 
 ## Design a page step by step
 
-Send `/design` with what you want, such as `/design a pricing page for our invoicing tool`, from any thread or a new one. T3 Code starts a thread for the design and opens its design page: a screen that shows the pages themselves, with buttons for what comes next. It is available on web and desktop.
+Send `/design` with what you want, such as `/design a pricing page for our invoicing tool`, from any thread or a new one. T3 Code starts a thread for the design and opens its design page: the conversation on the left, and beside it the pages themselves, with buttons for what comes next. It is available on web and desktop.
 
 1. **Brief**: The agent looks at your project and asks up to three questions. Answer the ones you care about.
 2. **Directions**: Three pages side by side. Select one to go on with it, or two to mix them. You can also ask for three more like one, or start over with three new ones. Earlier rounds stay available.
 3. **Refine**: Move the sliders for color, spacing, and layout, or ask for a phone layout, a bolder or calmer version, or a change in your own words. To change only some parts, turn on **Select on the page** and click them.
 4. **Hand off**: T3 Code writes a message with the design file, the values you settled on, and how you got there, and puts it in the composer of a new thread or of the thread you came from. Read it over and send it to have the design built in your project.
 
-The box at the bottom works on what you selected, which it lists above your words: with page B selected, what you type changes B. With no page selected in **Directions**, it asks for three new ones. The main button says what sending does.
+What you type in the conversation works on what you selected, which shows above the message box: with page B selected, it changes B; with A and B selected, it mixes them. With no page selected in **Directions**, it is an ordinary message. Words you have typed but not sent go along when you press a button on the page.
 
 Buttons that ask for new pages or changes run an agent turn. Picking a page, moving sliders, and going back to an earlier step do not.
 
-The design's thread is a normal thread in the sidebar. Open it any time to continue where you left off. **Conversation** shows its messages, and **Design page** brings you back. The files are in a `design/` folder in the project; a design started from a new worktree's draft goes in the project's main folder.
+The design's thread is a normal thread in the sidebar. Open it any time to continue where you left off. The thread list is hidden while you are on a design page and comes back when you leave; what is waiting for you still shows at the bottom left. The arrows next to the title open the full conversation, and **Design page** brings you back. In a narrow window, a button at the top right switches between the page and the conversation. The files are in a `design/` folder in the project; a design started from a new worktree's draft goes in the project's main folder.
 
 ### Controls and versions
 

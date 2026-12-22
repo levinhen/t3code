@@ -1,9 +1,11 @@
 import { ScheduledTaskId } from "@t3tools/contracts";
+import { designRequest } from "@t3tools/shared/designStudio";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildComposerPromptHistoryEntries,
   recallableComposerPrompt,
+  recallComposerMessage,
   stepComposerPromptHistory,
   type ComposerPromptHistoryPosition,
 } from "./composerPromptHistory";
@@ -88,6 +90,16 @@ describe("buildComposerPromptHistoryEntries", () => {
       { id: "m4", role: "user", text: "from server", createdBy: "agent", creationSource: "server" },
     ]);
     expect(typed.map((entry) => entry.id)).toEqual(["m1"]);
+  });
+});
+
+describe("recallComposerMessage", () => {
+  it("gives back only the words of a design step", () => {
+    const { message } = designRequest(
+      { folder: "design/pricing", steps: [] },
+      { type: "edit", change: "words", words: "make it wider" },
+    );
+    expect(recallComposerMessage({ text: message }).prompt).toBe("make it wider");
   });
 });
 
