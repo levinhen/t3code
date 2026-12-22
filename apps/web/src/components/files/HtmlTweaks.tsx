@@ -1,85 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import {
-  type AtomCommandResult,
-  executeAtomQuery,
-  isAtomCommandInterrupted,
-  runAtomCommand,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import { type HtmlTweak, readHtmlTweaks } from "@t3tools/shared/htmlTweaks";
 import * as Schema from "effect/Schema";
-import { getMessages, msg, T, useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 
 import { ThemeColorPicker } from "~/components/settings/ThemeColorPicker";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
-import { toastManager } from "~/components/ui/toast";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { projectEnvironment } from "~/state/projects";
 import { themeColorToHex } from "~/themePalette";
 
+import { tweakEdits } from "./designFile";
 import type { FileSaveTarget } from "./fileSaveSessions";
-import { createHtmlTweakEdits, htmlTweakResets } from "./htmlTweakEdits";
+import { htmlTweakResets } from "./htmlTweakEdits";
 import { HtmlTweakValuesContext } from "./htmlTweakValuesContext";
-import {
-  confirmProjectFileQueryData,
-  getProjectFileQueryAtom,
-  getUnsavedProjectFileQueryData,
-  setProjectFileQueryData,
-} from "./projectFilesQueryState";
-
-function reportSaveFailure(
-  { relativePath }: FileSaveTarget,
-  result: AtomCommandResult<unknown, unknown>,
-) {
-  if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-  void getMessages().then((m) =>
-    toastManager.add({
-      id: `html-tweaks-save:${relativePath}`,
-      type: "error",
-      title: m(msg("Could not save file")),
-      description:
-        thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("Please try again.")),
-    }),
-  );
-}
-
-const tweakEdits = createHtmlTweakEdits({
-  registry: appAtomRegistry,
-  debounceMs: 300,
-  read: async (target) => {
-    const { environmentId, cwd, relativePath } = target;
-    const unsaved = getUnsavedProjectFileQueryData(environmentId, cwd, relativePath);
-    if (unsaved !== null) return unsaved.contents;
-    const result = await executeAtomQuery(
-      appAtomRegistry,
-      getProjectFileQueryAtom(environmentId, cwd, relativePath),
-      { label: "html-tweaks:read", refresh: true },
-    );
-    if (result._tag === "Success") return result.value.contents;
-    reportSaveFailure(target, result);
-    return null;
-  },
-  write: async (target, contents) => {
-    const { environmentId, cwd, relativePath } = target;
-    const result = await runAtomCommand(appAtomRegistry, projectEnvironment.writeFile, {
-      environmentId,
-      input: { cwd, relativePath, contents },
-    });
-    if (result._tag === "Success") {
-      setProjectFileQueryData(environmentId, cwd, relativePath, contents);
-      confirmProjectFileQueryData(environmentId, cwd, relativePath, contents);
-      return true;
-    }
-    reportSaveFailure(target, result);
-    return false;
-  },
-});
 
 /**
  * Controls for the values an HTML file marks as tweaks, below its preview. The preview shows a

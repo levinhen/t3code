@@ -78,8 +78,19 @@ export function createHtmlTweakEdits(deps: HtmlTweakEditsDeps) {
     });
   };
 
+  const enqueueSave = (target: FileSaveTarget) => {
+    const atom = editsAtom(target);
+    clearTimeout(timers.get(atom));
+    timers.delete(atom);
+    const saved = (saves.get(atom) ?? Promise.resolve()).then(() => save(target));
+    saves.set(atom, saved);
+    return saved;
+  };
+
   return {
     editsAtom,
+    /** Saves the newest edits now, for an action that replaces the file. */
+    flush: enqueueSave,
     change(target: FileSaveTarget, values: HtmlTweakValues): void {
       const atom = editsAtom(target);
       deps.registry.update(atom, ({ unsaved, saved }) => ({
@@ -89,13 +100,7 @@ export function createHtmlTweakEdits(deps: HtmlTweakEditsDeps) {
       clearTimeout(timers.get(atom));
       timers.set(
         atom,
-        setTimeout(() => {
-          timers.delete(atom);
-          saves.set(
-            atom,
-            (saves.get(atom) ?? Promise.resolve()).then(() => save(target)),
-          );
-        }, deps.debounceMs),
+        setTimeout(() => void enqueueSave(target), deps.debounceMs),
       );
     },
   };

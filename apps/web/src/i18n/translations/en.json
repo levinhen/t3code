@@ -22301,6 +22301,19 @@
   "7b05d792ad825483": "This folder is empty.",
   "0a698dff05246810": "This table is empty.",
   "a52678523d189f7b": "This database has no readable tables.",
+  "29b9978b4d648e9d": [
+    "Variant ",
+    [
+      "letter"
+    ]
+  ],
+  "5b6f36df10ae9415": [
+    "Variant ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "848822d3afa775b2": "Decrease reading size",
   "5d389cb6fccc8743": "Increase reading size",
   "2344a4d2b1304376": "Reset reading size",
@@ -22388,6 +22401,7 @@
   "51cbb1c3dc221ce0": "Unlock",
   "7cf00bd57f039338": "File",
   "d78cfeb7477ba03b": "This connection cannot read host files.",
+  "17465d30b4137ea8": "Compare variants",
   "9fff0b93f46f5dc7": "Open file in preview browser",
   "56ff22334a588367": "Open in default browser",
   "66d2a0e6e11d4d16": "Hide file explorer",
@@ -22725,6 +22739,8 @@
   "3923e90b159dc12f": "This image took too long to decode.",
   "2f6d3ddf55da6c24": "Could not load the image decoder.",
   "a807787449ddd55c": "Could not decode this image.",
+  "8034698292122721": "Versions and variants work for pages up to 1 MB.",
+  "5c7db24602b29292": "It is no longer there.",
   "59543fcececb5132": [
     "L",
     [
@@ -39459,6 +39475,10 @@
     ":"
   ],
   "115c69de3202f664": "Open",
+  "b8c0261fabde33d6": "Use this one",
+  "f1ad5ccb4f51da4b": "First version",
+  "23352df15023d9f4": "Page changed",
+  "f52a93c7232fdd60": "Versions",
   "a7cada74ffde72c4": [
     [
       "count",

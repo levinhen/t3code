@@ -274,6 +274,7 @@ import {
 import { parseBase64DataUrl } from "./imageMime.ts";
 import { deletePendingAttachment, issueAttachmentUploadUrl } from "./assets/AttachmentUpload.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
+import * as DesignVersions from "./workspace/DesignVersions.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -3487,6 +3488,7 @@ const layerWsRpc = (
         const layoutCommandApprovalWrites =
           yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const designVersions = yield* DesignVersions.DesignVersions;
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
         const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
         const sourceControlDiscovery = yield* SourceControlDiscovery.SourceControlDiscovery;
@@ -4723,6 +4725,8 @@ const layerWsRpc = (
                   }),
               ),
             ),
+          [WS_METHODS.designVersionsSync]: designVersions.sync,
+          [WS_METHODS.designVersionsApply]: designVersions.apply,
           [WS_METHODS.taskGroupCreate]: (input) =>
             taskGroupService
               .create(input)

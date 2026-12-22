@@ -15,6 +15,7 @@ import ForkBehaviorEvents from "./ForkMigrations/010_BehaviorEvents.ts";
 import ForkBacklog from "./ForkMigrations/011_Backlog.ts";
 import ForkDatabaseHome from "./ForkMigrations/012_DatabaseHome.ts";
 import ForkBacklogReminders from "./ForkMigrations/013_BacklogReminders.ts";
+import ForkDesignVersions from "./ForkMigrations/014_DesignVersions.ts";
 
 // The migrator skips every id up to the highest recorded, so fork ids in effect_sql_migrations
 // would swallow upstream's next migrations. Fork schema runs after upstream's, in its own ledger,
@@ -36,6 +37,7 @@ const forkMigrationEntries = [
   [11, "Backlog", ForkBacklog],
   [12, "DatabaseHome", ForkDatabaseHome],
   [13, "BacklogReminders", ForkBacklogReminders],
+  [14, "DesignVersions", ForkDesignVersions],
 ] as const;
 const forkHead = Math.max(...forkMigrationEntries.map(([id]) => id));
 

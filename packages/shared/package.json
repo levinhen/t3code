@@ -233,6 +233,10 @@
       "types": "./src/htmlTweaks.ts",
       "import": "./src/htmlTweaks.ts"
     },
+    "./htmlDesignVariants": {
+      "types": "./src/htmlDesignVariants.ts",
+      "import": "./src/htmlDesignVariants.ts"
+    },
     "./favicon": {
       "types": "./src/favicon.ts",
       "import": "./src/favicon.ts"

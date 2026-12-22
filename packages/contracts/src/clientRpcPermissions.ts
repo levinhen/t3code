@@ -79,6 +79,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.projectsCreateFromThread]: AuthOrchestrationOperateScope,
   // Makes the project's notes file, which the editor then saves to.
   [WS_METHODS.projectsEnsureNotes]: AuthFilesystemWriteScope,
+  [WS_METHODS.designVersionsApply]: AuthFilesystemWriteScope,
   [WS_METHODS.taskGroupCreate]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGroupUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGroupDelete]: AuthOrchestrationOperateScope,

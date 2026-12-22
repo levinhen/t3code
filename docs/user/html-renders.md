@@ -16,6 +16,7 @@ Ask an agent to design a page you want to refine (e.g. "design a pricing page I 
 
 - **Changes are immediate**: The page updates as you drag, and T3 Code saves the new value to the file. No agent turn runs, and the agent sees your values the next time it reads the file.
 - **Reset**: Puts back the values from before your changes. Edits the agent made meanwhile stay.
+- **Versions**: The history button above the page lists earlier states of the design, from your changes and the agent's. Pick one to put it back in the file; the state it replaces stays in the list, so you can return to it. T3 Code saves a version when the file is open in the panel, and keeps the last 30.
 - **Add your own control**: Put a comment after a CSS variable in the page's `<style>` block, on the same line. The variable must be used in the page's CSS.
 
 ```css
@@ -27,7 +28,14 @@ Ask an agent to design a page you want to refine (e.g. "design a pricing page I 
 }
 ```
 
-Controls are available on web and desktop, for files in the project that you can edit. For any other change, ask the agent.
+Controls and versions are available on web and desktop, for files in the project that you can edit, up to 1 MB. For any other change, ask the agent.
+
+### Compare variants
+
+Ask for several directions (e.g. "design a pricing page, give me three options"). The agent writes one file per option, such as `pricing.a.html` and `pricing.b.html`, and opening any of them shows all of them side by side.
+
+- **Open**: Shows one variant alone, with its controls and versions. The compare button above the page goes back.
+- **Use this one**: Copies the variant to `pricing.html`, where you and the agent go on. The variants stay, and a `pricing.html` that was already there becomes one of its versions.
 
 ## MCP apps
 

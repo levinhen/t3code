@@ -621,6 +621,13 @@ import {
   BacklogSnapshot,
   NextStepOffersSnapshot,
 } from "./backlog.ts";
+import {
+  DesignVersionsApplyInput,
+  DesignVersionsApplyResult,
+  DesignVersionsError,
+  DesignVersionsResult,
+  DesignVersionsSyncInput,
+} from "./designVersions.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -629,6 +636,8 @@ export const WS_METHODS = {
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsWriteFile: "projects.writeFile",
+  designVersionsSync: "designVersions.sync",
+  designVersionsApply: "designVersions.apply",
   projectsMutate: "projects.mutate",
   taskGroupCreate: "taskGroup.create",
   taskGroupUpdate: "taskGroup.update",
@@ -2084,6 +2093,19 @@ const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
 });
 
+/** Records the file's contents as a version when they are new, then lists its versions. */
+const WsDesignVersionsSyncRpc = Rpc.make(WS_METHODS.designVersionsSync, {
+  payload: DesignVersionsSyncInput,
+  success: DesignVersionsResult,
+  error: Schema.Union([DesignVersionsError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignVersionsApplyRpc = Rpc.make(WS_METHODS.designVersionsApply, {
+  payload: DesignVersionsApplyInput,
+  success: DesignVersionsApplyResult,
+  error: Schema.Union([DesignVersionsError, EnvironmentAuthorizationError]),
+});
+
 const WsTaskGroupCreateRpc = Rpc.make(WS_METHODS.taskGroupCreate, {
   payload: TaskGroupCreateInput,
   success: TaskGroupResult,
@@ -3393,6 +3415,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBacklogSetReminderRpc,
   WsServerMachineTranslationUsageRpc,
   WsProjectsWriteFileRpc,
+  WsDesignVersionsSyncRpc,
+  WsDesignVersionsApplyRpc,
   WsProjectsMutateRpc,
   WsTaskGroupCreateRpc,
   WsTaskGroupUpdateRpc,

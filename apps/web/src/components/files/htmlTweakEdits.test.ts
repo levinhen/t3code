@@ -54,6 +54,16 @@ describe("HTML tweak edits", () => {
     expect(state().unsaved).toEqual({});
   });
 
+  it("saves waiting edits at once on flush, and only once", async () => {
+    const { disk, edits, state } = setup(page("#111111", "12px"));
+    edits.change(target, { "--radius": "14px" });
+    await edits.flush(target);
+    expect(disk.contents).toBe(page("#111111", "14px"));
+    expect(state().unsaved).toEqual({});
+    await vi.advanceTimersByTimeAsync(300);
+    expect(disk.writes).toBe(1);
+  });
+
   it("keeps a value that could not be saved and retries it with the next edit", async () => {
     const { disk, edits, state } = setup(page("#111111", "12px"));
     disk.writable = false;

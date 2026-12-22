@@ -58,7 +58,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { ExternalLinkIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+import { Columns2Icon, ExternalLinkIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -117,6 +117,10 @@ import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
+import { tweakEdits } from "./designFile";
+import { DesignVariants } from "./DesignVariants";
+import { useDesignVariants } from "./useDesignVariants";
+import { DesignVersionsMenu } from "./DesignVersionsMenu";
 import { HtmlTweaks } from "./HtmlTweaks";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, joinHostPath, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
@@ -1645,6 +1649,28 @@ function FilePreviewPanelContent({
   const renderMermaid = isMermaid && renderMermaidPreferred && revealHandled;
   const renderBrowserFile = isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
   const renderTable = tableDelimiter !== null && renderTablePreferred && revealHandled;
+  const designTarget =
+    isHtml && renderBrowserFile && canReadFiles && !isHostFile
+      ? { environmentId, cwd, relativePath }
+      : null;
+  const designContents =
+    designTarget !== null &&
+    canWriteFiles &&
+    file.data?.truncated === false &&
+    file.data.readOnly !== true
+      ? file.data.contents
+      : null;
+  const design = useDesignVariants(designTarget, workspaceMutationId);
+  const reloadPreview = () => setFileRefreshRevision((value) => value + 1);
+  const toggleCompare = async () => {
+    if (!design.compare && designTarget !== null) await tweakEdits.flush(designTarget);
+    reloadPreview();
+    design.setCompare(!design.compare);
+  };
+  const openDesign = (path: string) => {
+    design.setCompare(false);
+    onOpenFile(path);
+  };
   const renderedMode = isMermaid
     ? ("mermaid" as const)
     : isMarkdown
@@ -2023,6 +2049,23 @@ function FilePreviewPanelContent({
               )}
             </FileSurfaceAction>
           ) : null}
+          {design.comparable ? (
+            <FileSurfaceAction
+              label={gt`Compare variants`}
+              pressed={design.compare}
+              onPress={() => void toggleCompare()}
+            >
+              <Columns2Icon className="size-3.5" />
+            </FileSurfaceAction>
+          ) : null}
+          {designTarget !== null && designContents !== null && !design.compare ? (
+            <DesignVersionsMenu
+              key={absolutePath}
+              target={designTarget}
+              contents={designContents}
+              onApplied={reloadPreview}
+            />
+          ) : null}
           {copyableContents !== null && previewPath !== null ? (
             <FileSurfaceAction
               label={isCopied ? gt`Copied` : gt`Copy contents`}
@@ -2159,19 +2202,43 @@ function FilePreviewPanelContent({
               workspaceMutationId={workspaceMutationId}
               refreshRevision={fileRefreshRevision}
             />
+          ) : designTarget !== null && design.isPending ? (
+            <FileSurfaceLoading />
+          ) : designTarget !== null && design.compare ? (
+            <DesignVariants
+              key={design.page}
+              target={designTarget}
+              variants={design.variants}
+              canWrite={canWriteFiles}
+              workspaceMutationId={workspaceMutationId}
+              renderPage={(path) => (
+                <PreviewPositionKey
+                  value={previewPositionKey(environmentId, threadRef.threadId, cwd, path)}
+                >
+                  <WorkspaceBrowserPreview
+                    environmentId={environmentId}
+                    threadRef={threadRef}
+                    draft={draft}
+                    absolutePath={resolvePathLinkTarget(path, cwd)}
+                    workspaceRoot={cwd}
+                    title={path}
+                    workspaceMutationId={workspaceMutationId}
+                    refreshRevision={fileRefreshRevision}
+                  />
+                </PreviewPositionKey>
+              )}
+              onOpen={openDesign}
+              onChosen={(page) => {
+                design.refresh();
+                reloadPreview();
+                openDesign(page);
+              }}
+            />
           ) : relativePath && renderBrowserFile && absolutePath ? (
             <HtmlTweaks
               key={absolutePath}
               target={{ environmentId, cwd, relativePath }}
-              contents={
-                isHtml &&
-                canWriteFiles &&
-                !isHostFile &&
-                file.data?.truncated === false &&
-                file.data.readOnly !== true
-                  ? file.data.contents
-                  : null
-              }
+              contents={designContents}
             >
               <WorkspaceBrowserPreview
                 environmentId={environmentId}
