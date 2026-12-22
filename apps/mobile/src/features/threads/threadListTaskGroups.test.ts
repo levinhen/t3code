@@ -134,6 +134,24 @@ describe("layoutThreadListTaskGroups", () => {
     expect(selected.snoozedBlocks[0]!.members.map((item) => item.thread.id)).toEqual(["snoozed"]);
   });
 
+  it("keeps a group in place when settling its last awake member leaves only snoozed ones", () => {
+    const snoozed = makeThread("snoozed", {
+      taskGroupId: groupA,
+      snoozedUntil: "2026-06-03T00:00:00.000Z",
+      snoozedAt: "2026-06-01T10:00:00.000Z",
+    });
+    const settled = makeThread("settled", {
+      taskGroupId: groupA,
+      settledOverride: "settled",
+      settledAt: "2026-06-01T11:00:00.000Z",
+    });
+    const result = layout([snoozed, settled], [makeGroup(groupA)]);
+    expect(result.rest).toEqual([snoozed]);
+    expect(result.snoozedMemberCount).toBe(0);
+    expect(result.blocks[0]!.header).toMatchObject({ snoozed: false });
+    expect(result.blocks[0]!.settledFold).toMatchObject({ count: 1 });
+  });
+
   it("folds settled members until the fold is opened", () => {
     const open = makeThread("open", { taskGroupId: groupA });
     const settled = makeThread("settled", { taskGroupId: groupA, settledOverride: "settled" });

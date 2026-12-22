@@ -109,7 +109,8 @@ Settled threads fold into the group's own **Settled** list. Snoozed threads wait
 and return to their group when they wake. **Snooze task group** in the group's menu snoozes all
 of its open threads until the same time, and the whole group waits in **Snoozed** with that wake
 time. **Wake task group** brings it back. A thread that wakes early or joins the group brings the
-group back with just that thread; the others stay snoozed. **Complete task group** settles its
+group back with just that thread; the others stay snoozed. Settling a thread never moves its group
+to **Snoozed**, even when only snoozed threads are left. **Complete task group** settles its
 threads and moves the group to **Completed tasks**, below **Settled**. **Restore task group** brings it back with
 the threads that completing it settled. **Ungroup threads**
 removes the group and keeps every thread; **Undo** in the notice that follows brings the group back

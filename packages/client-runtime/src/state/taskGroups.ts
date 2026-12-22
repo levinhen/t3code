@@ -15,7 +15,11 @@ import { enabledEnvironmentIds, type EnvironmentCatalogState } from "./connectio
 import { arrayElementsEqual } from "./entities.ts";
 import type { EnvironmentTaskGroupShell } from "./models.ts";
 import { createAtomCommandScheduler, createEnvironmentRpcCommand } from "./runtime.ts";
-import { sortActiveThreadsByOrderKey, sortSettledThreads } from "./threadSort.ts";
+import {
+  sortActiveThreadsByOrderKey,
+  sortSettledThreads,
+  toSortableTimestamp,
+} from "./threadSort.ts";
 
 export type { EnvironmentTaskGroupShell } from "./models.ts";
 
@@ -33,6 +37,7 @@ type TaskGroupMemberThread = Parameters<typeof sortActiveThreadsByOrderKey>[0][n
     readonly environmentId: EnvironmentId;
     readonly id: ThreadId;
     readonly taskGroupId?: TaskGroupId | null | undefined;
+    readonly snoozedAt?: string | null | undefined;
   };
 
 export const taskGroupKey = (environmentId: EnvironmentId, taskGroupId: TaskGroupId) =>
@@ -54,10 +59,14 @@ export interface TaskGroupBlock<G, T> {
   readonly settledThreads: readonly T[];
 }
 
+const latestMs = (times: ReadonlyArray<string | null | undefined>) =>
+  Math.max(...times.map((time) => toSortableTimestamp(time ?? undefined) ?? -Infinity));
+
 /**
  * Pulls live groups' members out of the thread list. A group whose open members are all snoozed
- * goes whole to `snoozedBlocks`; otherwise its snoozed members stay in the rest, waiting in the
- * Snoozed shelf alone until they wake. Archived groups list nothing.
+ * goes whole to `snoozedBlocks`, but only when a snooze left it that way: settling its last awake
+ * member keeps it in place. Otherwise its snoozed members stay in the rest, waiting in the Snoozed
+ * shelf alone until they wake. Archived groups list nothing.
  */
 export function partitionTaskGroupMembers<
   G extends TaskGroupRef,
@@ -112,7 +121,11 @@ export function partitionTaskGroupMembers<
     const openThreads = open.get(key) ?? [];
     const snoozedThreads = snoozed.get(key) ?? [];
     const settledThreads = settled.get(key) ?? [];
-    const whollySnoozed = openThreads.length === 0 && snoozedThreads.length > 0;
+    const whollySnoozed =
+      openThreads.length === 0 &&
+      snoozedThreads.length > 0 &&
+      latestMs(snoozedThreads.map((thread) => thread.snoozedAt)) >=
+        latestMs(settledThreads.map((thread) => thread.settledAt));
     if (
       !whollySnoozed &&
       !input.keepEmptyGroups &&

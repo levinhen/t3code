@@ -105,8 +105,14 @@ describe("partitionTaskGroupMembers", () => {
   it("moves a group whose open members are all snoozed to the snoozed blocks, settled ones too", () => {
     const result = partition(
       [
-        thread("a", "g1", { snoozedUntil: "2099-01-01T00:00:00.000Z" }),
-        thread("b", "g1", { snoozedUntil: "2099-01-02T00:00:00.000Z" }),
+        thread("a", "g1", {
+          snoozedUntil: "2099-01-01T00:00:00.000Z",
+          snoozedAt: "2026-11-26T10:30:00.000Z",
+        }),
+        thread("b", "g1", {
+          snoozedUntil: "2099-01-02T00:00:00.000Z",
+          snoozedAt: "2026-11-26T11:30:00.000Z",
+        }),
         thread("done", "g1", { settledOverride: "settled", settledAt: "2026-11-26T11:00:00.000Z" }),
         thread("loose", null),
       ],
@@ -119,6 +125,23 @@ describe("partitionTaskGroupMembers", () => {
     expect(ids(result.snoozedBlocks[0]!.openThreads).toSorted()).toEqual(["a", "b"]);
     expect(ids(result.snoozedBlocks[0]!.settledThreads)).toEqual(["done"]);
     expect(result.memberKeys.size).toBe(3);
+  });
+
+  it("keeps a group in place when settling its last awake member leaves only snoozed ones", () => {
+    const result = partition(
+      [
+        thread("snoozed", "g1", {
+          snoozedUntil: "2099-01-01T00:00:00.000Z",
+          snoozedAt: "2026-11-26T10:30:00.000Z",
+        }),
+        thread("done", "g1", { settledOverride: "settled", settledAt: "2026-11-26T11:00:00.000Z" }),
+      ],
+      [group("g1")],
+    );
+    expect(ids(result.rest)).toEqual(["snoozed"]);
+    expect(result.snoozedBlocks).toHaveLength(0);
+    expect(ids(result.blocks[0]!.openThreads)).toEqual([]);
+    expect(ids(result.blocks[0]!.settledThreads)).toEqual(["done"]);
   });
 
   it("hides empty groups only when asked to", () => {
