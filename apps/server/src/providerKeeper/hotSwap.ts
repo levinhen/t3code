@@ -1,11 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - a one-shot private file between two server processes.
 import * as NodeFS from "node:fs";
 
-import {
-  isChromeBrowserProfileId,
-  PreviewSessionSnapshot,
-  ThreadId,
-} from "@t3tools/contracts";
+import { isChromeBrowserProfileId, PreviewSessionSnapshot, ThreadId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -13,6 +9,7 @@ import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
+import * as RestartLog from "../observability/RestartLog.ts";
 import { ASSISTANT_IDLE_FLUSH_MS } from "../orchestration-v2/assistantStreaming.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as ProviderKeeper from "./ProviderKeeper.ts";
@@ -59,7 +56,13 @@ const settledPreviewSnapshot = (snapshot: PreviewSessionSnapshot): PreviewSessio
 export const handOffRunningAgents = Effect.fn("providerKeeper.handOffRunningAgents")(
   function* (continuedThreads: ReadonlySet<string>) {
     const keeper = yield* Effect.serviceOption(ProviderKeeper.ProviderKeeper);
-    if (Option.isNone(keeper) || !(yield* keeper.value.takeHotSwapRequest)) return;
+    const hotSwap = Option.isSome(keeper) && (yield* keeper.value.takeHotSwapRequest);
+    yield* RestartLog.record({
+      event: "shutdown",
+      hotSwap,
+      continuedThreads: continuedThreads.size,
+    });
+    if (!hotSwap) return;
     const held = yield* keeper.value.holdRunningAgents(continuedThreads);
     const registry = yield* Effect.serviceOption(McpSessionRegistry.McpSessionRegistry);
     const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
@@ -70,22 +73,20 @@ export const handOffRunningAgents = Effect.fn("providerKeeper.handOffRunningAgen
     // extension does not close them on reconnect and held agents keep their tab assignments.
     const previewTabs = Option.isNone(previewManager)
       ? []
-      : (yield* Effect.forEach(
-          Array.from(continuedThreads),
-          (threadId) =>
-            previewManager.value.list({ threadId: ThreadId.make(threadId) }).pipe(
-              Effect.map(({ sessions }) =>
-                sessions
-                  .filter(
-                    (session) =>
-                      session.runtime === "server" &&
-                      isChromeBrowserProfileId(session.profileId) &&
-                      session.automationOwner !== undefined,
-                  )
-                  .map(settledPreviewSnapshot),
-              ),
-              Effect.orElseSucceed(() => [] as ReadonlyArray<PreviewSessionSnapshot>),
+      : (yield* Effect.forEach(Array.from(continuedThreads), (threadId) =>
+          previewManager.value.list({ threadId: ThreadId.make(threadId) }).pipe(
+            Effect.map(({ sessions }) =>
+              sessions
+                .filter(
+                  (session) =>
+                    session.runtime === "server" &&
+                    isChromeBrowserProfileId(session.profileId) &&
+                    session.automationOwner !== undefined,
+                )
+                .map(settledPreviewSnapshot),
             ),
+            Effect.orElseSucceed(() => [] as ReadonlyArray<PreviewSessionSnapshot>),
+          ),
         )).flat();
     const text = encodeHandoff({
       expiresAt: (yield* Clock.currentTimeMillis) + CREDENTIALS_TTL_MS,

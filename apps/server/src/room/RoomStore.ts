@@ -37,6 +37,7 @@ import {
 } from "@t3tools/contracts";
 import { familyRootId, type ConversationScope } from "./threadFamilyRoom.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { routineSpan } from "@t3tools/shared/observability";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -1596,7 +1597,9 @@ const make = Effect.gen(function* () {
     return rows.map(toWake);
   }, storeError("memberWakes"));
 
-  const pendingMembers = Effect.fn("RoomStore.pendingMembers")(function* () {
+  const pendingMembers = Effect.fn("RoomStore.pendingMembers", {
+    attributes: routineSpan,
+  })(function* () {
     const rows = yield* sql<{
       readonly task_group_id: string;
       readonly thread_id: string;
@@ -1734,7 +1737,9 @@ const make = Effect.gen(function* () {
     return yield* readDelivery(deliveryId).pipe(NodeSqliteClient.readOnly);
   }, storeError("getDelivery"));
 
-  const listDeliveries = Effect.fn("RoomStore.listDeliveries")(function* (input: {
+  const listDeliveries = Effect.fn("RoomStore.listDeliveries", {
+    attributes: routineSpan,
+  })(function* (input: {
     readonly roomId?: RoomId;
     readonly threadId?: ThreadId;
     readonly ids?: ReadonlyArray<RoomDeliveryId>;

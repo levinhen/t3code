@@ -17,6 +17,10 @@ t3 trace summary --since 30m --limit 40
 # Set T3CODE_TRACE_FILE=/path/to/server.trace.ndjson for dev or copied traces
 ```
 
+The trace keeps the newest 20 rotated files of 10 MiB, which is hours of a busy server, not days. Settings → Diagnostics and `t3 trace summary` read all of them.
+
+What a restart did to each thread outlives the trace in `server-restarts.ndjson` beside it (at most 5 MiB, weeks of deploys). It has a line for each server `start`, `shutdown` and `stop`, each thread's `handover` to the next server in a hot swap (`held`, or `cold` with the reason), whether the continued run joined that agent (`resumed`), and each restart `continuation` (`continued`, or `skipped` with the reason). A `start` with no `stop` before it follows a crash or a kill. Lines hold IDs, outcomes and fixed reasons only; keep message text, prompts and tool arguments out of it.
+
 Logs emitted inside an active span (`Effect.log*`) attach as span events unless `T3CODE_OTLP_LOGS_URL` is configured (which exports all log records directly to avoid duplicates).
 
 Event-loop stalls (>2 s) write `server.eventLoop.stall` spans and append to `event-loop-stalls.ndjson` beside the trace file. SQLite spans carry `db.connection` (`writer`/`reader`) and `db.lock_wait_ms` (queue wait off the event loop—subtract it before blaming query speed). Metrics live only in-process unless OTLP export is enabled.

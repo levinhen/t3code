@@ -313,11 +313,8 @@ const make = Effect.gen(function* () {
   });
 
   const handleEvent = Effect.fn("ChromeBrowserChannel.handleEvent")(function* (
-    current: Connection,
-    event: ChromeHostEvent,
+    event: Exclude<ChromeHostEvent, { type: "cdp" | "ping" }>,
   ) {
-    if (connection !== current) return;
-    if (event.type === "ping") return yield* send({ type: "pong" });
     if (event.type === "tabs") {
       // A server that restarted lost its tabs while the extension kept their pages open.
       return yield* Effect.forEach(
@@ -367,12 +364,16 @@ const make = Effect.gen(function* () {
         if (handedOff) yield* Deferred.succeed(handedOff, true);
         return;
       }
-      case "cdp": {
-        const queue = inbound.get(id);
-        if (queue) yield* Queue.offer(queue, event.message);
-        return;
-      }
     }
+  });
+
+  // Untraced: a page in use sends thousands of CDP frames an hour, each of which would be a span.
+  const receive = Effect.fnUntraced(function* (current: Connection, event: ChromeHostEvent) {
+    if (connection !== current) return;
+    if (event.type === "ping") return yield* send({ type: "pong" });
+    if (event.type !== "cdp") return yield* handleEvent(event);
+    const queue = inbound.get(keyOf(event));
+    if (queue) yield* Queue.offer(queue, event.message);
   });
 
   const detachAll = Effect.fn("ChromeBrowserChannel.detachAll")(function* () {
@@ -400,7 +401,7 @@ const make = Effect.gen(function* () {
       Stream.runForEach((message) =>
         Option.match(decodeEvent(message), {
           onNone: () => Effect.void,
-          onSome: (event) => handleEvent(current, event),
+          onSome: (event) => receive(current, event),
         }),
       ),
     );

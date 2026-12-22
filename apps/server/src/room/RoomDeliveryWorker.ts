@@ -10,6 +10,7 @@ import {
   roomRunOwner,
 } from "@t3tools/contracts";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
+import { routineSpan } from "@t3tools/shared/observability";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -493,7 +494,9 @@ const make = Effect.gen(function* () {
   });
 
   /** Claims and sends the next delivery to every member that is free to take one. */
-  const deliverPending = Effect.fn("RoomDeliveryWorker.deliverPending")(function* () {
+  const deliverPending = Effect.fn("RoomDeliveryWorker.deliverPending", {
+    attributes: routineSpan,
+  })(function* () {
     const pending = yield* store.pendingMembers();
     const byRoom = new Map<RoomId, Array<RoomStore.PendingMember>>();
     for (const member of pending) {
@@ -608,7 +611,7 @@ const make = Effect.gen(function* () {
   }).pipe(
     Effect.catchCause((cause) => Effect.logWarning("room.delivery.sweep-failed", { cause })),
     lock.withPermits(1),
-    Effect.withSpan("RoomDeliveryWorker.sweep"),
+    Effect.withSpan("RoomDeliveryWorker.sweep", { attributes: routineSpan }),
   );
 
   return RoomDeliveryWorker.of({ sweep });

@@ -42,6 +42,7 @@ import {
   roomLeadingMentions,
   roomRunOwner,
 } from "@t3tools/contracts";
+import { routineSpan } from "@t3tools/shared/observability";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -686,7 +687,8 @@ const make = Effect.gen(function* () {
     return member;
   });
 
-  const checkMember = Effect.fn("RoomService.checkMember")(
+  // Both checks run on every MCP request, so the local trace file samples them.
+  const checkMember = Effect.fn("RoomService.checkMember", { attributes: routineSpan })(
     function* (threadId: ThreadId) {
       const roomId = eligibleRoomOf(yield* threads.getThread(threadId));
       if (roomId === null) return false;
@@ -698,7 +700,7 @@ const make = Effect.gen(function* () {
     Effect.orElseSucceed(() => false),
   );
 
-  const checkFamilyMember = Effect.fn("RoomService.checkFamilyMember")(
+  const checkFamilyMember = Effect.fn("RoomService.checkFamilyMember", { attributes: routineSpan })(
     function* (threadId: ThreadId) {
       const family = yield* familyChainOf(threadId);
       if (family === null) return false;

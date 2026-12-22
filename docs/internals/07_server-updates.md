@@ -131,7 +131,9 @@ the agent, the continuation starts cold as before.
   tasks keep the cold path: they need adapter state the next server cannot rebuild.
 - [HotSwapMatrix.test.ts](../../apps/server/src/providerKeeper/HotSwapMatrix.test.ts) records
   which agent states each provider joins or restarts cold, running the real adapter on its mock
-  agent through a real keeper. A new held state or keeper protocol needs its row there. Providers
+  agent through a real keeper. A new held state or keeper protocol needs its row there. What a live
+  swap did to each thread, and why, is in the
+  [restart log](../operations/04_observability.md#local-traces-and-event-loop-stalls). Providers
   that do not spawn through the keeper (Cursor, Grok, Muse Code, OpenCode, Pi) always restart cold.
 - Linux keeps agents in their cgroup lease and Windows has no process groups, so both still run
   agents as server children.

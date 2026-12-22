@@ -27,6 +27,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
+  recordNotContinued,
   restartContinuationBlocked,
   restartContinuationRun,
   restartStopRequested,
@@ -1038,6 +1039,8 @@ export const make = Effect.gen(function* () {
               now,
             )
           : undefined;
+      if (continueAfterRestart && trigger === "startup" && continuationRun === undefined)
+        yield* recordNotContinued(projection, now);
       let processLossCount = 1;
       // Normal upgrades must not exhaust an unfinished turn's crash allowance.
       if (
@@ -1286,7 +1289,7 @@ export const make = Effect.gen(function* () {
             yield* rewindUnacceptedRuns(projection),
             yield* DateTime.now,
           );
-          if (!run) return;
+          if (!run) return yield* recordNotContinued(projection, yield* DateTime.now);
           const commandId = CommandId.make(`command:restart-prepare:${run.id}`);
           yield* eventSink.writeWithEffects({
             commandId,

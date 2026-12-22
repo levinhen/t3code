@@ -47,6 +47,7 @@ import * as Stream from "effect/Stream";
 
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import * as RestartLog from "../observability/RestartLog.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -913,6 +914,14 @@ export const layer: Layer.Layer<
           duration: JOIN_DECISION_TIMEOUT,
           orElse: () => Effect.succeed(false),
         }),
+        Effect.tap((kept) =>
+          RestartLog.record({
+            event: "resumed",
+            threadId: input.run.threadId,
+            runId: input.run.id,
+            outcome: kept ? "joined" : "cold",
+          }),
+        ),
         Effect.flatMap((kept) => (kept ? markTurnKeptRunning(input) : Effect.void)),
       );
     });

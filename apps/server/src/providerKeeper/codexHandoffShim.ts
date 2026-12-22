@@ -477,21 +477,21 @@ export const makeCodexHandoffShim = (
       joins.add(sessionId);
       return true;
     },
-    holdable: (continued) => {
-      if (agentRequests.size > 0) return false;
+    threadIds: () => [...threads.values()].flatMap(({ t3 }) => t3 ?? []),
+    holdBlocker: (continued) => {
+      if (agentRequests.size > 0) return "agent-request-open";
       for (const request of forwarded.values()) {
         if (request.method.startsWith("turn/") || request.method.startsWith("thread/"))
-          return false;
+          return "server-request-open";
       }
       const busy = new Set([...turns.keys(), ...[...commands.values()].map((c) => c.threadId)]);
       for (const threadId of busy) {
         const thread = threads.get(threadId);
         // Subagents and threads the next server does not continue would run unwatched.
-        if (thread?.parent !== undefined || thread?.t3 === undefined || !continued.has(thread.t3)) {
-          return false;
-        }
+        if (thread?.parent !== undefined) return "subagent-running";
+        if (thread?.t3 === undefined || !continued.has(thread.t3)) return "other-thread-running";
       }
-      return busy.size > 0;
+      return busy.size > 0 ? undefined : "idle";
     },
     sessionIds: () => [...turns.keys()],
     snapshot: (): CodexHandoffSnapshot => ({

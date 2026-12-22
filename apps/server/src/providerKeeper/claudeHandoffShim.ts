@@ -1,6 +1,8 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- a line filter with no Effect runtime mints the joined prompt's result id.
 import * as NodeCrypto from "node:crypto";
 
+import type { HoldBlocker } from "@t3tools/provider-core/server/ProcessKeeper";
+
 import type { HandoffLaunch, HandoffShim, HandoffShimOutput } from "./handoffProtocol.ts";
 
 /**
@@ -180,7 +182,9 @@ export const makeClaudeHandoffShim = (
     readonly launch?: HandoffLaunch | undefined;
     readonly adopted?: ClaudeHandoffSnapshot | undefined;
   } = {},
-): Omit<HandoffShim, "holdable" | "refuse"> & { readonly holdable: () => boolean } => {
+): Omit<HandoffShim, "holdBlocker" | "refuse" | "threadIds"> & {
+  readonly holdBlocker: () => HoldBlocker | undefined;
+} => {
   const adopted = input.adopted;
   let sessionId = adopted?.sessionId ?? input.sessionKey;
   let init = adopted?.init;
@@ -464,13 +468,17 @@ export const makeClaudeHandoffShim = (
     // Hold only a settled-init single-prompt turn, or an idle CLI running background work, with no
     // pending approvals/hooks/control requests and no in-process SDK MCP servers that would die with
     // this server.
-    holdable: () =>
-      initialized &&
-      !hasSdkMcpServers &&
-      !awaiting &&
-      (pendingPrompts.length === 1 || idleWithBackgroundWork()) &&
-      asked.size === 0 &&
-      sent.size === 0,
+    holdBlocker: () => {
+      if (!initialized) return "starting";
+      if (hasSdkMcpServers) return "sdk-mcp-servers";
+      if (awaiting) return "turn-not-joined";
+      if (asked.size > 0) return "agent-request-open";
+      if (sent.size > 0) return "server-request-open";
+      if (pendingPrompts.length > 1) return "prompts-queued";
+      if (pendingPrompts.length === 1 || idleWithBackgroundWork()) return undefined;
+      if (turnOpen) return "own-turn-running";
+      return rosterTasks(backgroundTasks).length > 0 ? "background-task-unplaced" : "idle";
+    },
     sessionIds: () => (sessionId === undefined ? [] : [sessionId]),
     snapshot: (): ClaudeHandoffSnapshot => ({
       sessionId,
