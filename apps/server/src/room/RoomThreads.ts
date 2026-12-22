@@ -2,10 +2,10 @@ import {
   type ChatAttachment,
   ChatAttachmentId,
   CommandId,
-  isProviderNativeSubagentThread,
   isListedThreadLineage,
   type MessageId,
   type ModelSelection,
+  type OrchestrationV2AppThread,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
   parseCompactCommand,
@@ -28,10 +28,11 @@ import * as Stream from "effect/Stream";
 import { createDeterministicAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as AttachmentClaims from "../orchestration-v2/AttachmentClaims.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as TaskGroupService from "../orchestration-v2/TaskGroupService.ts";
 import * as TaskGroupStore from "../orchestration-v2/TaskGroupStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import { familyRootId } from "./threadFamilyRoom.ts";
+import { familyRootId, isFamilyChild } from "./threadFamilyRoom.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 
 export class RoomThreadsError extends Schema.TaggedError<RoomThreadsError>()("RoomThreadsError", {
@@ -45,6 +46,21 @@ export class RoomThreadsError extends Schema.TaggedError<RoomThreadsError>()("Ro
     return `Room thread operation '${this.operation}' failed.`;
   }
 }
+
+/** What a thread's room membership depends on. */
+export type RoomThreadRecord = Pick<
+  OrchestrationV2AppThread,
+  | "archivedAt"
+  | "creationSource"
+  | "delegatedFrom"
+  | "deletedAt"
+  | "id"
+  | "lineage"
+  | "modelSelection"
+  | "projectId"
+  | "providerInstanceId"
+  | "taskGroupId"
+>;
 
 export type RoomThreadSignal =
   /** The thread may have joined, left, or changed in a way its room membership depends on. */
@@ -80,6 +96,14 @@ export class RoomThreads extends Context.Service<
     readonly getShell: (
       threadId: ThreadId,
     ) => Effect.Effect<OrchestrationV2ThreadShell | null, RoomThreadsError>;
+    /** The thread's own row. Membership checks run on every MCP request, so they skip the shell. */
+    readonly getThread: (
+      threadId: ThreadId,
+    ) => Effect.Effect<RoomThreadRecord | null, RoomThreadsError>;
+    /** Threads this thread started as tasks, whatever became of them. */
+    readonly listTaskThreadIds: (
+      threadId: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<ThreadId>, RoomThreadsError>;
     /** The thread's newest runs, and the named ones wherever they are. */
     readonly getRuns: (
       threadId: ThreadId,
@@ -234,6 +258,7 @@ const ACTIVITY_EVENTS: ReadonlySet<string> = new Set([
 
 const make = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
+  const projections = yield* ProjectionStore.ProjectionStoreV2;
   const taskGroups = yield* TaskGroupStore.TaskGroupStore;
   const taskGroupService = yield* TaskGroupService.TaskGroupService;
   // Claiming copies uploads into the attachments folder with the server's own services.
@@ -261,7 +286,16 @@ const make = Effect.gen(function* () {
         Effect.mapError(failed("getRuns", threadId)),
       );
 
+  const getThread: RoomThreads["Service"]["getThread"] = (threadId) =>
+    projections.findThread(threadId).pipe(Effect.mapError(failed("getThread", threadId)));
+  const listTaskThreadIds: RoomThreads["Service"]["listTaskThreadIds"] = (threadId) =>
+    threads
+      .listAppOwnedChildThreadIds(threadId)
+      .pipe(Effect.mapError(failed("listTaskThreadIds", threadId)));
+
   return RoomThreads.of({
+    getThread,
+    listTaskThreadIds,
     getShell: Effect.fn("RoomThreads.getShell")(function* (threadId) {
       return yield* threads
         .getThreadShell(threadId)
@@ -459,9 +493,7 @@ const make = Effect.gen(function* () {
     listGroupThreadIds: Effect.fn("RoomThreads.listGroupThreadIds")(function* (taskGroupId) {
       const rootId = familyRootId(taskGroupId);
       if (rootId !== null) {
-        const root = yield* threads
-          .getThreadShell(rootId)
-          .pipe(Effect.mapError(failed("listFamilyThreads", rootId)));
+        const root = yield* getThread(rootId);
         if (
           root === null ||
           root.deletedAt !== null ||
@@ -472,25 +504,11 @@ const make = Effect.gen(function* () {
         const result = [rootId];
         const seen = new Set(result);
         for (const parentId of result) {
-          const children = yield* threads
-            .listAppOwnedChildThreadIds(parentId)
-            .pipe(Effect.mapError(failed("listFamilyThreads", parentId)));
-          for (const childId of children) {
+          for (const childId of yield* listTaskThreadIds(parentId)) {
             if (seen.has(childId)) continue;
             seen.add(childId);
-            const child = yield* threads
-              .getThreadShell(childId)
-              .pipe(Effect.mapError(failed("listFamilyThreads", childId)));
-            if (
-              child !== null &&
-              child.deletedAt === null &&
-              child.archivedAt === null &&
-              child.projectId === root.projectId &&
-              child.lineage.relationshipToParent === "subagent" &&
-              child.lineage.parentThreadId === parentId &&
-              !isProviderNativeSubagentThread(child)
-            )
-              result.push(childId);
+            const child = yield* getThread(childId);
+            if (child !== null && isFamilyChild(root, parentId, child)) result.push(childId);
           }
         }
         return result;

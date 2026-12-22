@@ -18,7 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import * as RoomThreads from "./RoomThreads.ts";
-import { familyRootId } from "./threadFamilyRoom.ts";
+import { familyRootId, isFamilyChild } from "./threadFamilyRoom.ts";
 
 const AT = DateTime.makeUnsafe("2026-11-30T00:00:00.000Z");
 
@@ -69,6 +69,13 @@ export function makeFakeRoomThreads() {
   let nextSteer: "read" | "pending" | "refused" = "read";
   let beforeNextSend: ((threadId: ThreadId) => void) | null = null;
   let ordinalSeed = 0;
+  /** How many threads the service has read, by how much of each it asked for. */
+  const reads = { shells: 0, rows: 0, taskLists: 0, groupLists: 0 };
+
+  const taskThreadIds = (parentId: ThreadId) =>
+    [...threads.values()]
+      .filter(({ shell }) => shell.lineage.parentThreadId === parentId)
+      .map(({ shell }) => shell.id);
 
   const thread = (threadId: ThreadId) => {
     const found = threads.get(threadId);
@@ -181,7 +188,21 @@ export function makeFakeRoomThreads() {
   };
 
   const service = RoomThreads.RoomThreads.of({
-    getShell: (threadId) => Effect.sync(() => threads.get(threadId)?.shell ?? null),
+    getShell: (threadId) =>
+      Effect.sync(() => {
+        reads.shells++;
+        return threads.get(threadId)?.shell ?? null;
+      }),
+    getThread: (threadId) =>
+      Effect.sync(() => {
+        reads.rows++;
+        return threads.get(threadId)?.shell ?? null;
+      }),
+    listTaskThreadIds: (threadId) =>
+      Effect.sync(() => {
+        reads.taskLists++;
+        return taskThreadIds(threadId);
+      }),
     getRuns: (threadId, input) =>
       Effect.sync(() => {
         const runs = threads.get(threadId)?.runs ?? [];
@@ -309,22 +330,18 @@ export function makeFakeRoomThreads() {
       }),
     listGroupThreadIds: (taskGroupId) =>
       Effect.sync(() => {
+        reads.groupLists++;
         const root = familyRootId(taskGroupId);
         if (root === null)
           return [...threads.values()]
             .filter((entry) => entry.shell.taskGroupId === taskGroupId)
             .map((entry) => entry.shell.id);
+        const rootShell = threads.get(root)?.shell;
+        if (rootShell === undefined) return [];
         const ids = [root];
         for (const parent of ids) {
-          for (const { shell } of threads.values()) {
-            if (
-              shell.lineage.relationshipToParent === "subagent" &&
-              shell.lineage.parentThreadId === parent &&
-              shell.archivedAt === null &&
-              shell.deletedAt === null &&
-              shell.creationSource !== "provider"
-            )
-              ids.push(shell.id);
+          for (const id of taskThreadIds(parent)) {
+            if (isFamilyChild(rootShell, parent, thread(id).shell)) ids.push(id);
           }
         }
         return ids;
@@ -439,6 +456,20 @@ export function makeFakeRoomThreads() {
       beforeNextSend = hook;
     },
     shell: (threadId: ThreadId) => thread(threadId).shell,
+    /** The reads this effect makes. */
+    countReads: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Effect.suspend(() => {
+        const before = { ...reads };
+        return Effect.map(effect, (value) => ({
+          value,
+          reads: {
+            shells: reads.shells - before.shells,
+            rows: reads.rows - before.rows,
+            taskLists: reads.taskLists - before.taskLists,
+            groupLists: reads.groupLists - before.groupLists,
+          },
+        }));
+      }),
     run: (threadId: ThreadId, runId: RunId) =>
       thread(threadId).runs.find((run) => run.id === runId),
     activeRun: (threadId: ThreadId) =>

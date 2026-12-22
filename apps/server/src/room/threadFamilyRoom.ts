@@ -1,4 +1,10 @@
-import { TaskGroupId, ThreadId, type RoomId } from "@t3tools/contracts";
+import {
+  isProviderNativeSubagentThread,
+  type OrchestrationV2AppThread,
+  TaskGroupId,
+  ThreadId,
+  type RoomId,
+} from "@t3tools/contracts";
 
 export type ConversationScope = "room" | "family";
 const FAMILY_PREFIX = "thread-family:";
@@ -6,3 +12,19 @@ const FAMILY_PREFIX = "thread-family:";
 export const familyRoomId = (root: ThreadId): RoomId => TaskGroupId.make(`${FAMILY_PREFIX}${root}`);
 export const familyRootId = (roomId: RoomId): ThreadId | null =>
   roomId.startsWith(FAMILY_PREFIX) ? ThreadId.make(roomId.slice(FAMILY_PREFIX.length)) : null;
+
+/** Whether a task `parentId` started belongs to the root thread's family room. */
+export const isFamilyChild = (
+  root: Pick<OrchestrationV2AppThread, "projectId">,
+  parentId: ThreadId,
+  child: Pick<
+    OrchestrationV2AppThread,
+    "archivedAt" | "creationSource" | "deletedAt" | "lineage" | "projectId"
+  >,
+): boolean =>
+  child.deletedAt === null &&
+  child.archivedAt === null &&
+  child.projectId === root.projectId &&
+  child.lineage.relationshipToParent === "subagent" &&
+  child.lineage.parentThreadId === parentId &&
+  !isProviderNativeSubagentThread(child);
