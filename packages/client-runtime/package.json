@@ -559,6 +559,10 @@
       "types": "./src/state/designVersions.ts",
       "default": "./src/state/designVersions.ts"
     },
+    "./state/designs": {
+      "types": "./src/state/designs.ts",
+      "default": "./src/state/designs.ts"
+    },
     "./state/thread-inbox": {
       "types": "./src/state/threadInbox.ts",
       "default": "./src/state/threadInbox.ts"

@@ -10,7 +10,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
 import { T, useMessages } from "gt-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
@@ -22,6 +22,7 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useThreadPopout } from "../threadPopoutStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
+import { useDesignOnScreen } from "../state/designs";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useEnvironmentShellStatus } from "../state/shell";
@@ -33,6 +34,8 @@ import {
   type ThreadRouteRenderState,
   type ThreadRouteTarget,
 } from "../threadRoutes";
+
+const DesignPage = lazy(() => import("./design/DesignPage"));
 
 /**
  * Keeps the family of an open thread the shell leaves out (an older settled thread) in the shell
@@ -102,6 +105,7 @@ export function ThreadRouteView({
   const serverThreadShell = useQuietThreadShell(serverThreadRef);
   // One view per thread: its own window has the chat, so this one offers the way back.
   const poppedOut = useThreadPopout(serverThreadRef) !== undefined;
+  const design = useDesignOnScreen(serverThreadRef);
   const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
@@ -258,6 +262,16 @@ export function ThreadRouteView({
     if (bootstrapComplete && unlistedThread !== null) redirect = <Navigate to="/" replace />;
   } else if (poppedOut) {
     view = <PoppedOutThreadState threadRef={target.threadRef} />;
+  } else if (design !== null && serverThreadShell !== null) {
+    view = (
+      <Suspense>
+        <DesignPage
+          key={scopedThreadKey(target.threadRef)}
+          threadRef={target.threadRef}
+          design={design}
+        />
+      </Suspense>
+    );
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
     view = (
       <ChatView

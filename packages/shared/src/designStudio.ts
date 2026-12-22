@@ -1,0 +1,245 @@
+// The design page (`/design`): what its buttons send to the agent and where the design stands.
+// Files in the design's folder are the only thing it reads back, so any agent can take part.
+import {
+  DESIGN_NAME_MAX_CHARS,
+  DESIGN_STEP_WORDS_MAX_CHARS,
+  type Design,
+  type DesignStep,
+} from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { trimMessageText } from "./model.ts";
+
+/** `/design [brief]` as the whole message. */
+export function parseDesignCommand(text: string): { prompt: string } | null {
+  const match = /^\/design(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(text.trim());
+  return match ? { prompt: trimMessageText(match[1] ?? "") } : null;
+}
+
+const cut = (text: string, max: number) => [...text].slice(0, max).join("");
+
+/** The brief's first clause: enough to tell designs apart by. */
+export function designTitle(brief: string): string {
+  const text = brief.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
+  const clause = /^[^\n，,。；;！!？?：:]+/u.exec(text)?.[0].trim() ?? "";
+  return cut(clause.replace(/\s+/g, " "), 60);
+}
+
+/** A folder name made from the brief, for the server to make unique. */
+export function designFolderName(brief: string): string {
+  const name = designTitle(brief)
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/^[^\p{L}\p{N}]+/u, "");
+  return cut(name, DESIGN_NAME_MAX_CHARS - 10).replace(/-+$/, "") || "page";
+}
+
+export const designPagePath = (design: Pick<Design, "folder">) => `${design.folder}/design.html`;
+export const designQuestionsPath = (design: Pick<Design, "folder">) =>
+  `${design.folder}/questions.json`;
+
+export const DESIGN_LETTERS = ["A", "B", "C"] as const;
+export const designVariantPath = (design: Pick<Design, "folder">, round: number, letter: string) =>
+  `${design.folder}/round-${round}.${letter.toLowerCase()}.html`;
+
+const DesignQuestions = Schema.fromJsonString(
+  Schema.Struct({
+    questions: Schema.Array(
+      Schema.Struct({ question: Schema.String, options: Schema.Array(Schema.String) }),
+    ),
+  }),
+);
+const decodeQuestions = Schema.decodeUnknownOption(DesignQuestions);
+
+export type DesignQuestion = (typeof DesignQuestions.Type)["questions"][number];
+
+/** The agent's questions, or none when the file is not what it was asked for. */
+export function readDesignQuestions(json: string): ReadonlyArray<DesignQuestion> {
+  return Option.match(decodeQuestions(json), {
+    onNone: () => [],
+    onSome: ({ questions }) =>
+      questions
+        .map(({ question, options }) => ({
+          question: question.trim(),
+          options: [...new Set(options.map((option) => option.trim()).filter(Boolean))].slice(0, 6),
+        }))
+        .filter(({ question, options }) => question !== "" && options.length > 0)
+        .slice(0, 4),
+  });
+}
+
+export type DesignStage = "brief" | "directions" | "refine" | "handoff";
+export const DESIGN_STAGES = [
+  "brief",
+  "directions",
+  "refine",
+  "handoff",
+] as const satisfies ReadonlyArray<DesignStage>;
+
+export interface DesignProgress {
+  /** Where the last step left the user. */
+  readonly stage: DesignStage;
+  /** The last stage they can go to. */
+  readonly reached: DesignStage;
+  /** Rounds asked for so far. */
+  readonly rounds: number;
+  /** The variant `design.html` was made from last. */
+  readonly picked: { readonly round: number; readonly letter: string } | null;
+  /** The page has had its phone layout since that pick. */
+  readonly phone: boolean;
+}
+
+export function designProgress(steps: ReadonlyArray<DesignStep>): DesignProgress {
+  let stage: DesignStage = "brief";
+  let rounds = 0;
+  let picked: DesignProgress["picked"] = null;
+  let phone = false;
+  for (const step of steps) {
+    switch (step._tag) {
+      case "Round":
+        stage = "directions";
+        rounds = Math.max(rounds, step.round);
+        break;
+      case "Pick":
+        stage = "refine";
+        picked = { round: step.round, letter: step.letter };
+        phone = false;
+        break;
+      case "Edit":
+        stage = "refine";
+        phone ||= step.change === "phone";
+        break;
+      case "HandOff":
+        stage = "handoff";
+        break;
+    }
+  }
+  const reached = picked !== null ? "handoff" : rounds > 0 ? "directions" : "brief";
+  return { stage, reached, rounds, picked, phone };
+}
+
+/** What a button asks for. `words` is the user's own text, empty when they wrote none. */
+export type DesignRequest =
+  | {
+      readonly type: "round";
+      readonly from: "brief" | "fresh" | "near" | "mix" | "page" | "words";
+      /** The variants it starts from, of the round on screen. */
+      readonly variants?: { readonly round: number; readonly letters: ReadonlyArray<string> };
+      readonly answers?: ReadonlyArray<{ readonly question: string; readonly answer: string }>;
+      readonly words?: string;
+    }
+  | {
+      readonly type: "edit";
+      readonly change: "phone" | "bolder" | "calmer" | "words";
+      readonly words?: string;
+    };
+
+const list = (items: ReadonlyArray<string>) =>
+  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+const LANGUAGE = "Write everything I read in the language of my brief.";
+const DONE =
+  "I already see the files, so do not open, render or link them. Reply with one short line.";
+
+/** The design thread's first message. It must not start with a slash: that is a provider command. */
+export function designBriefMessage(input: {
+  readonly design: Pick<Design, "folder" | "originThreadId">;
+  readonly brief: string;
+}): string {
+  const { design, brief } = input;
+  const origin =
+    design.originThreadId === null
+      ? ""
+      : ` I asked for it in thread \`${design.originThreadId}\`; read that with \`t3_thread_read\` if my brief refers to it.`;
+  return `${brief}
+
+---
+
+This thread makes that one design with me, step by step. I watch \`${design.folder}/\` on a design page, and its buttons send you each next step. Write only in that folder.${origin}
+
+Design nothing in this step. Look at how this project looks and talks (pages, styles, copy). Then write \`${designQuestionsPath(design)}\` with the 1 to 3 questions whose answers would change the design most, each with 2 to 4 short answers:
+
+{"questions": [{"question": "…", "options": ["…", "…"]}]}
+
+Leave out what my brief or the project already answers. ${LANGUAGE} ${DONE}`;
+}
+
+function roundTask(
+  design: Pick<Design, "folder">,
+  { from, variants, answers = [] }: Extract<DesignRequest, { type: "round" }>,
+): string {
+  const sources = (variants?.letters ?? []).map(
+    (letter) => `\`${designVariantPath(design, variants!.round, letter)}\``,
+  );
+  switch (from) {
+    case "brief": {
+      const known = answers.map(({ question, answer }) => `- ${question} ${answer}`);
+      return [
+        "Make three directions for the design in my brief. They should differ in kind (layout, type, color, tone), not in details.",
+        ...(known.length === 0 ? [] : [`My answers:\n${known.join("\n")}`]),
+      ].join("\n\n");
+    }
+    case "fresh":
+      return "Make three new directions, unlike each other and unlike every earlier round.";
+    case "near":
+      return `I like ${list(sources)}. Make three variations of it: keep its idea and change one clear thing in each.`;
+    case "mix":
+      return `Mix ${list(sources)}: three pages that each take different parts of both.`;
+    case "page":
+      return `Make three variations of \`${designPagePath(design)}\`: read it first, keep its idea and my values, and change one clear thing in each.`;
+    case "words":
+      return sources.length === 0
+        ? "Make three new pages from my words above."
+        : `Make three new pages from my words above, starting from ${list(sources)}.`;
+  }
+}
+
+const EDITS = {
+  phone:
+    "make it work well on a phone, 390 px wide, with media queries in the same file. Leave the desktop layout as it is",
+  bolder: "make it bolder: stronger contrast, larger type and one daring choice",
+  calmer: "make it calmer: fewer colors, softer contrast and more space",
+  words: "do what my words above say",
+} as const;
+
+/** The message a button sends, and the step to record once it is sent. */
+export function designRequest(
+  design: Pick<Design, "folder" | "steps">,
+  request: DesignRequest,
+): { readonly message: string; readonly step: DesignStep } {
+  const words = request.words?.trim() ?? "";
+  const said = words === "" ? [] : [words, "---"];
+  const stepWords = cut(words, DESIGN_STEP_WORDS_MAX_CHARS);
+  if (request.type === "edit") {
+    const page = designPagePath(design);
+    return {
+      message: [
+        ...said,
+        `Change \`${page}\`: ${EDITS[request.change]}. I may have set values with my controls, so read the file again first. Keep my values, the tweak comments and all I did not mention. ${DONE}`,
+      ].join("\n\n"),
+      step: { _tag: "Edit", change: request.change, words: stepWords },
+    };
+  }
+  const round = designProgress(design.steps).rounds + 1;
+  const files = DESIGN_LETTERS.map((letter) => `\`${designVariantPath(design, round, letter)}\``);
+  return {
+    message: [
+      ...said,
+      roundTask(design, request),
+      `Write ${list(files)}. Each is one complete, self-contained page with real copy that looks right from 390 px to 1440 px wide. Its \`<title>\` says in 2 to 6 words what sets it apart; I see it as the caption. On the 3 to 6 \`:root\` variables that matter most, add a comment that gives me a control: \`--radius: 12px; /* tweak: Corner radius [0..24] */\`, \`[0.8..1.4 step 0.05]\`, \`[row | column]\`, or no brackets for a hex color. The page's CSS must use each of them, so that moving the control shows. ${LANGUAGE} That includes the names of the controls. ${DONE}`,
+    ].join("\n\n"),
+    step: {
+      _tag: "Round",
+      round,
+      from: request.from,
+      letters: [...(request.variants?.letters ?? [])],
+      words: stepWords,
+    },
+  };
+}
+
+/** Sent when a turn ended without the files it was asked for. */
+export const designRetryMessage = (paths: ReadonlyArray<string>) =>
+  `I do not see ${list(paths.map((path) => `\`${path}\``))} yet. Finish the last step. ${DONE}`;

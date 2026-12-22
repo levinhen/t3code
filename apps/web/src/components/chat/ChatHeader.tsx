@@ -53,6 +53,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { DesignPageButton } from "../design/DesignPageButton";
 import { NextNeedsYouButton } from "./NextNeedsYouButton";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ThreadTurnUsagePills, type UsageTurn } from "./ThreadTurnUsagePills";
@@ -465,6 +466,7 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+      {isServerThread ? <DesignPageButton threadRef={activeThreadRef} /> : null}
       {showNextNeedsYou ? (
         <NextNeedsYouButton
           currentThreadKey={isServerThread ? scopedThreadKey(activeThreadRef) : null}

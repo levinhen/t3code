@@ -18,16 +18,18 @@ import { htmlTweakResets } from "./htmlTweakEdits";
 import { HtmlTweakValuesContext } from "./htmlTweakValuesContext";
 
 /**
- * Controls for the values an HTML file marks as tweaks, below its preview. The preview shows a
- * change at once, and the file gets it when the user pauses.
+ * Controls for the values an HTML file marks as tweaks, below its preview or, with `side`, beside
+ * it in a wide `@container` row. The preview shows a change at once, and the file gets it when the
+ * user pauses.
  */
 export function HtmlTweaks(props: {
   readonly target: FileSaveTarget;
   /** The file's text, or null while it cannot be edited. */
   readonly contents: string | null;
+  readonly side?: { readonly disabled: boolean };
   readonly children: ReactNode;
 }) {
-  const { target, contents } = props;
+  const { target, contents, side } = props;
   const edits = useAtomValue(tweakEdits.editsAtom(target));
   const tweaks = (contents === null ? [] : readHtmlTweaks(contents)).filter(
     ({ control, value }) => control.type !== "color" || themeColorToHex(value) !== null,
@@ -40,27 +42,79 @@ export function HtmlTweaks(props: {
           tweaks.map(({ name, value }) => [name, edits.unsaved[name] ?? value] as const),
         );
   const resets = htmlTweakResets(edits, fileValues);
+  const panel: HtmlTweakPanelProps | null = values && {
+    tweaks: tweaks.map((tweak) => ({ ...tweak, value: values[tweak.name] ?? tweak.value })),
+    onChange: (name, value) => tweakEdits.change(target, { [name]: value }),
+    onReset: Object.keys(resets).length === 0 ? null : () => tweakEdits.change(target, resets),
+  };
   return (
     <HtmlTweakValuesContext value={values}>
       {props.children}
-      {values === null ? null : (
-        <HtmlTweakPanel
-          tweaks={tweaks.map((tweak) => ({ ...tweak, value: values[tweak.name] ?? tweak.value }))}
-          onChange={(name, value) => tweakEdits.change(target, { [name]: value })}
-          onReset={
-            Object.keys(resets).length === 0 ? null : () => tweakEdits.change(target, resets)
-          }
-        />
+      {panel === null ? null : side ? (
+        <HtmlTweakSidePanel {...panel} disabled={side.disabled} />
+      ) : (
+        <HtmlTweakPanel {...panel} />
       )}
     </HtmlTweakValuesContext>
   );
 }
 
-function HtmlTweakPanel(props: {
+interface HtmlTweakPanelProps {
   readonly tweaks: ReadonlyArray<HtmlTweak>;
   readonly onChange: (name: string, value: string) => void;
   readonly onReset: (() => void) | null;
-}) {
+}
+
+function HtmlTweakResetButton({ onReset }: Pick<HtmlTweakPanelProps, "onReset">) {
+  return (
+    <Button
+      type="button"
+      size="compact"
+      variant="ghost-muted"
+      disabled={onReset === null}
+      onClick={() => onReset?.()}
+    >
+      <T>Reset</T>
+    </Button>
+  );
+}
+
+function HtmlTweakControls({ tweaks, onChange }: Omit<HtmlTweakPanelProps, "onReset">) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-6 gap-y-2 px-3 pb-3">
+      {tweaks.map((tweak) => (
+        <HtmlTweakControl
+          key={tweak.name}
+          tweak={tweak}
+          onChange={(value) => onChange(tweak.name, value)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function HtmlTweakSidePanel(props: HtmlTweakPanelProps & { readonly disabled: boolean }) {
+  const gt = useGT();
+  return (
+    <section
+      aria-label={gt`Adjust design`}
+      inert={props.disabled}
+      className="flex max-h-2/5 shrink-0 flex-col border-t border-border/60 inert:opacity-64 @3xl:max-h-none @3xl:w-64 @3xl:border-t-0 @3xl:border-l"
+    >
+      <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-3 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1">
+          <T>Changes show at once and cost no agent turn</T>
+        </span>
+        <HtmlTweakResetButton onReset={props.onReset} />
+      </div>
+      <div className="min-h-0 overflow-y-auto">
+        <HtmlTweakControls tweaks={props.tweaks} onChange={props.onChange} />
+      </div>
+    </section>
+  );
+}
+
+function HtmlTweakPanel(props: HtmlTweakPanelProps) {
   const gt = useGT();
   const [open, setOpen] = useLocalStorage("t3code.htmlTweaksOpen", true, Schema.Boolean);
   return (
@@ -81,26 +135,10 @@ function HtmlTweakPanel(props: {
             aria-hidden
           />
         </CollapsibleTrigger>
-        <Button
-          type="button"
-          size="compact"
-          variant="ghost-muted"
-          disabled={props.onReset === null}
-          onClick={() => props.onReset?.()}
-        >
-          <T>Reset</T>
-        </Button>
+        <HtmlTweakResetButton onReset={props.onReset} />
       </div>
       <CollapsiblePanel animate={false} className="min-h-0 overflow-y-auto">
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-6 gap-y-2 px-3 pb-3">
-          {props.tweaks.map((tweak) => (
-            <HtmlTweakControl
-              key={tweak.name}
-              tweak={tweak}
-              onChange={(value) => props.onChange(tweak.name, value)}
-            />
-          ))}
-        </div>
+        <HtmlTweakControls tweaks={props.tweaks} onChange={props.onChange} />
       </CollapsiblePanel>
     </Collapsible>
   );

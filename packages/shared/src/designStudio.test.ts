@@ -1,0 +1,137 @@
+import type { DesignStep, ThreadId } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  designBriefMessage,
+  designFolderName,
+  designProgress,
+  designRequest,
+  designTitle,
+  parseDesignCommand,
+  readDesignQuestions,
+} from "./designStudio.ts";
+
+const round = (number: number, from: "brief" | "near" = "brief"): DesignStep => ({
+  _tag: "Round",
+  round: number,
+  from,
+  letters: [],
+  words: "",
+});
+
+describe("parseDesignCommand", () => {
+  it("takes only a message that starts with /design", () => {
+    expect(parseDesignCommand(" /design a pricing page\nwith three plans ")).toEqual({
+      prompt: "a pricing page\nwith three plans",
+    });
+    expect(parseDesignCommand("/DESIGN")).toEqual({ prompt: "" });
+    expect(parseDesignCommand("/designer")).toBeNull();
+    expect(parseDesignCommand("please /design a page")).toBeNull();
+  });
+});
+
+describe("designFolderName", () => {
+  it.each([
+    ["Pricing page, three plans", "pricing-page"],
+    ["定价页，三档价格，给独立开发者看", "定价页"],
+    ["../../etc/passwd", "etc-passwd"],
+    ["[Pricing](src/Pricing.tsx) again", "pricing-again"],
+    ["🎨", "page"],
+    ["", "page"],
+    ["long ".repeat(20), "long-long-long-long-long-long"],
+  ])("names %j %j", (brief, name) => {
+    expect(designFolderName(brief)).toBe(name);
+  });
+
+  it("titles a design with the brief's first clause", () => {
+    expect(designTitle("定价页，三档价格")).toBe("定价页");
+    expect(designTitle("Pricing  page: three plans")).toBe("Pricing page");
+  });
+});
+
+describe("designProgress", () => {
+  it("follows the last step and opens what can be gone back to", () => {
+    expect(designProgress([])).toMatchObject({ stage: "brief", reached: "brief", rounds: 0 });
+    expect(designProgress([round(1)])).toMatchObject({
+      stage: "directions",
+      reached: "directions",
+    });
+    const picked: DesignStep[] = [round(1), { _tag: "Pick", round: 1, letter: "B" }];
+    expect(designProgress(picked)).toMatchObject({ stage: "refine", reached: "handoff" });
+    expect(designProgress([...picked, round(2, "near")])).toMatchObject({
+      stage: "directions",
+      reached: "handoff",
+      rounds: 2,
+      picked: { round: 1, letter: "B" },
+    });
+  });
+
+  it("drops the phone layout when another variant becomes the page", () => {
+    const phone: DesignStep = { _tag: "Edit", change: "phone", words: "" };
+    const pick = (letter: string): DesignStep => ({ _tag: "Pick", round: 1, letter });
+    expect(designProgress([round(1), pick("A"), phone]).phone).toBe(true);
+    expect(designProgress([round(1), pick("A"), phone, pick("B")]).phone).toBe(false);
+  });
+});
+
+describe("designRequest", () => {
+  const design = { folder: "design/pricing", steps: [round(1)] };
+
+  it("names the files a round starts from and the ones it writes", () => {
+    const { message, step } = designRequest(design, {
+      type: "round",
+      from: "mix",
+      variants: { round: 1, letters: ["A", "C"] },
+    });
+    expect(message).toContain(
+      "`design/pricing/round-1.a.html` and `design/pricing/round-1.c.html`",
+    );
+    expect(message).toContain("`design/pricing/round-2.a.html`");
+    expect(step).toEqual({ _tag: "Round", round: 2, from: "mix", letters: ["A", "C"], words: "" });
+  });
+
+  it("puts the user's words first and keeps a short copy in the step", () => {
+    const words = `/ ${"warmer ".repeat(60)}`;
+    const { message, step } = designRequest(design, { type: "edit", change: "words", words });
+    expect(message.startsWith(words.trim())).toBe(true);
+    expect(message).toContain("`design/pricing/design.html`");
+    expect(step._tag === "Edit" && step.words.length).toBe(200);
+  });
+
+  it("sends the answers the user gave", () => {
+    const { message } = designRequest(
+      { folder: "design/pricing", steps: [] },
+      { type: "round", from: "brief", answers: [{ question: "Who is it for?", answer: "Teams" }] },
+    );
+    expect(message).toContain("- Who is it for? Teams");
+  });
+});
+
+it("points the first message at the thread it came from only when there is one", () => {
+  const message = (originThreadId: string | null) =>
+    designBriefMessage({
+      design: { folder: "design/pricing", originThreadId: originThreadId as ThreadId | null },
+      brief: "Pricing page",
+    });
+  expect(message("thread-1")).toContain("`thread-1`");
+  expect(message(null)).not.toContain("t3_thread_read");
+});
+
+describe("readDesignQuestions", () => {
+  it("reads what the agent was asked to write and drops the rest", () => {
+    expect(
+      readDesignQuestions(
+        JSON.stringify({
+          questions: [
+            { question: " Who? ", options: ["Teams", "Teams", " "] },
+            { question: "Nothing to pick", options: [] },
+          ],
+        }),
+      ),
+    ).toEqual([{ question: "Who?", options: ["Teams"] }]);
+  });
+
+  it.each(["", "not json", "[]", '{"questions": "who"}'])("has none in %j", (json) => {
+    expect(readDesignQuestions(json)).toEqual([]);
+  });
+});

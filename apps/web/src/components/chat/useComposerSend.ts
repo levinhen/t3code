@@ -3,6 +3,7 @@ import { type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
 import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import { parseDesignCommand } from "@t3tools/shared/designStudio";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -342,6 +343,8 @@ interface ComposerSendInput {
   readonly onSideChat?: ((message: SideChatMessage | undefined) => Promise<boolean>) | undefined;
   /** Refuses `/side` with this reason and keeps the draft. */
   readonly sideChatDisabledReason: string | null;
+  /** Starts a design from the message and opens its page; absent where `/design` is unavailable. */
+  readonly onDesign?: ((message: SideChatMessage) => Promise<boolean>) | undefined;
   readonly handleNewThreadInActiveProject: () => void;
   readonly persistThreadSettingsForNextTurn: (input: {
     threadId: ThreadId;
@@ -434,6 +437,7 @@ export function useComposerSend(input: ComposerSendInput) {
     acknowledgeActiveThreadWoke,
     onSideChat,
     sideChatDisabledReason,
+    onDesign,
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
@@ -538,13 +542,17 @@ export function useComposerSend(input: ComposerSendInput) {
       sendCtx && !directAnnotation && !queuedRunEdit.isEditing
         ? parseSideChatCommand(promptAtSend)
         : null;
+    const designCommand =
+      onDesign && sendCtx && !directAnnotation && !queuedRunEdit.isEditing
+        ? parseDesignCommand(promptAtSend)
+        : null;
     const answeringQuestion =
       Boolean(activePendingUserInput) && sendCtx?.answeringPendingUserInput !== false;
     const startsSideChat =
       onSideChat !== undefined && sideChatCommand !== null && sideChatDisabledReason === null;
     // An answer responds to the open request rather than starting a turn, so the new-message
     // guards below (loading, busy, provider) must not swallow it.
-    if (answeringQuestion && !startsSideChat && !directAnnotation) {
+    if (answeringQuestion && !startsSideChat && !designCommand && !directAnnotation) {
       if (readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) && activeThread) {
         onAdvanceActivePendingUserInput();
       }
@@ -713,10 +721,39 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return true;
     };
-    if (onSideChat && sendCtx && sideChatCommand && sideChatDisabledReason === null) {
+    // Both start a thread of their own with the message; this one stays as it was.
+    const ownThread =
+      onDesign && designCommand
+        ? {
+            prompt: designCommand.prompt,
+            start: async (message: SideChatMessage | undefined) => {
+              if (message) return onDesign(message);
+              toastManager.add(
+                stackedThreadToast({
+                  type: "info",
+                  title: m(msg("What should it design?")),
+                  description: m(
+                    msg("Describe the page after /design, such as /design a pricing page."),
+                  ),
+                }),
+              );
+              return false;
+            },
+            notStarted: m(msg("Design not started")),
+            failed: m(msg("Could not start the design.")),
+          }
+        : onSideChat && sideChatCommand && sideChatDisabledReason === null
+          ? {
+              prompt: sideChatCommand.prompt,
+              start: onSideChat,
+              notStarted: m(msg("Side chat not started")),
+              failed: m(msg("Could not start a side chat.")),
+            }
+          : null;
+    if (sendCtx && ownThread) {
       const replyTo =
         useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
-      const prompt = withReplyReference(sideChatCommand.prompt, replyTo);
+      const prompt = withReplyReference(ownThread.prompt, replyTo);
       const { sendableTerminalContexts, hasSendableContent } = deriveComposerSendState({
         prompt,
         imageCount: sendCtx.images.length + sendCtx.files.length,
@@ -743,7 +780,7 @@ export function useComposerSend(input: ComposerSendInput) {
         toastManager.add(
           stackedThreadToast({
             type: "warning",
-            title: m(msg("Side chat not started")),
+            title: ownThread.notStarted,
             description: m(msg("Remove the attachments and context, then send it again.")),
           }),
         );
@@ -773,17 +810,17 @@ export function useComposerSend(input: ComposerSendInput) {
         }
       }
       const started = await settlePromise(async () => {
-        if (!hasSendableContent) return onSideChat(undefined);
+        if (!hasSendableContent) return ownThread.start(undefined);
         const attachments = await prepareTurnAttachments({
           environmentId,
           attachments: snapshot.attachments,
           usesAttachmentUploads: capabilities.supportsAttachmentUploads,
           draftTarget: composerDraftTarget,
         });
-        // `onSideChat` forks the thread on screen, which may have changed during the upload.
+        // It starts from the thread on screen, which may have changed during the upload.
         if (currentRouteThreadKeyRef.current !== routeThreadKey) return false;
         const attachmentIds = boundAttachmentIds(attachments, snapshot.attachments);
-        return onSideChat({
+        return ownThread.start({
           attachments,
           ...withMessageContext({
             text: snapshot.messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
@@ -803,10 +840,7 @@ export function useComposerSend(input: ComposerSendInput) {
       const startedOk = started._tag === "Success" && started.value;
       if (started._tag === "Failure") {
         const error = squashAtomCommandFailure(started);
-        setThreadError(
-          activeThread.id,
-          error instanceof Error ? error.message : m(msg("Could not start a side chat.")),
-        );
+        setThreadError(activeThread.id, error instanceof Error ? error.message : ownThread.failed);
       }
       if (sendsDraft) {
         if (startedOk && capabilities.supportsAttachmentUploads) {
@@ -919,14 +953,19 @@ export function useComposerSend(input: ComposerSendInput) {
     if (warnStrandedThreadContext(promptForSend, composerThreadContexts)) return;
     if (queuedRunEdit.isEditing) {
       // A queued message stays in its thread, so saving `/side` would send it to main.
-      if (!directAnnotation && parseSideChatCommand(promptAtSend)) {
+      const startsDesign = onDesign !== undefined && parseDesignCommand(promptAtSend) !== null;
+      if (!directAnnotation && (startsDesign || parseSideChatCommand(promptAtSend))) {
         toastManager.add(
           stackedThreadToast({
             type: "warning",
             title: m(msg("Queued message not updated")),
-            description: m(
-              msg("A queued message can't move to a side chat. Remove /side or /btw to save it."),
-            ),
+            description: startsDesign
+              ? m(msg("A queued message can't start a design. Remove /design to save it."))
+              : m(
+                  msg(
+                    "A queued message can't move to a side chat. Remove /side or /btw to save it.",
+                  ),
+                ),
           }),
         );
         return;

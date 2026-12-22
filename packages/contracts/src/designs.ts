@@ -1,0 +1,73 @@
+import * as Schema from "effect/Schema";
+
+import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+/** The thread holds the full words; a step only names them. */
+export const DESIGN_STEP_WORDS_MAX_CHARS = 200;
+export const DESIGN_NAME_MAX_CHARS = 40;
+
+const DesignLetter = Schema.String.check(Schema.isPattern(/^[A-Z]$/));
+const DesignWords = Schema.String.check(Schema.isMaxLength(DESIGN_STEP_WORDS_MAX_CHARS));
+
+/** What the user did on the design page, in order: the page reads its state from these alone. */
+export const DesignStep = Schema.Union([
+  /** Asked for the variants `round-<round>.a.html`, `.b.html` and `.c.html`. */
+  Schema.TaggedStruct("Round", {
+    round: PositiveInt,
+    /** `near` and `mix` start from `letters` of an earlier round, `page` from the chosen page. */
+    from: Schema.Literals(["brief", "fresh", "near", "mix", "page", "words"]),
+    letters: Schema.Array(DesignLetter),
+    words: DesignWords,
+  }),
+  /** Made a variant the page, `design.html`. */
+  Schema.TaggedStruct("Pick", { round: PositiveInt, letter: DesignLetter }),
+  /** Asked for a change to the page. */
+  Schema.TaggedStruct("Edit", {
+    change: Schema.Literals(["phone", "bolder", "calmer", "words"]),
+    words: DesignWords,
+  }),
+  Schema.TaggedStruct("HandOff", {}),
+]);
+export type DesignStep = typeof DesignStep.Type;
+
+/** A design made step by step on its own page. The thread does the work; the folder holds it. */
+export const Design = Schema.Struct({
+  threadId: ThreadId,
+  /** In the thread's workspace, such as `design/pricing-page`. */
+  folder: TrimmedNonEmptyString,
+  /** The thread `/design` was sent from; null when it was a new thread's draft. */
+  originThreadId: Schema.NullOr(ThreadId),
+  steps: Schema.Array(DesignStep),
+  createdAt: IsoDateTime,
+});
+export type Design = typeof Design.Type;
+
+/** The latest designs, newest first. */
+export const DesignsSnapshot = Schema.Struct({ designs: Schema.Array(Design) });
+export type DesignsSnapshot = typeof DesignsSnapshot.Type;
+
+export const DesignCreateInput = Schema.Struct({
+  /** The thread about to be started for it. */
+  threadId: ThreadId,
+  /** The folder's name; the server adds a number when an earlier design has it. */
+  name: Schema.String.check(
+    Schema.isMaxLength(DESIGN_NAME_MAX_CHARS),
+    Schema.isPattern(/^[\p{L}\p{N}][\p{L}\p{M}\p{N}-]*$/u),
+  ),
+  originThreadId: Schema.NullOr(ThreadId),
+});
+export type DesignCreateInput = typeof DesignCreateInput.Type;
+
+export const DesignAddStepInput = Schema.Struct({ threadId: ThreadId, step: DesignStep });
+export type DesignAddStepInput = typeof DesignAddStepInput.Type;
+
+export class DesignError extends Schema.TaggedError<DesignError>()("DesignError", {
+  reason: Schema.Literals(["missing", "unavailable"]),
+  cause: Schema.optional(Schema.Defect()),
+}) {
+  override get message(): string {
+    return this.reason === "missing"
+      ? "This thread has no design page."
+      : "Design pages are unavailable.";
+  }
+}

@@ -65,6 +65,7 @@ const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
 const MODEL_COMMAND_DESCRIPTION = msg("Switch response model for this thread");
 const SIDE_COMMAND_DESCRIPTION = msg("Ask a side question in a new side chat");
 const BTW_COMMAND_DESCRIPTION = msg("Same as /side");
+const DESIGN_COMMAND_DESCRIPTION = msg("Design a page step by step on its own screen");
 const CLEAR_COMMAND_DESCRIPTION = msg("Start a fresh session; earlier messages stay visible");
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
@@ -81,6 +82,7 @@ export function useComposerMenuItems({
   threadPullRequests,
   sideChatAvailable,
   sideChatDisabledReason,
+  designAvailable,
   freshSessionAvailable,
   compactSlashCommandAvailable,
   slashCommandAtPromptStart,
@@ -102,6 +104,7 @@ export function useComposerMenuItems({
   readonly threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
+  readonly designAvailable: boolean;
   readonly freshSessionAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
   readonly slashCommandAtPromptStart: boolean;
@@ -297,6 +300,17 @@ export function useComposerMenuItems({
                 command: "btw",
                 label: "/btw",
                 description: sideChatDisabledReason ?? messages(BTW_COMMAND_DESCRIPTION),
+              },
+            ] as const)
+          : []),
+        ...(designAvailable
+          ? ([
+              {
+                id: "slash:design",
+                type: "slash-command",
+                command: "design",
+                label: "/design",
+                description: messages(DESIGN_COMMAND_DESCRIPTION),
               },
             ] as const)
           : []),

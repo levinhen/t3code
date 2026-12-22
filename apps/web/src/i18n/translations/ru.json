@@ -26118,6 +26118,7 @@
   "9b9e4718603d7ee4": "Сменить модель ответа для этого треда",
   "7622fc5f36567f48": "Задать побочный вопрос в новом боковом чате",
   "fc03ea4f0b8998b7": "То же, что /side",
+  "df3b8b1286b7f040": "Design a page step by step on its own screen",
   "cdba0f49a3696806": "Начать новый сеанс; предыдущие сообщения останутся видны",
   "5b64e8bec77304dd": "Выполнить команду провайдера",
   "e9be2b28ba668425": [
@@ -26164,12 +26165,17 @@
     ],
     ", чтобы отправить."
   ],
+  "26bbdae488face2b": "What should it design?",
+  "bb5c5d6f5fa36633": "Describe the page after /design, such as /design a pricing page.",
+  "afb9f4029dd987d1": "Design not started",
+  "4bb606af62bead68": "Could not start the design.",
   "ea46833a09cc8dd7": "Удалите вложения и контекст, затем отправьте снова.",
   "d55b31cfbd775004": "Не удалось начать боковой чат.",
   "1bd98f59414358a4": "Обновите этот сервер, прежде чем запускать несколько моделей.",
   "98ff6ffef110f33d": "Выберите модели и базовую ветку",
   "7c4076aaba473d60": "Для нескольких моделей нужен новый тред в Git-проекте. Каждая получит своё рабочее дерево.",
   "84c79b5ed7054100": "Сообщение в очереди не обновлено",
+  "a1e862d2f7993fe1": "A queued message can't start a design. Remove /design to save it.",
   "e18c29458a24c692": "Сообщение в очереди нельзя перенести в боковой чат. Удалите /side или /btw, чтобы сохранить его.",
   "592397da9be96acd": "Сначала начните тред Codex",
   "bae08e8a0a01c39a": "Отправьте сообщение, прежде чем оставлять отзыв.",
@@ -26846,6 +26852,18 @@
   "923433741e1c10a2": "Подключено",
   "55deb73d09aefc3a": "Ожидание подтверждения…",
   "54749e4dbf685fcb": "Переподключение…",
+  "5a269df4ef2ece14": "Anything else it should know",
+  "7b933f302458a981": "Pick what fits. Leave out what you have no opinion on.",
+  "d29dd5b18e59088b": "The agent reads your brief and the project first, then asks what would change the design most.",
+  "6b354cb3f8b4e7bc": "There are no questions. Add what matters to you, or go straight on.",
+  "9485787e49dc4295": "Show three directions",
+  "b8d3eceac2377c06": "Round",
+  "c0632754a7f9a225": [
+    "Round ",
+    [
+      "round"
+    ]
+  ],
   "98d972592024c01a": "Не удалось открыть ссылку",
   "66c2203e8ec53f5e": "Не удалось добавить бэкенд",
   "54012076139dd46f": "Не удалось добавить бэкенд.",
@@ -27315,6 +27333,8 @@
   "17152036324b3d69": "Не удалось загрузить файл. Повторите попытку.",
   "844e7289a3f27db4": "Не удалось сохранить файл",
   "6c987c36a20ce867": "Повторите попытку.",
+  "ace052b5f82784e0": "Could not save this step",
+  "f5a4129cba5f6e1c": "Could not send this step",
   "e274c08be3f8a92b": "Не удалось загрузить аудио.",
   "54e576947cb7f528": "Не удалось загрузить видео.",
   "cc9dd50b81f36873": "Не удалось загрузить изображение.",
@@ -27514,6 +27534,45 @@
       "letter"
     ]
   ],
+  "c444fa88cf8bd89e": "Enlarge",
+  "dd2863e6b4372bc5": [
+    "Enlarge variant ",
+    [
+      "letter"
+    ]
+  ],
+  "db154591c1448ec1": [
+    "Choose variant ",
+    [
+      "letter"
+    ]
+  ],
+  "adaeb599990cca06": "Or say it, such as: the colors of B with a smaller title",
+  "3756cfbbf472978e": [
+    "Go on with ",
+    [
+      "letter"
+    ]
+  ],
+  "d8ed51293ecce9e3": "Pick one to go on",
+  "b14b71f795f83bf5": [
+    "Mix ",
+    [
+      "first"
+    ],
+    " and ",
+    [
+      "second"
+    ]
+  ],
+  "40bc1643f41b20ab": "Mix two",
+  "4e12c4e9cbafed0a": [
+    "Three more like ",
+    [
+      "letter"
+    ]
+  ],
+  "cb1ee94b119de47a": "Three more like one",
   "5b6f36df10ae9415": [
     "Variant ",
     {
@@ -29135,6 +29194,68 @@
     ]
   ],
   "37594e7aadec2c39": "Телефон",
+  "5418dd145fc5fee1": "Or say what to change",
+  "f9225572cf0777d9": "Done, hand it off",
+  "716f7ce37ac9d738": "Add the phone layout",
+  "ff0dd2d48231f874": "Bolder",
+  "43e28e513bd146c7": "Calmer",
+  "d51fee6504a59104": "Three more from this",
+  "8f658ff696ff63fc": "Three directions",
+  "42185e77a5ae3b28": "Three new ones",
+  "b3d97df6652d3bea": [
+    "Three like ",
+    [
+      "letter"
+    ]
+  ],
+  "7fd9c5a6cd978a96": [
+    "Mixed ",
+    [
+      "first"
+    ],
+    " and ",
+    [
+      "second"
+    ]
+  ],
+  "9321e14a584d2c74": "Three more from the page",
+  "15086ab455419dcc": [
+    "Chose ",
+    [
+      "letter"
+    ]
+  ],
+  "49c69703db93d954": "Added the phone layout",
+  "bc7faf400b14e0f3": "Bolder",
+  "84bb68a7744cae68": "Calmer",
+  "0e27e5e3bd9bc09c": [
+    "Build this design in the project: ",
+    [
+      "title"
+    ]
+  ],
+  "ba87558f6b4be074": [
+    "Design file: `",
+    [
+      "file"
+    ],
+    "`"
+  ],
+  "b7dd952237b4fd94": "The same file has the phone layout, in its media queries.",
+  "2a2672fc1fa4add8": [
+    "Values I settled on: ",
+    [
+      "values"
+    ]
+  ],
+  "def22bdb4e197f58": [
+    "How we got there: ",
+    [
+      "trail"
+    ]
+  ],
+  "712cb9cb991c268c": "Read the design file first. Use the project's own components and style variables rather than copying its CSS.",
+  "fc1a966b56892de1": "The agent stopped early.",
   "a561dea696a57dbd": "Приложение T3 Code для iPhone и Android",
   "d555ef79e7e50037": "Проверить T3 Connect",
   "13cf23e550bff7c3": "T3 Connect включён, но приложение не может связаться с этим компьютером.",
@@ -37675,6 +37796,25 @@
   "69ec1271f1d3fabd": "Воспроизвести запись",
   "ff2669e4562b9ec4": "Позиция воспроизведения записи",
   "0be6b2546df12f66": "Стоп",
+  "1802f698ad1d57b7": "The agent needs an answer from you before it can go on.",
+  "2ff1b7bdcf2ebd92": "The agent stopped before this step was done.",
+  "9342cc686b92d010": "Hand it off to",
+  "2b93a7ad188a9fca": "Design file",
+  "0565bff67ab2c485": "with the phone layout",
+  "8ad2b9c6299b9c51": "Values you settled on",
+  "0786c01baeae7292": "How you got here",
+  "d7a93586554c01c8": "The thread it came from",
+  "60cd8001e8e4df81": "All of this goes into a new thread's composer, for you to change and send.",
+  "82a6f0a5c15313e5": "All of this goes into that thread's composer, for you to change and send.",
+  "7f46ab7102155b95": "Start building",
+  "33bd13427ea53030": "Change it some more",
+  "dc87a8348243d9da": "Brief",
+  "4b006194edc45f93": "Directions",
+  "3b6d58a005961f44": "Refine",
+  "8487b3a8b24c7ce0": "Hand off",
+  "e51a466ed2046e99": "Design steps",
+  "ff4dc34cfa027c41": "Conversation",
+  "7343a23ed8748aa1": "Design page",
   "7dbd7e8943e8931f": "Открытие микрофона…",
   "efa31f38b611e912": "Не удалось воспроизвести запись. Попробуйте записать снова.",
   "5e863511e8af63b1": "iPhone и iPad",
@@ -40507,6 +40647,7 @@
   "d09966287c279086": "Строки тредов боковой панели",
   "7d30d1a52baa9b9e": "Выберите, что показывает каждая строка треда и где.",
   "6d49999f19231b80": "Сбросить",
+  "1c3b8ec2c3afa3ec": "Changes show at once and cost no agent turn",
   "5a0b65cefe9ba43f": "Расположение · перетаскивайте элементы",
   "7a867ef413c4517b": "Отступ",
   "0f7bd4a3bc5eb8e5": "Статус треда, например «Работает» или «Готово», показывается вместо времени. Если время скрыто, статус остаётся в конце верхней строки.",
@@ -45990,6 +46131,13 @@
   ],
   "9c015d3d034316cb": "Используйте клавиши со стрелками, чтобы изменить значение в фокусе. Удерживайте Shift для больших шагов. Home и End задают минимум и максимум. Tab переключает между насыщенностью и яркостью.",
   "d1e37949be64f38d": "Закрыть",
+  "66e1641717928f0c": "Pick one to go on, or two to mix.",
+  "72bb3f8ca8b349bb": "Not made yet",
+  "761671189f7054a3": "Three new ones",
+  "517ee4cc2ba70763": "Open conversation",
+  "15b47c05bd90b59a": "Reading the brief and the project",
+  "777cdcfac7e326e3": "Making three pages",
+  "1944a612cbe69c78": "Changing the page",
   "38f796092bf8ccab": "Закрыть",
   "01b207e2441ffb52": "Показать боковую панель",
   "5cf7212ba26f2046": "Изменить размер боковой панели",
