@@ -35,6 +35,8 @@ export function useDesignSelection(thread: DesignThread, stage: DesignStage) {
   const [chosen, setChosen] = useState<{ round: number; letters: ReadonlyArray<string> }>();
   const [picking, setPicking] = useState(false);
   const [parts, setParts] = useState<ReadonlyArray<HtmlPick>>([]);
+  /** Closed for the parts selected so far; they stay selected for the user's words. */
+  const [controlsClosed, setControlsClosed] = useState(false);
   /** The button being pressed, while its request goes out through the composer. */
   const pressedRef = useRef<DesignRequest | null>(null);
 
@@ -146,7 +148,13 @@ export function useDesignSelection(thread: DesignThread, stage: DesignStage) {
     picking: picking && canAsk,
     setPicking,
     parts,
+    controlsOpen: parts.length > 0 && !controlsClosed,
+    closeControls: () => {
+      setControlsClosed(true);
+      composerRef?.current?.focusAtEnd();
+    },
     pickPart: (part: HtmlPick) => {
+      if (!parts.some(({ selector }) => selector === part.selector)) setControlsClosed(false);
       togglePart(part);
       composerRef?.current?.focusAtEnd();
     },

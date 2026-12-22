@@ -16,7 +16,7 @@ Send `/design` with what you want, such as `/design a pricing page for our invoi
 
 1. **Brief**: The agent looks at your project and asks up to three questions. Answer the ones you care about.
 2. **Directions**: Three pages side by side. Select one to go on with it, or two to mix them. You can also ask for three more like one, or start over with three new ones. Earlier rounds stay available.
-3. **Refine**: Move the sliders for color, spacing, and layout, or ask for a phone layout, a bolder or calmer version, or a change in your own words. To change only some parts, turn on **Select on the page** and click them.
+3. **Refine**: Ask for a phone layout, a bolder or calmer version, or a change in your own words. To change only some parts, turn on **Select on the page** and click them. Selecting a part also opens the design's controls for color, spacing, and layout beside the page. They apply to the whole design. Close them if you only want to write; the part stays selected.
 4. **Hand off**: T3 Code writes a message with the design file, the values you settled on, and how you got there, and puts it in the composer of a new thread or of the thread you came from. Read it over and send it to have the design built in your project.
 
 What you type in the conversation works on what you selected, which shows above the message box: with page B selected, it changes B; with A and B selected, it mixes them. With no page selected in **Directions**, it is an ordinary message. Words you have typed but not sent go along when you press a button on the page.

@@ -14,7 +14,7 @@ import { useDesignFile, type DesignThread } from "./useDesignThread";
 
 const PHONE_WIDTH = 390;
 
-/** Step 3: the chosen page with its controls, and changes only an agent can make. */
+/** Step 3: the chosen page, controls for a selected part, and changes only an agent can make. */
 export function DesignRefine(props: {
   readonly thread: DesignThread;
   readonly selection: DesignSelection;
@@ -46,7 +46,11 @@ export function DesignRefine(props: {
               relativePath: path,
             }}
             contents={thread.canWrite ? file.contents : null}
-            side={{ disabled: thread.agent.type === "working" }}
+            side={{
+              open: selection.controlsOpen,
+              disabled: thread.agent.type === "working",
+              onClose: selection.closeControls,
+            }}
           >
             <HtmlPickContext value={picker}>
               <div className="flex min-h-0 min-w-0 flex-1 gap-3 p-3">

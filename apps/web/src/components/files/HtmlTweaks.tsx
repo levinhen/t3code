@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { type HtmlTweak, readHtmlTweaks } from "@t3tools/shared/htmlTweaks";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
-import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
+import { ChevronDownIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 
 import { ThemeColorPicker } from "~/components/settings/ThemeColorPicker";
@@ -17,6 +17,12 @@ import type { FileSaveTarget } from "./fileSaveSessions";
 import { htmlTweakResets } from "./htmlTweakEdits";
 import { HtmlTweakValuesContext } from "./htmlTweakValuesContext";
 
+interface HtmlTweakSide {
+  readonly open: boolean;
+  readonly disabled: boolean;
+  readonly onClose: () => void;
+}
+
 /**
  * Controls for the values an HTML file marks as tweaks, below its preview or, with `side`, beside
  * it in a wide `@container` row. The preview shows a change at once, and the file gets it when the
@@ -26,7 +32,7 @@ export function HtmlTweaks(props: {
   readonly target: FileSaveTarget;
   /** The file's text, or null while it cannot be edited. */
   readonly contents: string | null;
-  readonly side?: { readonly disabled: boolean };
+  readonly side?: HtmlTweakSide;
   readonly children: ReactNode;
 }) {
   const { target, contents, side } = props;
@@ -51,7 +57,7 @@ export function HtmlTweaks(props: {
     <HtmlTweakValuesContext value={values}>
       {props.children}
       {panel === null ? null : side ? (
-        <HtmlTweakSidePanel {...panel} disabled={side.disabled} />
+        side.open && <HtmlTweakSidePanel {...panel} side={side} />
       ) : (
         <HtmlTweakPanel {...panel} />
       )}
@@ -93,21 +99,27 @@ function HtmlTweakControls({ tweaks, onChange }: Omit<HtmlTweakPanelProps, "onRe
   );
 }
 
-function HtmlTweakSidePanel(props: HtmlTweakPanelProps & { readonly disabled: boolean }) {
+function HtmlTweakSidePanel(props: HtmlTweakPanelProps & { readonly side: HtmlTweakSide }) {
+  const { side } = props;
   const gt = useGT();
   return (
     <section
       aria-label={gt`Adjust design`}
-      inert={props.disabled}
-      className="flex max-h-2/5 shrink-0 flex-col border-t border-border/60 inert:opacity-64 @3xl:max-h-none @3xl:w-64 @3xl:border-t-0 @3xl:border-l"
+      className="flex max-h-2/5 shrink-0 flex-col border-t border-border/60 @3xl:max-h-none @3xl:w-64 @3xl:border-t-0 @3xl:border-l"
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-3 text-xs text-muted-foreground">
-        <span className="min-w-0 flex-1">
-          <T>Changes show at once and cost no agent turn</T>
+      <div className="flex h-11 shrink-0 items-center gap-1 pr-2 pl-3 text-xs font-medium">
+        <span className="min-w-0 flex-1 truncate">
+          <T>Adjust design</T>
         </span>
-        <HtmlTweakResetButton onReset={props.onReset} />
+        <HtmlTweakResetButton onReset={side.disabled ? null : props.onReset} />
+        <Button size="icon-xs" variant="ghost-muted" aria-label={gt`Close`} onClick={side.onClose}>
+          <XIcon />
+        </Button>
       </div>
-      <div className="min-h-0 overflow-y-auto">
+      <div inert={side.disabled} className="min-h-0 overflow-y-auto inert:opacity-64">
+        <p className="px-3 pb-2 text-xs text-muted-foreground">
+          <T>Changes show at once and cost no agent turn</T>
+        </p>
         <HtmlTweakControls tweaks={props.tweaks} onChange={props.onChange} />
       </div>
     </section>
