@@ -67,6 +67,8 @@ export function useDesignThread(threadRef: ScopedThreadRef, design: Design) {
   const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn);
   const addDesignStep = useAtomCommand(designEnvironment.addStep, { reportFailure: false });
   const [sending, setSending] = useState(false);
+  /** What the user is writing. Every step shares it, and whatever they ask for next takes it along. */
+  const [words, setWords] = useState("");
   /** The run that was latest at the last send: until another shows up, that send is starting. */
   const [sentAfterRun, setSentAfterRun] = useState<string | null>(null);
   const cwd = shell?.worktreePath ?? project?.workspaceRoot ?? null;
@@ -137,11 +139,15 @@ export function useDesignThread(threadRef: ScopedThreadRef, design: Design) {
     agent,
     canOperate,
     canWrite,
+    words,
+    setWords,
     record,
-    /** Asks for a round or a change. Resolves false when it was not sent. */
-    request: (request: DesignRequest) => {
-      const { message, step } = designRequest(design, request);
-      return sendMessage(message, step);
+    /** Asks for a round or a change, in the user's words if there are any. False when not sent. */
+    request: async (request: DesignRequest) => {
+      const { message, step } = designRequest(design, { ...request, words });
+      const sent = await sendMessage(message, step);
+      if (sent) setWords((current) => (current === words ? "" : current));
+      return sent;
     },
     retry: (paths: ReadonlyArray<string>) => sendMessage(designRetryMessage(paths)),
     stop: () => void interruptTurn({ environmentId, input: { threadId } }),

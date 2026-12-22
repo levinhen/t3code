@@ -21740,10 +21740,10 @@
   "55deb73d09aefc3a": "Warte auf Genehmigung…",
   "54749e4dbf685fcb": "Verbinde neu…",
   "5a269df4ef2ece14": "Anything else it should know",
+  "e87dfa56824a738b": "Show three directions",
   "7b933f302458a981": "Pick what fits. Leave out what you have no opinion on.",
   "d29dd5b18e59088b": "The agent reads your brief and the project first, then asks what would change the design most.",
   "6b354cb3f8b4e7bc": "There are no questions. Add what matters to you, or go straight on.",
-  "9485787e49dc4295": "Show three directions",
   "b8d3eceac2377c06": "Round",
   "c0632754a7f9a225": [
     "Round ",
@@ -22401,7 +22401,23 @@
       "letter"
     ]
   ],
-  "adaeb599990cca06": "Or say it, such as: the colors of B with a smaller title",
+  "4b09a71535c6a8b0": "Say what three new ones should be like, or pick one to change it",
+  "187f171d8ccbe3d9": [
+    "Say what to change in ",
+    [
+      "letter"
+    ]
+  ],
+  "9d44394e410e970d": [
+    "Say how to mix ",
+    [
+      "first"
+    ],
+    " and ",
+    [
+      "second"
+    ]
+  ],
   "3756cfbbf472978e": [
     "Go on with ",
     [
@@ -22419,7 +22435,12 @@
       "second"
     ]
   ],
-  "40bc1643f41b20ab": "Mix two",
+  "071f9a981e538e10": [
+    "Change ",
+    [
+      "letter"
+    ]
+  ],
   "4e12c4e9cbafed0a": [
     "Three more like ",
     [
@@ -23828,8 +23849,11 @@
     ]
   ],
   "37594e7aadec2c39": "Smartphone",
-  "5418dd145fc5fee1": "Or say what to change",
-  "f9225572cf0777d9": "Done, hand it off",
+  "55bbe147d3b08797": "Click the parts you want to change",
+  "a260efa8eec66ee2": "Say what to change in what you selected",
+  "ab71d8a7849d9c4e": "Change what I selected",
+  "3e7786a16516cddb": "Done, hand it off",
+  "74168f716a64b493": "Select on the page",
   "716f7ce37ac9d738": "Add the phone layout",
   "ff0dd2d48231f874": "Bolder",
   "43e28e513bd146c7": "Calmer",
@@ -38750,9 +38774,15 @@
   ],
   "9c015d3d034316cb": "Verwende die Pfeiltasten, um den fokussierten Wert anzupassen. Halte Shift für größere Schritte. Pos1 und Ende setzen Minimum und Maximum. Mit Tab wechselst du zwischen Sättigung und Helligkeit.",
   "d1e37949be64f38d": "Schließen",
-  "66e1641717928f0c": "Pick one to go on, or two to mix.",
+  "42573af5c9dfd4e2": "Pick one to work on, or two to mix.",
   "72bb3f8ca8b349bb": "Not made yet",
   "761671189f7054a3": "Three new ones",
+  "ccd7aee67d1e3de2": [
+    "Deselect ",
+    [
+      "name"
+    ]
+  ],
   "517ee4cc2ba70763": "Open conversation",
   "15b47c05bd90b59a": "Reading the brief and the project",
   "777cdcfac7e326e3": "Making three pages",

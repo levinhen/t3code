@@ -9,6 +9,7 @@ import {
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { type HtmlPick, htmlPickName } from "./htmlPick.ts";
 import { trimMessageText } from "./model.ts";
 
 /** `/design [brief]` as the whole message. */
@@ -120,21 +121,22 @@ export function designProgress(steps: ReadonlyArray<DesignStep>): DesignProgress
   return { stage, reached, rounds, picked, phone };
 }
 
-/** What a button asks for. `words` is the user's own text, empty when they wrote none. */
-export type DesignRequest =
+/** What a button or the user's own words ask for. */
+export type DesignRequest = (
   | {
       readonly type: "round";
       readonly from: "brief" | "fresh" | "near" | "mix" | "page" | "words";
       /** The variants it starts from, of the round on screen. */
       readonly variants?: { readonly round: number; readonly letters: ReadonlyArray<string> };
       readonly answers?: ReadonlyArray<{ readonly question: string; readonly answer: string }>;
-      readonly words?: string;
     }
-  | {
-      readonly type: "edit";
-      readonly change: "phone" | "bolder" | "calmer" | "words";
-      readonly words?: string;
-    };
+  | { readonly type: "edit"; readonly change: "phone" | "bolder" | "calmer" | "words" }
+) & {
+  /** The user's own text, empty when they wrote none. */
+  readonly words?: string;
+  /** What they selected in the page, when it is about that alone. */
+  readonly parts?: ReadonlyArray<HtmlPick>;
+};
 
 const list = (items: ReadonlyArray<string>) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
@@ -190,9 +192,7 @@ function roundTask(
     case "page":
       return `Make three variations of \`${designPagePath(design)}\`: read it first, keep its idea and my values, and change one clear thing in each.`;
     case "words":
-      return sources.length === 0
-        ? "Make three new pages from my words above."
-        : `Make three new pages from my words above, starting from ${list(sources)}.`;
+      return "Make three new pages from my words above.";
   }
 }
 
@@ -204,19 +204,36 @@ const EDITS = {
   words: "do what my words above say",
 } as const;
 
-/** The message a button sends, and the step to record once it is sent. */
+const code = (text: string) => `\`${text.replaceAll("`", "'")}\``;
+
+const partLine = ({ selector, tag, text }: HtmlPick) =>
+  `- ${code(tag)}${text === "" ? "" : ` “${text}”`} at ${code(selector)}`;
+
+/** The message a request sends, and the step to record once it is sent. */
 export function designRequest(
   design: Pick<Design, "folder" | "steps">,
   request: DesignRequest,
 ): { readonly message: string; readonly step: DesignStep } {
   const words = request.words?.trim() ?? "";
+  const parts = request.parts ?? [];
   const said = words === "" ? [] : [words, "---"];
-  const stepWords = cut(words, DESIGN_STEP_WORDS_MAX_CHARS);
+  const selected =
+    parts.length === 0
+      ? []
+      : [
+          `I selected these parts of the page. This is about them, so keep the rest as it is:\n${parts.map(partLine).join("\n")}`,
+        ];
+  const names = parts.map((part) => cut(htmlPickName(part), 24)).join(", ");
+  const stepWords = cut(
+    [names, words].filter((text) => text !== "").join(": "),
+    DESIGN_STEP_WORDS_MAX_CHARS,
+  );
   if (request.type === "edit") {
     const page = designPagePath(design);
     return {
       message: [
         ...said,
+        ...selected,
         `Change \`${page}\`: ${EDITS[request.change]}. I may have set values with my controls, so read the file again first. Keep my values, the tweak comments and all I did not mention. ${DONE}`,
       ].join("\n\n"),
       step: { _tag: "Edit", change: request.change, words: stepWords },
@@ -227,7 +244,9 @@ export function designRequest(
   return {
     message: [
       ...said,
+      ...selected,
       roundTask(design, request),
+      ...(words === "" ? [] : ["What I wrote above holds for all three."]),
       `Write ${list(files)}. Each is one complete, self-contained page with real copy that looks right from 390 px to 1440 px wide. Its \`<title>\` says in 2 to 6 words what sets it apart; I see it as the caption. On the 3 to 6 \`:root\` variables that matter most, add a comment that gives me a control: \`--radius: 12px; /* tweak: Corner radius [0..24] */\`, \`[0.8..1.4 step 0.05]\`, \`[row | column]\`, or no brackets for a hex color. The page's CSS must use each of them, so that moving the control shows. ${LANGUAGE} That includes the names of the controls. ${DONE}`,
     ].join("\n\n"),
     step: {

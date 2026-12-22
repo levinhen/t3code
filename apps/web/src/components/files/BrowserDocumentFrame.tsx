@@ -23,6 +23,7 @@ import {
   readHtmlRenderKeyDown,
   readHtmlRenderLinkRequest,
 } from "@t3tools/shared/htmlRender";
+import { htmlPickMessage, readHtmlPick } from "@t3tools/shared/htmlPick";
 import { htmlTweaksMessage } from "@t3tools/shared/htmlTweaks";
 import {
   isMacPlatform,
@@ -42,6 +43,7 @@ import {
 } from "react";
 import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
+import { HtmlPickContext } from "./htmlPickContext";
 import { HtmlTweakValuesContext } from "./htmlTweakValuesContext";
 import { createPositionMemory, PreviewPositionKey } from "./previewPosition";
 import type { PdfViewState } from "./PdfViewer";
@@ -286,7 +288,12 @@ function FileDocument(props: {
     view.requestAnimationFrame(() =>
       view.requestAnimationFrame(() => setFrames(showRevision(revision))),
     );
+  const picker = useContext(HtmlPickContext);
   const onFrameMessage = useEffectEvent((event: MessageEvent) => {
+    if (picker?.picking && event.source === shownFrame.current?.contentWindow) {
+      const element = readHtmlPick(event.data);
+      if (element !== undefined) return picker.onPick(element);
+    }
     const position = readFilePreviewScroll(event.data);
     if (position !== undefined) {
       if (event.source === shownFrame.current?.contentWindow) {
@@ -325,6 +332,16 @@ function FileDocument(props: {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts the tweak values to the sandboxed page on screen
   useEffect(() => onTweakValues(tweakValues), [tweakValues]);
+  const postPicker = (state: typeof picker, frame: HTMLIFrameElement | null) => {
+    const page = frame?.contentWindow;
+    if (state && page) postMessageFrom(view, page, htmlPickMessage(state));
+  };
+  const onPicker = useEffectEvent((state: typeof picker) => {
+    postPicker(state, shownFrame.current);
+    postPicker(state, nextFrame.current);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts the selection to the sandboxed page on screen
+  useEffect(() => onPicker(picker), [picker]);
   // The shown frame stays last so it paints on top and is never moved, which would reload it.
   return (
     <div className="relative min-h-0 flex-1">
@@ -342,6 +359,7 @@ function FileDocument(props: {
             aria-hidden={revision === next ? true : undefined}
             onLoad={(event) => {
               postTweaks(tweakValues, event.currentTarget);
+              postPicker(picker, event.currentTarget);
               const restore = revision === next ? scroll.current : restoreOnLoad.current;
               restoreOnLoad.current = null;
               if (restore === null) {

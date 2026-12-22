@@ -2,7 +2,6 @@ import { designQuestionsPath, readDesignQuestions } from "@t3tools/shared/design
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
-import { Button } from "../ui/button";
 import { Toggle } from "../ui/toggle";
 import { canAskDesign, DesignFooter } from "./DesignFooter";
 import { useDesignFile, type DesignThread } from "./useDesignThread";
@@ -15,7 +14,6 @@ export function DesignBrief(props: {
   const { thread } = props;
   const gt = useGT();
   const [answers, setAnswers] = useState<Readonly<Record<string, string | undefined>>>({});
-  const [words, setWords] = useState("");
   const path = designQuestionsPath(thread.design);
   const file = useDesignFile(thread, path);
   const questions = file.contents === null ? [] : readDesignQuestions(file.contents);
@@ -28,7 +26,6 @@ export function DesignBrief(props: {
         const answer = answers[question];
         return answer === undefined ? [] : [{ question, answer }];
       }),
-      words,
     });
   return (
     <>
@@ -73,16 +70,10 @@ export function DesignBrief(props: {
       <DesignFooter
         thread={thread}
         onShowConversation={props.onShowConversation}
-        words={words}
-        onWordsChange={setWords}
         placeholder={gt`Anything else it should know`}
-        onSend={start}
+        next={{ label: gt`Show three directions`, disabled: !canAsk, onClick: start }}
         column
-      >
-        <Button disabled={!canAsk} onClick={start}>
-          <T>Show three directions</T>
-        </Button>
-      </DesignFooter>
+      />
     </>
   );
 }
