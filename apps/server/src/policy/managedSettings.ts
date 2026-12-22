@@ -29,6 +29,7 @@ const UNMANAGEABLE_KEYS: ReadonlySet<string> = new Set([
   "projectScriptOverrides",
   "taskGroupDefaultModels",
   "modelDefaultOptions",
+  "modelEffortDefaults",
 ]);
 
 /**
@@ -470,8 +471,14 @@ export function makeManagedSettings(
     const withTaskGroupLock =
       defaultModelSelectionLock !== undefined &&
       (Object.keys(locked.taskGroupDefaultModels).length > 0 ||
-        Object.keys(locked.modelDefaultOptions).length > 0)
-        ? { ...locked, taskGroupDefaultModels: {}, modelDefaultOptions: {} }
+        Object.keys(locked.modelDefaultOptions).length > 0 ||
+        Object.keys(locked.modelEffortDefaults).length > 0)
+        ? {
+            ...locked,
+            taskGroupDefaultModels: {},
+            modelDefaultOptions: {},
+            modelEffortDefaults: {},
+          }
         : locked;
     const derived = idleCompactionLocked
       ? syncIdleCompaction(withTaskGroupLock)
@@ -494,13 +501,16 @@ export function makeManagedSettings(
       ) {
         return { _tag: "Locked", path: defaultModelSelectionLock.path };
       }
-      const modelOptionsPatch = getPath(patch, ["modelDefaultOptions"]);
-      if (
-        isRecord(modelOptionsPatch) &&
-        Object.values(modelOptionsPatch).some(
-          (models) => isRecord(models) && Object.values(models).some((value) => value !== null),
-        )
-      ) {
+      const setsModelOptions = (key: "modelDefaultOptions" | "modelEffortDefaults") => {
+        const modelOptionsPatch = getPath(patch, [key]);
+        return (
+          isRecord(modelOptionsPatch) &&
+          Object.values(modelOptionsPatch).some(
+            (models) => isRecord(models) && Object.values(models).some((value) => value !== null),
+          )
+        );
+      };
+      if (setsModelOptions("modelDefaultOptions") || setsModelOptions("modelEffortDefaults")) {
         return { _tag: "Locked", path: defaultModelSelectionLock.path };
       }
     }

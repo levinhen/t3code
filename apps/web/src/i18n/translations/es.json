@@ -31395,6 +31395,7 @@
     ],
     " no está disponible."
   ],
+  "dfb61361aa5e7432": "This model's effort is set for all projects under Default effort.",
   "97c143e17621f8a1": "No se guardó el modelo predeterminado",
   "c64ab020a8d1c210": "Modelo",
   "3ff3dc70aa94787d": "Modelo para los nuevos hilos de este proyecto.",
@@ -31887,6 +31888,7 @@
   ],
   "90c8a3431ca24c6e": "Ese modelo personalizado ya está guardado.",
   "c7e606cf784c839f": "Filtrar modelos",
+  "e08e250044206df9": "No model here has an effort to set.",
   "9a2449c6baaee57c": "Activar todos",
   "6b1b2a61ea19e415": "Desactivar todos",
   "d418eea30fe3a72c": [
@@ -31930,6 +31932,15 @@
     ]
   ],
   "984d1a8ef47aef2a": "Ningún modelo coincide.",
+  "79a660bcd15d68d7": [
+    "Default effort for ",
+    [
+      "model"
+    ]
+  ],
+  "3615dcb11a6f2aa9": "Default effort",
+  "51fa9df0410b6c94": "New threads start at the effort you set here, in every project. Models on Last used start at the effort you picked most recently.",
+  "308ea52156ddce1a": "Last used",
   "a75d7b59cdac8aa8": "Este proveedor aún no ha informado de ningún modelo.",
   "3771eea5f0948aef": "Todos",
   "b6fe0eff47b6e3ff": "Oculto en el selector",
@@ -36114,6 +36125,30 @@
   "111dbc8f88feacff": "Ningún idioma coincide.",
   "003aa9115365f752": "Ordenar por",
   "736406a96ddadcd8": "Solo descargados",
+  "61d1c521fd804543": "The effort each model starts new threads at. Changing effort in a thread leaves it alone.",
+  "49d72a5eca22ec17": "Reset default effort for every model",
+  "8bb069859bcd016e": "Go back to the last effort used",
+  "c0cded376dce7b05": "Set by model",
+  "e54c37a1a13ab8f5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " model set"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " models set"
+        ]
+      }
+    ]
+  ],
   "0b5ab0399461fdbd": "Usar existente",
   "790951b4fc82052f": "Probar modelo",
   "a3eda37e8d337ebb": "Di una frase. Se omite la limpieza, así que ves exactamente lo que oyó el modelo.",
@@ -36502,6 +36537,8 @@
   "cb8537abe04821da": "nombre icono emoji imagen checkout quitar eliminar",
   "6a8eb002d70c2a5f": "Modelo predeterminado",
   "467875da50db85b7": "hilo nuevo proyecto proveedor esfuerzo de razonamiento",
+  "ebe3256c0f89f1a3": "Default effort",
+  "dc32760ce1755226": "default thinking reasoning effort level per model new threads",
   "7faaa0f1c83fec5b": "alternativo agente proveedor sin uso hilos nuevos",
   "6d8e3d01a4c7a48f": "hilo nuevo modo de ejecución predeterminado supervisado aprobaciones aceptar ediciones automáticamente acceso total",
   "07b88f0e514ec75b": "Esquema de colores",

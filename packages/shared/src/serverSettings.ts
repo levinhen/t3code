@@ -256,10 +256,10 @@ function mergeSettingsEntries<Value>(
   return Object.fromEntries(next);
 }
 
-function mergeModelDefaultOptions(
-  current: ServerSettings["modelDefaultOptions"],
-  patch: NonNullable<ServerSettingsPatch["modelDefaultOptions"]>,
-): ServerSettings["modelDefaultOptions"] {
+function mergePerModelEntries<Value>(
+  current: Readonly<Record<string, Readonly<Record<string, Value>>>>,
+  patch: Readonly<Record<string, Readonly<Record<string, Value | null>>>>,
+): Record<string, Readonly<Record<string, Value>>> {
   const next = new Map(Object.entries(current));
   for (const [instanceId, modelsPatch] of Object.entries(patch)) {
     const mergedModels = mergeSettingsEntries(next.get(instanceId) ?? {}, modelsPatch);
@@ -460,6 +460,7 @@ export function applyServerSettingsPatch(
     projectSettingsOverrides: projectSettingsOverridesPatch,
     taskGroupDefaultModels: taskGroupDefaultModelsPatch,
     modelDefaultOptions: modelDefaultOptionsPatch,
+    modelEffortDefaults: modelEffortDefaultsPatch,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
@@ -686,9 +687,17 @@ export function applyServerSettingsPatch(
       : {}),
     ...(modelDefaultOptionsPatch !== undefined
       ? {
-          modelDefaultOptions: mergeModelDefaultOptions(
+          modelDefaultOptions: mergePerModelEntries(
             current.modelDefaultOptions,
             modelDefaultOptionsPatch,
+          ),
+        }
+      : {}),
+    ...(modelEffortDefaultsPatch !== undefined
+      ? {
+          modelEffortDefaults: mergePerModelEntries(
+            current.modelEffortDefaults,
+            modelEffortDefaultsPatch,
           ),
         }
       : {}),

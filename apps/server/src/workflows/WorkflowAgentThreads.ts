@@ -12,6 +12,7 @@ import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
+import { withMissingModelEffort } from "@t3tools/shared/modelEffortDefaults";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { scopeIsForProject, workflowScopeOf } from "@t3tools/shared/workflowScope";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -254,11 +255,11 @@ const make = Effect.gen(function* () {
               projectId,
               now: DateTime.toEpochMillis(yield* DateTime.now),
             }).selection ?? undefined)
-          : {
+          : withMissingModelEffort(defaults, {
               instanceId: ProviderInstanceId.make(input.model.instanceId),
               model: input.model.model,
               ...(input.model.options === undefined ? {} : { options: input.model.options }),
-            };
+            });
       if (modelSelection === undefined) {
         return yield* new WorkflowAgentError({
           reason: `Project ${input.project ?? projectId} has no default model. Give the agent step a \`model\`.`,

@@ -19,12 +19,14 @@ const testState = vi.hoisted(() => {
     newWorktreesStartFromOrigin: boolean;
     defaultModelSelection: { instanceId: string; model: string } | null;
     taskGroupDefaultModels: Record<string, { instanceId: string; model: string }>;
+    modelEffortDefaults: Record<string, never>;
     defaultRuntimeMode: RuntimeMode;
   } = {
     defaultThreadEnvMode: "local",
     newWorktreesStartFromOrigin: false,
     defaultModelSelection: null,
     taskGroupDefaultModels: {},
+    modelEffortDefaults: {},
     defaultRuntimeMode: "full-access",
   };
   let storedDraft: {
@@ -174,6 +176,7 @@ const testState = vi.hoisted(() => {
         newWorktreesStartFromOrigin: workspaceDefaults.startFromOrigin,
         defaultModelSelection: null,
         taskGroupDefaultModels: {},
+        modelEffortDefaults: {},
         defaultRuntimeMode: "full-access",
       };
       router.state.location.href = "/";

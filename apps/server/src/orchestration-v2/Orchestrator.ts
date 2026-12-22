@@ -107,6 +107,7 @@ import {
   dispatchUserDirectedSubthreads,
   pendingMessageRun,
   resolveUserDirectedSubthreads,
+  withChipEfforts,
 } from "./UserDirectedSubthreads.ts";
 import {
   contextBoundaryOrdinal,
@@ -18756,7 +18757,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               };
         const direct = yield* resolveUserDirectedSubthreads(dispatched, thread, (threadId) =>
           projectionStore.getThreadShell(threadId).pipe(mapDispatchError(command)),
-        );
+        ).pipe(withChipEfforts(serverSettings.getSettings.pipe(Effect.orDie)));
         if (direct !== null) {
           yield* dispatchUserDirectedSubthreads(dispatched, thread, direct, {
             ensureWithinTurnInputLimit,

@@ -59,6 +59,7 @@ type ComposerTraitsTarget = {
   modelOptions: ReadonlyArray<ProviderOptionSelection> | undefined;
   reportedModelSelection?: ModelSelection | null | undefined;
   promptUltrathink: PromptUltrathink;
+  effortDefault?: ProviderOptionSelection | undefined;
   onPromptEdit: (edit: (prompt: string) => string) => void;
   includePlanAgent?: boolean | undefined;
 };

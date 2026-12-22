@@ -28191,6 +28191,7 @@
     ],
     "을(를) 사용할 수 없습니다."
   ],
+  "dfb61361aa5e7432": "This model's effort is set for all projects under Default effort.",
   "97c143e17621f8a1": "기본 모델이 저장되지 않았습니다",
   "c64ab020a8d1c210": "모델",
   "3ff3dc70aa94787d": "이 프로젝트의 새 스레드에 사용할 모델입니다.",
@@ -28680,6 +28681,7 @@
   ],
   "90c8a3431ca24c6e": "이미 저장된 사용자 지정 모델입니다.",
   "c7e606cf784c839f": "모델 필터",
+  "e08e250044206df9": "No model here has an effort to set.",
   "9a2449c6baaee57c": "모두 사용",
   "6b1b2a61ea19e415": "모두 사용 안 함",
   "d418eea30fe3a72c": [
@@ -28712,6 +28714,15 @@
     ]
   ],
   "984d1a8ef47aef2a": "일치하는 모델이 없습니다.",
+  "79a660bcd15d68d7": [
+    "Default effort for ",
+    [
+      "model"
+    ]
+  ],
+  "3615dcb11a6f2aa9": "Default effort",
+  "51fa9df0410b6c94": "New threads start at the effort you set here, in every project. Models on Last used start at the effort you picked most recently.",
+  "308ea52156ddce1a": "Last used",
   "a75d7b59cdac8aa8": "이 제공자가 보고한 모델이 아직 없습니다.",
   "3771eea5f0948aef": "전체",
   "b6fe0eff47b6e3ff": "선택기에서 숨김",
@@ -32730,6 +32741,30 @@
   "111dbc8f88feacff": "일치하는 언어가 없습니다.",
   "003aa9115365f752": "정렬 기준",
   "736406a96ddadcd8": "다운로드한 항목만",
+  "61d1c521fd804543": "The effort each model starts new threads at. Changing effort in a thread leaves it alone.",
+  "49d72a5eca22ec17": "Reset default effort for every model",
+  "8bb069859bcd016e": "Go back to the last effort used",
+  "c0cded376dce7b05": "Set by model",
+  "e54c37a1a13ab8f5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " model set"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " models set"
+        ]
+      }
+    ]
+  ],
   "0b5ab0399461fdbd": "기존 항목 사용",
   "790951b4fc82052f": "모델 테스트",
   "a3eda37e8d337ebb": "한 문장을 말해 보세요. 정리를 건너뛰므로 모델이 들은 그대로 확인할 수 있습니다.",
@@ -33100,6 +33135,8 @@
   "cb8537abe04821da": "이름 아이콘 이모지 이미지 체크아웃 제거 삭제",
   "6a8eb002d70c2a5f": "기본 모델",
   "467875da50db85b7": "새 스레드 프로젝트 제공자 추론 수준",
+  "ebe3256c0f89f1a3": "Default effort",
+  "dc32760ce1755226": "default thinking reasoning effort level per model new threads",
   "7faaa0f1c83fec5b": "대체 에이전트 제공자 사용량 소진 새 스레드",
   "6d8e3d01a4c7a48f": "새 스레드 기본 런타임 모드 감독 승인 편집 자동 수락 전체 액세스",
   "07b88f0e514ec75b": "색 구성표",

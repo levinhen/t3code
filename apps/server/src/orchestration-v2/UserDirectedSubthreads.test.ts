@@ -39,16 +39,22 @@ const adapter = {
   openSession: () => Effect.die("No provider process needed"),
 } as ProviderAdapter.ProviderAdapter["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
-const layerTest = Layer.mergeAll(
-  layerDatabase,
-  ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
-  EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
-  ProviderReplayHarness.layerWithRegistry(
-    { name: "user-directed-subthreads" },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
-    { databaseLayer: layerDatabase, runEffectWorker: false },
-  ),
-);
+const layerWith = (
+  settings: NonNullable<
+    Parameters<typeof ProviderReplayHarness.layerWithRegistry>[2]
+  >["settings"] = {},
+) =>
+  Layer.mergeAll(
+    layerDatabase,
+    ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
+    EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
+    ProviderReplayHarness.layerWithRegistry(
+      { name: "user-directed-subthreads" },
+      ProviderAdapterRegistry.layerFromAdapters([adapter]),
+      { databaseLayer: layerDatabase, runEffectWorker: false, settings },
+    ),
+  );
+const layerTest = layerWith();
 
 const answer = Effect.fn("answer")(function* (run: OrchestrationV2Run, text: string) {
   const eventSink = yield* EventSink.EventSinkV2;
@@ -180,6 +186,53 @@ it.effect("a leading chip naming a member continues its conversation under a new
     assert.equal(parent.subagents.find((task) => task.id === second.id)?.result, "Second");
     assert.lengthOf(parent.runs, 0);
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("a model chip starts its child at the effort the user fixed for that model", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const parentThreadId = ThreadId.make("thread:channel-effort");
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-channel-effort"),
+      threadId: parentThreadId,
+      projectId: ProjectId.make("project:channel"),
+      title: "Parent",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("effort-ask"),
+      threadId: parentThreadId,
+      messageId: MessageId.make("effort-ask-message"),
+      text: "model:codex/gpt-5.1-codex Review this",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const parent = yield* orchestrator.getThreadProjection(parentThreadId);
+    const child = yield* orchestrator.getThreadProjection(parent.subagents[0]!.childThreadId!);
+    assert.deepEqual(child.thread.modelSelection, {
+      ...modelSelection,
+      options: [{ id: "reasoningEffort", value: "xhigh" }],
+    });
+    assert.deepEqual(parent.thread.modelSelection, modelSelection);
+  }).pipe(
+    Effect.provide(
+      layerWith({
+        modelEffortDefaults: {
+          [instanceId]: { "gpt-5.1-codex": { id: "reasoningEffort", value: "xhigh" } },
+        },
+      }),
+    ),
+  ),
 );
 
 it.effect("a leading chip naming a thread that is not a member stays a reference", () =>

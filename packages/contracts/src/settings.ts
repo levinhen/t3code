@@ -44,6 +44,7 @@ import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
+  ProviderOptionSelection,
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
@@ -1619,6 +1620,11 @@ export const ServerSettings = Schema.Struct({
     ProviderInstanceId,
     Schema.Record(TrimmedNonEmptyString, ProviderOptionSelections),
   ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  /** Efforts the user fixed per model. New threads start at them whatever options a scope remembers. */
+  modelEffortDefaults: Schema.Record(
+    ProviderInstanceId,
+    Schema.Record(TrimmedNonEmptyString, ProviderOptionSelection),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Fold once so restarts cannot undo later UI resets. */
   projectSettingsFolded: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Rename old default provider names once so users can choose them again. */
@@ -2460,6 +2466,12 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Record(
       ProviderInstanceId,
       Schema.Record(TrimmedNonEmptyString, Schema.NullOr(ProviderOptionSelections)),
+    ),
+  ),
+  modelEffortDefaults: Schema.optionalKey(
+    Schema.Record(
+      ProviderInstanceId,
+      Schema.Record(TrimmedNonEmptyString, Schema.NullOr(ProviderOptionSelection)),
     ),
   ),
   enableAgentDeviceAccess: Schema.optionalKey(Schema.Boolean),

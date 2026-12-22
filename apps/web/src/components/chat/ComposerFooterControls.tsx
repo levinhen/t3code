@@ -1,5 +1,11 @@
-import type { ModelSelection, ProviderInstanceId, RuntimeMode } from "@t3tools/contracts";
+import type {
+  ModelSelection,
+  ProviderInstanceId,
+  RuntimeMode,
+  ServerSettings,
+} from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
+import { withModelEffortDefault } from "@t3tools/shared/modelEffortDefaults";
 import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
 
@@ -283,6 +289,7 @@ export function ComposerModelPicker({
   multipleModelsEnabled,
   multipleModelSelections,
   onMultipleModelSelectionsChange,
+  modelEffortDefaults,
   selectedModelSelection,
   onProviderModelSelect,
   ...pickerProps
@@ -295,6 +302,7 @@ export function ComposerModelPicker({
   readonly onMultipleModelSelectionsChange: (
     selections: ReadonlyArray<ModelSelection> | null,
   ) => void;
+  readonly modelEffortDefaults: ServerSettings["modelEffortDefaults"];
   readonly selectedModelSelection: ModelSelection;
   readonly onProviderModelSelect: (
     instanceId: ProviderInstanceId,
@@ -318,7 +326,10 @@ export function ComposerModelPicker({
     const exists = current.some(matchesModel);
     const next = exists
       ? current.filter((selection) => !matchesModel(selection))
-      : [...current, createModelSelection(instanceId, model)];
+      : [
+          ...current,
+          withModelEffortDefault({ modelEffortDefaults }, createModelSelection(instanceId, model)),
+        ];
     if (next.length > 1) {
       onMultipleModelSelectionsChange(next);
     } else {

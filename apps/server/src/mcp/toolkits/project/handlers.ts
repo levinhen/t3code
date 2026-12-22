@@ -41,6 +41,7 @@ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
+import { withMissingModelEffort } from "@t3tools/shared/modelEffortDefaults";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import {
   resolveProjectFileBackedSetting,
@@ -590,7 +591,9 @@ const launchesThread = McpToolAccess.startsThreads(
       const projectDefaults = caller === undefined ? projectSettings : undefined;
       const modelSelection =
         launchedModel ??
-        validatedModelSelection ??
+        (validatedModelSelection && projectSettings && validatedModelSelection.options?.length !== 0
+          ? withMissingModelEffort(projectSettings, validatedModelSelection)
+          : validatedModelSelection) ??
         caller?.modelSelection ??
         (projectDefaults
           ? resolveNewThreadModelSelection({

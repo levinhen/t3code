@@ -31338,6 +31338,7 @@
     ],
     " är inte tillgänglig."
   ],
+  "dfb61361aa5e7432": "This model's effort is set for all projects under Default effort.",
   "97c143e17621f8a1": "Standardmodellen sparades inte",
   "c64ab020a8d1c210": "Modell",
   "3ff3dc70aa94787d": "Modell för nya trådar i det här projektet.",
@@ -31836,6 +31837,7 @@
   ],
   "90c8a3431ca24c6e": "Den anpassade modellen är redan sparad.",
   "c7e606cf784c839f": "Filtrera modeller",
+  "e08e250044206df9": "No model here has an effort to set.",
   "9a2449c6baaee57c": "Aktivera alla",
   "6b1b2a61ea19e415": "Inaktivera alla",
   "d418eea30fe3a72c": [
@@ -31879,6 +31881,15 @@
     ]
   ],
   "984d1a8ef47aef2a": "Inga modeller matchar.",
+  "79a660bcd15d68d7": [
+    "Default effort for ",
+    [
+      "model"
+    ]
+  ],
+  "3615dcb11a6f2aa9": "Default effort",
+  "51fa9df0410b6c94": "New threads start at the effort you set here, in every project. Models on Last used start at the effort you picked most recently.",
+  "308ea52156ddce1a": "Last used",
   "a75d7b59cdac8aa8": "Inga modeller har rapporterats för den här leverantören än.",
   "3771eea5f0948aef": "Alla",
   "b6fe0eff47b6e3ff": "Dold i väljaren",
@@ -36057,6 +36068,30 @@
   "111dbc8f88feacff": "Inga språk matchar.",
   "003aa9115365f752": "Sortera efter",
   "736406a96ddadcd8": "Endast nedladdade",
+  "61d1c521fd804543": "The effort each model starts new threads at. Changing effort in a thread leaves it alone.",
+  "49d72a5eca22ec17": "Reset default effort for every model",
+  "8bb069859bcd016e": "Go back to the last effort used",
+  "c0cded376dce7b05": "Set by model",
+  "e54c37a1a13ab8f5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " model set"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " models set"
+        ]
+      }
+    ]
+  ],
   "0b5ab0399461fdbd": "Använd befintlig",
   "790951b4fc82052f": "Testa modell",
   "a3eda37e8d337ebb": "Säg en mening. Rensningen hoppas över, så du ser exakt vad modellen hörde.",
@@ -36445,6 +36480,8 @@
   "cb8537abe04821da": "namn ikon emoji bild utcheckning ta bort radera",
   "6a8eb002d70c2a5f": "Standardmodell",
   "467875da50db85b7": "ny tråd projekt leverantör resonemang ansträngning reasoning effort",
+  "ebe3256c0f89f1a3": "Default effort",
+  "dc32760ce1755226": "default thinking reasoning effort level per model new threads",
   "7faaa0f1c83fec5b": "reserv agent leverantör slut på användning nya trådar fallback",
   "6d8e3d01a4c7a48f": "ny tråd standard körläge övervakad godkännanden godkänn ändringar automatiskt full åtkomst",
   "07b88f0e514ec75b": "Färgschema",

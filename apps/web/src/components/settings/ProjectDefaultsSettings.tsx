@@ -6,6 +6,11 @@ import {
 } from "@t3tools/contracts";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import {
+  modelEffortDefault,
+  withMissingModelEffort,
+  withModelEffortDefault,
+} from "@t3tools/shared/modelEffortDefaults";
+import {
   resolveProjectSettings,
   resolveSavedDefaultModelOptions,
 } from "@t3tools/shared/projectSettings";
@@ -31,6 +36,7 @@ import { usePersistModelDefaultOptions } from "../chat/usePersistDraftDefaultMod
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { toastManager } from "../ui/toast";
 import { Switch } from "../ui/switch";
+import { ModelEffortDefaultsRow } from "./ModelEffortDefaults";
 import { resolveDefaultModelSettingsPresentation } from "./ProjectDefaultsSettings.logic";
 import type { ProjectSettingsCategory } from "./ProjectSettingsPanel";
 import { useSearchableSetting } from "./settingsSearch";
@@ -82,7 +88,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     },
     m,
   );
-  const selection = presentation.selection;
+  const selection =
+    presentation.selection && withModelEffortDefault(settings, presentation.selection);
   const modelOptions = getCustomModelOptionsByInstance(
     settings,
     providers,
@@ -102,7 +109,9 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     targets.length > 0 &&
     targets.every((candidate) => candidate.settings.defaultModelSelection === null);
   const mixedFallback = useScopedSettingsMixed(["fallbackModelSelection"]);
-  const fallbackSelection = settings.fallbackModelSelection ?? selection;
+  const fallbackSelection = settings.fallbackModelSelection
+    ? withMissingModelEffort(settings, settings.fallbackModelSelection)
+    : selection;
   const fallbackEntry = entries.find((entry) => entry.instanceId === fallbackSelection?.instanceId);
   const fallbackModelOptions = getCustomModelOptionsByInstance(
     settings,
@@ -125,7 +134,10 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
 
   const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
   const effortDisabledReason = selection
-    ? modelDisabledReason(selection.instanceId, selection.model)
+    ? (modelDisabledReason(selection.instanceId, selection.model) ??
+      (isProjectScope && modelEffortDefault(settings, selection)
+        ? gt`This model's effort is set for all projects under Default effort.`
+        : null))
     : null;
 
   const persistModelDefaultOptions = usePersistModelDefaultOptions();
@@ -143,7 +155,12 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       return;
     }
     if (value !== null && options?.rememberModelOptions && !isProjectScope) {
+      const fixedEffort = modelEffortDefault(settings, value);
+      const effort = value.options?.find((option) => option.id === fixedEffort?.id);
       updateSettings({
+        ...(effort
+          ? { modelEffortDefaults: { [value.instanceId]: { [value.model]: effort } } }
+          : {}),
         defaultModelSelection: value,
         modelDefaultOptions: {
           [value.instanceId]: {
@@ -313,6 +330,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     />
   );
 
+  const effortRow = isProjectScope ? null : <ModelEffortDefaultsRow entries={entries} />;
+
   const fallbackRow = !isProjectScope ? (
     <SettingsRow
       serverScoped
@@ -402,12 +421,14 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       {category === "project" ? (
         <>
           {modelRow}
+          {effortRow}
           {fallbackRow}
           {workspaceRow}
         </>
       ) : category === "general" ? (
         <>
           {modelRow}
+          {effortRow}
           {fallbackRow}
           <SettingsRow
             serverScoped

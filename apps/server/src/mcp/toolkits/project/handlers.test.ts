@@ -16,6 +16,7 @@ import {
   type OrchestrationV2ThreadShell,
   type RuntimeMode,
   type ServerProvider,
+  type ServerSettings,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -53,6 +54,7 @@ const clientLaunchHarness = (input: {
   readonly providers?: readonly ServerProvider[];
   /** Where Settings saves a project's model; the legacy project field stays null. */
   readonly overrideModel?: ModelSelection;
+  readonly modelEffortDefaults?: ServerSettings["modelEffortDefaults"];
   readonly defaultAutoPull?: boolean;
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
@@ -88,6 +90,7 @@ const clientLaunchHarness = (input: {
     },
     settings: {
       fallbackModelSelection: input.fallbackModel ?? null,
+      modelEffortDefaults: input.modelEffortDefaults ?? {},
       ...(input.defaultAutoPull === undefined ? {} : { defaultAutoPull: input.defaultAutoPull }),
       ...(input.defaultRuntimeMode === undefined
         ? {}
@@ -633,6 +636,35 @@ it.effect("a launch with a model its provider does not advertise creates no thre
         modelSelection: { instanceId: "codex", model: "folder-local" },
       });
       expect(launched).toHaveLength(2);
+    }),
+  ),
+);
+
+it.effect("a launch that names no effort starts at the one the user fixed for the model", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const { projectId, modelSelection, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "auto",
+        launched,
+        modelEffortDefaults: {
+          [ProviderInstanceId.make("claudeAgent")]: {
+            "claude-opus": { id: "effort", value: "max" },
+          },
+        },
+      });
+      for (const options of [undefined, [{ id: "effort", value: "low" }], []]) {
+        yield* call("t3_thread_launch", {
+          title: "Fix",
+          projectId,
+          modelSelection: { ...modelSelection, ...(options === undefined ? {} : { options }) },
+        });
+      }
+      expect(launched.map((launch) => launch.modelSelection.options)).toEqual([
+        [{ id: "effort", value: "max" }],
+        [{ id: "effort", value: "low" }],
+        [],
+      ]);
     }),
   ),
 );

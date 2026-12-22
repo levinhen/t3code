@@ -521,6 +521,25 @@ describe("serverSettings helpers", () => {
     });
   });
 
+  it("upserts, removes, and prunes modelEffortDefaults per provider and model", () => {
+    const codex = ProviderInstanceId.make("codex");
+    const claude = ProviderInstanceId.make("claudeAgent");
+    const both = [
+      { [codex]: { "gpt-5.4": { id: "reasoningEffort", value: "high" } } },
+      { [claude]: { "claude-opus-5-6": { id: "effort", value: "max" } } },
+    ].reduce(
+      (settings, modelEffortDefaults) =>
+        applyServerSettingsPatch(settings, { modelEffortDefaults }),
+      DEFAULT_SERVER_SETTINGS,
+    );
+    const cleared = applyServerSettingsPatch(both, {
+      modelEffortDefaults: { [codex]: { "gpt-5.4": null } },
+    });
+    expect(cleared.modelEffortDefaults).toEqual({
+      [claude]: { "claude-opus-5-6": { id: "effort", value: "max" } },
+    });
+  });
+
   it("upserts and removes secretProviders per entry so concurrent edits cannot clobber", () => {
     const personal = SecretProviderId.make("personal");
     const work = SecretProviderId.make("work");

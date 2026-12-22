@@ -14,6 +14,7 @@ import {
   ProviderInstanceId,
   ThreadId,
   type TurnItemId,
+  type ServerSettings,
   isListedThreadLineage,
 } from "@t3tools/contracts";
 import {
@@ -21,6 +22,7 @@ import {
   replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
 import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
+import { withModelEffortDefault } from "@t3tools/shared/modelEffortDefaults";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import {
   makeSubagentChildThread,
@@ -86,6 +88,26 @@ export const resolveUserDirectedSubthreads = Effect.fn("UserDirectedSubthreads.r
   }
   return directTargets(command, members);
 });
+
+/** A model chip names no effort, so its child starts at the one the user fixed for that model. */
+export const withChipEfforts = (
+  readSettings: Effect.Effect<Pick<ServerSettings, "modelEffortDefaults">>,
+) =>
+  Effect.flatMap((direct: ReturnType<typeof directTargets>) =>
+    direct === null
+      ? Effect.succeed(null)
+      : Effect.map(readSettings, (settings) => ({
+          ...direct,
+          targets: direct.targets.map((target) =>
+            target.member === null
+              ? {
+                  ...target,
+                  modelSelection: withModelEffortDefault(settings, target.modelSelection),
+                }
+              : target,
+          ),
+        })),
+  );
 
 function mayDirectSubthreads(command: MessageCommand, thread: OrchestrationV2AppThread) {
   return !(

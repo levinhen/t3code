@@ -31,6 +31,7 @@ import {
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
 } from "@t3tools/shared/model";
+import { withModelEffortDefault } from "@t3tools/shared/modelEffortDefaults";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { type NativeStackNavigationProp } from "@react-navigation/native-stack";
 import * as Haptics from "expo-haptics";
@@ -1342,7 +1343,10 @@ export function ExistingThreadSettingsRouteScreen({
         rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
         updateModelSelection(selection);
       }}
-      restoreSelection={withRememberedModelOptions}
+      restoreSelection={(selection) => {
+        const restored = withRememberedModelOptions(selection);
+        return serverConfig ? withModelEffortDefault(serverConfig.settings, restored) : restored;
+      }}
       onUpdateOptionSelections={(options) => {
         rememberModelOptions(modelSelection.instanceId, modelSelection.model, options ?? []);
         updateModelSelection({ ...modelSelection, options });

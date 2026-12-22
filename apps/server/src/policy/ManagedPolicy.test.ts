@@ -112,6 +112,42 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
     }),
   );
 
+  it.effect("a locked default model also locks the efforts set per model", () =>
+    Effect.gen(function* () {
+      const codex = ProviderInstanceId.make("codex");
+      const policy = yield* loadFrom(
+        JSON.stringify({
+          schemaVersion: 1,
+          organization: "Example Corp",
+          settings: {
+            defaultModelSelection: {
+              value: { instanceId: "codex", model: "gpt-5.4" },
+              locked: true,
+            },
+          },
+        }),
+      );
+      const fixed = { [codex]: { "gpt-5.4": { id: "reasoningEffort", value: "xhigh" } } };
+      const saved = { ...DEFAULT_SERVER_SETTINGS, modelEffortDefaults: fixed };
+      const effective = policy.settings.applyLocks(saved);
+      assert.deepEqual(effective.modelEffortDefaults, {});
+      assert.deepEqual(policy.settings.vetWrite(effective, saved, { modelEffortDefaults: fixed }), {
+        _tag: "Locked",
+        path: "defaultModelSelection",
+      });
+      assert.equal(
+        policy.settings.vetWrite(
+          saved,
+          { ...saved, modelEffortDefaults: {} },
+          {
+            modelEffortDefaults: { [codex]: { "gpt-5.4": null } },
+          },
+        )._tag,
+        "Allowed",
+      );
+    }),
+  );
+
   it.effect("tells clients which capabilities the policy switches off", () =>
     Effect.gen(function* () {
       const policy = yield* loadFrom(

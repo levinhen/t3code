@@ -78,6 +78,7 @@ import {
   secretVaultKeyFromTags,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
+import { modelEffortDefault } from "@t3tools/shared/modelEffortDefaults";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -453,9 +454,25 @@ function advertisedModelsHint(models: ReadonlyArray<ServerProviderModel>, reques
   }.`;
 }
 
+function offersOption(
+  descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined,
+  option: ProviderOptionSelection,
+): boolean {
+  const descriptor = descriptors?.find((candidate) => candidate.id === option.id);
+  return descriptor?.type === "select"
+    ? descriptor.options.some((choice) => choice.id === option.value)
+    : descriptor !== undefined && typeof option.value === "boolean";
+}
+
 /** Option ids and allowed values are all a delegating agent needs; labels are UI copy. */
-function capabilityModelOption(descriptor: ProviderOptionDescriptor): OrchestratorMcpModelOption {
-  const defaultValue = getProviderOptionCurrentValue(descriptor);
+function capabilityModelOption(
+  descriptor: ProviderOptionDescriptor,
+  effort: ProviderOptionSelection | undefined,
+): OrchestratorMcpModelOption {
+  const defaultValue =
+    effort !== undefined && offersOption([descriptor], effort)
+      ? effort.value
+      : getProviderOptionCurrentValue(descriptor);
   return {
     id: descriptor.id,
     values:
@@ -1938,6 +1955,10 @@ const make = Effect.gen(function* () {
     );
   };
 
+  const readSettings = serverSettings.getSettings.pipe(
+    Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+  );
+
   /**
    * The user's top starred model on this instance, else their top visible model. With every model
    * hidden it falls back to the provider's first model, as before, rather than refusing the call.
@@ -1945,9 +1966,7 @@ const make = Effect.gen(function* () {
   const instanceDefaultModel = Effect.fn("OrchestratorMcpService.instanceDefaultModel")(function* (
     provider: ServerProvider,
   ) {
-    const settings = yield* serverSettings.getSettings.pipe(
-      Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
-    );
+    const settings = yield* readSettings;
     const starred = new Set(
       (settings.favorites ?? [])
         .filter((favorite) => favorite.provider === provider.instanceId)
@@ -2123,6 +2142,24 @@ const make = Effect.gen(function* () {
         selections.set(selection.id, selection);
       }
       options = [...selections.values()];
+    }
+    // `options: []` asks for the provider's own defaults, and a retry replays its accepted command.
+    if (
+      !inheritsOptions &&
+      requestedOptions?.length !== 0 &&
+      input.skipProjectEnablementFilter !== true
+    ) {
+      const effort = modelEffortDefault(yield* readSettings, {
+        instanceId,
+        model: advertised?.slug ?? model,
+      });
+      if (
+        effort !== undefined &&
+        offersOption(descriptors, effort) &&
+        !options?.some((option) => option.id === effort.id)
+      ) {
+        options = [...(options ?? []), effort];
+      }
     }
     return {
       modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
@@ -3379,12 +3416,18 @@ const make = Effect.gen(function* () {
             displayName: provider.displayName ?? null,
             models: listed.map((model) => {
               const options = model.capabilities?.optionDescriptors ?? [];
+              const effort = modelEffortDefault(settings, {
+                instanceId: provider.instanceId,
+                model: model.slug,
+              });
               return {
                 id: model.slug,
                 ...(model.name.toLowerCase() === model.slug.toLowerCase()
                   ? {}
                   : { label: model.name }),
-                ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
+                ...(options.length === 0
+                  ? {}
+                  : { options: options.map((option) => capabilityModelOption(option, effort)) }),
                 ...(isFavorite(model) ? { favorite: true as const } : {}),
               };
             }),

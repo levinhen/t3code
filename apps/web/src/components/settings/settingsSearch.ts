@@ -360,6 +360,14 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("new thread project provider reasoning effort")],
   },
   {
+    id: "model-effort-defaults",
+    title: msg("Default effort"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("default thinking reasoning effort level per model new threads")],
+    environmentOnly: true,
+  },
+  {
     id: "fallback-model",
     title: msg("Fallback model"),
     to: "/settings/threads",

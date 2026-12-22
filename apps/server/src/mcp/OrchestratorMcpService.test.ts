@@ -4262,6 +4262,54 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             expected: { instanceId: antigravityId, model: "gemini-4-neon", options: [] },
           },
           {
+            name: "change model starts at the effort the user fixed for it",
+            settings: {
+              modelEffortDefaults: {
+                [codexInstanceId]: { "ultracode-model": { id: "effort", value: "xhigh" } },
+              },
+            },
+            target: { model: "ultracode-model" },
+            expected: {
+              instanceId: codexInstanceId,
+              model: "ultracode-model",
+              options: [{ id: "effort", value: "xhigh" }],
+            },
+          },
+          {
+            name: "a named effort wins over the one the user fixed",
+            settings: {
+              modelEffortDefaults: {
+                [codexInstanceId]: { "ultracode-model": { id: "effort", value: "xhigh" } },
+              },
+            },
+            target: { model: "ultracode-model", options: { effort: "high" } },
+            expected: {
+              instanceId: codexInstanceId,
+              model: "ultracode-model",
+              options: [{ id: "effort", value: "high" }],
+            },
+          },
+          {
+            name: "clearing options also skips the effort the user fixed",
+            settings: {
+              modelEffortDefaults: {
+                [codexInstanceId]: { "ultracode-model": { id: "effort", value: "xhigh" } },
+              },
+            },
+            target: { model: "ultracode-model", options: {} },
+            expected: { instanceId: codexInstanceId, model: "ultracode-model", options: [] },
+          },
+          {
+            name: "a fixed effort the model no longer offers is left out",
+            settings: {
+              modelEffortDefaults: {
+                [codexInstanceId]: { "ultracode-model": { id: "effort", value: "gone" } },
+              },
+            },
+            target: { model: "ultracode-model" },
+            expected: { instanceId: codexInstanceId, model: "ultracode-model" },
+          },
+          {
             name: "old Ultracode effort level",
             target: { model: "ultracode-model", options: { effort: "ultracode" } },
             expected: {

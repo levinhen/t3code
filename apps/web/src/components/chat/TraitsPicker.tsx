@@ -310,10 +310,28 @@ export interface TraitsMenuContentProps {
   reportedModelSelection?: ModelSelection | null | undefined;
   allowPromptInjectedEffort?: boolean;
   includePlanAgent?: boolean | undefined;
+  /** The effort the user fixed for this model, marked as the default instead of the provider's. */
+  effortDefault?: ProviderOptionSelection | undefined;
   triggerClassName?: string;
 }
 
 export type TraitsSelectionInput = TraitsMenuContentProps & TraitsPersistence;
+
+function withDefaultChoice(
+  descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>,
+  effortDefault: ProviderOptionSelection | undefined,
+) {
+  return descriptor.id === effortDefault?.id &&
+    descriptor.options.some((option) => option.id === effortDefault.value)
+    ? {
+        ...descriptor,
+        options: descriptor.options.map((option) => ({
+          ...option,
+          isDefault: option.id === effortDefault.value,
+        })),
+      }
+    : descriptor;
+}
 
 /** The model's traits with their shown values, and writers that persist a change. */
 export function useTraitsSelection({
@@ -327,6 +345,7 @@ export function useTraitsSelection({
   reportedModelSelection,
   allowPromptInjectedEffort = true,
   includePlanAgent,
+  effortDefault,
   triggerClassName: _triggerClassName,
   ...persistence
 }: TraitsSelectionInput) {
@@ -363,6 +382,9 @@ export function useTraitsSelection({
   });
   return {
     ...selected,
+    selectDescriptors: selected.selectDescriptors.map((descriptor) =>
+      withDefaultChoice(descriptor, effortDefault),
+    ),
     /** The option a select shows, where an Ultrathink prompt owns the primary select. */
     selectValue: (descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>) =>
       selected.ultrathinkPromptControlled && descriptor.id === selected.primarySelectDescriptor?.id

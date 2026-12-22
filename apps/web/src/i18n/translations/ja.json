@@ -28145,6 +28145,7 @@
     ],
     " は利用できません。"
   ],
+  "dfb61361aa5e7432": "This model's effort is set for all projects under Default effort.",
   "97c143e17621f8a1": "デフォルトのモデルを保存できませんでした",
   "c64ab020a8d1c210": "モデル",
   "3ff3dc70aa94787d": "このプロジェクトの新しいスレッドで使うモデルです。",
@@ -28634,6 +28635,7 @@
   ],
   "90c8a3431ca24c6e": "そのカスタムモデルはすでに保存されています。",
   "c7e606cf784c839f": "モデルを絞り込む",
+  "e08e250044206df9": "No model here has an effort to set.",
   "9a2449c6baaee57c": "すべて有効にする",
   "6b1b2a61ea19e415": "すべて無効にする",
   "d418eea30fe3a72c": [
@@ -28665,6 +28667,15 @@
     ]
   ],
   "984d1a8ef47aef2a": "一致するモデルはありません。",
+  "79a660bcd15d68d7": [
+    "Default effort for ",
+    [
+      "model"
+    ]
+  ],
+  "3615dcb11a6f2aa9": "Default effort",
+  "51fa9df0410b6c94": "New threads start at the effort you set here, in every project. Models on Last used start at the effort you picked most recently.",
+  "308ea52156ddce1a": "Last used",
   "a75d7b59cdac8aa8": "このプロバイダーから報告されたモデルはまだありません。",
   "3771eea5f0948aef": "すべて",
   "b6fe0eff47b6e3ff": "選択メニューに非表示",
@@ -32674,6 +32685,30 @@
   "111dbc8f88feacff": "一致する言語はありません。",
   "003aa9115365f752": "並べ替え",
   "736406a96ddadcd8": "ダウンロード済みのみ",
+  "61d1c521fd804543": "The effort each model starts new threads at. Changing effort in a thread leaves it alone.",
+  "49d72a5eca22ec17": "Reset default effort for every model",
+  "8bb069859bcd016e": "Go back to the last effort used",
+  "c0cded376dce7b05": "Set by model",
+  "e54c37a1a13ab8f5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " model set"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " models set"
+        ]
+      }
+    ]
+  ],
   "0b5ab0399461fdbd": "既存のものを使用",
   "790951b4fc82052f": "モデルをテスト",
   "a3eda37e8d337ebb": "文を 1 つ話してください。整形はスキップされるため、モデルが聞き取った内容がそのまま表示されます。",
@@ -33043,6 +33078,8 @@
   "cb8537abe04821da": "名前 アイコン 絵文字 画像 チェックアウト 削除 name icon emoji",
   "6a8eb002d70c2a5f": "デフォルトのモデル",
   "467875da50db85b7": "新しいスレッド プロジェクト プロバイダー 推論レベル new thread reasoning effort",
+  "ebe3256c0f89f1a3": "Default effort",
+  "dc32760ce1755226": "default thinking reasoning effort level per model new threads",
   "7faaa0f1c83fec5b": "フォールバック エージェント プロバイダー 使用量切れ 新しいスレッド fallback",
   "6d8e3d01a4c7a48f": "新しいスレッド デフォルト 実行モード 要承認 承認 編集を自動承認 フルアクセス supervised auto accept full access",
   "07b88f0e514ec75b": "配色",

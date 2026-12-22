@@ -18,6 +18,7 @@ import {
   resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
+import { withModelEffortDefault } from "@t3tools/shared/modelEffortDefaults";
 
 export { normalizeProviderAccentColor, resolveProviderInstanceInitials, shouldShowInstanceBadge };
 
@@ -293,5 +294,7 @@ export function resolveProjectDefaultProviderModelSelection(
       undefined,
     ) ?? resolveSelectableProviderInstanceEntry(entries, undefined);
   const model = entry ? getDefaultProviderInstanceModel(providers, entry.instanceId) : undefined;
-  return entry && model ? { instanceId: entry.instanceId, model } : null;
+  return entry && model
+    ? withModelEffortDefault(settings, { instanceId: entry.instanceId, model })
+    : null;
 }

@@ -3340,6 +3340,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
         environmentId={environmentId}
+        modelEffortDefaults={settings.modelEffortDefaults}
         activeProjectId={activeProjectId}
         activeTaskGroupId={activeTaskGroupId}
         isNewThreadDraft={routeKind === "draft"}

@@ -31377,6 +31377,7 @@
     ],
     " is unavailable."
   ],
+  "dfb61361aa5e7432": "This model's effort is set for all projects under Default effort.",
   "97c143e17621f8a1": "Default model not saved",
   "c64ab020a8d1c210": "Model",
   "3ff3dc70aa94787d": "Model for new threads in this project.",
@@ -31870,6 +31871,7 @@
   ],
   "90c8a3431ca24c6e": "That custom model is already saved.",
   "c7e606cf784c839f": "Filter models",
+  "e08e250044206df9": "No model here has an effort to set.",
   "9a2449c6baaee57c": "Enable all",
   "6b1b2a61ea19e415": "Disable all",
   "d418eea30fe3a72c": [
@@ -31907,6 +31909,15 @@
     ]
   ],
   "984d1a8ef47aef2a": "No models match.",
+  "79a660bcd15d68d7": [
+    "Default effort for ",
+    [
+      "model"
+    ]
+  ],
+  "3615dcb11a6f2aa9": "Default effort",
+  "51fa9df0410b6c94": "New threads start at the effort you set here, in every project. Models on Last used start at the effort you picked most recently.",
+  "308ea52156ddce1a": "Last used",
   "a75d7b59cdac8aa8": "No models reported for this provider yet.",
   "3771eea5f0948aef": "All",
   "b6fe0eff47b6e3ff": "Hidden from picker",
@@ -36110,6 +36121,30 @@
   "111dbc8f88feacff": "No languages match.",
   "003aa9115365f752": "Sort by",
   "736406a96ddadcd8": "Downloaded only",
+  "61d1c521fd804543": "The effort each model starts new threads at. Changing effort in a thread leaves it alone.",
+  "49d72a5eca22ec17": "Reset default effort for every model",
+  "8bb069859bcd016e": "Go back to the last effort used",
+  "c0cded376dce7b05": "Set by model",
+  "e54c37a1a13ab8f5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " model set"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " models set"
+        ]
+      }
+    ]
+  ],
   "0b5ab0399461fdbd": "Use existing",
   "790951b4fc82052f": "Test model",
   "a3eda37e8d337ebb": "Say a sentence. Cleanup is skipped, so you see exactly what the model heard.",
@@ -36499,6 +36534,8 @@
   "cb8537abe04821da": "name icon emoji image checkout remove delete",
   "6a8eb002d70c2a5f": "Default model",
   "467875da50db85b7": "new thread project provider reasoning effort",
+  "ebe3256c0f89f1a3": "Default effort",
+  "dc32760ce1755226": "default thinking reasoning effort level per model new threads",
   "7faaa0f1c83fec5b": "fallback agent provider out of usage new threads",
   "6d8e3d01a4c7a48f": "new thread default runtime mode supervised approvals auto accept edits full access",
   "07b88f0e514ec75b": "Color scheme",

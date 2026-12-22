@@ -21,6 +21,7 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
+import { withMissingModelEffort, withModelEffortDefault } from "./modelEffortDefaults.ts";
 import { type PaceRhythm, spanShare } from "./usagePace.ts";
 
 const MINUTE = 60_000;
@@ -149,7 +150,12 @@ export function resolveNewThreadModelSelection(input: {
   readonly settings?: ServerSettings;
   readonly projectId?: ProjectId | null;
 }) {
-  const selection = input.explicitSelection ?? input.defaultSelection;
+  const { settings } = input;
+  const selection =
+    input.explicitSelection ??
+    (settings && input.defaultSelection
+      ? withModelEffortDefault(settings, input.defaultSelection)
+      : input.defaultSelection);
   const unchanged = { selection, fallback: null };
   if (input.explicitSelection || !selection || !input.fallbackSelection) return unchanged;
   const provider = input.providers.find((entry) => entry.instanceId === selection.instanceId);
@@ -174,7 +180,9 @@ export function resolveNewThreadModelSelection(input: {
   )
     return unchanged;
   return {
-    selection: input.fallbackSelection,
+    selection: settings
+      ? withMissingModelEffort(settings, input.fallbackSelection)
+      : input.fallbackSelection,
     fallback: { provider, resetsAt: window.resetsAt ?? null },
   };
 }

@@ -28,6 +28,7 @@ import {
 } from "@t3tools/contracts";
 import * as Equal from "effect/Equal";
 import { createModelSelection, readCustomModelEntries, resolveSelectableModel } from "./model.ts";
+import { modelEffortDefault, withModelEffortDefault } from "./modelEffortDefaults.ts";
 import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "./path.ts";
 import { fallbackTextGenerationModelSelection } from "./serverSettings.ts";
 
@@ -82,8 +83,17 @@ export function resolveProjectSettings(
   project?: LegacyProjectSettingsFields | null,
   projectFile?: T3ProjectFile | null,
 ): ResolvedProjectSettings {
-  const resolved = resolveProjectOverrides(settings, projectId, project);
+  const resolved = withDefaultModelEffort(resolveProjectOverrides(settings, projectId, project));
   return projectFile === undefined ? resolved : applyProjectFile(resolved, projectFile);
+}
+
+function withDefaultModelEffort(resolved: ResolvedProjectSettings): ResolvedProjectSettings {
+  const selection = resolved.settings.defaultModelSelection;
+  if (selection === null) return resolved;
+  const defaultModelSelection = withModelEffortDefault(resolved.settings, selection);
+  return defaultModelSelection === selection
+    ? resolved
+    : { ...resolved, settings: { ...resolved.settings, defaultModelSelection } };
 }
 
 function applyProjectFile(
@@ -157,25 +167,45 @@ export function resolveNewThreadDefaultModelSelection(
       groupDefault !== undefined &&
       isDefaultModelSelectionAllowed(settings, projectId, groupDefault)
     ) {
-      return groupDefault;
+      return withModelEffortDefault(settings, groupDefault);
     }
   }
   return resolveProjectSettings(settings, projectId, project).settings.defaultModelSelection;
 }
 
+type SavedModelOptionSettings = Pick<
+  ServerSettings,
+  | "taskGroupDefaultModels"
+  | "projectSettingsOverrides"
+  | "defaultModelSelection"
+  | "modelDefaultOptions"
+  | "modelEffortDefaults"
+>;
+
+interface ModelDefaultScope {
+  readonly projectId: ProjectId | null;
+  readonly taskGroupId?: TaskGroupId | null;
+}
+
 /**
  * Options saved for this model by its task group or project default, its remembered
- * per-model default, or the environment default. Undefined when none names it.
+ * per-model default, or the environment default, at the effort fixed for it in Settings.
+ * Undefined when none names it.
  */
 export function resolveSavedDefaultModelOptions(
-  settings: Pick<
-    ServerSettings,
-    | "taskGroupDefaultModels"
-    | "projectSettingsOverrides"
-    | "defaultModelSelection"
-    | "modelDefaultOptions"
-  >,
-  scope: { readonly projectId: ProjectId | null; readonly taskGroupId?: TaskGroupId | null },
+  settings: SavedModelOptionSettings,
+  scope: ModelDefaultScope,
+  selection: Pick<ModelSelection, "instanceId" | "model">,
+): ReadonlyArray<ProviderOptionSelection> | undefined {
+  const { instanceId, model } = selection;
+  const remembered = resolveRememberedModelOptions(settings, scope, selection);
+  if (modelEffortDefault(settings, selection) === undefined) return remembered;
+  return withModelEffortDefault(settings, { instanceId, model, options: remembered ?? [] }).options;
+}
+
+function resolveRememberedModelOptions(
+  settings: SavedModelOptionSettings,
+  scope: ModelDefaultScope,
   selection: Pick<ModelSelection, "instanceId" | "model">,
 ): ReadonlyArray<ProviderOptionSelection> | undefined {
   const scoped = [

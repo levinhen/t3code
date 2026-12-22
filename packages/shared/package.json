@@ -257,6 +257,10 @@
       "types": "./src/projectScripts.ts",
       "import": "./src/projectScripts.ts"
     },
+    "./modelEffortDefaults": {
+      "types": "./src/modelEffortDefaults.ts",
+      "import": "./src/modelEffortDefaults.ts"
+    },
     "./projectSettings": {
       "types": "./src/projectSettings.ts",
       "import": "./src/projectSettings.ts"
