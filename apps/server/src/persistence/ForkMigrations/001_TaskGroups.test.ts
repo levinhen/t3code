@@ -17,6 +17,8 @@ const FORK_HISTORY = [
   { migration_id: 9, name: "ThreadFamilyRooms" },
   { migration_id: 10, name: "BehaviorEvents" },
   { migration_id: 11, name: "Backlog" },
+  { migration_id: 12, name: "DatabaseHome" },
+  { migration_id: 13, name: "BacklogReminders" },
 ];
 
 // indexDefinitions also asks for the event indexes the fork drops, so one left behind fails this.
@@ -115,6 +117,7 @@ const dropRooms = Effect.gen(function* () {
     "fork_room_wakes",
     "fork_room_deliveries",
     "fork_agent_feedback_analysis",
+    "fork_backlog_items",
   ]) {
     yield* sql`DROP TABLE ${sql(table)}`;
   }

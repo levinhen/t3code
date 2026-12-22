@@ -32,6 +32,7 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("room notice migratio
       }
       yield* sql`ALTER TABLE fork_room_members DROP COLUMN display_name`;
       yield* sql`DROP TABLE fork_agent_feedback_analysis`;
+      yield* sql`DROP TABLE fork_backlog_items`;
       yield* sql`DELETE FROM fork_sql_migrations WHERE migration_id >= 5`;
       yield* insertRoom("mentioned", "@claude-7  Color each member's name.");
       yield* insertRoom("plain", "Ship the session TTL change.");

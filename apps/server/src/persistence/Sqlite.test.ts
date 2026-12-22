@@ -79,6 +79,38 @@ it.effect("upgrades an existing database on a read-write worker connection", () 
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("runs a fork migration when upstream has none pending", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-sqlite-fork-" });
+    const dbPath = path.join(tempDir, "state.sqlite");
+    const forkIds = Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      return yield* sql`SELECT migration_id FROM fork_sql_migrations ORDER BY migration_id`;
+    });
+
+    const current = yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations();
+      const ids = yield* forkIds;
+      yield* sql`ALTER TABLE fork_backlog_items DROP COLUMN remind_at`;
+      yield* sql`DELETE FROM fork_sql_migrations WHERE migration_id >= 13`;
+      return ids;
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
+
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      assert.deepStrictEqual(yield* forkIds, current);
+      assert.deepStrictEqual(yield* sql`SELECT remind_at FROM fork_backlog_items`, []);
+    }).pipe(
+      Effect.provide(
+        SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer)),
+      ),
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 const ownT3Home = Effect.fn(function* () {
   const { serverRuntimeStatePath } = yield* ServerConfig.ServerConfig;
   // An empty home, so no boot service installed on this machine is read.
