@@ -1,9 +1,5 @@
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import {
-  nextNeedsYou,
-  nextNeedsYouOrder,
-  type StatusBoard,
-} from "@t3tools/client-runtime/state/status-board";
+import { nextNeedsYou, startNeedsYouRound } from "@t3tools/client-runtime/state/status-board";
 import type { AnyRouter } from "@tanstack/react-router";
 import { msg, mSource, type M } from "gt-react";
 
@@ -15,21 +11,25 @@ import { statusBoardAtom } from "../state/statusBoard";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
 import { registerCommands } from "./dispatcher";
 
-// The order the last jump went by, so the walk goes on past a thread that opening it marked read.
-let previousOrder: ReadonlyArray<string> = [];
+// Outlives each jump, so the walk doesn't return to a thread it opened that still waits.
+let round = startNeedsYouRound();
 
-/**
- * Opens the next thread that needs the user (see `nextNeedsYou`), or says that none does. The
- * Status page passes its project-filtered board, and later jumps keep to that order while it lasts.
- */
-export function goToNextNeedsYou(
-  router: AnyRouter,
-  m: M = mSource,
-  board: StatusBoard = appAtomRegistry.get(statusBoardAtom),
-): void {
+/** Starts over from the top of the Status page, going through the project it shows first. */
+export function goToFirstNeedsYou(router: AnyRouter, m: M, projectKey: string | null): void {
+  round = startNeedsYouRound(projectKey);
+  goToNextNeedsYou(router, m);
+}
+
+/** Opens the next thread that needs the user (see `nextNeedsYou`), or says that none does. */
+export function goToNextNeedsYou(router: AnyRouter, m: M = mSource): void {
   const target = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
   const currentKey = target?.kind === "server" ? scopedThreadKey(target.threadRef) : null;
-  const next = nextNeedsYou(board, currentKey, previousOrder);
+  const { key: next, round: nextRound } = nextNeedsYou(
+    appAtomRegistry.get(statusBoardAtom),
+    currentKey,
+    round,
+  );
+  round = nextRound;
   const threadRef = next === null ? null : parseScopedThreadKey(next);
   recordBehavior("next_needs_you.jumped", { data: { found: threadRef !== null } });
   if (threadRef === null) {
@@ -41,7 +41,6 @@ export function goToNextNeedsYou(
     });
     return;
   }
-  previousOrder = nextNeedsYouOrder(board);
   void router.navigate({
     to: "/$environmentId/$threadId",
     params: buildThreadRouteParams(threadRef),

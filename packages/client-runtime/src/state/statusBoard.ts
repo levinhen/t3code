@@ -387,35 +387,64 @@ export function statusNeedsYouCount(board: StatusBoard): number {
 
 const NEXT_NEEDS_YOU_COLUMNS = ["attention", "done", "continue"] as const;
 
-/** Keys of the threads "next needs you" visits: by column in this order, newest first in each. */
-export function nextNeedsYouOrder(board: StatusBoard): ReadonlyArray<string> {
+function needsYouThreads(board: StatusBoard): ReadonlyArray<EnvironmentThreadShell> {
   return NEXT_NEEDS_YOU_COLUMNS.flatMap((column) =>
-    board[column]
-      .flatMap((card) => (card.kind === "thread" ? [card.thread] : card.threads))
-      .sort((left, right) => activityMs(right) - activityMs(left))
-      .map(keyOf),
+    board[column].flatMap((card) => (card.kind === "thread" ? [card.thread] : card.threads)),
   );
 }
 
+/** Keys of the threads "next needs you" visits, from the top of the Status page down. */
+export function nextNeedsYouOrder(board: StatusBoard): ReadonlyArray<string> {
+  return needsYouThreads(board).map(keyOf);
+}
+
+/** One walk down the threads that wait on the user. */
+export interface NeedsYouRound {
+  /** The project it goes through before any other. */
+  readonly projectKey: string | null;
+  /** What each thread it opened was waiting with, by key: one waiting with something new is new. */
+  readonly seen: ReadonlyMap<string, string>;
+}
+
+export function startNeedsYouRound(projectKey: string | null = null): NeedsYouRound {
+  return { projectKey, seen: new Map() };
+}
+
+const waitingWith = (thread: EnvironmentThreadShell) =>
+  `${thread.latestRun?.runId ?? ""} ${thread.pendingUserInputAt ?? ""}`;
+
 /**
- * The thread after `currentKey` in `nextNeedsYouOrder`, wrapping to the top; null when no other
- * thread waits. Opening a finished thread marks it read and drops it from the order, so a current
- * thread missing from it resumes after its place in `previousOrder`, the order of the jump that
- * opened it, instead of going back to a thread the user already passed.
+ * The first thread from the top of `nextNeedsYouOrder` that this round has not opened, never
+ * `currentKey`; once it has opened them all, a new round starts from the top. Null when no other
+ * thread waits.
  */
 export function nextNeedsYou(
   board: StatusBoard,
   currentKey: string | null,
-  previousOrder: ReadonlyArray<string> = [],
-): string | null {
-  const order = nextNeedsYouOrder(board);
-  const others = order.filter((key) => key !== currentKey);
-  const first = others[0];
-  if (first === undefined || currentKey === null) return first ?? null;
-  const at = order.indexOf(currentKey);
-  if (at !== -1) return order[at + 1] ?? first;
-  const previousAt = previousOrder.indexOf(currentKey);
-  if (previousAt === -1) return first;
-  const later = new Set(previousOrder.slice(previousAt + 1));
-  return others.find((key) => later.has(key)) ?? first;
+  round: NeedsYouRound,
+): { readonly key: string | null; readonly round: NeedsYouRound } {
+  const waiting = needsYouThreads(board);
+  const seen = new Map<string, string>();
+  for (const thread of waiting) {
+    const key = keyOf(thread);
+    const state = waitingWith(thread);
+    if (key === currentKey || round.seen.get(key) === state) seen.set(key, state);
+  }
+  const isUnseen = (thread: EnvironmentThreadShell) =>
+    keyOf(thread) !== currentKey && !seen.has(keyOf(thread));
+  const inProject =
+    round.projectKey === null
+      ? undefined
+      : needsYouThreads(statusBoardForProject(board, round.projectKey)).find(isUnseen);
+  let next = inProject ?? waiting.find(isUnseen);
+  if (next === undefined) {
+    next = waiting.find((thread) => keyOf(thread) !== currentKey);
+    if (next === undefined) return { key: null, round };
+    seen.clear();
+  }
+  seen.set(keyOf(next), waitingWith(next));
+  return {
+    key: keyOf(next),
+    round: { projectKey: inProject === undefined ? null : round.projectKey, seen },
+  };
 }

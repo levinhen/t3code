@@ -23,6 +23,7 @@ import {
   nextNeedsYouOrder,
   nextStepOffersByThread,
   resolveStatusColumn,
+  startNeedsYouRound,
   statusBoardForProject,
   statusNeedsYouCount,
   type StatusBoard,
@@ -406,12 +407,12 @@ describe("nextNeedsYou", () => {
   const ids = (keys: ReadonlyArray<string | null>) =>
     keys.map((each) => (each === null ? null : each.slice(each.indexOf(":") + 1)));
 
-  it("goes through needs you, just finished, then to continue, newest first in each", () => {
+  it("goes through needs you, just finished, then to continue, as the page lists them", () => {
     const result = board(threads, { nextSteps });
     expect(ids(nextNeedsYouOrder(result))).toEqual([
       "sub-b",
-      "asking-new",
       "sub-a",
+      "asking-new",
       "asking-old",
       "done-new",
       "done-old",
@@ -421,36 +422,91 @@ describe("nextNeedsYou", () => {
     expect(statusNeedsYouCount(result)).toBe(6);
   });
 
-  it("opens the thread after the current one and wraps, never the current one", () => {
+  /** The threads a walk opens in turn, each jump starting from the thread the last one opened. */
+  const walk = (
+    boards: ReadonlyArray<StatusBoard>,
+    from: string | null,
+    round = startNeedsYouRound(),
+  ) => {
+    let current = from;
+    return ids(
+      boards.map((each) => {
+        const step = nextNeedsYou(each, current, round);
+        round = step.round;
+        current = step.key ?? current;
+        return step.key;
+      }),
+    );
+  };
+  const readThread = (id: string) => (each: EnvironmentThreadShell) =>
+    each.id === id ? { ...each, lastVisitedAt: read } : each;
+
+  it("starts at the top of the board wherever the user is, never at the current thread", () => {
     const result = board(threads, { nextSteps });
-    expect(ids([nextNeedsYou(result, null)])).toEqual(["sub-b"]);
-    expect(ids([nextNeedsYou(result, key("idle"))])).toEqual(["sub-b"]);
-    expect(ids([nextNeedsYou(result, key("asking-new"))])).toEqual(["sub-a"]);
-    expect(ids([nextNeedsYou(result, key("continue"))])).toEqual(["sub-b"]);
+    expect(walk([result], null)).toEqual(["sub-b"]);
+    expect(walk([result], key("idle"))).toEqual(["sub-b"]);
+    expect(walk([result], key("continue"))).toEqual(["sub-b"]);
+    expect(walk([result], key("sub-b"))).toEqual(["sub-a"]);
 
     const alone = board([thread("asking", { hasPendingUserInput: true }), thread("idle")]);
-    expect(nextNeedsYou(alone, key("asking"))).toBeNull();
-    expect(nextNeedsYou(board([thread("idle")]), null)).toBeNull();
+    expect(walk([alone], key("asking"))).toEqual([null]);
+    expect(walk([board([thread("idle")])], null)).toEqual([null]);
   });
 
-  it("resumes after a finished thread that opening it marked read", () => {
-    const before = board(threads, { nextSteps });
-    const previousOrder = nextNeedsYouOrder(before);
-    // Opening done-new reads it, so it leaves the board.
-    const after = board(
-      threads.map((each) => (each.id === "done-new" ? { ...each, lastVisitedAt: read } : each)),
-      { nextSteps },
-    );
-    expect(ids([nextNeedsYou(after, key("done-new"), previousOrder)])).toEqual(["done-old"]);
-    // Without the order it came from, the walk starts over.
-    expect(ids([nextNeedsYou(after, key("done-new"))])).toEqual(["sub-b"]);
-    // Nothing left after it: back to the top.
-    const lastRead = board(
-      threads.map((each) =>
-        each.id === "continue" ? { ...each, latestRun: run("completed", at(31)) } : each,
+  it("goes down the board without repeating a thread that still waits, then starts over", () => {
+    const result = board([threads[0]!, threads[1]!, threads[4]!], { nextSteps });
+    expect(walk([result, result, result, result, result], null)).toEqual([
+      "asking-new",
+      "asking-old",
+      "continue",
+      "asking-new",
+      "asking-old",
+    ]);
+  });
+
+  it("keeps to just finished after opening one moves it to To continue", () => {
+    const offers = nextStepOffersByThread([
+      { environmentId: env, offers: [offerFor("done-new", 40), offerFor("continue", 30)] },
+    ]);
+    const unread = threads.filter((each) => /^(done|continue)/.test(each.id));
+    const opened = unread.map(readThread("done-new"));
+    expect(
+      walk(
+        [
+          board(unread, { nextSteps: offers }),
+          board(opened, { nextSteps: offers }),
+          board(opened.map(readThread("done-old")), { nextSteps: offers }),
+        ],
+        null,
       ),
-    );
-    expect(ids([nextNeedsYou(lastRead, key("continue"), previousOrder)])).toEqual(["sub-b"]);
+    ).toEqual(["done-new", "done-old", "continue"]);
+  });
+
+  it("goes back to an opened thread once it waits with something new", () => {
+    const asked = (id: string, pendingUserInputAt: string) =>
+      thread(id, { hasPendingUserInput: true, pendingUserInputAt, ...finished(5, read) });
+    const before = board([asked("asking", at(6)), threads[4]!, threads[2]!], { nextSteps });
+    const after = board([asked("asking", at(50)), threads[4]!, threads[2]!], { nextSteps });
+    expect(walk([before, before, after], null)).toEqual(["asking", "done-old", "asking"]);
+  });
+
+  it("finishes the project a round starts in before the others", () => {
+    const other = ProjectId.make("project-other");
+    const result = board([
+      thread("mine", { hasPendingApprovals: true, ...finished(40, read) }),
+      thread("theirs-asking", {
+        projectId: other,
+        hasPendingApprovals: true,
+        ...finished(30, read),
+      }),
+      thread("theirs-done", { projectId: other, ...finished(20) }),
+    ]);
+    const round = startNeedsYouRound(scopedProjectKey(scopeProjectRef(env, other)));
+    expect(walk([result, result, result], null, round)).toEqual([
+      "theirs-asking",
+      "theirs-done",
+      "mine",
+    ]);
   });
 });
 

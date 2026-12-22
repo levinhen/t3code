@@ -160,7 +160,7 @@ Customize presets in **Settings → Threads → Snooze options** (durations like
 
 **Status** at the bottom of the sidebar (a tab on mobile) shows your open threads by what they are doing: **Needs you**, **In progress**, **Just finished**, **To continue** (the agent suggested a next step), and **Ready to settle**, plus **To start** for work you saved for later. On web and desktop, the button shows how many threads need you or just finished.
 
-Press `Mod+Shift+U`, or choose **Go to the next thread that needs you** in the command palette, to open the next of those threads: threads that need you first, then unread results, then suggested next steps, newest first in each. Pressing it again moves on through the rest, then starts over.
+Press `Mod+Shift+U`, or choose **Go to the next thread that needs you** in the command palette, to open the first thread on the Status page that you haven't been to yet: threads that need you first, then unread results, then suggested next steps. Pressing it again moves down the page, coming back up for anything new, then starts over.
 
 The app icon shows the same count, even with notifications off (in a browser, the tab icon shows it). The desktop app hides it while a window has focus. To show unread notifications there instead, turn off **Settings → General → App icon badge**.
 

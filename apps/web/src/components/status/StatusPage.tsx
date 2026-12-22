@@ -70,7 +70,7 @@ import { useStatusBoard } from "../../state/statusBoard";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
-import { goToNextNeedsYou } from "../../shortcuts/nextNeedsYouCommand";
+import { goToFirstNeedsYou } from "../../shortcuts/nextNeedsYouCommand";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
@@ -481,7 +481,9 @@ export function StatusPage(props: {
               {waitingThreads > 0 ? (
                 <SharedTooltipTrigger
                   label={`${gt`Open the first thread here, then use Next in the thread's title bar`}${nextShortcut ? ` (${nextShortcut})` : ""}`}
-                  render={<Button size="sm" onClick={() => goToNextNeedsYou(router, m, board)} />}
+                  render={
+                    <Button size="sm" onClick={() => goToFirstNeedsYou(router, m, projectFilter)} />
+                  }
                 >
                   {gt`Start with the first`}
                 </SharedTooltipTrigger>
