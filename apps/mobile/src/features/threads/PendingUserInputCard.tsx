@@ -3,6 +3,7 @@ import { QuestionAttachments } from "./QuestionAttachments";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 import {
+  markdownFieldsDirection,
   markdownProseDirection,
   textDirection,
   type TextDirection,
@@ -147,15 +148,14 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
     props.threadId,
     props.pendingUserInput.questions,
   );
-  const setDirection = markdownProseDirection(
+  const setDirection = markdownFieldsDirection(
     props.pendingUserInput.questions
       .flatMap((question) => [
         question.header,
         question.question,
         ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
       ])
-      .map(translation.text)
-      .join(" "),
+      .map(translation.text),
   );
 
   const { cardCoverage, cardProgress, maxHeight } = props;

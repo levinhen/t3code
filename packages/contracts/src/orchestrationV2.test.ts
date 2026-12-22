@@ -14,6 +14,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./index.ts";
+import { ThreadTurnRepositoryDiff } from "./checkpointDiff.ts";
 import {
   compactCommandText,
   latestProviderTurnForAttempt,
@@ -21,6 +22,7 @@ import {
   normalizeThreadSidebarParent,
   OrchestrationV2ThreadShellJson,
   repositoryRewindCheckpoint,
+  OrchestrationV2CheckpointScopeJson,
   OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderThreadJson,
@@ -428,9 +430,7 @@ describe("/compact command", () => {
     expect(parseCompactCommand({ text: "please /compact" })).toBeNull();
     expect(parseCompactCommand({ text: "/compact", attachments: [{}] })).toBeNull();
     expect(compactCommandText({ focus: undefined })).toBe("/compact");
-    expect(compactCommandText({ focus: "keep the API notes" })).toBe(
-      "/compact keep the API notes",
-    );
+    expect(compactCommandText({ focus: "keep the API notes" })).toBe("/compact keep the API notes");
   });
 });
 
@@ -503,7 +503,6 @@ describe("thread open stats", () => {
   });
 });
 
-
 describe("background work kinds from older or newer servers", () => {
   const storedNotification = (source: unknown) => ({
     id: "notification",
@@ -558,6 +557,7 @@ describe("background work kinds from older or newer servers", () => {
       [{ kind: "subagent", childThreadId: "child" }, { kind: "background_task" }],
       [{ kind: "subagent" }, { kind: "background_task" }],
       [{ kind: "command" }, { kind: "background_command" }],
+      [{ kind: "command", commandCount: 1 }, { kind: "background_command" }],
       [{ kind: "monitor" }, { kind: "monitor" }],
       [{ kind: "background_task" }, { kind: "background_task" }],
       [
@@ -796,5 +796,37 @@ describe("thread stream text-delta contract", () => {
       threadId: ThreadId.make("thread-1"),
       acceptTextDeltas: true,
     });
+  });
+});
+
+describe("checkpoint scope and turn diff repository paths", () => {
+  const decodeScopeJson = Schema.decodeUnknownSync(OrchestrationV2CheckpointScopeJson);
+  const decodeRepoDiff = Schema.decodeUnknownSync(ThreadTurnRepositoryDiff);
+  const scope = {
+    id: "scope-1",
+    threadId: "thread-1",
+    runId: "run-1",
+    nodeId: "node-1",
+    parentScopeId: null,
+    providerThreadId: null,
+    kind: "manual",
+    ordinalWithinParent: 1,
+    advancesAppRunCount: false,
+    createdAt: DateTime.formatIso(now),
+  };
+  const repoDiff = { name: "repo", relativePath: "repo ", diff: "" };
+
+  it("keeps edge whitespace in paths", () => {
+    const paths = { cwd: " /tmp/repo ", repositoryPath: " /tmp/repo " };
+    expect(decodeScopeJson({ ...scope, ...paths })).toMatchObject(paths);
+    expect(decodeRepoDiff({ ...repoDiff, repositoryPath: "/tmp/repo " }).repositoryPath).toBe(
+      "/tmp/repo ",
+    );
+  });
+
+  it("rejects blank paths", () => {
+    expect(() => decodeScopeJson({ ...scope, cwd: " ", repositoryPath: "/tmp/repo" })).toThrow();
+    expect(() => decodeScopeJson({ ...scope, cwd: "/tmp/repo", repositoryPath: "\t" })).toThrow();
+    expect(() => decodeRepoDiff({ ...repoDiff, repositoryPath: " " })).toThrow();
   });
 });

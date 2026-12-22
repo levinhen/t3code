@@ -119,6 +119,7 @@ function LabsSettings() {
         <TaskGroupFoldersRow />
         <ThreadGroupsRow />
         <ThreadGroupTintRow />
+        <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
@@ -192,6 +193,27 @@ function ThreadGroupTintRow() {
             updateSettings({ sidebarThreadGroupTint: Boolean(checked) })
           }
           aria-label={gt`Group color background`}
+        />
+      }
+    />
+  );
+}
+
+function BroadcastModeRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("broadcast-mode")}
+      devicePreference
+      description={gt`Hide detected emails, IP addresses and API keys on screen. Some details may still be visible. Sent and copied text stays unchanged.`}
+      control={
+        <Switch
+          checked={settings.broadcastMode}
+          onCheckedChange={(broadcastMode) => updateSettings({ broadcastMode })}
+          aria-label={searchableSetting("broadcast-mode").title}
         />
       }
     />
@@ -397,7 +419,7 @@ function McpGatewayRow() {
       serverScoped
       {...searchableSetting("mcp-gateway-beta")}
       settingKeys={["mcpGatewayEnabled"]}
-      description={gt`Agents reach HTTP MCP servers through T3 Code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.`}
+      description={gt`T3 Code handles HTTP MCP sign-in. Sign in again here if you signed in elsewhere. Once T3 Code knows the tools, Claude starts command servers on first use. To start a server every session, use Settings → Tools. Changes apply when the agent restarts.`}
       control={
         <ScopedSwitch
           settingKeys={["mcpGatewayEnabled"]}

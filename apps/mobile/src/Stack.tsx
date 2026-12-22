@@ -70,6 +70,7 @@ import { GitCommitSheet } from "./features/threads/git/GitCommitSheet";
 import { GitConfirmSheet } from "./features/threads/git/GitConfirmSheet";
 import { GitOverviewSheet } from "./features/threads/git/GitOverviewSheet";
 import { ThreadPullRequestsSheet } from "./features/threads/ThreadPullRequestsSheet";
+import { ThreadGroupEditSheet } from "./features/threads/ThreadGroupEditSheet";
 import { ThreadAgentsSheet } from "./features/threads/ThreadAgentsSheet";
 import { ROOM_SCREENS } from "./features/rooms/room-screens";
 import { LinkedThreadSheet } from "./features/threads/LinkedThreadSheet";
@@ -134,6 +135,7 @@ import {
   SettingsScheduledTaskEditRouteScreen,
 } from "./features/settings/SettingsScheduledTasksRouteScreen";
 import { SettingsSecretsRouteScreen } from "./features/settings/SettingsSecretsRouteScreen";
+import { SettingsToolsRouteScreen } from "./features/settings/SettingsToolsRouteScreen";
 import {
   ScheduledTaskModelPickerRouteScreen,
   ScheduledTaskBranchPickerRouteScreen,
@@ -213,6 +215,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsFollowUp: msg({ context: "noun, settings page title" })`Chat`,
   SettingsScheduledTasks: msg("Scheduled tasks"),
   SettingsSecrets: msg("Saved secrets"),
+  SettingsTools: msg("Tools"),
   SettingsScheduledTaskNew: msg("New scheduled task"),
   SettingsScheduledTaskEdit: msg("Edit scheduled task"),
   SettingsScheduledTaskBranch: msg("Base branch"),
@@ -404,6 +407,11 @@ const SETTINGS_SCREENS = {
   SettingsSecrets: createNativeStackScreen({
     screen: SettingsSecretsRouteScreen,
     linking: "settings/secrets",
+    options: settingsPage(),
+  }),
+  SettingsTools: createNativeStackScreen({
+    screen: SettingsToolsRouteScreen,
+    linking: "settings/tools",
     options: settingsPage(),
   }),
   SettingsScheduledTasks: createNativeStackScreen({
@@ -840,6 +848,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
     ThreadBackgroundWork: createNativeStackScreen({
       screen: ThreadBackgroundWorkSheet,
       options: sheetRoute({ detent: 0.82, androidMaxDetent: 0.95 }),
+    }),
+    ThreadGroupEdit: createNativeStackScreen({
+      screen: ThreadGroupEditSheet,
+      options: sheetRoute({ detent: 0.82, itemStyle: "editor" }),
     }),
     ThreadAgents: createNativeStackScreen({
       screen: ThreadAgentsSheet,

@@ -107,23 +107,6 @@ const restoreOldForkIndexes = Effect.gen(function* () {
   yield* sql`DROP INDEX IF EXISTS fork_orchestration_events_task_group_sequence`;
 });
 
-// Fork builds before rooms had none of their tables, nor any fork table added after them.
-const dropRooms = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  for (const table of [
-    "fork_room_state",
-    "fork_room_batches",
-    "fork_room_messages",
-    "fork_room_members",
-    "fork_room_wakes",
-    "fork_room_deliveries",
-    "fork_agent_feedback_analysis",
-    "fork_backlog_items",
-  ]) {
-    yield* sql`DROP TABLE ${sql(table)}`;
-  }
-});
-
 it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork migrations", (it) => {
   it.effect("add task groups and fork indexes without touching upstream's ledger or indexes", () =>
     Effect.gen(function* () {
@@ -152,21 +135,34 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork migrations", (i
 });
 
 it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork index upgrade", (it) => {
-  it.effect("puts back upstream's index definitions an earlier fork build replaced", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations();
-      const fresh = yield* indexDefinitions;
-      yield* restoreOldForkIndexes;
-      yield* dropRooms;
-      yield* sql`DELETE FROM fork_sql_migrations WHERE migration_id >= 2`;
-      assert.isTrue(yield* hasPendingMigrations());
+  it.effect(
+    "ends with upstream's index definitions where an earlier fork build replaced them",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const fresh = yield* runMigrations().pipe(
+          Effect.andThen(indexDefinitions),
+          Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" })),
+        );
+        // Upstream's 176 rebuilds the active shell index, so stop before it like those builds did.
+        yield* runMigrations({ toMigrationInclusive: 175 });
+        yield* ForkTaskGroups;
+        yield* restoreOldForkIndexes;
+        yield* sql`
+        CREATE TABLE fork_sql_migrations (
+          migration_id INTEGER PRIMARY KEY NOT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          name VARCHAR(255) NOT NULL
+        )
+      `;
+        yield* sql`INSERT INTO fork_sql_migrations (migration_id, name) VALUES (1, 'TaskGroups')`;
+        assert.isTrue(yield* hasPendingMigrations());
 
-      yield* runMigrations();
+        yield* runMigrations();
 
-      assert.deepStrictEqual(yield* indexDefinitions, fresh);
-      assert.deepStrictEqual(yield* forkHistory, FORK_HISTORY);
-    }),
+        assert.deepStrictEqual(yield* indexDefinitions, fresh);
+        assert.deepStrictEqual(yield* forkHistory, FORK_HISTORY);
+      }),
   );
 });
 

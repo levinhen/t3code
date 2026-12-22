@@ -93,6 +93,7 @@ import * as SecretVault from "../secrets/SecretVault.ts";
 import * as FeedbackAnalysis from "../feedback/FeedbackAnalysis.ts";
 import * as FeedbackStore from "../feedback/FeedbackStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
+import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 
 export const layerEventInfrastructure = Layer.mergeAll(
@@ -130,6 +131,7 @@ const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
       layerWorkspaceFoldersProvided,
       layerTaskGroupFoldersProvided,
       ClaudeMemoryIndex.layer,
+      AgentSourceControlEnvironment.layer,
     ),
   ),
   Layer.provide(ProjectStore.layer),
@@ -520,6 +522,7 @@ export const layer = layerCore.pipe(Layer.provideMerge(layerLeaves));
 export const layerScheduledTask = layerScheduledTaskProvided.pipe(Layer.provide(layerLeaves));
 
 export const layerProduction = Layer.mergeAll(
+  layerCommandReceiptStoreProvided,
   WorktreeBranchSync.layer.pipe(Layer.provide(layerThreadManagementProvided)),
   layerCore,
   layerManagedProjectFoldersProvided,

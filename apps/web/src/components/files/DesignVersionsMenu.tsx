@@ -22,7 +22,7 @@ import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import type { MessageResolver } from "~/i18n/messages";
 import { designVersionEnvironment } from "~/state/designVersions";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 
 import { applyDesign } from "./designFile";
 import type { FileSaveTarget } from "./fileSaveSessions";
@@ -113,7 +113,7 @@ export function DesignVersionsMenu(props: {
                     {changeLabel(change, locale, m)}
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">
-                    {formatRelativeTimeLabel(savedAt, undefined, m)}
+                    {formatRelativeTimeLabel(savedAt, m)}
                   </span>
                   <span className="flex w-3.5 shrink-0">
                     <MenuRadioItemIndicator />

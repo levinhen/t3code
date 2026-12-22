@@ -22,7 +22,7 @@ import { createHtmlTweakEdits } from "./htmlTweakEdits";
 import {
   confirmProjectFileQueryData,
   getProjectFileQueryAtom,
-  getUnsavedProjectFileQueryData,
+  getUnsavedProjectFile,
   setProjectFileQueryData,
 } from "./projectFilesQueryState";
 
@@ -59,7 +59,7 @@ function reportSaveFailure(
 
 function showSavedContents(target: FileSaveTarget, contents: string) {
   const { environmentId, cwd, relativePath } = target;
-  setProjectFileQueryData(environmentId, cwd, relativePath, contents);
+  setProjectFileQueryData(environmentId, cwd, relativePath, contents, contents);
   confirmProjectFileQueryData(environmentId, cwd, relativePath, contents);
 }
 
@@ -68,8 +68,8 @@ export const tweakEdits = createHtmlTweakEdits({
   debounceMs: 300,
   read: async (target) => {
     const { environmentId, cwd, relativePath } = target;
-    const unsaved = getUnsavedProjectFileQueryData(environmentId, cwd, relativePath);
-    if (unsaved !== null) return unsaved.contents;
+    const unsaved = getUnsavedProjectFile(environmentId, cwd, relativePath);
+    if (unsaved !== null) return unsaved.data.contents;
     const result = await executeAtomQuery(
       appAtomRegistry,
       getProjectFileQueryAtom(environmentId, cwd, relativePath),

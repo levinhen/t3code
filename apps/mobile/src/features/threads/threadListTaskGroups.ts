@@ -83,7 +83,6 @@ export function layoutThreadListTaskGroups(input: {
   readonly searchQuery: string;
   readonly now: string;
   readonly settlementEnvironmentIds?: ReadonlySet<EnvironmentId>;
-  readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
   readonly selectedThreadKey: string | null;
   readonly snoozedShelfExpanded: boolean;
@@ -129,9 +128,7 @@ export function layoutThreadListTaskGroups(input: {
   const partition = partitionTaskGroupMembers({
     threads: listed,
     groups,
-    isSnoozed: (thread) =>
-      (input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true) &&
-      effectiveSnoozed(thread, { now: input.now }),
+    isSnoozed: (thread) => effectiveSnoozed(thread, { now: input.now }),
     isSettled: (thread) =>
       (input.settlementEnvironmentIds?.has(thread.environmentId) ?? true) &&
       thread.settledOverride === "settled" &&

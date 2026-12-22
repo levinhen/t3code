@@ -4,6 +4,7 @@ import {
   type TaskFolderError,
   MessageId,
   type ProjectId,
+  type RunId,
   WorktreeMcpFailure,
   type WorktreeMcpContinuationStatus,
   type WorktreeMcpHandoffInput,
@@ -37,6 +38,7 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import type { McpInvocationScope, McpThreadInvocationScope } from "./McpInvocationContext.ts";
+import { dispatchFailure, unavailable } from "./threadAccess.ts";
 
 export class WorktreeMcpService extends Context.Service<
   WorktreeMcpService,
@@ -44,6 +46,7 @@ export class WorktreeMcpService extends Context.Service<
     readonly handoff: (
       scope: McpInvocationScope,
       input: WorktreeMcpHandoffInput,
+      activeRunId: RunId | null,
     ) => Effect.Effect<WorktreeMcpHandoffResult, WorktreeMcpFailure>;
     readonly status: (
       scope: McpInvocationScope,
@@ -180,6 +183,7 @@ const make = Effect.gen(function* () {
   const performHandoff = Effect.fn("WorktreeMcpService.performHandoff")(function* (
     scope: McpThreadInvocationScope,
     input: WorktreeMcpHandoffInput,
+    resumeRunId: RunId | null,
   ) {
     const alreadyInWorktree = (worktreePath: string) =>
       failure(
@@ -220,9 +224,9 @@ const make = Effect.gen(function* () {
     );
 
     // A project that tracks repositories moves into a task folder: its own folder, which need
-    // not be a repository, and a worktree of each tracked one.
+    // not be a repository, and a worktree of each tracked one. The agent cannot pick repositories.
     const taskPlan = yield* taskFolders
-      .plan({ projectId: project.id })
+      .plan({ projectId: project.id, uncapped: true })
       .pipe(asOperationFailed("Unable to read the project's repositories"));
     yield* TaskFolders.requireSomeRepository(taskPlan).pipe(
       Effect.mapError((error) => failure("invalid_request", error.detail)),
@@ -435,22 +439,26 @@ const make = Effect.gen(function* () {
               worktreePath,
               expectedWorktreePath: null,
               // Binding detaches the session and ends the caller; a later send could lose the race.
-              continuation: {
-                messageId: ids.continuationMessageId,
-                text: "This thread has moved to a new Git worktree. Continue the user's task here using the existing conversation.",
-              },
+              ...(resumeRunId === null
+                ? {}
+                : { continuation: { messageId: ids.continuationMessageId, resumeRunId } }),
             })
             .pipe(
-              Effect.catchCause((cause) =>
-                Cause.hasInterruptsOnly(cause)
-                  ? Effect.failCause(cause as Cause.Cause<never>)
-                  : Effect.fail(
-                      failure(
-                        "operation_failed",
-                        `Unable to re-point the thread at the worktree: ${errorMessage(Cause.squash(cause))}`,
-                      ),
-                    ),
-              ),
+              Effect.catchCause((cause) => {
+                if (Cause.hasInterruptsOnly(cause)) {
+                  return Effect.failCause(cause as Cause.Cause<never>);
+                }
+                const error = Cause.findErrorOption(cause);
+                const reason = Option.isSome(error)
+                  ? dispatchFailure(error.value).message
+                  : unavailable().message;
+                return Effect.fail(
+                  failure(
+                    "operation_failed",
+                    `Unable to re-point the thread at the worktree: ${reason}`,
+                  ),
+                );
+              }),
             );
         }).pipe(
           // Do not remove on interruption alone; the thread binding may already have committed.
@@ -460,14 +468,18 @@ const make = Effect.gen(function* () {
         );
 
         const bound = yield* recheckAndBind;
-        const continuation: WorktreeMcpContinuationStatus = {
-          status: "scheduled",
-          delivery: bound.storedEvents.some(
-            ({ event }) => event.type === "run.created" && event.payload.status !== "queued",
-          )
-            ? "started"
-            : "queued",
-        };
+        const continuationRun = bound.storedEvents.find(
+          ({ event }) =>
+            event.type === "run.created" &&
+            event.payload.userMessageId === ids.continuationMessageId,
+        )?.event;
+        const continuation: WorktreeMcpContinuationStatus =
+          continuationRun?.type === "run.created"
+            ? {
+                status: "scheduled",
+                delivery: continuationRun.payload.status === "queued" ? "queued" : "started",
+              }
+            : { status: "skipped" };
 
         yield* vcsStatusBroadcaster
           .refreshStatus(worktreePath)
@@ -514,7 +526,11 @@ const make = Effect.gen(function* () {
           startedFromOrigin,
           setupScript,
           continuation,
-          note: `The thread resumes automatically in the new worktree. Deleting the thread keeps the worktree.${
+          note: `${
+            continuation.status === "scheduled"
+              ? "The thread resumes automatically in the new worktree. Deleting the thread keeps the worktree."
+              : "Handoff recorded. The next message runs in the worktree. The worktree stays after the thread is deleted."
+          }${
             setupPermission === "agent-below-full-access"
               ? " Project setup scripts do not run for a handoff from a thread below Full access."
               : ""
@@ -526,7 +542,7 @@ const make = Effect.gen(function* () {
   });
 
   const handoff: WorktreeMcpService["Service"]["handoff"] = Effect.fn("WorktreeMcpService.handoff")(
-    function* (callerScope, input) {
+    function* (callerScope, input, activeRunId) {
       yield* requireCapability(callerScope);
       const scope = yield* requireThreadScope(callerScope);
       // Acquire and register cleanup atomically so cancellation cannot strand the guard until restart.
@@ -541,7 +557,7 @@ const make = Effect.gen(function* () {
             );
           }
           handoffThreadsInFlight.add(scope.thread.threadId);
-          return restore(performHandoff(scope, input)).pipe(
+          return restore(performHandoff(scope, input, activeRunId)).pipe(
             Effect.ensuring(
               Effect.sync(() => handoffThreadsInFlight.delete(scope.thread.threadId)),
             ),
@@ -590,12 +606,18 @@ const make = Effect.gen(function* () {
   const listRefs: WorktreeMcpService["Service"]["listRefs"] = Effect.fn(
     "WorktreeMcpService.listRefs",
   )(function* ({ worktreePath, workspaceRoot, ...refs }) {
-    // Storage cleanup removes a worktree but keeps its path on the thread.
-    const cwd =
-      worktreePath !== null && (yield* fileSystem.exists(worktreePath))
-        ? worktreePath
-        : workspaceRoot;
-    return yield* gitWorkflow.listRefs({ ...refs, cwd });
+    // Storage cleanup removes a worktree but keeps its path on the thread; leftovers can keep the folder.
+    if (
+      worktreePath !== null &&
+      worktreePath !== workspaceRoot &&
+      (yield* fileSystem.exists(worktreePath))
+    ) {
+      const worktreeRefs = yield* gitWorkflow.listRefs({ ...refs, cwd: worktreePath });
+      if (worktreeRefs.isRepo) {
+        return worktreeRefs;
+      }
+    }
+    return yield* gitWorkflow.listRefs({ ...refs, cwd: workspaceRoot });
   });
 
   return WorktreeMcpService.of({ handoff, status, listRefs });

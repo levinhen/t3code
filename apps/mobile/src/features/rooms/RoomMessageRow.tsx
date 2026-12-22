@@ -1,3 +1,4 @@
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import {
   roomRequestStateLabel,
   roomSpeakerLabel,
@@ -12,7 +13,6 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { relativeTime } from "../../lib/time";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
@@ -167,7 +167,7 @@ export function RoomMessageBubble(props: {
         : gt`Request → ${{ audience }}`
       : gt({ context: "a room message that wakes no one" })`Notify`;
   const replyTarget = message.replyTo === null ? undefined : context.messageOf(message.replyTo);
-  const time = relativeTime(message.createdAt, undefined, m);
+  const time = formatCompactRelativeTime(message.createdAt, m);
   return (
     <View className={cn("gap-1", fromUser ? "items-end" : "items-start")}>
       <View

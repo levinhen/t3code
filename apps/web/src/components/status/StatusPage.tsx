@@ -72,7 +72,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { goToFirstNeedsYou } from "../../shortcuts/nextNeedsYouCommand";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { SidebarThreadSummary } from "../../types";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { resolveThreadStatusPill, type ThreadStatusPill } from "../Sidebar.logic";
@@ -681,7 +681,7 @@ function relativeTime(
   resolve: MessageResolver,
 ) {
   const timestamp = thread === null ? null : resolveThreadActivityTimestamp(thread);
-  return timestamp === null ? "" : formatRelativeTimeLabel(timestamp, nowMs, resolve);
+  return timestamp === null ? "" : formatRelativeTimeLabel(timestamp, resolve, nowMs);
 }
 
 /** Hover-only actions that sit in a row's action strip instead of floating over it. */
@@ -875,7 +875,7 @@ const StatusRunningChip = memo(function StatusRunningChip(props: {
   const time =
     startedAt === null
       ? relativeTime(lead, props.nowMs, messages)
-      : formatRelativeTimeLabel(startedAt, props.nowMs, messages);
+      : formatRelativeTimeLabel(startedAt, messages, props.nowMs);
   const subsLabel =
     count === 0
       ? null

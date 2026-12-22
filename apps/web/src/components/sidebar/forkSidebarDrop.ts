@@ -39,7 +39,7 @@ export function useForkSidebarDrop(input: {
   readonly allThreadsByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   readonly childThreadsByParent: ReadonlyMap<string, readonly EnvironmentThreadShell[]>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
-  readonly serverConfigs: ReadonlyMap<EnvironmentId, unknown>;
+  readonly serverConfigs: ReadonlySet<EnvironmentId>;
   /** Top-level and task group rows; only these split into nest and group halves. */
   readonly isListedRow: (threadKey: string) => boolean;
   readonly taskGroupActions: Pick<

@@ -38,7 +38,7 @@ export function linkPastedThreadIds(
     if (text[end] === "/" || !/\d/.test(id)) continue;
     const ref = find(id);
     if (!ref) continue;
-    code ??= codeRanges(text, true);
+    code ??= codeRanges(text, "inline");
     if (code.some((range) => range.start <= start && end <= range.end)) continue;
     result += text.slice(cursor, start) + formatThreadLink(ref);
     cursor = end;

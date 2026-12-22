@@ -18,7 +18,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import { findThreadById, linkPastedThreadIds } from "@t3tools/shared/pastedThreadIds";
 
-import { restorePastedMarkdownLinks } from "~/markdown-clipboard";
+import { restorePastedMarkdownLinks } from "@t3tools/shared/markdownClipboard";
 import { recordBehavior } from "~/state/behaviorLog";
 import { readThreadShell, readThreadShells } from "~/state/entities";
 

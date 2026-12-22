@@ -18,7 +18,7 @@ export function toolsForDriver(
   );
   return servers.length === tools.servers.length
     ? tools
-    : agentTools(servers, tools.disabledSkills);
+    : agentTools(servers, tools.disabledSkills, tools.disabledAgentMcpServers);
 }
 
 /** A session's tools for the provider it runs on; unreadable settings or driver change nothing. */

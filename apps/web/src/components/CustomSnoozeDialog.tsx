@@ -133,6 +133,7 @@ export function CustomSnoozeDialog(props: { readonly copy?: CustomSnoozeCopy | u
                           }
                         >
                           {date.toLocaleDateString(locale, {
+                            calendar: "gregory",
                             month: "short",
                             day: "numeric",
                             year: "numeric",

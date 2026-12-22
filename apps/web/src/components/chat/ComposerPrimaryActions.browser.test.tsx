@@ -237,3 +237,21 @@ it("rings the send button and Stop with the context used", async () => {
   expect(ring()?.getAttribute("data-composer-context-ring")).toBe("10");
   expect(ring()?.parentElement?.contains(stop)).toBe(true);
 });
+
+it("previews the action the held modifier selects after paste resets shortcut state", async () => {
+  const props = setup();
+  await using screen = await render(<ComposerPrimaryActions {...props} hasSendableContent />);
+  const send = () => screen.getByRole("button", { name: /(Steer|Queue) message/ }).element();
+  const modifier = navigator.platform.toLowerCase().includes("mac") ? "metaKey" : "ctrlKey";
+  const key = modifier === "metaKey" ? "Meta" : "Control";
+
+  await act(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, [modifier]: true }));
+    window.dispatchEvent(new Event("paste"));
+    send().dispatchEvent(new PointerEvent("pointermove", { bubbles: true, [modifier]: true }));
+  });
+  expect(send()).toHaveAccessibleName("Queue message");
+
+  await act(() => window.dispatchEvent(new KeyboardEvent("keyup", { key })));
+  expect(send()).toHaveAccessibleName("Steer message");
+});

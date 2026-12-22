@@ -198,6 +198,11 @@ it.effect(
           'T3.workflow("late", { version: 1, payload: T3.Tick, triggers: [T3.daily("9am")] }, () => Effect.void);\n',
         );
         assert.include(late.problems[0]?.message ?? "", "24-hour time");
+        const weekday = yield* definitions.save(
+          "weekday.ts",
+          'T3.workflow("weekday", { version: 1, payload: T3.Tick, triggers: [T3.daily("09:00", 1)] }, () => Effect.void);\n',
+        );
+        assert.include(weekday.problems[0]?.message ?? "", "options must be an object");
         const banana = yield* definitions.save(
           "banana.ts",
           'T3.workflow("banana", { version: 1, payload: T3.Tick, triggers: [T3.every("banana")] }, () => Effect.void);\n',
@@ -365,7 +370,9 @@ workflow("parent", { version: 1, payload: Schema.Struct({}), returns: Schema.Str
           ["app-one/parent", "from child"],
         ]);
         // What a folder holds is no other folder's: the name alone starts nothing in a subfolder.
-        const bare = yield* workflows.start("parent", {}, { idempotencyKey: "bare" }).pipe(Effect.flip);
+        const bare = yield* workflows
+          .start("parent", {}, { idempotencyKey: "bare" })
+          .pipe(Effect.flip);
         assert.equal(bare._tag, "WorkflowNotRegisteredError");
         assert.deepStrictEqual(
           (yield* definitions.read).files.map((file) => file.name).toSorted(),

@@ -8,6 +8,7 @@ import { lazy, Suspense, useRef, useState, type MouseEvent } from "react";
 
 import { isElectron } from "~/env";
 import { type FileContextMenuAction, useFileContextMenu } from "../../fileContextMenu";
+import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { readLocalApi } from "../../localApi";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
@@ -49,8 +50,8 @@ const WorkflowDefinitionEditor = lazy(() => import("./WorkflowDefinitionEditor")
 export interface WorkflowsSearch extends WorkflowPaneState {
   readonly env?: string | undefined;
   readonly run?: string | undefined;
-  /** Show the definition files instead of the runs: all of them, or `file` in the editor. */
-  readonly definitions?: boolean;
+  /** The list to return to from a file, which always opens on its own server. */
+  readonly definitions?: boolean | "all";
   readonly file?: string | undefined;
   /** The line the open file's cursor starts on. */
   readonly line?: number | undefined;
@@ -79,7 +80,8 @@ export function WorkflowsPage() {
   const connected = environments.filter((environment) =>
     workflowIds.includes(environment.environmentId),
   );
-  const asked = search.env === undefined ? null : EnvironmentId.make(search.env);
+  const allServers = search.definitions === "all" && search.file === undefined;
+  const asked = allServers || search.env === undefined ? null : EnvironmentId.make(search.env);
   const starting = useWorkflowsStarting(asked);
   const turnedOff =
     !starting &&
@@ -113,8 +115,8 @@ export function WorkflowsPage() {
     asked !== null && environmentId === null && !turnedOff && !starting
       ? (environments.find((environment) => environment.environmentId === asked)?.label ?? asked)
       : null;
-  const run = search.run === undefined ? {} : { run: search.run };
-  const editing = search.definitions === true || search.file !== undefined;
+  const run = search.run === undefined || allServers ? {} : { run: search.run };
+  const editing = Boolean(search.definitions) || search.file !== undefined;
   const live = useEnvironmentQuery(
     environmentId === null || editing
       ? null
@@ -214,15 +216,20 @@ export function WorkflowsPage() {
       });
   };
   // The run stays in the address, so the breadcrumb back to the runs reopens it.
-  const openDefinitions = (file: string | null, line?: number) =>
-    go({
-      ...env,
-      ...run,
-      ...shown,
-      definitions: true,
-      ...(file === null ? {} : { file }),
-      ...(file === null || line === undefined ? {} : { line }),
-    });
+  const openDefinitions = (file: string | null, line?: number, owner = pinned) => {
+    const opened = file === null ? {} : { file, ...(line === undefined ? {} : { line }) };
+    if (search.definitions === "all") {
+      go({ definitions: "all", ...(file === null ? {} : { env: owner }), ...opened });
+    } else {
+      go({ ...env, ...run, ...shown, definitions: true, ...opened });
+    }
+  };
+  const serverLabel = allServers
+    ? gt`All servers`
+    : (away ??
+      environments.find((environment) => environment.environmentId === (environmentId ?? asked))
+        ?.label ??
+      environmentId);
   // The linked item open in place of the detail, which belongs to the run: picking another closes it.
   const pane: WorkflowPaneState =
     environmentId === null || editing || catalog || search.pane === undefined
@@ -312,12 +319,16 @@ export function WorkflowsPage() {
                 </>
               )}
             </WorkspaceBreadcrumb>
-            {(connected.length > 1 && environmentId !== null) ||
+            {(allServers && connected.length > 0) ||
+            (connected.length > 1 && environmentId !== null) ||
             ((away !== null || turnedOff) && connected.length > 0) ? (
               <Select
-                value={environmentId ?? asked}
+                value={allServers ? "" : (environmentId ?? asked)}
+                itemToStringValue={(value) => value || "all"}
                 onValueChange={(value) => {
-                  if (value !== null) select({ env: value });
+                  if (value === null) return;
+                  if (value === "") select({ definitions: "all" });
+                  else select(editing ? { env: value, definitions: true } : { env: value });
                 }}
               >
                 <SelectTrigger
@@ -325,18 +336,12 @@ export function WorkflowsPage() {
                   className="w-auto max-w-72"
                   aria-label={gt({ context: "a T3 Code server to pick" })`Environment`}
                 >
-                  <SelectValue>
-                    {away ??
-                      (turnedOff
-                        ? environments.find((environment) => environment.environmentId === asked)
-                            ?.label
-                        : undefined) ??
-                      connected.find((environment) => environment.environmentId === environmentId)
-                        ?.label ??
-                      environmentId}
-                  </SelectValue>
+                  <SelectValue>{serverLabel}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
+                  {editing && (allServers || connected.length > 1) ? (
+                    <SelectItem value="">{gt`All servers`}</SelectItem>
+                  ) : null}
                   {connected.map((environment) => (
                     <SelectItem key={environment.environmentId} value={environment.environmentId}>
                       {environment.label}
@@ -401,16 +406,39 @@ export function WorkflowsPage() {
                 </p>
               }
             >
-              <WorkflowDefinitionEditor
-                key={fileEnvironmentId}
-                environmentId={fileEnvironmentId}
-                file={search.file ?? null}
-                away={away}
-                onOpen={openDefinitions}
-                actions={fileActions}
-                naming={search.create === true}
-                line={search.line}
-              />
+              <div
+                className={cn(
+                  "scrollbar-gutter-both",
+                  allServers ? "min-h-0 flex-1 overflow-auto" : "contents",
+                )}
+              >
+                {(allServers ? connected : [{ environmentId: fileEnvironmentId, label: null }]).map(
+                  ({ environmentId: owner, label }) => (
+                    <section
+                      key={owner}
+                      className={
+                        allServers ? "mx-auto w-full max-w-3xl space-y-1 p-4 sm:p-6" : "contents"
+                      }
+                    >
+                      {label === null ? null : (
+                        <h2 dir="auto" className="truncate text-sm font-medium">
+                          {label}
+                        </h2>
+                      )}
+                      <WorkflowDefinitionEditor
+                        environmentId={owner}
+                        file={search.file ?? null}
+                        away={away}
+                        onOpen={(file) => openDefinitions(file, undefined, owner)}
+                        actions={fileActions}
+                        grouped={allServers}
+                        naming={search.create === true}
+                        line={search.line}
+                      />
+                    </section>
+                  ),
+                )}
+              </div>
             </Suspense>
           ) : starting ? (
             <p className="p-6 text-sm text-muted-foreground" role="status">

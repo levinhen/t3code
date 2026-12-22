@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 
-import { composerRequiresModifier } from "~/composer-logic";
+import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import type { ComposerFileAttachment, ComposerImageAttachment } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";

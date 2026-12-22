@@ -134,6 +134,7 @@ const decodeJsonLine = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.U
 interface JsonRpcEnvelope {
   readonly id?: unknown;
   readonly method?: unknown;
+  readonly params?: unknown;
   readonly error?: unknown;
   readonly result?: unknown;
 }
@@ -162,6 +163,46 @@ function protocolVersionOf(entry: unknown): string | null {
       ? (result as { readonly protocolVersion?: unknown }).protocolVersion
       : undefined;
   return typeof version === "string" && version.length > 0 ? version : null;
+}
+
+/** 2026-07-28 requests name their protocol in `_meta` instead of negotiating it with `initialize`. */
+function protocolVersionClaimOf(envelope: JsonRpcEnvelope): string | null {
+  const params = envelope.params;
+  const meta =
+    typeof params === "object" && params !== null
+      ? (params as { readonly _meta?: unknown })._meta
+      : undefined;
+  const version =
+    typeof meta === "object" && meta !== null
+      ? (meta as Record<string, unknown>)["io.modelcontextprotocol/protocolVersion"]
+      : undefined;
+  return typeof version === "string" && version.length > 0 ? version : null;
+}
+
+const BASE64_HEADER_PREFIX = "=?base64?";
+const BASE64_HEADER_SUFFIX = "?=";
+
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports#custom-headers-from-tool-parameters
+const routingHeaderValue = (value: string) =>
+  /^[\x20-\x7e]*$/.test(value) &&
+  value.trim() === value &&
+  !(value.startsWith(BASE64_HEADER_PREFIX) && value.endsWith(BASE64_HEADER_SUFFIX))
+    ? value
+    : `${BASE64_HEADER_PREFIX}${Buffer.from(value, "utf8").toString("base64")}${BASE64_HEADER_SUFFIX}`;
+
+/** The 2026-07-28 transport requires `Mcp-Method`, and `Mcp-Name` for named targets. */
+function routingHeadersOf(envelope: JsonRpcEnvelope): Record<string, string> {
+  const method = envelope.method;
+  if (typeof method !== "string") return {};
+  const params = envelope.params;
+  const target =
+    typeof params === "object" && params !== null
+      ? (params as Record<string, unknown>)[method === "resources/read" ? "uri" : "name"]
+      : undefined;
+  const named = method === "tools/call" || method === "prompts/get" || method === "resources/read";
+  return named && typeof target === "string"
+    ? { "mcp-method": method, "mcp-name": routingHeaderValue(target) }
+    : { "mcp-method": method };
 }
 
 function replyToServerRequest(envelope: JsonRpcEnvelope): unknown {
@@ -313,7 +354,10 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
     let protocolVersion: string | null = null;
     let handshake: { line: string; id: unknown } | undefined;
     const reconnect = yield* Semaphore.make(1);
+    let sessionGeneration = 0;
     const running = new Set<Fiber.Fiber<void>>();
+    // 2026-07-28 cancels a request by closing its HTTP stream; the server ignores `notifications/cancelled`.
+    const sessionless = new Map<unknown, Fiber.Fiber<void>>();
 
     const writeMessage = (message: unknown): Effect.Effect<void> =>
       Effect.sync(() => {
@@ -322,9 +366,12 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
 
     const handleServerPayload = Effect.fn("AcpMcpStdioBridge.handleServerPayload")(function* (
       payload: unknown,
+      requestGeneration: number,
     ): Effect.fn.Return<void> {
       for (const entry of Array.isArray(payload) ? payload : [payload]) {
-        protocolVersion = protocolVersionOf(entry) ?? protocolVersion;
+        if (requestGeneration === sessionGeneration) {
+          protocolVersion = protocolVersionOf(entry) ?? protocolVersion;
+        }
         yield* writeMessage(entry);
       }
     });
@@ -349,7 +396,12 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
         : { retryDelaysMs: options.preDispatchRetryDelaysMs }),
     };
 
-    const post = (line: string, session: string | null, version: string | null) =>
+    const post = (
+      line: string,
+      session: string | null,
+      version: string | null,
+      envelope: JsonRpcEnvelope,
+    ) =>
       fetchWithPreDispatchRetry(
         (signal) =>
           fetchImplementation(options.endpoint, {
@@ -363,6 +415,7 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
                 : { [MCP_TOOL_EXPOSURE_HEADER]: options.toolExposure }),
               ...(session === null ? {} : { "mcp-session-id": session }),
               ...(version === null ? {} : { "mcp-protocol-version": version }),
+              ...routingHeadersOf(envelope),
             },
             body: line,
             signal,
@@ -373,7 +426,7 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
     const renew = Effect.fn("AcpMcpStdioBridge.renew")(function* (stale: string) {
       if (sessionId !== stale || !handshake) return;
       const initialize = handshake;
-      const response = yield* post(initialize.line, null, null);
+      const response = yield* post(initialize.line, null, null, { method: "initialize" });
       yield* requireOk(response);
       const next = response.headers.get("mcp-session-id");
       const reply = yield* responsePayloads(response, bridgeError).pipe(
@@ -390,6 +443,7 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
         JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
         next,
         version,
+        { method: "notifications/initialized" },
       );
       yield* requireOk(initialized);
       yield* discardResponseBody(initialized);
@@ -401,8 +455,16 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
     )(
       function* (line: string, envelope: JsonRpcEnvelope) {
         const initializing = envelope.method === "initialize";
-        const sent = initializing ? null : sessionId;
-        let response = yield* post(line, sent, initializing ? null : protocolVersion);
+        // Re-initializing starts a new session; MCP rejects initialize carrying a prior session id.
+        if (initializing) {
+          sessionGeneration += 1;
+          sessionId = null;
+          protocolVersion = null;
+        }
+        const requestGeneration = sessionGeneration;
+        const claimedVersion = protocolVersionClaimOf(envelope);
+        const sent = sessionId;
+        let response = yield* post(line, sent, claimedVersion ?? protocolVersion, envelope);
         if (
           response.status === 404 &&
           sent &&
@@ -416,21 +478,22 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
           }).pipe(Effect.orElseSucceed(() => undefined));
           if (isSessionRejection(rejected) && rejected.id === envelope.id) {
             yield* renew(sent);
-            response = yield* post(line, sessionId, protocolVersion);
+            response = yield* post(line, sessionId, claimedVersion ?? protocolVersion, envelope);
           }
         }
         yield* requireOk(response);
-        if (initializing) {
+        if (initializing && requestGeneration === sessionGeneration) {
           handshake = { line, id: envelope.id };
           sessionId = response.headers.get("mcp-session-id");
-          protocolVersion = null;
         }
-        yield* Stream.runForEach(responsePayloads(response, bridgeError), handleServerPayload);
+        yield* Stream.runForEach(responsePayloads(response, bridgeError), (payload) =>
+          handleServerPayload(payload, requestGeneration),
+        );
       },
       (effect, _line, envelope) =>
         effect.pipe(
           Effect.catchCause((cause) => {
-            if (envelope.id === undefined) return Effect.void;
+            if (envelope.id === undefined || Cause.hasInterruptsOnly(cause)) return Effect.void;
             const error = Cause.squash(cause);
             return respondWithError(
               envelope.id,
@@ -446,14 +509,17 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
 
     const launch = Effect.fn("AcpMcpStdioBridge.launch")(function* (
       task: Effect.Effect<void>,
+      sessionlessId?: unknown,
     ): Effect.fn.Return<void> {
       const fiber = yield* Effect.forkChild(task);
       running.add(fiber);
+      if (sessionlessId !== undefined) sessionless.set(sessionlessId, fiber);
       yield* Effect.forkChild(
         Fiber.await(fiber).pipe(
           Effect.andThen(
             Effect.sync(() => {
               running.delete(fiber);
+              if (sessionless.get(sessionlessId) === fiber) sessionless.delete(sessionlessId);
             }),
           ),
         ),
@@ -495,10 +561,22 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
         );
         return;
       }
+      if (envelope.method === "notifications/cancelled") {
+        const params = envelope.params;
+        const cancelled = sessionless.get(
+          typeof params === "object" && params !== null
+            ? (params as { readonly requestId?: unknown }).requestId
+            : undefined,
+        );
+        if (cancelled !== undefined) return yield* Fiber.interrupt(cancelled);
+      }
       const task = sessionBarrierPending
         ? sessionBarrier.pipe(Effect.andThen(forward(line, envelope)))
         : forward(line, envelope);
-      return yield* launch(task);
+      return yield* launch(
+        task,
+        protocolVersionClaimOf(envelope) === null ? undefined : envelope.id,
+      );
     });
 
     // node:readline also splits on U+2028/U+2029, which JSON.stringify leaves raw inside strings.

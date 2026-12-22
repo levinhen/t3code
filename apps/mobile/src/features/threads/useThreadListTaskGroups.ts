@@ -22,7 +22,6 @@ export function useThreadListTaskGroups(input: {
   /** The clock list membership reads; it moves only at snooze deadlines. */
   readonly layoutTime: string;
   readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
-  readonly snoozeEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly selectedThreadKey: string | null;
   readonly snoozedShelfExpanded: boolean;
@@ -38,7 +37,6 @@ export function useThreadListTaskGroups(input: {
     searchQuery,
     layoutTime,
     settlementEnvironmentIds,
-    snoozeEnvironmentIds,
     queuedThreadKeys,
     selectedThreadKey,
     snoozedShelfExpanded,
@@ -54,7 +52,6 @@ export function useThreadListTaskGroups(input: {
         searchQuery,
         now: layoutTime,
         settlementEnvironmentIds,
-        snoozeEnvironmentIds,
         queuedThreadKeys,
         selectedThreadKey,
         snoozedShelfExpanded,
@@ -68,7 +65,6 @@ export function useThreadListTaskGroups(input: {
       searchQuery,
       layoutTime,
       settlementEnvironmentIds,
-      snoozeEnvironmentIds,
       queuedThreadKeys,
       selectedThreadKey,
       snoozedShelfExpanded,
@@ -81,13 +77,12 @@ export function useThreadListTaskGroups(input: {
       insertThreadListTaskGroupItems(
         items,
         layout,
-        { snoozeLabelNow, snoozeEnvironmentIds, queuedThreadKeys, resolve: messages },
+        { snoozeLabelNow, queuedThreadKeys, resolve: messages },
         { snoozedShelfExpanded, shelfDisabled: !shelfPreferencesLoaded },
       ),
     [
       layout,
       snoozeLabelNow,
-      snoozeEnvironmentIds,
       queuedThreadKeys,
       messages,
       snoozedShelfExpanded,

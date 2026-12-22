@@ -29,7 +29,12 @@ import {
 import { useSettingsScope } from "./SettingsScopeContext";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { useSearchableSetting } from "./settingsSearch";
-import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SettingsLoadingNotice,
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
 
 const SECRET_PROVIDER_KINDS: Readonly<
   Record<string, { readonly name: string; readonly icon: Icon }>
@@ -39,7 +44,7 @@ const SECRET_PROVIDER_KINDS: Readonly<
 
 export function SecretsSettingsPanel() {
   const setting = useSearchableSetting();
-  const { scope, environment } = useSettingsScope();
+  const { scope, environment, configPending } = useSettingsScope();
   const connected = environment?.connection.phase === "connected";
   const projectScoped = scope.kind === "project" || scope.kind === "checkout";
   // Saved secrets need no flag; secret providers stay behind theirs.
@@ -72,6 +77,12 @@ export function SecretsSettingsPanel() {
           environment={environment}
           projectScoped={projectScoped}
         />
+      ) : configPending ? (
+        <SettingsSection {...setting("secret-providers")}>
+          <div className="px-4 py-3">
+            <SettingsLoadingNotice />
+          </div>
+        </SettingsSection>
       ) : (
         <SettingsSection {...setting("secret-providers")}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
@@ -134,7 +145,7 @@ function EnvironmentSecretProviders({
       >
         {projectScoped ? (
           <p className="px-4 pt-3 text-xs text-muted-foreground">
-            <T>Environment-wide setting. Select an environment to change it.</T>
+            <T>Environment-wide setting. Select All projects to change it.</T>
           </p>
         ) : null}
         {entries.length === 0 ? (

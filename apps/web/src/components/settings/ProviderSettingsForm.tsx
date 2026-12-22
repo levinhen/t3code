@@ -721,6 +721,7 @@ function ProviderSettingsTextInput({
   return (
     <div className="flex w-full min-w-0 flex-col gap-1 @min-[32rem]/settings-row:w-56">
       <DraftInput
+        dir="ltr"
         id={inputId}
         aria-describedby={descriptionId}
         size="sm"
@@ -833,6 +834,7 @@ function ProviderSettingsFieldRow({
         />
       ) : field.control === "textarea" ? (
         <Textarea
+          dir="ltr"
           id={inputId}
           aria-describedby={descriptionId}
           className="w-full max-w-full @min-[32rem]/settings-row:w-[min(24rem,50cqw)]"
@@ -944,6 +946,7 @@ function ProviderSettingsFieldRow({
         <label htmlFor={inputId} className={cn(variant === "card" && "block")}>
           {label}
           <Textarea
+            dir="ltr"
             id={inputId}
             className={cn(variant === "card" && "mt-1.5")}
             value={readProviderConfigString(value, field.key)}
@@ -968,6 +971,7 @@ function ProviderSettingsFieldRow({
         {label}
         {variant === "card" ? (
           <BufferedInput
+            dir="ltr"
             id={inputId}
             size="sm"
             className="mt-1.5"
@@ -980,6 +984,7 @@ function ProviderSettingsFieldRow({
           />
         ) : (
           <ControlledInput
+            dir="ltr"
             id={inputId}
             type={field.secret ? undefined : type}
             autoComplete={!field.secret && field.control === "password" ? "off" : undefined}

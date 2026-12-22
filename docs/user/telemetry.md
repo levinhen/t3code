@@ -23,8 +23,8 @@ Product events and relay tracing from the server stay off unless `T3CODE_TELEMET
 
 Optional tool for agents to record T3 Code bugs, confusing instructions, or missing capabilities. In this build, reports are saved locally on the machine running the agent and are never sent anywhere. Configure in **Settings → Maintenance → Agent feedback**:
 
-- **Off** (default): Feedback tools and `t3 feedback` are disabled.
-- **When I ask**: Agents save a report only when you ask, shown as an interactive approval card (**Save** / **Discard**) before anything is saved.
+- **When I ask** (default): Agents save a report only when you ask, shown as an interactive approval card (**Save** / **Discard**) before anything is saved.
+- **Off**: Feedback tools and `t3 feedback` are disabled.
 - **Automatic**: Also saves minimal automated reports locally without asking (problem kind + tool/command name only—no text or conversation) when an agent hits a T3 tool failure; enables `t3 feedback` CLI reporting (up to 10/hour).
 
 Approval cards show exact payloads (expected/actual/workaround, turn outline with no text, and optional **Include the conversation** up to 16 KB). File paths, usernames, hostnames, project titles, branches, git remotes, and secret-like strings are scrubbed before saving. Only someone who can run agents on that machine can answer the card.

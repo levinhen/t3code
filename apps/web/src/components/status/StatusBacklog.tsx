@@ -37,7 +37,8 @@ import { backlogEnvironment, type EnvironmentBacklogItem } from "../../state/bac
 import { recordBehavior } from "../../state/behaviorLog";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel, formatUpcomingTimestamp } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
@@ -416,7 +417,7 @@ export function BacklogItemRow(props: {
             </span>
           )}
           <span className="shrink-0 tabular-nums">
-            {formatRelativeTimeLabel(entry.item.createdAt, props.nowMs, messages)}
+            {formatRelativeTimeLabel(entry.item.createdAt, messages, props.nowMs)}
           </span>
         </div>
       </div>

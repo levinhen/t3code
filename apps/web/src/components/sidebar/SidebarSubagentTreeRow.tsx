@@ -34,9 +34,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { msg, part, plural, useGT, useMessages } from "gt-react";
+import { part, plural, useGT, useMessages } from "gt-react";
 
-import type { MessageResolver } from "../../i18n/messages";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useNowSecond } from "../../hooks/useNowSecond";
@@ -44,7 +43,7 @@ import { shouldShowInstanceBadge } from "../../providerInstances";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useThreadShell } from "../../state/entities";
 import { threadFamilies } from "../../state/threads";
-import { formatRelativeTime } from "../../timestampFormat";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import type { SidebarThreadSummary } from "../../types";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
@@ -60,18 +59,12 @@ import { dropVerbBadge, type SidebarProviderEntry } from "./SidebarThreadRow";
 import { SidebarSubtreeCounts } from "./SidebarSubtreeCounts";
 import type { SidebarSubtreeSummary } from "./subagentTree";
 
-function compactTimeLabel(timestamp: string, nowMs: number, resolve: MessageResolver) {
-  const parts = formatRelativeTime(timestamp, nowMs, resolve);
-  if (parts === null) return "";
-  return parts.suffix === null ? resolve(msg({ context: "relative time" })`now`) : parts.value;
-}
-
 function SubagentRelativeTime(props: { timestamp: string | null }) {
   const nowMinute = useNowMinute();
   const messages = useMessages();
   return props.timestamp === null
     ? null
-    : compactTimeLabel(props.timestamp, Date.parse(`${nowMinute}:00.000Z`), messages);
+    : formatCompactRelativeTime(props.timestamp, messages, Date.parse(`${nowMinute}:00.000Z`));
 }
 
 function SubagentWorkingDuration(props: {

@@ -71,7 +71,7 @@ export const layer = McpToolAccess.toLayer(
       const threadId = task.childThreadId;
       if (threadId === null)
         return yield* refuse(
-          "That sub runs in a linked environment, so it takes no more work from here; start a new sub.",
+          "That sub runs in a linked environment, so `taskId` cannot reach it. Message its `remoteChild` with `t3_thread_send`, or start a new sub.",
         );
       const replaced = params.replace
         ? ThreadManagementService.latestActiveRun(
