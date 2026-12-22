@@ -547,6 +547,10 @@
       "types": "./src/state/threadSort.ts",
       "default": "./src/state/threadSort.ts"
     },
+    "./state/cross-review": {
+      "types": "./src/state/crossReview.ts",
+      "default": "./src/state/crossReview.ts"
+    },
     "./state/status-board": {
       "types": "./src/state/statusBoard.ts",
       "default": "./src/state/statusBoard.ts"

@@ -17700,6 +17700,41 @@
     ],
     " % restante"
   ],
+  "e2315b17f1ed67fc": [
+    "Have ",
+    [
+      "model"
+    ],
+    " review the changes you made in this thread."
+  ],
+  "b8fec4168ae52f9c": [
+    "Send it as a sub with t3_dispatch, target ",
+    [
+      "target"
+    ],
+    ". Don't review them yourself."
+  ],
+  "826d4aa8b6a3a3f4": "In scope: everything you changed in this thread, committed or not, except what an earlier review covered. Changes others made in the same folder are out. Give the folder, the files or commits, and the problem you set out to solve, but not your own verdict.",
+  "9c9691ab730cf0a3": "The reviewer only reports problems. It edits nothing.",
+  "4f2e5b0f5de6ce38": "When it reports back, check each finding against the code. You don't have to accept them all: fix real problems and skip what is optional. Then list each finding, whether you took it, and why.",
+  "2cfe5c0676073d86": "Could not ask for a review",
+  "0e673c3f9e0d9af3": "Review when done",
+  "93ef53f0032e4522": "Review changes",
+  "fa6466fb01df6baf": [
+    "Have ",
+    [
+      "model"
+    ],
+    " review this thread's changes when this turn ends"
+  ],
+  "8018e9fa94e35902": [
+    "Have ",
+    [
+      "model"
+    ],
+    " review this thread's changes"
+  ],
+  "47031724a05cfcd3": "Choose the reviewer",
   "afdcf9a76edcdcff": [
     [
       "additions"

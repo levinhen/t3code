@@ -17,6 +17,12 @@ On web and desktop, select **Reply** under an answer to continue that conversati
 
 The main thread and its T3-owned children can send each other requests and notifications using `room_post` and read them with `room_read` (`scope: "family"`). `@main` names the main thread; `room_read` lists the other handles. This conversation is private to the thread family, separate from any task group's room. Tasks agents start with `t3_dispatch` keep their normal result delivery.
 
+## Have another model review the changes
+
+Once a thread has changed files, a **Review changes** bubble shows above the composer on web and desktop. Click it and the thread's agent sends its changes to a model from another vendor, then checks each finding itself and tells you which ones it took and why. While a turn is running the bubble reads **Review when done** and queues the review behind it.
+
+The bubble names the reviewer. Click the name to choose another model or effort; T3 Code remembers your choice for each vendor whose work is reviewed. The review covers only what the thread changed, so other edits in the same folder are left out.
+
 ## Follow and manage subagents
 
 - Expand the work duration and select a subagent to see its timeline. Use **Show more** to reveal the remaining agents in place and **Show less** to shorten the list. On mobile, tap the agent count beside the collapsed duration to open **Agents**.

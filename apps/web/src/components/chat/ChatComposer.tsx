@@ -147,6 +147,7 @@ import {
   useComposerThreadDraft,
 } from "../../composerDraftStore";
 import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../../threadRoutes";
+import { CrossReviewBubble } from "./CrossReviewBubble";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { NextNeedsYouComposerTab } from "./NextNeedsYouButton";
@@ -4823,6 +4824,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         <div className="relative">{dictationPill}</div>
       )}
       <ComposerBanner.Dock>
+        {routeKind === "server" &&
+        canOperateThread &&
+        externalSendDisabledReason == null &&
+        !showComposerTopDrawer ? (
+          <CrossReviewBubble threadRef={routeThreadRef} />
+        ) : null}
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
