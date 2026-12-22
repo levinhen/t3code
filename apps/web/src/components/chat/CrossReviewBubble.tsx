@@ -217,6 +217,8 @@ function OfferedReview(props: {
       width="content"
       data-cross-review-bubble
       detached
+      // Floats, but stands in the banner row: only "attached" keeps the composer's frame off that row.
+      data-composer-banner-surface="attached"
       className={cn(
         "mb-[calc(1rem+1px+0.375rem)] flex-initial py-0.5 before:rounded-full",
         // Gives way to the Stash and Next tabs: narrow composers drop the effort, then cut the name.
