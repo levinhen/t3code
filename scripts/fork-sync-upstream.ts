@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a git wrapper run by hand.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- A git wrapper run by hand.
 // Merges upstream into the fork and settles the conflicts that need no judgment, so whoever syncs
 // reads only the rest. AGENTS.md (Syncing upstream) describes the rules and the feature list.
 import * as NodeChildProcess from "node:child_process";
@@ -37,8 +37,15 @@ const readFeatures = (): ReadonlyArray<Feature> => {
     });
 };
 
+const TEST = /\.(?:test|testkit)\.tsx?$/u;
+
+// A test belongs to the rows of its source: `Foo.handoff.test.ts` to those naming `Foo.ts`.
 const touches = (feature: Feature, file: string) =>
-  feature.paths.some((path) => (path.endsWith("/") ? file.startsWith(path) : file === path));
+  feature.paths.some((path) =>
+    path.endsWith("/")
+      ? file.startsWith(path)
+      : file === path || (TEST.test(file) && file.startsWith(`${path.replace(/\.tsx?$/u, "")}.`)),
+  );
 
 type Catalog = Readonly<Record<string, unknown>>;
 
@@ -245,6 +252,12 @@ const sync = (target: string, fetch: boolean) => {
       }
     }
     left.push({ path, note: NO_UNION.test(path) ? "lockfile" : describeStages(stages) });
+  }
+  if (catalogs.length > 0) {
+    // JSON.stringify spreads every array over lines; upstream commits them formatted.
+    NodeChildProcess.execFileSync("vp", ["fmt", ...catalogs], {
+      stdio: ["ignore", "ignore", "inherit"],
+    });
   }
   const resolved = [...forkOwned, ...catalogs, ...hunkFiles];
   for (let start = 0; start < resolved.length; start += 200) {

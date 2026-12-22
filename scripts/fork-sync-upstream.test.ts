@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Merges real branches in a disposable git repository.
+// oxlint-disable effecttsgo/node-builtin-import -- Merges real branches in a disposable git repository.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -33,9 +33,12 @@ it("settles additions and catalogs, and tags what is left with its fork feature"
   try {
     git("init", "-q", "-b", "main");
     write({
+      // `vp fmt` refuses a folder outside a package.
+      "package.json": "{}\n",
       "AGENTS.md": "base\n",
       "tests.ts": test("a").slice(1),
       "flow.ts": "export const step = 1;\n",
+      "flow.slow.test.ts": "run(1);\n",
       [en]: json({ a: "A" }),
       [zh]: json({ a: "甲" }),
     });
@@ -46,6 +49,7 @@ it("settles additions and catalogs, and tags what is left with its fork feature"
       "AGENTS.md": "upstream\n",
       "tests.ts": test("a").slice(1) + test("b"),
       "flow.ts": "export const step = 2;\n",
+      "flow.slow.test.ts": "run(2);\n",
       [en]: json({ a: "A", u: "U", s: "S" }),
       [zh]: json({ a: "甲乙", u: "乙", s: "丁" }),
     });
@@ -57,7 +61,8 @@ it("settles additions and catalogs, and tags what is left with its fork feature"
       "AGENTS.md": "fork\n",
       "tests.ts": test("a").slice(1) + test("c"),
       "flow.ts": "export const step = 3;\n",
-      [en]: json({ a: "A", f: "F", s: "S" }),
+      "flow.slow.test.ts": "run(3);\n",
+      [en]: json({ a: "A", f: ["F ", ["n"]], s: "S" }),
       [zh]: json({ a: "甲甲", f: "丙", s: "S" }),
     });
     git("add", "-A");
@@ -74,11 +79,14 @@ it("settles additions and catalogs, and tags what is left with its fork feature"
     expect(read("tests.ts")).toBe(test("a").slice(1) + test("c") + test("b"));
     expect(read("AGENTS.md")).toBe("fork\n");
     expect(result.stdout).toContain("  flow.ts (1 hunk)  [Slow flow]\n");
+    expect(result.stdout).toContain("  flow.slow.test.ts (1 hunk)  [Slow flow]\n");
     expect(result.stdout).toContain("  Slow flow: The fork steps by 3.\n");
     expect(result.stdout).not.toContain("Unrelated.");
     expect(result.stdout).toContain("  Slow flow: gone.ts\n");
     expect(read("flow.ts")).toMatch(/^<{7} HEAD\n.*\n\|{7} .*\n.*\n={7}\n.*\n>{7} upstream\n$/u);
-    expect(git("diff", "--name-only", "--diff-filter=U")).toBe("flow.ts\n");
+    expect(git("diff", "--name-only", "--diff-filter=U")).toBe("flow.slow.test.ts\nflow.ts\n");
+    // Formatted like upstream's catalogs, not one array element per line.
+    expect(read(en)).toContain('"f": ["F ", ["n"]]');
     // The fork's Chinese wins a key both changed, unless it is only the English seed.
     expect(read(zh)).toBe(json({ a: "甲甲", f: "丙", u: "乙", s: "丁" }));
   } finally {
