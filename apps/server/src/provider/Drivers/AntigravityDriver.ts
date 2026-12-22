@@ -63,6 +63,7 @@ import {
 } from "../acp/AntigravityConfig.ts";
 import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
+import { replaceAntigravityWorkflows } from "../ForkAntigravityWorkflows.ts";
 import { isLauncherExecutable } from "../localBinaryProbe.ts";
 import { brokenRuntimeError } from "../providerCompatibility.ts";
 import * as AntigravityUsage from "./AntigravityUsage.ts";
@@ -673,6 +674,10 @@ export const AntigravityDriver: ProviderDriver<
               })
             : cause,
         ),
+      );
+      yield* replaceAntigravityWorkflows({ profileDirectory, platform: profile.platform }).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
       );
       // Read after the profile is prepared: on Windows that copies the user's current mcp_config.json.
       const { readAntigravityProfileMcpNames } = yield* loadAcpSupport;

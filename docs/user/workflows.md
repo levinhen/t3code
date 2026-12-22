@@ -70,6 +70,7 @@ t3 workflow store set <key> '<json>'
 
 - `--key` deduplicates starts across retries and version bumps.
 - `catalog` lists the workflows that can be started, with their triggers. Inside a thread the same list is the `catalog` action of the `t3_workflow` tool, which shows up only in threads of a project that has a folder of its own here, and lists that project's workflows and the server's.
+- Antigravity has a `run_workflow` tool of its own. T3 Code turns it off, so asking an Antigravity thread for a workflow means one of these.
 - `signal` answers an open question or wakes a channel wait (signals sent before a channel wait are buffered for 7 days by default).
 - `withdraw` cancels an open question so `ask` returns `None`.
 - `store` reads/writes shared state persisted between runs.
