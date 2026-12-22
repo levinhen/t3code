@@ -49,6 +49,7 @@ export function rankComposerModelMentions<T>(
 export {
   collectComposerModelMentions,
   formatComposerModelMention,
+  leadingComposerAddressees,
   leadingComposerModelMentions,
   type ComposerModelMentionOccurrence,
 } from "@t3tools/shared/composerModelMentions";

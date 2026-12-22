@@ -106,6 +106,8 @@ function computeCheckpointFilesTotal(
 }
 
 type CompactableSubagent = {
+  readonly runId: OrchestrationV2Subagent["runId"];
+  readonly origin: OrchestrationV2Subagent["origin"];
   readonly status: OrchestrationV2Subagent["status"];
   readonly title: string | null;
   readonly prompt: string;
@@ -133,9 +135,12 @@ function compactSettledSubagentBodies<T extends CompactableSubagent>(value: T): 
 
   let nextResult = value.result;
   let nextResultOmitted = value.resultOmitted;
+  // The answer to a model the user addressed is a message in the thread, not a card's preview.
+  const answersUser = value.origin === "app_owned" && value.runId === null;
   // Failed subagents carry error diagnostics in `result`, and `projection.subagents` has no fetch RPC.
   if (
     value.status !== "failed" &&
+    !answersUser &&
     value.result !== null &&
     value.result.length > COMPACT_SUBAGENT_RESULT_PREVIEW_CHARS
   ) {

@@ -3,15 +3,16 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ProviderDriverKind } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
+import type { CSSProperties } from "react";
 
 import { brandProviderInstanceEntries, deriveProviderInstanceEntries } from "~/providerInstances";
 import { serverEnvironment } from "~/state/server";
 import { contextChipAccentWithHueOf } from "~/themePalette";
-import { ContextChipPopover } from "../contextChipParts";
+import { ContextChipPopover, ContextChipShell } from "../contextChipParts";
 import { ProviderInstanceIcon, providerLogoColor } from "./ProviderInstanceIcon";
 import { getDisplayModelName } from "./providerIconUtils";
 
-interface ModelMentionPresentation {
+export interface ModelMentionPresentation {
   readonly label: string;
   readonly providerLabel: string;
   readonly driverKind: ProviderDriverKind;
@@ -32,7 +33,7 @@ function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionP
 }
 
 // Keyed per mention so provider status pushes don't rerender every message that names a model.
-const modelMentionPresentationAtom = Atom.family((key: string) =>
+export const modelMentionPresentationAtom = Atom.family((key: string) =>
   Atom.make((get): ModelMentionPresentation | null => {
     const [environmentId, instanceId, model] = key.split("\u0000") as [string, string, string];
     if (!environmentId) return null;
@@ -90,6 +91,8 @@ export function ModelMentionChip(props: {
   instanceId: string;
   model: string;
   source: string;
+  /** Without its popover, inside another button. */
+  inert?: boolean;
 }) {
   const gt = useGT();
   const presentation = useAtomValue(
@@ -99,29 +102,44 @@ export function ModelMentionChip(props: {
   );
   if (!presentation) return props.source;
   const accent = logoAccent(presentation.driverKind);
-  return (
+  const fresh = props.source.startsWith("new-");
+  const label = fresh ? gt`New ${{ model: presentation.label }}` : presentation.label;
+  const icon = (
+    <ProviderInstanceIcon
+      driverKind={presentation.driverKind}
+      displayName={presentation.providerDisplayName}
+      acpRegistryAgentId={presentation.acpRegistryAgentId}
+      acpRegistryIconUrl={presentation.acpRegistryIconUrl}
+      className="z-auto"
+      iconClassName="size-[1em]"
+    />
+  );
+  const chip = props.inert ? (
+    <ContextChipShell
+      kind="neutral"
+      style={accent ? ({ "--context-chip-accent": accent } as CSSProperties) : undefined}
+      icon={icon}
+      label={label}
+    />
+  ) : (
     <ContextChipPopover
       kind="neutral"
       accent={accent}
-      icon={
-        <ProviderInstanceIcon
-          driverKind={presentation.driverKind}
-          displayName={presentation.providerDisplayName}
-          acpRegistryAgentId={presentation.acpRegistryAgentId}
-          acpRegistryIconUrl={presentation.acpRegistryIconUrl}
-          className="z-auto"
-          iconClassName="size-[1em]"
-        />
-      }
-      label={presentation.label}
-      accessibleLabel={gt`Model ${{ label: presentation.label }}`}
+      icon={icon}
+      label={label}
+      accessibleLabel={gt`Model ${{ label }}`}
       copyMarkdown={props.source}
     >
       <div className="space-y-1 p-2 text-sm">
-        <p className="font-medium">{presentation.label}</p>
+        <p className="font-medium">{label}</p>
         <p className="text-muted-foreground">{presentation.providerLabel}</p>
         <p className="font-mono text-xs text-muted-foreground">{props.source}</p>
       </div>
     </ContextChipPopover>
+  );
+  return (
+    <span data-model-mention={fresh ? "fresh" : ""} className="contents">
+      {chip}
+    </span>
   );
 }

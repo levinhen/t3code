@@ -3,7 +3,10 @@ import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
-import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
+import {
+  isDirectUserSubagentTurnItem,
+  projectedSubagentsToRuntime,
+} from "@t3tools/client-runtime/state/subagentRuntime";
 import { use, type ReactNode } from "react";
 import { useThreadShell, useProject } from "../../state/entities";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
@@ -81,7 +84,7 @@ import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon"
 import { cn } from "~/lib/utils";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
-import { isMemberAnswerItem, MemberAnswer } from "./MemberAnswer";
+import { MemberAnswer } from "./MemberAnswer";
 import { Button, InlineButton } from "../ui/button";
 import { T3Wordmark } from "../T3Wordmark";
 
@@ -204,21 +207,21 @@ export function V2LifecycleRow(props: {
     );
   }
   if (item.type === "subagent") {
-    const member = isMemberAnswerItem(item);
+    const member = isDirectUserSubagentTurnItem(item) ? item.childThreadId : null;
     const link = (
       <SubagentTurnItemLink
         parentRef={scopeThreadRef(props.environmentId, item.threadId)}
         item={item}
         onOpenThread={props.onOpenThread}
-        hideResult={member}
+        hideResult={member !== null}
       />
     );
-    return member ? (
-      <MemberAnswer item={item} environmentId={props.environmentId}>
+    return member === null ? (
+      link
+    ) : (
+      <MemberAnswer item={item} childThreadId={member} environmentId={props.environmentId}>
         {link}
       </MemberAnswer>
-    ) : (
-      link
     );
   }
   return null;

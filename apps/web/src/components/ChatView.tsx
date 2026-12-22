@@ -336,6 +336,9 @@ import {
 import { holdBrowserTraceUploads } from "../state/browserTraceUpload";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
+import { useThreadMembers, useUnseenAnswers } from "../state/threadMembers";
+import { MemberAnsweredPill } from "./threadChat/MemberAnsweredPill";
+import { ThreadMembersSummary } from "./threadChat/ThreadMembersSection";
 import { environmentThreadDetails, threadEnvironment } from "../state/threads";
 import {
   resolveProviderMentionSkillsForCwd,
@@ -1364,6 +1367,8 @@ export default function ChatView(props: ChatViewProps) {
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
+  const threadMembers = useThreadMembers(activeThreadRef);
+  const unseenAnswers = useUnseenAnswers(activeThreadRef);
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
   );
@@ -4269,6 +4274,9 @@ export default function ChatView(props: ChatViewProps) {
     threadPanelPresentation,
     threadPanelPopoverHandle,
     threadPanelShortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
+    unseenAnswers: threadPanelOpen
+      ? 0
+      : [...unseenAnswers.values()].reduce((sum, count) => sum + count, 0),
     rightPanelAvailable: activeProject !== null,
     rightPanelOpen,
     rightPanelShortcutLabel: shortcutLabelForCommand(keybindings, "rightPanel.toggle"),
@@ -4331,6 +4339,7 @@ export default function ChatView(props: ChatViewProps) {
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
+        data-thread-chat={threadMembers === null ? undefined : ""}
         style={
           {
             "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
@@ -4386,6 +4395,15 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+              membersSummary={
+                activeThreadRef === null ? null : (
+                  <ThreadMembersSummary
+                    threadRef={activeThreadRef}
+                    namesShown={threadPanelOpen}
+                    onOpenDetails={toggleThreadPanelStable}
+                  />
+                )
+              }
             />
           </header>
         )}
@@ -4439,6 +4457,7 @@ export default function ChatView(props: ChatViewProps) {
                 if (!event.isPrimary || event.button !== 0) return;
                 lockSelectionDuringTimelineDrag(composerOverlayElement, view);
               }}
+              data-thread-chat-wall=""
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
@@ -4570,6 +4589,13 @@ export default function ChatView(props: ChatViewProps) {
                   onScrollToEnd={() => scrollToEnd(true)}
                 />
               )}
+              {threadMembers !== null && activeThreadRef !== null && !isThreadFindActive ? (
+                <MemberAnsweredPill
+                  key={activeThreadKey}
+                  threadRef={activeThreadRef}
+                  bottom={scrollToEndClearance + 4}
+                />
+              ) : null}
             </div>
 
             <div

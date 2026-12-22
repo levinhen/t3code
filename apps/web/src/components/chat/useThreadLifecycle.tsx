@@ -66,6 +66,8 @@ import { threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
 import { useChildThreadInputs, readThreadShell, waitForThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
+import { useThreadMembers } from "../../state/threadMembers";
+import { isMemberWork } from "../threadChat/threadChat.logic";
 import { environmentShell } from "../../state/shell";
 import {
   SettledThreadStatusLine,
@@ -442,6 +444,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     void handleSwitchCheckoutToThread();
   });
   const activeBackgroundTasks = activeThread ? pendingBackgroundTasks : [];
+  const threadMembers = useThreadMembers(activeThreadRef);
   const [backgroundWorkStops, setBackgroundWorkStops] = useState<
     Record<string, BackgroundWorkStopRequest | undefined>
   >({});
@@ -664,7 +667,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         {
           environmentId,
           threadId: activeThread.id,
-          tasks: activeBackgroundTasks,
+          tasks: activeBackgroundTasks.filter((task) => !isMemberWork(threadMembers, task)),
           turnItems,
           locale,
           // Interrupt stops the active run first, not this work; the composer owns that Stop.

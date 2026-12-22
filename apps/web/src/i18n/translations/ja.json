@@ -1183,6 +1183,8 @@
   "0bdc021cb93821d7": [["host"], " の T3 Code が応答しませんでした"],
   "0bdf6ae2117b6c23": "設定が見つかりませんか？上でこのプロジェクトを選択したまま、他の設定ページに移動できます。",
   "0be6b2546df12f66": "停止",
+  "acb6a0e183e534ba": "Continue this conversation and quote this answer",
+  "ec5c8c3fca2584c1": "Follow up",
   "0be86227fb4a7c00": [["model"], " (利用不可)"],
   "0beaafddbbdc15ea": "プロバイダーは起動時のチェックに失敗しました。",
   "0bf5a9ecf8fdf3c0": ["Could not turn on ", ["name"]],
@@ -3077,6 +3079,79 @@
   ],
   "22b64f4a5b05269d": "作成しています...",
   "22b95d239278dd01": "To start reminder",
+  "be2c6fa821b5ec5d": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " answered, view it"
+  ],
+  "7e31948ce0a12f91": "won't remember your earlier conversation",
+  "64eea81a2ca83be5": "the earlier one keeps working",
+  "f0b46ab7088c4db8": "still working, this goes in right away",
+  "053e4c960afeec01": "still working, this goes next",
+  "edb5b6e293ed1bc6": "will be added to the filter",
+  "910ffa120b29de32": ["Send to ", ["models"], " instead"],
+  "70bbe52c81594552": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "is only mentioned"
+  ],
+  "b58f4826db42ed3a": "Send to it too",
+  "c59404d8327cdd3b": [
+    "Goes to",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", who will be added to the filter"
+  ],
+  "dcbf31943ed887de": ["Send to ", ["models"], ". Choose models"],
+  "bdf3abffc26d7ff2": "Main model, answers when you name no one",
+  "9bb3f6a3bd4354fa": "Won't remember your earlier conversation, good for a second look",
+  "cab7de61619fbead": "Picks up where you left off",
+  "5ea41e1347913ca1": "Still working, this goes in right away",
+  "30d43dc8dfbfff2d": "Still working, this goes next",
+  "5c69b215cb73dbef": "Send to",
+  "40fa3de6076b43eb": "main",
+  "e5782700e99236f3": ["Only show ", ["model"]],
+  "33fb6eea75a9ddf1": [["used"], "% of context used"],
+  "9e89b991d3fd8bca": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 new answer",
+        "other": [["count"], " new answers"]
+      }
+    ]
+  ],
+  "444665157ca498ac": ["Also show ", ["model"]],
+  "1ec3d56726f3f421": "Models in this thread",
+  "400d68ee80926a10": ["Only ", ["models"]],
+  "43a8c96bd86a261d": [
+    "Earlier one: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "14d48465cc1d560b": "Also show",
+  "3988234adde6524b": "Context",
+  "f18659fd1b510951": "Everyone",
+  "f39045d7a53a4415": "Show everyone",
+  "cb2470bed3234589": "Main model, answers when you name no one",
+  "d3857447af163f0b": "Won't remember your earlier conversation, good for a second look",
+  "e71b02be3ab32cdc": "Still working on your last message",
+  "5a51f18a72e53f44": "Picks up where you left off",
+  "a069b8e067b76254": "Waiting for you",
+  "54cff38720cffcb0": "Answering",
+  "12bd79d261d9b30d": "Has not answered yet",
+  "8f957fb88f902a07": ["Answered ", ["time"]],
   "22bc67cd349cb76e": "WSL バックエンドを更新できませんでした。",
   "22c061bbf746d551": [
     ["host"],
@@ -8713,6 +8788,7 @@
     " URL がありません。"
   ],
   "5c07d8f2e865bc06": "利用不可",
+  "5f6df3ee31b08ff2": ["New ", ["model"]],
   "5c08b15651d839e7": [["shortcut"], " で元に戻す"],
   "5c0bce378e4ca231": "プロジェクト名をデフォルトにリセット",
   "5c0eb4217bb673bd": "ChatGPT プランを使用中",
@@ -13040,6 +13116,7 @@
   "88a050751d858e0e": "コマンドを実行しました",
   "88a0f175a2ee5030": "ベータ 共有 ゲスト 招待 リンク チームメイト 閲覧 T3 Connect トンネル beta share guest",
   "88c91fd12cf0f7d7": "エディターを選択",
+  "5f8bae39e7874e7a": ["Toggle thread details panel, new answers: ", ["count"]],
   "88cabe9d3d76aa3c": [["name"], " (対応済み時)"],
   "88cacc5c1b6fb239": [
     [
@@ -14054,6 +14131,7 @@
     ]
   ],
   "94722bcbd8fb621e": "メッセージを送信するには設定でプロバイダーを有効にしてください",
+  "0a7427bd87f3d0e1": ["Message ", ["model"], ", type @ to call in others"],
   "94745d08c731bde8": "フォントの読み込みに時間がかかりすぎました。",
   "94906bc2c1703d86": "Codex のセットアップに失敗しました。もう一度お試しください。",
   "949398bd7daa657e": "プレビューのサイズを変更しています...",
@@ -16821,6 +16899,15 @@
   ],
   "b0c86b3130480d20": [["label"], " をオフにする"],
   "b0c941fe9afdde89": ["Reply to ", ["model"]],
+  "ff1728d6a7065373": "Working",
+  "c03479523d2cdbbb": [
+    "Worked for ",
+    {
+      "t": "AgentElapsed",
+      "i": 1
+    }
+  ],
+  "34b97ecfa7ded951": "new, without the earlier conversation",
   "b0cbc9acb4698e63": "色",
   "b0d6084552b39bcd": "Failed to copy the connection link to the clipboard.",
   "b0d6a54da63aa886": "編集",
@@ -19263,7 +19350,6 @@
   "cac09e9841b2fb51": "プランのプレビューを利用できません。",
   "cac6fd72a138de86": "例: --chrome",
   "cac7d70a0cd22347": "非表示 折りたたみ 実行中 監視中 スレッド 受信トレイ サイドバー 棚 作業中 working",
-  "cac7ee09ec7c7c1e": "Continue this conversation; a leading @model starts a new one",
   "cacc8dd12438a3e0": "スレッドの移動を使用",
   "caccd1a36049b630": "To start",
   "cad025754d337625": "リンク日時",
@@ -21763,6 +21849,17 @@
   "e52142cc42fac170": "前の編集は保存されました。新しい変更を確認して、もう一度保存してください。",
   "e5256aaa5ee248ad": "Could not translate this question.",
   "e52585cdfcf317cf": "サインインを完了",
+  "b5ab524081a82042": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 step",
+        "other": [["count"], " steps"]
+      }
+    ]
+  ],
+  "e42f0b39b306abf9": ["Stop ", ["model"]],
   "e52970218d3268d2": "音声モデルのダウンロードの進行状況",
   "e52b80e32d445d4c": "TIFF のストリップが無効か、大きすぎます。",
   "e52d745db2bfc09c": [["minutes"], "分", ["seconds"], "秒"],
@@ -23271,6 +23368,7 @@
     ["mode"],
     "」に制限されています。"
   ],
+  "d40eb4c0a19cb1c6": "Models",
   "f3e7ef7251a8e6f4": "入力欄に追加しました",
   "f3e8ac2b1320c301": [
     {

@@ -26,6 +26,7 @@ import { useEnvironmentLabel, useEnvironmentMachine } from "../../state/environm
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { useThreadMembers } from "../../state/threadMembers";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { memo, use, useState, type ReactNode } from "react";
@@ -93,6 +94,7 @@ import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
+import { ThreadChatTime } from "../threadChat/ThreadChatRow";
 import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
 import { useTallEnoughToFold } from "./useTallEnoughToFold";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
@@ -1083,7 +1085,8 @@ function UserTimelineRow({
 
   // Touch shows actions all the time, and narrow lanes have no room beside the
   // bubble, so both keep the actions on their own line.
-  const floatActions = row.groupedWithNext === true && !coarsePointer;
+  const inThreadChat = useThreadMembers(ctx.threadRef) !== null;
+  const floatActions = (row.groupedWithNext === true || inThreadChat) && !coarsePointer;
   const messageActions = (
     <div
       className={cn(
@@ -1100,7 +1103,7 @@ function UserTimelineRow({
         </InlineButton>
       ) : null}
       <SharedTooltipTrigger
-        render={<p className="text-muted-foreground text-xs tabular-nums" />}
+        render={<p data-message-time="" className="text-muted-foreground text-xs tabular-nums" />}
         label={formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat, m)}
       >
         {formatDayAwareTimestamp(
@@ -1384,6 +1387,7 @@ function UserTimelineRow({
                     markdownCwd={ctx.markdownCwd}
                     collapsible={!folded}
                   />
+                  <ThreadChatTime at={row.message.createdAt} />
                 </div>
               )}
             </div>
@@ -1391,6 +1395,7 @@ function UserTimelineRow({
         ) : null}
         {floatActions ? (
           <div
+            data-message-actions=""
             className={cn(
               "absolute end-full top-1/2 me-2 hidden w-max max-w-[calc(20cqw-0.5rem)] -translate-y-1/2 @min-[37rem]:flex",
               ACTIONS_REVEAL_CLASS_NAME,

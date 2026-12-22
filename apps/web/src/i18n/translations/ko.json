@@ -1183,6 +1183,8 @@
   "0bdc021cb93821d7": [["host"], "의 T3 Code가 응답하지 않았습니다"],
   "0bdf6ae2117b6c23": "설정을 찾을 수 없나요? 위에서 이 프로젝트를 선택한 채로 다른 설정 페이지로 이동하세요.",
   "0be6b2546df12f66": "중지",
+  "acb6a0e183e534ba": "Continue this conversation and quote this answer",
+  "ec5c8c3fca2584c1": "Follow up",
   "0be86227fb4a7c00": [["model"], "(사용할 수 없음)"],
   "0beaafddbbdc15ea": "제공자가 시작 검사에 실패했습니다.",
   "0bf5a9ecf8fdf3c0": ["Could not turn on ", ["name"]],
@@ -3076,6 +3078,79 @@
   ],
   "22b64f4a5b05269d": "만드는 중...",
   "22b95d239278dd01": "To start reminder",
+  "be2c6fa821b5ec5d": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " answered, view it"
+  ],
+  "7e31948ce0a12f91": "won't remember your earlier conversation",
+  "64eea81a2ca83be5": "the earlier one keeps working",
+  "f0b46ab7088c4db8": "still working, this goes in right away",
+  "053e4c960afeec01": "still working, this goes next",
+  "edb5b6e293ed1bc6": "will be added to the filter",
+  "910ffa120b29de32": ["Send to ", ["models"], " instead"],
+  "70bbe52c81594552": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "is only mentioned"
+  ],
+  "b58f4826db42ed3a": "Send to it too",
+  "c59404d8327cdd3b": [
+    "Goes to",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", who will be added to the filter"
+  ],
+  "dcbf31943ed887de": ["Send to ", ["models"], ". Choose models"],
+  "bdf3abffc26d7ff2": "Main model, answers when you name no one",
+  "9bb3f6a3bd4354fa": "Won't remember your earlier conversation, good for a second look",
+  "cab7de61619fbead": "Picks up where you left off",
+  "5ea41e1347913ca1": "Still working, this goes in right away",
+  "30d43dc8dfbfff2d": "Still working, this goes next",
+  "5c69b215cb73dbef": "Send to",
+  "40fa3de6076b43eb": "main",
+  "e5782700e99236f3": ["Only show ", ["model"]],
+  "33fb6eea75a9ddf1": [["used"], "% of context used"],
+  "9e89b991d3fd8bca": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 new answer",
+        "other": [["count"], " new answers"]
+      }
+    ]
+  ],
+  "444665157ca498ac": ["Also show ", ["model"]],
+  "1ec3d56726f3f421": "Models in this thread",
+  "400d68ee80926a10": ["Only ", ["models"]],
+  "43a8c96bd86a261d": [
+    "Earlier one: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "14d48465cc1d560b": "Also show",
+  "3988234adde6524b": "Context",
+  "f18659fd1b510951": "Everyone",
+  "f39045d7a53a4415": "Show everyone",
+  "cb2470bed3234589": "Main model, answers when you name no one",
+  "d3857447af163f0b": "Won't remember your earlier conversation, good for a second look",
+  "e71b02be3ab32cdc": "Still working on your last message",
+  "5a51f18a72e53f44": "Picks up where you left off",
+  "a069b8e067b76254": "Waiting for you",
+  "54cff38720cffcb0": "Answering",
+  "12bd79d261d9b30d": "Has not answered yet",
+  "8f957fb88f902a07": ["Answered ", ["time"]],
   "22bc67cd349cb76e": "WSL 백엔드를 업데이트하지 못했습니다.",
   "22c061bbf746d551": [["host"], "이(가) 깨어 있고 T3 Code가 실행 중인지 확인하세요."],
   "22c11a0a71dcce05": "여기에 체크아웃됨",
@@ -8701,6 +8776,7 @@
     " URL이 없습니다."
   ],
   "5c07d8f2e865bc06": "사용할 수 없음",
+  "5f6df3ee31b08ff2": ["New ", ["model"]],
   "5c08b15651d839e7": [["shortcut"], "(으)로 실행 취소"],
   "5c0bce378e4ca231": "프로젝트 이름 기본값으로 재설정",
   "5c0eb4217bb673bd": "ChatGPT 요금제 사용 중",
@@ -13015,6 +13091,7 @@
   "88a050751d858e0e": "명령 실행함",
   "88a0f175a2ee5030": "베타 공유 게스트 초대 링크 팀원 지켜보기 T3 Connect 터널",
   "88c91fd12cf0f7d7": "편집기 선택",
+  "5f8bae39e7874e7a": ["Toggle thread details panel, new answers: ", ["count"]],
   "88cabe9d3d76aa3c": [["name"], "(정리 시)"],
   "88cacc5c1b6fb239": [
     [
@@ -14021,6 +14098,7 @@
     ]
   ],
   "94722bcbd8fb621e": "메시지를 보내려면 설정에서 제공자를 사용하도록 설정하세요",
+  "0a7427bd87f3d0e1": ["Message ", ["model"], ", type @ to call in others"],
   "94745d08c731bde8": "글꼴을 불러오는 데 너무 오래 걸렸습니다.",
   "94906bc2c1703d86": "Codex 설정에 실패했습니다. 다시 시도하세요.",
   "949398bd7daa657e": "미리 보기 크기 조정 중...",
@@ -16759,6 +16837,15 @@
   ],
   "b0c86b3130480d20": [["label"], " 끄기"],
   "b0c941fe9afdde89": ["Reply to ", ["model"]],
+  "ff1728d6a7065373": "Working",
+  "c03479523d2cdbbb": [
+    "Worked for ",
+    {
+      "t": "AgentElapsed",
+      "i": 1
+    }
+  ],
+  "34b97ecfa7ded951": "new, without the earlier conversation",
   "b0cbc9acb4698e63": "색상",
   "b0d6084552b39bcd": "Failed to copy the connection link to the clipboard.",
   "b0d6a54da63aa886": "편집",
@@ -19145,7 +19232,6 @@
   "cac09e9841b2fb51": "계획 미리 보기를 사용할 수 없습니다.",
   "cac6fd72a138de86": "예: --chrome",
   "cac7d70a0cd22347": "숨기기 접기 실행 중 모니터링 스레드 인박스 사이드바 선반 작업 중",
-  "cac7ee09ec7c7c1e": "Continue this conversation; a leading @model starts a new one",
   "cacc8dd12438a3e0": "스레드 이전 사용",
   "caccd1a36049b630": "To start",
   "cad025754d337625": "링크한 날짜",
@@ -21624,6 +21710,17 @@
   "e52142cc42fac170": "이전 편집 내용이 저장되었습니다. 최근 변경 사항을 검토한 후 다시 저장하세요.",
   "e5256aaa5ee248ad": "Could not translate this question.",
   "e52585cdfcf317cf": "로그인 완료",
+  "b5ab524081a82042": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 step",
+        "other": [["count"], " steps"]
+      }
+    ]
+  ],
+  "e42f0b39b306abf9": ["Stop ", ["model"]],
   "e52970218d3268d2": "음성 모델 다운로드 진행률",
   "e52b80e32d445d4c": "TIFF 스트립이 잘못되었거나 너무 큽니다.",
   "e52d745db2bfc09c": [["minutes"], "분 ", ["seconds"], "초"],
@@ -23119,6 +23216,7 @@
   "f3e39020b6a86231": "SSH 포트는 1에서 65535 사이여야 합니다.",
   "f3e4e502366e1243": "접힘 상태를 변경할 수 없습니다.",
   "f3e628efe079a3fc": [["organization"], "에서 스레드를 ", ["mode"], " 모드로 제한합니다."],
+  "d40eb4c0a19cb1c6": "Models",
   "f3e7ef7251a8e6f4": "입력창에 추가됨",
   "f3e8ac2b1320c301": [
     {

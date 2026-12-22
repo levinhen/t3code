@@ -107,6 +107,8 @@ export type ComposerCommandItem =
       type: "model";
       instanceId: ProviderInstanceId;
       model: string;
+      /** Asks for a new one beside the conversation the thread already has with this model. */
+      fresh?: boolean;
       driverKind: ProviderDriverKind;
       providerDisplayName: string;
       acpRegistryAgentId: string | undefined;
@@ -384,8 +386,8 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           displayName={props.item.providerDisplayName}
           acpRegistryAgentId={props.item.acpRegistryAgentId}
           acpRegistryIconUrl={props.item.acpRegistryIconUrl}
-          className="size-4 shrink-0"
-          iconClassName="size-4"
+          className={cn("size-4 shrink-0", props.item.fresh && "rounded-full border border-dashed")}
+          iconClassName={props.item.fresh ? "size-2.5" : "size-4"}
         />
       ) : null}
       {pullRequestPresentation ? (

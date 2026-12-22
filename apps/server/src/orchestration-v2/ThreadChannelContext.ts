@@ -7,7 +7,10 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { escapeRoomText } from "@t3tools/provider-core/server/roomDelivery";
-import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
+import {
+  collectComposerModelMentions,
+  leadingComposerAddressees,
+} from "@t3tools/shared/composerModelMentions";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -46,12 +49,14 @@ function clip(text: string): string {
 
 // Chips read as their labels; a provider sees `@model` rather than the chip syntax.
 function readable(text: string): string {
-  return text
-    .replace(/\[([^[\]\n]{0,512})\]\(t3-context:\/\/v1\/[^\s)]+\)/gu, "$1")
-    .replace(
-      /(?<![^\s,，、和跟与(["'])(?:new-)?model:[a-zA-Z][a-zA-Z0-9_-]*\/([^\s,，、"']+)/gu,
-      "@$1",
-    );
+  const plain = text.replace(/\[([^[\]\n]{0,512})\]\(t3-context:\/\/v1\/[^\s)]+\)/gu, "$1");
+  let read = "";
+  let cursor = 0;
+  for (const { model, start, end } of collectComposerModelMentions(plain)) {
+    read += `${plain.slice(cursor, start)}@${model}`;
+    cursor = end;
+  }
+  return read + plain.slice(cursor);
 }
 
 /**

@@ -82,6 +82,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { projectEnvironment } from "../../state/projects";
+import { requestQuotedAnswer } from "../../state/threadMembers";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
@@ -267,7 +268,19 @@ import {
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
+import { markdownPlainText } from "./timelineMinimapItems";
 import { addressesSubthreads } from "./useComposerSend";
+import { RecipientNotes } from "../threadChat/RecipientNotes";
+import { RecipientPicker } from "../threadChat/RecipientPicker";
+import {
+  caretAfterEdit,
+  memberRecipient,
+  promptTo,
+  type Recipient,
+} from "../threadChat/recipients";
+import { HOST_MEMBER } from "../threadChat/threadChat.logic";
+import { useQuotedSpeaker } from "../threadChat/threadSpeakers";
+import { useComposerRecipients } from "../threadChat/useComposerRecipients";
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
@@ -1022,6 +1035,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerReviewComments = composerDraft.reviewComments;
   const composerThreadContexts = attachmentDraft.threadContexts;
   const composerEnvironmentContexts = composerDraft.environmentContexts;
+  const recipients = useComposerRecipients(
+    activeThread && !isEditingQueuedMessage && !activePendingProgress && !projectSelectionRequired
+      ? scopeThreadRef(activeThread.environmentId, activeThread.id)
+      : null,
+    prompt,
+    composerThreadContexts,
+  );
+  const detectTrigger = (text: string, caret: number) =>
+    recipients?.triggerAt(text, caret) ?? detectComposerTrigger(text, caret);
   const resumeCompactionTokens =
     props.resumeCompactionTokens !== null &&
     activeThread !== undefined &&
@@ -1619,7 +1641,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerReviewComments.length === 0;
   const linkedEnvironments = useLinkedEnvironments(environmentId);
   const {
-    items: composerMenuItems,
+    items: generalMenuItems,
     isLoading: isComposerMenuLoading,
     emptyState: composerMenuEmptyState,
   } = useComposerMenuItems({
@@ -1651,6 +1673,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     questionAttachmentTarget,
     modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
   });
+  const composerMenuItems =
+    recipients?.menuItems(composerTrigger, generalMenuItems) ?? generalMenuItems;
 
   const composerMenuOpen = Boolean(composerTrigger);
   const composerMenuSearchKey = composerTrigger
@@ -2139,9 +2163,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     fromHistory = false,
   ) => {
     refreshWorkspaceSnapshotOnTyping();
-    const trigger = cursorAdjacentToMention
-      ? null
-      : detectComposerTrigger(nextPrompt, expandedCursor);
+    const trigger = cursorAdjacentToMention ? null : detectTrigger(nextPrompt, expandedCursor);
     const updateTrigger = textChanged ? setComposerTrigger : followComposerCaret;
     if (activePendingProgress?.activeQuestion && pendingUserInputs.length > 0) {
       if (activePendingProgress.activeQuestion.allowCustomAnswer === false) return;
@@ -2169,6 +2191,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     setComposerCursor(nextCursor);
     updateTrigger(trigger);
+    // Replacing text an input method still composes would break the composition.
+    if (textChanged && !fromHistory && composerEditorRef.current?.isComposing() !== true)
+      chipTypedNames(expandedCursor);
     if (contextIds.length === 0 && composerContextRecords.size === 0) return;
     const referenced = new Set(contextIds);
     const retained = retainedContextPayloads;
@@ -2369,7 +2394,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     setComposerCursor(nextCursor);
     setComposerTrigger(
-      isLiteralPendingAnswer ? null : detectComposerTrigger(next.text, nextExpandedCursor),
+      isLiteralPendingAnswer ? null : detectTrigger(next.text, nextExpandedCursor),
     );
     if (options?.focusEditorAfterReplace !== false) {
       window.requestAnimationFrame(() => {
@@ -2380,6 +2405,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return true;
   };
   const applyPromptReplacementStable = useStableCallback(applyPromptReplacement);
+  /** Turns the thread's models the user named by hand into chips, which is what addresses them. */
+  const chipTypedNames = (caret: number) => {
+    const edit = recipients?.typedEdit(promptRef.current, caret);
+    if (edit)
+      applyPromptReplacement(edit.start, edit.end, edit.replacement, {
+        expandedCursorAfterReplace: caretAfterEdit(caret, edit),
+      });
+  };
+  const chipTypedNamesStable = useStableCallback(chipTypedNames);
+  // An input method's text is read a moment after its composition ends.
+  const chipComposedNames = () =>
+    window.setTimeout(() => chipTypedNamesStable(readComposerSnapshot().expandedCursor), 50);
+  const setRecipients = (
+    named: ReadonlyArray<Recipient>,
+    options?: { readonly focusEditorAfterReplace: boolean },
+  ) => {
+    if (recipients === null) return;
+    const next = promptTo(named, recipients.draft.body);
+    if (!applyPromptReplacement(0, promptRef.current.length, next, options)) return;
+    const kept = composerThreadContexts.filter((record) => next.includes(record.contextId));
+    if (kept.length < composerThreadContexts.length)
+      setComposerDraftThreadContexts(composerDraftTarget, kept);
+  };
 
   const readComposerSnapshot = (): {
     value: string;
@@ -2658,7 +2706,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       snapshot,
       trigger: isLiteralPendingAnswer
         ? null
-        : resolveComposerTrigger(detectComposerTrigger(snapshot.value, snapshot.expandedCursor)),
+        : resolveComposerTrigger(detectTrigger(snapshot.value, snapshot.expandedCursor)),
     };
   };
 
@@ -2916,7 +2964,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     if (item.type === "model") {
       if (trigger.kind !== "path") return;
-      const replacement = `${formatComposerModelMention(item.instanceId, item.model)} `;
+      const replacement = `${formatComposerModelMention(item.instanceId, item.model, item.fresh)} `;
       const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
         snapshot.value,
         trigger.rangeEnd,
@@ -3143,6 +3191,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onResume();
       return true;
     }
+    chipTypedNames(promptRef.current.length + 1);
     const submission = submitComposerDraft({
       resolve: m,
       prompt: promptRef.current,
@@ -3556,6 +3605,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // An open question owns the space above the composer. Only a machine problem,
   // which is why an answer could not go through, stays beside it.
   const replyTo = composerDraft?.replyTo ?? null;
+  const viewedRef = recipients?.threadRef ?? null;
+  const repliedSpeaker = useQuotedSpeaker(viewedRef, replyTo?.citation);
   // A send waits for compressing images, so they count as attached.
   const holdsNoAttachedContext =
     composerImages.length + composerFiles.length + allPreparingComposerImages.length === 0 &&
@@ -3593,22 +3644,28 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           id: "reply-to",
           variant: "default",
           icon: <ReplyIcon />,
-          title: replyTo.subagents
-            ? gt`Replying to ${{ titles: replyTo.subagents.map((subagent) => subagent.title).join(", ") }}`
-            : gt({ context: "banner title; the message being replied to follows" })`Replying to`,
+          title: repliedSpeaker
+            ? gt`Replying to ${{ titles: repliedSpeaker.name }}`
+            : replyTo.subagents
+              ? gt`Replying to ${{ titles: replyTo.subagents.map((subagent) => subagent.title).join(", ") }}`
+              : gt({ context: "banner title; the message being replied to follows" })`Replying to`,
           description: (
             <button
               type="button"
               className="cursor-pointer hover:text-foreground"
               onClick={() => {
                 const { citation } = replyTo;
+                if (requestQuotedAnswer(viewedRef, citation)) return;
                 const source = readThreadShell(
                   scopeThreadRef(citation.environmentId, citation.threadId),
                 );
                 openAssistantCitation(navigate, citation, sideChatParentId(source));
               }}
             >
-              {assistantCitationLabel(replyTo.citation)}
+              {assistantCitationLabel({
+                ...replyTo.citation,
+                text: markdownPlainText(replyTo.citation.text),
+              })}
             </button>
           ),
           dismissLabel: gt`Cancel reply`,
@@ -4770,10 +4827,33 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           return false;
         setComposerDraftReplyTo(composerDraftTarget, response);
         focusComposer();
+        const named = recipients?.draft.named ?? [];
+        if (
+          recipients !== null &&
+          response.citation.threadId === activeThreadId &&
+          named.length > 0 &&
+          !named.some((recipient) => recipient.key === HOST_MEMBER)
+        )
+          setRecipients([...named, memberRecipient(recipients.host.member)]);
         return true;
       },
       addressThread: (threadRef, title) => {
         if (pendingUserInputs.length > 0 || projectSelectionRequired) return false;
+        const member = recipients?.others.find(
+          (speaker) => speaker.member.currentThreadId === threadRef.threadId,
+        )?.member;
+        if (recipients !== null && member !== undefined) {
+          const { named } = recipients.draft;
+          const continued = memberRecipient(member);
+          if (named.some((recipient) => recipient.key === member.key && !recipient.fresh))
+            focusComposer();
+          else
+            setRecipients([
+              ...named.filter((recipient) => recipient.key !== member.key),
+              continued,
+            ]);
+          return true;
+        }
         const record = threadContextRecord(threadRef, title);
         const reference = `${formatInlineContextReference(threadContextReference(record))} `;
         if (promptRef.current.startsWith(reference)) {
@@ -5300,6 +5380,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 >
                   {prompt.trim() ? (
                     <CollapsedComposerPromptPreview
+                      environmentId={environmentId}
                       prompt={prompt}
                       skills={selectedProviderSkills}
                       contextRecords={composerContextRecords}
@@ -5452,8 +5533,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 className={cn(
                   "relative transition-opacity duration-150",
                   composerSendHeld && "opacity-65",
+                  recipients !== null && "flex items-start gap-3",
                 )}
+                {...(recipients !== null && { onCompositionEnd: chipComposedNames })}
               >
+                {recipients === null ? null : (
+                  <RecipientPicker
+                    recipients={recipients}
+                    disabled={speechInput.freezesEditor}
+                    onChange={(named) => setRecipients(named, { focusEditorAfterReplace: false })}
+                    onClosed={() => composerEditorRef.current?.focusAtEnd()}
+                  />
+                )}
                 {previewFile && !speechInput.freezesEditor ? (
                   <ComposerFilePreviewDialog
                     file={previewFile}
@@ -5491,6 +5582,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     importContextFragment={importContextFragmentStable}
                     skills={selectedProviderSkills}
                     className={cn(showMobilePendingAnswerActions && "max-sm:pb-12")}
+                    containerClassName={recipients === null ? "" : "min-w-0 flex-1"}
                     onChange={onPromptChangeStable}
                     onCommandKeyDown={onComposerCommandKeyStable}
                     onPageScrollKeyDown={onPageScrollKeyDown}
@@ -5517,7 +5609,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               ? gt`Enable a provider in Settings to send a message`
                               : (placeholderPromptSuggestion ??
                                 designPlaceholder ??
-                                m(DEFAULT_COMPOSER_PLACEHOLDER))
+                                (recipients === null
+                                  ? m(DEFAULT_COMPOSER_PLACEHOLDER)
+                                  : gt`Message ${{ model: recipients.host.name }}, type @ to call in others`))
                     }
                     placeholderSuffix={
                       placeholderPromptSuggestion !== null ? (
@@ -5582,6 +5676,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   </div>
                 ) : null}
               </div>
+              {recipients === null ? null : (
+                <RecipientNotes recipients={recipients} onChange={setRecipients} />
+              )}
             </div>
 
             {keys.length > 0 ? (

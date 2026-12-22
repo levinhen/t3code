@@ -20,6 +20,8 @@ import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
+import { useThreadMembers } from "../../state/threadMembers";
+import { ThreadMembersSection } from "../threadChat/ThreadMembersSection";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
@@ -122,6 +124,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
   );
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
+  const showsModels = useThreadMembers(activeThreadRef) !== null && visible.models;
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const scratchWorkspaceRoot = useAtomValue(scratchWorkspaceRootAtomFamily(props.environmentId));
   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
@@ -178,7 +181,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
       anchor={props.anchor}
       handle={props.handle}
-      contentKey={`${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
+      contentKey={`${showsModels}:${order.join()}:${THREAD_DETAILS_ITEMS.filter(
+        (item) => visible[item.id],
+      )
         .map((item) => item.id)
         .join()}`}
       onContextMenu={(event) => {
@@ -230,6 +235,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           showGitControls: props.offersWorkspaceModes,
         } satisfies ComponentProps<typeof BranchToolbar>;
         const blocks: Record<ThreadDetailsBlockId, ReactNode> = {
+          models: showsModels ? <ThreadMembersSection threadRef={activeThreadRef} /> : null,
           environment: show.environment ? (
             <BranchToolbar
               {...runContextProps}
@@ -350,7 +356,8 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             />
           ) : null,
           context:
-            visible.context && props.usage.contextWindow ? (
+            // Among several models, each one's row says how full its context is.
+            visible.context && props.usage.contextWindow && !showsModels ? (
               <ThreadDetailsContext
                 usage={props.usage.contextWindow}
                 breakdown={props.usage.contextBreakdown}

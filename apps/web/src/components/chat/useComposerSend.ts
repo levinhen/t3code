@@ -118,6 +118,8 @@ import { environmentServerConfigsAtom, serverEnvironment } from "../../state/ser
 import { useAtomCommand } from "../../state/use-atom-command";
 import { startComposerTurn, threadEnvironment } from "../../state/threads";
 import { readThreadShell } from "../../state/entities";
+import { revealRecipients } from "../../state/threadMembers";
+import { memberKeyOf } from "../threadChat/threadChat.logic";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated } from "../../hooks/useSettings";
@@ -232,23 +234,27 @@ function withReplyReference(prompt: string, replyTo: ResponseContextRecord | nul
 
 /**
  * Leading @models, and leading chips for this thread's subthreads, send the message to those
- * subthreads; the thread's own agent does not run.
+ * subthreads; the thread's own agent runs only when its own model is among them.
  */
 export function addressesSubthreads(
   thread: EnvironmentThreadShell,
   text: string,
   threadContexts: ReadonlyArray<ThreadContextRecord>,
 ) {
-  return (
-    isListedThreadLineage(thread.lineage) &&
-    leadingComposerAddressees(text, (contextId) => {
-      // The server checks who started the chip's thread.
-      const record = threadContexts.find((entry) => entry.contextId === contextId);
-      const child = record
-        ? readThreadShell(scopeThreadRef(record.environmentId, record.threadId))
-        : null;
-      return child?.lineage.parentThreadId === thread.id;
-    }).targets.length > 0
+  if (!isListedThreadLineage(thread.lineage)) return false;
+  const { targets } = leadingComposerAddressees(text, (contextId) => {
+    // The server checks who started the chip's thread.
+    const record = threadContexts.find((entry) => entry.contextId === contextId);
+    const child = record
+      ? readThreadShell(scopeThreadRef(record.environmentId, record.threadId))
+      : null;
+    return child?.lineage.parentThreadId === thread.id;
+  });
+  return targets.some(
+    (target) =>
+      target.kind === "thread" ||
+      target.mention.fresh ||
+      memberKeyOf(target.mention) !== memberKeyOf(thread.modelSelection),
   );
 }
 
@@ -1695,6 +1701,12 @@ export function useComposerSend(input: ComposerSendInput) {
       optimisticBlobPreviews.release(optimisticMessage);
     }
     setOptimisticUserMessages((existing) => [...existing, optimisticMessage]);
+    if (isServerThread)
+      revealRecipients(
+        scopeThreadRef(environmentId, threadIdForSend),
+        outgoingMessageText,
+        composerThreadContextsSnapshot,
+      );
     setThreadError(threadIdForSend, null);
     if (expiredTerminalContextCount > 0) {
       const toastCopy = buildExpiredTerminalContextToastCopy(

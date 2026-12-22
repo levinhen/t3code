@@ -1,6 +1,6 @@
 import "../../composer-markdown-math";
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
-import type { ServerProviderSkill } from "@t3tools/contracts";
+import type { EnvironmentId, ServerProviderSkill } from "@t3tools/contracts";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -26,6 +26,7 @@ import type {
 } from "../composerContextPresentation";
 import { ContextChip, ContextChipLabel } from "../ContextChip";
 import { ContextChipShell } from "../contextChipParts";
+import { ModelMentionChip } from "./ModelMentionChip";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { SavedSecretChip } from "./SavedSecretChip";
 import { SkillChipIcon } from "./SkillInlineText";
@@ -63,6 +64,7 @@ function resolvedContextRecord(
  * expands the composer, so these chips carry no popovers, links or focus stops.
  */
 export function CollapsedComposerPromptPreview(props: {
+  environmentId: EnvironmentId | null;
   prompt: string;
   skills: ReadonlyArray<ServerProviderSkill>;
   contextRecords: ComposerDraftContextRecords;
@@ -82,9 +84,17 @@ function renderSegments(
     switch (segment.type) {
       case "text":
         return segment.text;
-      // The editor's model chip is a popover trigger, which cannot nest in the row's button.
       case "model":
-        return segment.source;
+        return (
+          <ModelMentionChip
+            key={key}
+            inert
+            environmentId={props.environmentId}
+            instanceId={segment.instanceId}
+            model={segment.model}
+            source={segment.source}
+          />
+        );
       case "secret":
         return <SavedSecretChip key={key} name={segment.name} />;
       case "citation":

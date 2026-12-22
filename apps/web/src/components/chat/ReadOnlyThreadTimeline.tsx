@@ -1,4 +1,5 @@
 import type { LegendListRef } from "@legendapp/list/react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
@@ -10,6 +11,7 @@ import {
   EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadProjection,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useRef, useState, type ReactNode } from "react";
 
@@ -40,6 +42,13 @@ const NO_OPTIMISTIC_MESSAGES: ReadonlyArray<never> = [];
 const ignore = () => {};
 
 /**
+ * For a box inside another timeline: as tall as the run, up to a cap it scrolls past. The timeline
+ * contains its size for its minimap, which would leave it no height here.
+ */
+export const INLINE_TIMELINE_CLASS_NAME =
+  "overflow-hidden [&_[class*=container-size]]:[container-type:inline-size] [&_.messages-timeline-scroll]:max-h-96";
+
+/**
  * A thread's own timeline, built from its projection alone and read-only: every action that would
  * reach the thread's environment (fork, revert, reply, diffs, files, other threads, shell,
  * approvals) is left out, so its control does not render. The guest page and a linked
@@ -48,6 +57,8 @@ const ignore = () => {};
 export function ReadOnlyThreadTimeline(props: {
   /** Keys the list. It holds no ":" so the timeline finds no environment thread behind it. */
   readonly threadKey: string;
+  /** The environment thread `projection` is part of, for a view that may load the work it left out. */
+  readonly threadRef?: ScopedThreadRef;
   readonly projection: OrchestrationV2ThreadProjection;
   readonly historyControls: MessagesTimelineHistoryControls | undefined;
   /** Where expanded rows read an item's detail. */
@@ -123,7 +134,8 @@ export function ReadOnlyThreadTimeline(props: {
             runningRunId={runningRunId}
             turnDiffSummaries={NO_TURN_DIFFS}
             runs={projection.runs}
-            routeThreadKey={threadKey}
+            routeThreadKey={props.threadRef ? scopedThreadKey(props.threadRef) : threadKey}
+            displayThreadKey={threadKey}
             onOpenThread={ignore}
             supportsConversationRollback={false}
             onRevertToTurnCount={ignore}
@@ -135,7 +147,7 @@ export function ReadOnlyThreadTimeline(props: {
             turnItemSource={props.turnItemSource}
             historyControls={props.historyControls}
             openWork={props.openWork === true}
-            activeThreadEnvironmentId={NO_ENVIRONMENT_ID}
+            activeThreadEnvironmentId={props.threadRef?.environmentId ?? NO_ENVIRONMENT_ID}
             markdownCwd={undefined}
             resolvedTheme={resolvedTheme}
             timestampFormat="locale"

@@ -26,6 +26,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
@@ -77,6 +78,8 @@ interface ChatHeaderProps {
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
   /** Off in a pop-out, which stays on its thread. */
   showNextNeedsYou: boolean;
+  /** Who is in the thread, once the user talks to several models in it. */
+  membersSummary?: ReactNode;
 }
 
 function resolveRenameCommit(input: {
@@ -104,6 +107,7 @@ export const ChatHeader = memo(function ChatHeader({
   onOpenProjectSettings,
   onFindInThread,
   showNextNeedsYou,
+  membersSummary,
 }: ChatHeaderProps) {
   const gt = useGT();
   const m = useMessages();
@@ -465,6 +469,7 @@ export const ChatHeader = memo(function ChatHeader({
           {renamingTitle === null && lastUsageTurn !== null ? (
             <ThreadTurnUsagePills turn={lastUsageTurn} />
           ) : null}
+          {renamingTitle === null ? membersSummary : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}

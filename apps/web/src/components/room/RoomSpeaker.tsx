@@ -3,6 +3,7 @@ import { useGT } from "gt-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import type { ProviderInstanceEntry } from "~/providerInstances";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { type RoomModelCandidate, type RoomSpeaker } from "./room.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -29,8 +30,17 @@ export function roomNameColor(speaker: Pick<RoomSpeaker, "tone">): string {
   return toneOf(speaker.tone)?.name ?? "text-foreground";
 }
 
+export interface AvatarSpeaker extends Pick<RoomSpeaker, "handle" | "tone"> {
+  readonly provider:
+    | Pick<
+        ProviderInstanceEntry,
+        "driverKind" | "displayName" | "accentColor" | "acpRegistryAgentId" | "acpRegistryIconUrl"
+      >
+    | undefined;
+}
+
 export function RoomAvatar(props: {
-  readonly speaker: Pick<RoomSpeaker, "handle" | "provider" | "tone">;
+  readonly speaker: AvatarSpeaker;
   readonly size?: "xs" | "sm";
   readonly className?: string;
 }) {

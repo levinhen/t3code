@@ -84,7 +84,7 @@ export function resolveLatestMergeBackRun(projection: Projection): Run | null {
   return hasNewerActiveRun ? null : latestProviderFinishedRun;
 }
 
-function resolveThreadProviderSession(
+export function resolveThreadProviderSession(
   projection: Projection,
   activeRun = resolveActiveThreadRun(projection),
 ): ProviderSession | null {

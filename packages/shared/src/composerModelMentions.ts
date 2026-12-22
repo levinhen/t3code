@@ -21,7 +21,7 @@ export interface ComposerModelMentionOccurrence {
 
 // Instance ids match ProviderInstanceId; model slugs may contain `/`, as in `opencode/anthropic/opus`.
 const MODEL_MENTION_PATTERN =
-  /(?<![^\s,，、和跟与(["'])(new-)?model:([a-zA-Z][a-zA-Z0-9_-]*)\/([^\s,，、"']+)/gu;
+  /(?<![^\s,，、。！？；：和跟与(（「【["'])(new-)?model:([a-zA-Z][a-zA-Z0-9_-]*)\/([^\s,，、。！？；：）」】"']+)/gu;
 // What may stand between two leading mentions, as in `@Neon、@GPT` or `@Neon and @GPT`.
 const ADDRESSEE_SEPARATOR = /^\s*(?:[,，、&]|和|跟|与|and(?=\s))\s*/iu;
 const SENTENCE_PUNCTUATION = ".;:!?";
@@ -65,7 +65,7 @@ const LEADING_CONTEXT_LINK =
 
 export type ComposerAddressee =
   | { readonly kind: "model"; readonly mention: ComposerModelMentionOccurrence }
-  | { readonly kind: "thread"; readonly contextId: string };
+  | { readonly kind: "thread"; readonly contextId: string; readonly source: string };
 
 /**
  * Leading model chips address those models and leading thread chips that `isMember` accepts
@@ -101,7 +101,7 @@ export function leadingComposerAddressees(
       if (kind === "response") kept += `${source} `;
       else if (kind !== "thread" || !isMember(contextId)) break;
       else if (!seen.has(`thread:${contextId}`)) {
-        targets.push({ kind: "thread", contextId });
+        targets.push({ kind: "thread", contextId, source });
         seen.add(`thread:${contextId}`);
       }
     } else if (mention !== undefined && !seen.has(mention.source)) {
@@ -114,6 +114,8 @@ export function leadingComposerAddressees(
   // `@Neon，看一下` addresses Neon; the comma belongs to the name, not to the request.
   return {
     targets,
+    /** Where the last name ends. */
+    end: cursor,
     body: `${kept}${targets.length === 0 ? body : body.replace(/^[,，、:：]\s*/u, "")}`.trim(),
   };
 }

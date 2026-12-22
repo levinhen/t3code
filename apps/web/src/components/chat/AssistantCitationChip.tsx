@@ -8,6 +8,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { PencilIcon, QuoteIcon } from "lucide-react";
 import {
+  use,
   useEffect,
   useEffectEvent,
   useRef,
@@ -35,11 +36,16 @@ import {
 } from "./AssistantCitationCommentEditor";
 import { resolveAssistantCitationCommentDismissal } from "./assistantCitationCommentDismissal";
 import { observeAssistantCitationCommentSource } from "./AssistantCitationSource";
+import { useQuotedSpeaker } from "../threadChat/threadSpeakers";
 import { composerFloatingLayerProps } from "./composerEventScope";
+import { markdownPlainText } from "./timelineMinimapItems";
+import { TimelineRowCtx } from "./timelineRowContext";
+import { requestQuotedAnswer } from "~/state/threadMembers";
 import { textDirection } from "~/textDirection";
 
 function useCitationSourceLinkProps(citation: AssistantCitation) {
   const navigate = useNavigate();
+  const viewedRef = use(TimelineRowCtx)?.threadRef ?? null;
   const parentThreadId = useSideChatParentId(
     scopeThreadRef(citation.environmentId, citation.threadId),
   );
@@ -51,6 +57,7 @@ function useCitationSourceLinkProps(citation: AssistantCitation) {
         return;
       }
       event.preventDefault();
+      if (requestQuotedAnswer(viewedRef, citation)) return;
       openAssistantCitation(navigate, citation, parentThreadId);
     },
   };
@@ -135,6 +142,7 @@ function ResponseCard({
         data-markdown-copy={cardCopyMarkdown}
         // The response is findable in its own message; here it is clamped and mostly hidden.
         data-thread-find-ignore
+        data-response-card=""
         aria-label={label}
         // The message's markdown styles colour and underline links; a card is neither.
         className={citationCardClassName}
@@ -205,13 +213,14 @@ export function ResponseReplyCard({
   trailing: boolean;
 }) {
   const gt = useGT();
+  const speaker = useQuotedSpeaker(use(TimelineRowCtx)?.threadRef ?? null, record.citation);
   return (
     <ResponseCard
       citation={record.citation}
       copyMarkdown={copyMarkdown}
       label={gt`Go to the response this replies to: ${{ label: record.label }}`}
-      title={record.subagents?.map((subagent) => subagent.title).join(", ")}
-      preview={flat(record.citation.text)}
+      title={speaker?.name ?? record.subagents?.map((subagent) => subagent.title).join(", ")}
+      preview={markdownPlainText(record.citation.text)}
       leading={leading}
       trailing={trailing}
     />

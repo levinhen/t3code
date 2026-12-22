@@ -1,6 +1,10 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
+import { ThreadChatRow } from "../threadChat/ThreadChatRow";
+import { showAnswerRow } from "../threadChat/showAnswerRow";
+import { useAnswerScroll } from "../threadChat/useAnswerScroll";
+import { useThreadChatRows } from "../threadChat/useThreadChatRows";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -835,7 +839,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const threadChat = useThreadChatRows(citationThreadRef, rawRows, {
+    showAll: findActive,
+    citationKey: citationRequest?.key ?? null,
+  });
+  const rows = useStableRows(threadChat.rows, listIdentityKey);
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
     openAtLastUserMessage &&
@@ -1075,6 +1083,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
   useImperativeHandle(turnNavigationRef, () => ({
     step: (direction) => minimapRef.current?.step(direction) ?? false,
   }));
+  useAnswerScroll(citationThreadRef, rows, (index, taskId) => {
+    navigateTimeline();
+    void showAnswerRow(listRef.current, index, taskId);
+  });
   const handleAnchorReady = (info: { anchorIndex: number | undefined }) => {
     if (anchorMessageId !== null && info.anchorIndex !== undefined) {
       onAnchorReady(anchorMessageId, info.anchorIndex);
@@ -1872,7 +1884,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
+            <ThreadChatRow
+              bubble={threadChat.bubbles?.get(item.id)}
+              speakers={threadChat.speakers}
+              row={item}
+            >
+              <TimelineRowContent row={item} />
+            </ThreadChatRow>
           </AudioPreviewUnmountContext>
         </div>
       </div>
@@ -1882,6 +1900,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
+    chatBubbles: threadChat.bubbles,
+    chatSpeakers: threadChat.speakers,
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };

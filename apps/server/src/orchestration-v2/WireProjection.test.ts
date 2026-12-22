@@ -10,6 +10,7 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  RunId,
   ThreadId,
   TurnItemId,
   type OrchestrationV2DomainEvent,
@@ -544,6 +545,7 @@ describe("compactItemBodies wire projection", () => {
   const at = base.updatedAt;
   const { toolName: _toolName, input: _input, ...itemBase } = base;
   const subagentId = NodeId.make("node:subagent-compact");
+  const delegatingRunId = RunId.make("run-delegating");
   const checkpointId = CheckpointId.make("checkpoint-compact");
   const scopeId = CheckpointScopeId.make("scope-compact");
 
@@ -566,6 +568,7 @@ describe("compactItemBodies wire projection", () => {
   ): Extract<OrchestrationV2TurnItem, { type: "subagent" }> => ({
     ...itemBase,
     id: TurnItemId.make("subagent-item-compact"),
+    runId: delegatingRunId,
     type: "subagent",
     subagentId,
     origin: "app_owned",
@@ -584,7 +587,7 @@ describe("compactItemBodies wire projection", () => {
   ): OrchestrationV2Subagent => ({
     id: subagentId,
     threadId: base.threadId,
-    runId: null,
+    runId: delegatingRunId,
     parentNodeId: NodeId.make("node:root"),
     origin: "app_owned",
     createdBy: "agent",
@@ -729,6 +732,22 @@ describe("compactItemBodies wire projection", () => {
     expect(detail).toMatchObject({ prompt: settled.prompt, result: settled.result });
     expect("promptOmitted" in detail).toBe(false);
     expect("resultOmitted" in detail).toBe(false);
+  });
+
+  it("keeps the whole answer of a model the user addressed", () => {
+    const answer = "It holds.\n\n".repeat(80);
+    const item = projectTurnItemForWire(makeSubagentItem({ runId: null, result: answer }), {
+      compactItemBodies: true,
+    });
+    expect(item).toMatchObject({ result: answer, promptOmitted: true });
+    const event = compactThreadStreamItemForWire({
+      kind: "event",
+      event: {
+        type: "subagent.updated",
+        payload: makeSubagentRecord({ runId: null, createdBy: "user", result: answer }),
+      },
+    } as unknown as Parameters<typeof compactThreadStreamItemForWire>[0]);
+    expect(event).toMatchObject({ event: { payload: { result: answer } } });
   });
 
   it("keeps the text after a long Markdown link in a settled subagent result preview", () => {

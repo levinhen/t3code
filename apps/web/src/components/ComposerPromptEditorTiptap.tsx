@@ -195,6 +195,7 @@ import {
   type ComposerAttachmentInsertion,
 } from "@t3tools/client-runtime/composer-editor/attachment-insertion";
 import type { ComposerDraftContextRecords } from "./composerContextPresentation";
+import { ComposerAddresseesExtension } from "./threadChat/composerAddressees";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 export interface ComposerPromptEditorHandle {
@@ -214,6 +215,7 @@ export interface ComposerPromptEditorHandle {
     contextIds: string[];
   };
   isCaretOnVisualEdge: (edge: "start" | "end") => boolean;
+  isComposing: () => boolean;
 }
 
 export interface ComposerPromptEditorProps {
@@ -1270,6 +1272,7 @@ function createComposerExtensions(richText: boolean) {
     ComposerSecretExtension,
     ComposerSkillExtension,
     ComposerModelExtension,
+    ComposerAddresseesExtension,
     ComposerCitationExtension,
     ComposerContextReferenceExtension,
     ComposerChipSelectionExtension,
@@ -2648,6 +2651,7 @@ function ComposerPromptEditorTiptapInner(
         }
       },
       readSnapshot,
+      isComposing: () => editor?.view.composing === true,
       isCaretOnVisualEdge: (edge) => {
         const snapshot = readSnapshot();
         if (snapshot.value.length === 0) return true;

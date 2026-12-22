@@ -23,7 +23,7 @@ import { cn } from "~/lib/utils";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import ChatMarkdown from "../ChatMarkdown";
 import { DiffStatLabel } from "../chat/DiffStatLabel";
-import { ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
+import { INLINE_TIMELINE_CLASS_NAME, ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
 import { MESSAGE_HEADING_LEVEL } from "../chat/TimelineRowParts";
 import type { TurnItemSource } from "../chat/timelineRowContext";
 import { Badge } from "../ui/badge";
@@ -237,7 +237,12 @@ export function RoomRunBlock(props: {
       {expanded && projection !== null ? (
         // The timeline sizes to the run and scrolls past a cap, so a short run leaves no gap. It
         // keeps the panel's inset rather than a whole thread's side gutters.
-        <div className="w-full max-w-[85%] overflow-hidden rounded-xl border bg-background [&_.messages-timeline-scroll]:max-h-96 [&_.messages-timeline-scroll]:px-3">
+        <div
+          className={cn(
+            "w-full max-w-[85%] rounded-xl border bg-background [&_.messages-timeline-scroll]:px-3",
+            INLINE_TIMELINE_CLASS_NAME,
+          )}
+        >
           <p className="px-3 pt-2 text-xs text-muted-foreground">
             <T>Only you see this run; other members see only room messages.</T>
           </p>

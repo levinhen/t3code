@@ -17,6 +17,7 @@ import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
 import { useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { Toggle } from "../ui/toggle";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { UnseenAnswerCount } from "../threadChat/ThreadMembersSection";
 import { preloadThreadTerminalDrawer } from "../PersistentThreadTerminals";
 
 /** Matches the right inset of `ThreadPanelHeaderControl`. */
@@ -33,6 +34,8 @@ export interface PanelLayoutControlsProps {
   threadPanelPresentation: ThreadPanelPresentation;
   threadPanelPopoverHandle?: ReturnType<typeof PopoverCreateHandle>;
   threadPanelShortcutLabel: string | null;
+  /** Answers a filter hides, counted on the button of the closed card that lists them. */
+  unseenAnswers?: number;
   rightPanelAvailable: boolean;
   rightPanelOpen: boolean;
   rightPanelShortcutLabel: string | null;
@@ -53,6 +56,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   threadPanelPresentation,
   threadPanelPopoverHandle,
   threadPanelShortcutLabel,
+  unseenAnswers = 0,
   rightPanelAvailable,
   rightPanelOpen,
   rightPanelShortcutLabel,
@@ -69,11 +73,20 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       className="relative shrink-0 [-webkit-app-region:no-drag]"
       pressed={threadPanelOpen}
       onPressedChange={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
-      aria-label={gt`Toggle thread details panel`}
+      aria-label={
+        unseenAnswers > 0
+          ? gt`Toggle thread details panel, new answers: ${{ count: unseenAnswers }}`
+          : gt`Toggle thread details panel`
+      }
       variant="ghost"
       size="sm"
     >
       <SquareMenuIcon className="size-4" />
+      {unseenAnswers > 0 ? (
+        <span aria-hidden className="absolute -end-1 -top-1 flex text-primary">
+          <UnseenAnswerCount count={unseenAnswers} />
+        </span>
+      ) : null}
     </Toggle>
   );
   const threadPanelControl = (
