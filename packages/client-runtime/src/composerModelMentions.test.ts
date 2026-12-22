@@ -37,6 +37,40 @@ function rank(query: string): string[] {
   return rankComposerModelMentions(models, query, (model) => model).map((model) => model.id);
 }
 
+describe("a mention of a new one of a model", () => {
+  const neon = formatComposerModelMention("agy", "neon");
+  const freshNeon = formatComposerModelMention("agy", "neon", true);
+  const gpt = formatComposerModelMention("codex", "gpt-6");
+
+  it("is told apart from one that continues", () => {
+    expect(collectComposerModelMentions(`${freshNeon} and ${neon}`)).toMatchObject([
+      { instanceId: "agy", model: "neon", fresh: true, source: freshNeon, start: 0 },
+      { instanceId: "agy", model: "neon", fresh: false, source: neon },
+    ]);
+    expect(
+      leadingComposerModelMentions(`${neon} ${freshNeon} go`).targets.map((target) => target.fresh),
+    ).toEqual([false, true]);
+  });
+
+  it.each([
+    `${neon} 、${gpt} go`,
+    `${neon} 和 ${gpt} go`,
+    `${neon} and ${gpt} go`,
+    `${neon}，${gpt} ，go`,
+  ])("addresses both models in %s", (text) => {
+    const { targets, body } = leadingComposerModelMentions(text);
+    expect(targets.map((target) => target.source)).toEqual([neon, gpt]);
+    expect(body).toBe("go");
+  });
+
+  it("leaves a separator that no model follows in the request", () => {
+    expect(leadingComposerModelMentions(`${neon} and then go`)).toMatchObject({
+      targets: [{ source: neon }],
+      body: "and then go",
+    });
+  });
+});
+
 describe("rankComposerModelMentions", () => {
   it.each([""])("offers no models for a bare or separator-only @%s", (query) => {
     expect(rank(query)).toEqual([]);
@@ -88,11 +122,19 @@ describe("collectComposerModelMentions", () => {
       {
         instanceId: "opencode",
         model: "anthropic/opus",
+        fresh: false,
         source: "model:opencode/anthropic/opus",
         start: 4,
         end: 33,
       },
-      { instanceId: "codex", model: "gpt-5.4", source: "model:codex/gpt-5.4", start: 40, end: 59 },
+      {
+        instanceId: "codex",
+        model: "gpt-5.4",
+        fresh: false,
+        source: "model:codex/gpt-5.4",
+        start: 40,
+        end: 59,
+      },
     ]);
   });
 

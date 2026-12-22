@@ -16,6 +16,7 @@ import {
   type TurnItemId,
   type ServerSettings,
   isListedThreadLineage,
+  isOrchestrationV2WorkActive,
 } from "@t3tools/contracts";
 import {
   remapComposerContextAttachments,
@@ -32,6 +33,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import type { OrchestratorV2Error } from "./Orchestrator.ts";
+import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type {
   ProviderAdapterRegistryV2Error,
   ProviderAdapterRegistryV2Shape,
@@ -41,11 +43,31 @@ type MessageCommand = Extract<OrchestrationV2Command, { type: "message.dispatch"
 
 type MemberThread = Pick<
   OrchestrationV2ThreadShell,
-  "id" | "title" | "lineage" | "createdBy" | "modelSelection" | "archivedAt" | "deletedAt"
+  | "id"
+  | "title"
+  | "lineage"
+  | "createdBy"
+  | "createdAt"
+  | "modelSelection"
+  | "archivedAt"
+  | "deletedAt"
 >;
 
-// Thread chips the composer attached, by chip id.
-function threadChipIds(command: MessageCommand): ReadonlyMap<string, ThreadId> {
+/** Members by the addressee that names them: a thread chip's id, or a model. */
+type Members = ReadonlyMap<string, MemberThread>;
+
+const chipKey = (contextId: string) => `chip:${contextId}`;
+const modelKey = (selection: { readonly instanceId: string; readonly model: string }) =>
+  `model:${selection.instanceId}/${selection.model}`;
+
+/** The agent the thread itself runs, which its own model's name addresses. */
+const hostSelection = (command: MessageCommand, thread: OrchestrationV2AppThread) =>
+  command.modelSelection ?? thread.modelSelection;
+
+/** Thread chips the composer attached, by chip id. */
+export function threadChipIds(
+  command: Pick<MessageCommand, "context">,
+): ReadonlyMap<string, ThreadId> {
   const ids = new Map<string, ThreadId>();
   for (const record of command.context?.records ?? []) {
     if (typeof record !== "object" || record === null) continue;
@@ -57,36 +79,68 @@ function threadChipIds(command: MessageCommand): ReadonlyMap<string, ThreadId> {
 }
 
 /**
- * Like `userDirectedSubthreads`, and a leading chip naming a child the user started this way
- * sends the message on to that child's conversation instead of starting a new one.
+ * Who a message's leading chips address: the thread's own agent by its model's name, the latest
+ * open child the user started for a model that way, a child a thread chip names, or a new child
+ * for a model with none yet or one asked for as new. Null when no chip leads the message.
  */
 export const resolveUserDirectedSubthreads = Effect.fn("UserDirectedSubthreads.resolve")(function* <
   E,
 >(
   command: MessageCommand,
   thread: OrchestrationV2AppThread,
-  readThread: (threadId: ThreadId) => Effect.Effect<MemberThread | null, E>,
+  threads: {
+    readonly getThreadShell: (threadId: ThreadId) => Effect.Effect<MemberThread | null, E>;
+    readonly listAppOwnedChildThreadIds: (
+      threadId: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<ThreadId>, E>;
+  },
 ) {
   if (!mayDirectSubthreads(command, thread)) return null;
   const chips = threadChipIds(command);
+  const leading = leadingComposerAddressees(command.text, (contextId) => chips.has(contextId));
+  if (leading.targets.length === 0) return null;
+  const readMember = (threadId: ThreadId) =>
+    threads
+      .getThreadShell(threadId)
+      .pipe(
+        Effect.map((child) =>
+          child !== null &&
+          child.deletedAt === null &&
+          child.archivedAt === null &&
+          child.createdBy === "user" &&
+          child.lineage.relationshipToParent === "subagent" &&
+          child.lineage.parentThreadId === thread.id
+            ? child
+            : null,
+        ),
+      );
   const members = new Map<string, MemberThread>();
-  if (chips.size > 0) {
-    const leading = leadingComposerAddressees(command.text, (contextId) => chips.has(contextId));
-    for (const target of leading.targets) {
-      if (target.kind !== "thread") continue;
-      const child = yield* readThread(chips.get(target.contextId)!);
-      if (
-        child !== null &&
-        child.deletedAt === null &&
-        child.archivedAt === null &&
-        child.createdBy === "user" &&
-        child.lineage.relationshipToParent === "subagent" &&
-        child.lineage.parentThreadId === thread.id
-      )
-        members.set(target.contextId, child);
+  const host = modelKey(hostSelection(command, thread));
+  const continued = new Set<string>();
+  for (const target of leading.targets) {
+    if (target.kind === "thread") {
+      const child = yield* readMember(chips.get(target.contextId)!);
+      if (child !== null) members.set(chipKey(target.contextId), child);
+    } else if (!target.mention.fresh && modelKey(target.mention) !== host) {
+      continued.add(modelKey(target.mention));
     }
   }
-  return directTargets(command, members);
+  if (continued.size > 0) {
+    const childIds = new Set(yield* threads.listAppOwnedChildThreadIds(thread.id));
+    for (const childId of childIds) {
+      const child = yield* readMember(childId);
+      if (child === null) continue;
+      const key = modelKey(child.modelSelection);
+      const known = members.get(key);
+      if (
+        continued.has(key) &&
+        (known === undefined ||
+          DateTime.toEpochMillis(known.createdAt) <= DateTime.toEpochMillis(child.createdAt))
+      )
+        members.set(key, child);
+    }
+  }
+  return directTargets(command, thread, members);
 });
 
 /** A model chip names no effort, so its child starts at the one the user fixed for that model. */
@@ -122,24 +176,48 @@ function mayDirectSubthreads(command: MessageCommand, thread: OrchestrationV2App
   );
 }
 
-function directTargets(command: MessageCommand, members: ReadonlyMap<string, MemberThread>) {
+function directTargets(
+  command: MessageCommand,
+  thread: OrchestrationV2AppThread,
+  members: Members,
+) {
   const { targets, body } = leadingComposerAddressees(command.text, (contextId) =>
-    members.has(contextId),
+    members.has(chipKey(contextId)),
   );
   if (targets.length === 0) return null;
-  return {
-    body,
-    targets: targets.map((target, index) => {
-      const commandId = CommandId.make(`${command.commandId}:direct-child:${index}`);
-      const member = target.kind === "thread" ? members.get(target.contextId)! : null;
-      const modelSelection: ModelSelection =
-        target.kind === "model"
-          ? {
-              instanceId: ProviderInstanceId.make(target.mention.instanceId),
-              model: target.mention.model,
-            }
-          : member!.modelSelection;
-      return {
+  const hostModel = hostSelection(command, thread);
+  const seen = new Set<ThreadId>();
+  let host = false;
+  const children = targets.flatMap((target, index) => {
+    if (
+      target.kind === "model" &&
+      !target.mention.fresh &&
+      modelKey(target.mention) === modelKey(hostModel)
+    ) {
+      host = true;
+      return [];
+    }
+    const member =
+      target.kind === "thread"
+        ? members.get(chipKey(target.contextId))!
+        : target.mention.fresh
+          ? null
+          : (members.get(modelKey(target.mention)) ?? null);
+    if (member !== null) {
+      if (seen.has(member.id)) return [];
+      seen.add(member.id);
+    }
+    const commandId = CommandId.make(`${command.commandId}:direct-child:${index}`);
+    const modelSelection: ModelSelection =
+      member?.modelSelection ??
+      (target.kind === "model"
+        ? {
+            instanceId: ProviderInstanceId.make(target.mention.instanceId),
+            model: target.mention.model,
+          }
+        : hostModel);
+    return [
+      {
         commandId,
         modelSelection,
         member,
@@ -147,14 +225,23 @@ function directTargets(command: MessageCommand, members: ReadonlyMap<string, Mem
         messageId: derive.delegatedTaskMessage({ commandId }),
         taskId: derive.delegatedTaskNode({ commandId }),
         turnItemId: derive.delegatedTaskTurnItem({ commandId }),
-      };
-    }),
-  };
+      },
+    ];
+  });
+  return { body, host, targets: children };
 }
 
-/** Leading model chips only; `resolveUserDirectedSubthreads` also continues members. */
-export function userDirectedSubthreads(command: MessageCommand, thread: OrchestrationV2AppThread) {
-  return mayDirectSubthreads(command, thread) ? directTargets(command, new Map()) : null;
+/** The models a message's leading chips name, without looking up which children they continue. */
+export function directedModelSelections(
+  command: MessageCommand,
+  thread: OrchestrationV2AppThread,
+): ReadonlyArray<ModelSelection> {
+  const host = hostSelection(command, thread);
+  const direct = mayDirectSubthreads(command, thread)
+    ? directTargets(command, thread, new Map())
+    : null;
+  if (direct === null) return [host];
+  return [...(direct.host ? [host] : []), ...direct.targets.map((target) => target.modelSelection)];
 }
 
 /** The latest state of the run that `messageId` started, among events not yet written. */
@@ -178,12 +265,58 @@ export function pendingMessageRun(
   return run?.type === "run.created" || run?.type === "run.updated" ? run.payload : undefined;
 }
 
+/** The run a message steered into, among events not yet written; undefined when it got its own. */
+function steeredRunId(
+  pending: ReadonlyArray<OrchestrationV2DomainEvent>,
+  threadId: ThreadId,
+  messageId: MessageId,
+) {
+  for (const event of pending)
+    if (
+      event.type === "turn-item.updated" &&
+      event.threadId === threadId &&
+      event.payload.type === "user_message" &&
+      event.payload.messageId === messageId &&
+      event.payload.inputIntent === "steer"
+    )
+      return event.payload.runId ?? undefined;
+  return undefined;
+}
+
+/** The turn a member is on and its card in the parent, while that card still awaits the answer. */
+const memberTurnCard = Effect.fn("UserDirectedSubthreads.memberTurnCard")(function* (
+  store: Pick<ProjectionStoreV2Shape, "getThreadRecords">,
+  parentThreadId: ThreadId,
+  memberThreadId: ThreadId,
+) {
+  const child = yield* store.getThreadRecords(memberThreadId, ["runs"], {
+    runStatuses: ["running", "waiting"],
+  });
+  const run = child.runs.toSorted((a, b) => b.ordinal - a.ordinal)[0];
+  const taskId =
+    run?.delegatedTaskId ??
+    (child.thread.forkedFrom?.type === "node" ? child.thread.forkedFrom.nodeId : undefined);
+  if (run === undefined || taskId === undefined) return undefined;
+  const { turnItems } = yield* store.getThreadRecords(parentThreadId, ["turnItems"], {
+    turnItemNodeIds: [taskId],
+    turnItemTypes: ["subagent"],
+  });
+  const item = turnItems.find(
+    (row) =>
+      row.type === "subagent" &&
+      row.runId === null &&
+      row.childThreadId === memberThreadId &&
+      isOrchestrationV2WorkActive(row.status),
+  );
+  return item === undefined ? undefined : { runId: run.id, item };
+});
+
 export const dispatchUserDirectedSubthreads = Effect.fn(
   "Orchestrator.dispatchUserDirectedSubthreads",
 )(function* (
   command: MessageCommand,
   parent: OrchestrationV2AppThread,
-  direct: NonNullable<ReturnType<typeof userDirectedSubthreads>>,
+  direct: NonNullable<ReturnType<typeof directTargets>>,
   deps: {
     readonly ensureWithinTurnInputLimit: (
       command: MessageCommand,
@@ -193,6 +326,7 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
       readonly thread: OrchestrationV2AppThread;
     }) => Effect.Effect<number, OrchestratorV2Error>;
     readonly subagentCount: (threadId: ThreadId) => Effect.Effect<number, OrchestratorV2Error>;
+    readonly projections: Pick<ProjectionStoreV2Shape, "getThreadRecords">;
     readonly providerAdapters: ProviderAdapterRegistryV2Shape;
     readonly adapterError: (
       providerInstanceId: ProviderInstanceId,
@@ -205,12 +339,10 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
     readonly dispatchMessage: (
       command: MessageCommand,
     ) => Effect.Effect<unknown, OrchestratorV2Error>;
-    /** The run a message dispatched in this command created, from its pending events. */
-    readonly pendingRun: (
-      threadId: ThreadId,
-      messageId: MessageId,
-    ) => Effect.Effect<OrchestrationV2Run | undefined>;
-    readonly fail: (cause: string) => OrchestratorV2Error;
+    /** Sends the message itself to the thread's own agent, as when no chip leads it. */
+    readonly dispatchToHost: Effect.Effect<void, OrchestratorV2Error>;
+    readonly pendingEvents: Effect.Effect<ReadonlyArray<OrchestrationV2DomainEvent>>;
+    readonly fail: (cause: unknown) => OrchestratorV2Error;
   },
 ): Effect.fn.Return<undefined, OrchestratorV2Error> {
   yield* deps.ensureWithinTurnInputLimit(command, command.text);
@@ -233,45 +365,15 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
   ) {
     return yield* deps.fail("The attachments could not be prepared for the direct subthreads.");
   }
-  const now = yield* DateTime.now;
   const emitEvent = deps.emitEvent;
-  if (parent.settledOverride !== null || parent.settledAt !== null) {
-    yield* emitEvent({
-      type: "thread.unsettled",
-      threadId: parent.id,
-      providerInstanceId: parent.providerInstanceId,
-      occurredAt: now,
-      payload: {
-        ...parent,
-        settledOverride: null,
-        settledAt: null,
-        unsettledAt: now,
-        updatedAt: now,
-      },
-    });
-  }
   let ordinal = yield* deps.nextTurnItemOrdinal({ thread: parent });
-  const message: OrchestrationV2ConversationMessage = {
-    createdBy: "user",
-    creationSource: command.creationSource,
-    id: command.messageId,
-    threadId: parent.id,
-    runId: null,
-    nodeId: null,
-    role: "user",
-    text: command.text,
-    attachments: command.attachments,
-    ...(command.context === undefined ? {} : { context: command.context }),
-    streaming: false,
-    createdAt: now,
-    updatedAt: now,
-  };
-  yield* emitEvent({
-    type: "message.updated",
-    threadId: parent.id,
-    occurredAt: now,
-    payload: message,
-  });
+  if (direct.host) {
+    yield* deps.dispatchToHost;
+    const run = pendingMessageRun(yield* deps.pendingEvents, parent.id, command.messageId);
+    // A new run numbers its items in its own range, and the cards follow the message there.
+    if (run !== undefined) ordinal = Math.max(ordinal, run.ordinal * 1_000_000 + 1);
+  }
+  const now = yield* DateTime.now;
   const baseItem = {
     threadId: parent.id,
     runId: null,
@@ -282,29 +384,67 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
     startedAt: now,
     updatedAt: now,
   };
-  yield* emitEvent({
-    type: "turn-item.updated",
-    threadId: parent.id,
-    occurredAt: now,
-    payload: {
-      ...baseItem,
-      id: deps.userTurnItemId({ messageId: command.messageId }),
-      nodeId: null,
-      ordinal: ordinal++,
-      status: "completed",
-      title: null,
-      completedAt: now,
-      type: "user_message",
-      directSubthreads: true,
-      inputIntent: "turn_start",
-      messageId: message.id,
-      text: message.text,
-      attachments: message.attachments,
-      ...(message.context === undefined ? {} : { context: message.context }),
+  if (!direct.host) {
+    if (parent.settledOverride !== null || parent.settledAt !== null) {
+      yield* emitEvent({
+        type: "thread.unsettled",
+        threadId: parent.id,
+        providerInstanceId: parent.providerInstanceId,
+        occurredAt: now,
+        payload: {
+          ...parent,
+          settledOverride: null,
+          settledAt: null,
+          unsettledAt: now,
+          updatedAt: now,
+        },
+      });
+    }
+    const message: OrchestrationV2ConversationMessage = {
       createdBy: "user",
       creationSource: command.creationSource,
-    } satisfies OrchestrationV2TurnItem,
-  });
+      id: command.messageId,
+      threadId: parent.id,
+      runId: null,
+      nodeId: null,
+      role: "user",
+      text: command.text,
+      attachments: command.attachments,
+      ...(command.context === undefined ? {} : { context: command.context }),
+      streaming: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    yield* emitEvent({
+      type: "message.updated",
+      threadId: parent.id,
+      occurredAt: now,
+      payload: message,
+    });
+    yield* emitEvent({
+      type: "turn-item.updated",
+      threadId: parent.id,
+      occurredAt: now,
+      payload: {
+        ...baseItem,
+        id: deps.userTurnItemId({ messageId: command.messageId }),
+        nodeId: null,
+        ordinal: ordinal++,
+        status: "completed",
+        title: null,
+        completedAt: now,
+        type: "user_message",
+        directSubthreads: true,
+        inputIntent: "turn_start",
+        messageId: message.id,
+        text: message.text,
+        attachments: message.attachments,
+        ...(message.context === undefined ? {} : { context: message.context }),
+        createdBy: "user",
+        creationSource: command.creationSource,
+      } satisfies OrchestrationV2TurnItem,
+    });
+  }
   let count = yield* deps.subagentCount(parent.id);
   for (const [index, target] of direct.targets.entries()) {
     const adapter = yield* deps.providerAdapters
@@ -346,6 +486,12 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
       command.attachments,
       childAttachments,
     );
+    const turn =
+      target.member === null
+        ? undefined
+        : yield* memberTurnCard(deps.projections, parent.id, target.threadId).pipe(
+            Effect.mapError(deps.fail),
+          );
     const dispatchChild = deps.dispatchMessage({
       type: "message.dispatch",
       createdBy: "user",
@@ -357,14 +503,32 @@ export const dispatchUserDirectedSubthreads = Effect.fn(
       attachments: childAttachments,
       ...(childContext === undefined ? {} : { context: childContext }),
       modelSelection: target.modelSelection,
-      // A member that is still working takes the message after its current turn.
+      // A member that is still working takes the message into its turn when its provider can.
+      ...(turn === undefined ? {} : { deliveryIntent: "auto" as const }),
       dispatchMode: { type: target.member === null ? "start_immediately" : "queue_after_active" },
     });
     // A new child runs once its card exists; a member's card is bound to the run it queues.
     let continuedRun: OrchestrationV2Run | undefined;
     if (target.member !== null) {
       yield* dispatchChild;
-      continuedRun = yield* deps.pendingRun(target.threadId, target.messageId);
+      const pending = yield* deps.pendingEvents;
+      if (
+        turn !== undefined &&
+        steeredRunId(pending, target.threadId, target.messageId) === turn.runId
+      ) {
+        // The turn it joined answers on that turn's card, so the card moves below this message.
+        yield* emitEvent({
+          type: "turn-item.updated",
+          threadId: parent.id,
+          ...(turn.item.nodeId === null ? {} : { nodeId: turn.item.nodeId }),
+          driver: adapter.driver,
+          providerInstanceId: target.modelSelection.instanceId,
+          occurredAt: now,
+          payload: { ...turn.item, ordinal: ordinal++, updatedAt: now },
+        });
+        continue;
+      }
+      continuedRun = pendingMessageRun(pending, target.threadId, target.messageId);
       if (continuedRun === undefined)
         return yield* deps.fail("The message could not be sent to that subthread.");
       continuedRun = { ...continuedRun, delegatedTaskId: target.taskId };

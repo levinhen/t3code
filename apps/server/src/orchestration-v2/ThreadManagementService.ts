@@ -91,7 +91,7 @@ import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
-import { userDirectedSubthreads } from "./UserDirectedSubthreads.ts";
+import { directedModelSelections } from "./UserDirectedSubthreads.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
 export type ThreadManagementSendMode = "auto" | "queue" | "steer" | "restart";
@@ -896,12 +896,8 @@ const make = Effect.gen(function* () {
       case "message.dispatch":
         return orchestrator.getThreadRecords(command.threadId, []).pipe(
           Effect.flatMap((projection) => {
-            const direct = userDirectedSubthreads(command, projection.thread);
-            const selections = direct?.targets.map((target) => target.modelSelection) ?? [
-              command.modelSelection ?? projection.thread.modelSelection,
-            ];
             return Effect.forEach(
-              selections,
+              directedModelSelections(command, projection.thread),
               (selection) =>
                 assertProviderInstanceEnabled({
                   projectId: projection.thread.projectId,

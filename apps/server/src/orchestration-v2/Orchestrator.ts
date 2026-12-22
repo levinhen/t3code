@@ -19268,7 +19268,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.guestMessageId === undefined
             ? undefined
             : yield* emitGuestMessageSent(command, command.guestMessageId, thread, events);
-        const dispatched =
+        let dispatched =
           guestSend === undefined
             ? withoutGuestAttribution(command)
             : {
@@ -19276,44 +19276,53 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 text: guestSend.text,
                 context: { version: 1 as const, records: [], guest: guestSend.guest },
               };
-        const direct = yield* resolveUserDirectedSubthreads(dispatched, thread, (threadId) =>
-          projectionStore.getThreadShell(threadId).pipe(mapDispatchError(command)),
-        ).pipe(withChipEfforts(serverSettings.getSettings.pipe(Effect.orDie)));
-        if (direct !== null) {
-          yield* dispatchUserDirectedSubthreads(dispatched, thread, direct, {
-            ensureWithinTurnInputLimit,
-            nextTurnItemOrdinal,
-            subagentCount,
-            providerAdapters,
-            adapterError: (providerInstanceId, cause) =>
-              new OrchestratorProviderAdapterError({
-                commandId: dispatched.commandId,
-                providerInstanceId,
-                cause,
-              }),
-            userTurnItemId: idAllocator.derive.userTurnItem,
-            emitEvent: emit(events, dispatched),
-            dispatchMessage: (child) => dispatchMessage(child, events, effects),
-            pendingRun: (threadId, messageId) =>
-              Ref.get(events).pipe(
-                Effect.map((pending) => pendingMessageRun(pending, threadId, messageId)),
-              ),
-            fail: (cause) =>
-              new OrchestratorDispatchError({
-                commandId: dispatched.commandId,
-                commandType: dispatched.type,
-                cause,
-              }),
-          });
-        } else {
-          cancelUnsettledEffects = yield* dispatchMessage(dispatched, events, effects);
-          yield* recordSubagentFollowup(dispatched, events).pipe(mapDispatchError(command));
-          const focusFollowup = yield* compactFocusFollowup(dispatched, events);
+        const direct = yield* resolveUserDirectedSubthreads(dispatched, thread, {
+          getThreadShell: (threadId) =>
+            projectionStore.getThreadShell(threadId).pipe(mapDispatchError(command)),
+          listAppOwnedChildThreadIds: (threadId) =>
+            projectionStore.listAppOwnedChildThreadIds(threadId).pipe(mapDispatchError(command)),
+        }).pipe(withChipEfforts(serverSettings.getSettings.pipe(Effect.orDie)));
+        // A message that only names the thread's own model is an ordinary message.
+        if (direct !== null && direct.targets.length === 0 && direct.body.length > 0)
+          dispatched = { ...dispatched, text: direct.body };
+        const hostMessage = dispatched;
+        const dispatchToHost = Effect.gen(function* () {
+          cancelUnsettledEffects = yield* dispatchMessage(hostMessage, events, effects);
+          yield* recordSubagentFollowup(hostMessage, events).pipe(mapDispatchError(command));
+          const focusFollowup = yield* compactFocusFollowup(hostMessage, events);
           if (focusFollowup !== undefined) {
             const followupCancel = yield* dispatchMessage(focusFollowup, events, effects);
             cancelUnsettledEffects ??= followupCancel;
             yield* recordSubagentFollowup(focusFollowup, events).pipe(mapDispatchError(command));
           }
+        });
+        if (direct !== null && direct.targets.length > 0) {
+          yield* dispatchUserDirectedSubthreads(hostMessage, thread, direct, {
+            ensureWithinTurnInputLimit,
+            nextTurnItemOrdinal,
+            subagentCount,
+            projections: projectionStore,
+            providerAdapters,
+            adapterError: (providerInstanceId, cause) =>
+              new OrchestratorProviderAdapterError({
+                commandId: hostMessage.commandId,
+                providerInstanceId,
+                cause,
+              }),
+            userTurnItemId: idAllocator.derive.userTurnItem,
+            emitEvent: emit(events, hostMessage),
+            dispatchMessage: (child) => dispatchMessage(child, events, effects),
+            dispatchToHost,
+            pendingEvents: Ref.get(events),
+            fail: (cause) =>
+              new OrchestratorDispatchError({
+                commandId: hostMessage.commandId,
+                commandType: hostMessage.type,
+                cause,
+              }),
+          });
+        } else {
+          yield* dispatchToHost;
         }
         break;
       }

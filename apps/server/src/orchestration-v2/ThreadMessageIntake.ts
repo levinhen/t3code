@@ -284,12 +284,9 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
     !(yield* threads.hasReceipt(command.commandId))
       ? yield* Effect.gen(function* () {
           const { thread } = yield* threads.getThreadRecords(command.threadId, []);
-          const direct = yield* resolveUserDirectedSubthreads(
-            command,
-            thread,
-            threads.getThreadShell,
-          );
-          if (direct === null || direct.targets.length > 8) return undefined;
+          const direct = yield* resolveUserDirectedSubthreads(command, thread, threads);
+          if (direct === null || direct.targets.length === 0 || direct.targets.length > 8)
+            return undefined;
           const copies = yield* Effect.forEach(direct.targets, (target) =>
             copyRoomAttachments({
               threadId: target.threadId,

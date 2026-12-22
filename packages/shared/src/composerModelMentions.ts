@@ -1,18 +1,29 @@
-/** Prompt text naming a provider instance and model for the agent. No `@`, which the editor would turn into a file chip. */
-export function formatComposerModelMention(instanceId: string, model: string): string {
-  return `model:${instanceId}/${model}`;
+/**
+ * Prompt text naming a provider instance and model for the agent. No `@`, which the editor would
+ * turn into a file chip. `fresh` asks for one without the thread's earlier conversation with it.
+ */
+export function formatComposerModelMention(
+  instanceId: string,
+  model: string,
+  fresh = false,
+): string {
+  return `${fresh ? "new-" : ""}model:${instanceId}/${model}`;
 }
 
 export interface ComposerModelMentionOccurrence {
   readonly instanceId: string;
   readonly model: string;
+  readonly fresh: boolean;
   readonly source: string;
   readonly start: number;
   readonly end: number;
 }
 
 // Instance ids match ProviderInstanceId; model slugs may contain `/`, as in `opencode/anthropic/opus`.
-const MODEL_MENTION_PATTERN = /(?<![^\s,(["'])model:([a-zA-Z][a-zA-Z0-9_-]*)\/([^\s,"']+)/gu;
+const MODEL_MENTION_PATTERN =
+  /(?<![^\s,，、和跟与(["'])(new-)?model:([a-zA-Z][a-zA-Z0-9_-]*)\/([^\s,，、"']+)/gu;
+// What may stand between two leading mentions, as in `@Neon、@GPT` or `@Neon and @GPT`.
+const ADDRESSEE_SEPARATOR = /^\s*(?:[,，、&]|和|跟|与|and(?=\s))\s*/iu;
 const SENTENCE_PUNCTUATION = ".;:!?";
 const CLOSING_BRACKETS: Readonly<Record<string, string>> = { ")": "(", "]": "[" };
 
@@ -37,12 +48,13 @@ export function collectComposerModelMentions(
   if (!text.includes("model:")) return [];
   const occurrences: ComposerModelMentionOccurrence[] = [];
   for (const match of text.matchAll(MODEL_MENTION_PATTERN)) {
-    const instanceId = match[1]!;
-    const model = trimModelSlug(match[2]!);
+    const fresh = match[1] !== undefined;
+    const instanceId = match[2]!;
+    const model = trimModelSlug(match[3]!);
     if (model.length === 0) continue;
     const start = match.index;
-    const end = start + "model:".length + instanceId.length + 1 + model.length;
-    occurrences.push({ instanceId, model, source: text.slice(start, end), start, end });
+    const end = start + formatComposerModelMention(instanceId, model, fresh).length;
+    occurrences.push({ instanceId, model, fresh, source: text.slice(start, end), start, end });
   }
   return occurrences;
 }
@@ -56,9 +68,9 @@ export type ComposerAddressee =
   | { readonly kind: "thread"; readonly contextId: string };
 
 /**
- * Leading model chips address new child threads and leading thread chips that `isMember`
- * accepts address that member's thread; later chips remain references. A reply's reference,
- * which the composer puts first, is skipped and stays in the body.
+ * Leading model chips address those models and leading thread chips that `isMember` accepts
+ * address that member's thread; later chips remain references. A reply's reference, which the
+ * composer puts first, is skipped and stays in the body.
  */
 export function leadingComposerAddressees(
   text: string,
@@ -69,12 +81,21 @@ export function leadingComposerAddressees(
   const seen = new Set<string>();
   let kept = "";
   let cursor = 0;
-  for (;;) {
-    const at = cursor + (/^\s*/u.exec(text.slice(cursor))?.[0].length ?? 0);
+  const addresseeAt = (at: number) => {
     const link = LEADING_CONTEXT_LINK.exec(text.slice(at));
     const mention = link === null ? mentions.find((entry) => entry.start === at) : undefined;
-    const end = link !== null ? at + link[0].length : mention?.end;
-    if (end === undefined || (end < text.length && !/\s/u.test(text[end]!))) break;
+    return { link, mention, end: link !== null ? at + link[0].length : mention?.end };
+  };
+  for (;;) {
+    const rest = text.slice(cursor);
+    const at = cursor + (/^\s*/u.exec(rest)?.[0].length ?? 0);
+    const separator = targets.length === 0 ? null : ADDRESSEE_SEPARATOR.exec(rest);
+    const direct = addresseeAt(at);
+    const { link, mention, end } =
+      direct.end === undefined && separator !== null
+        ? addresseeAt(cursor + separator[0].length)
+        : direct;
+    if (end === undefined || (end < text.length && !/[\s，、：]/u.test(text[end]!))) break;
     if (link !== null) {
       const [source, kind, contextId] = link as unknown as [string, string, string];
       if (kind === "response") kept += `${source} `;
@@ -89,10 +110,15 @@ export function leadingComposerAddressees(
     }
     cursor = end;
   }
-  return { targets, body: `${kept}${text.slice(cursor).trim()}`.trim() };
+  const body = text.slice(cursor).trim();
+  // `@Neon，看一下` addresses Neon; the comma belongs to the name, not to the request.
+  return {
+    targets,
+    body: `${kept}${targets.length === 0 ? body : body.replace(/^[,，、:：]\s*/u, "")}`.trim(),
+  };
 }
 
-/** Only the leading model chips address new child threads; later chips remain references. */
+/** Only the leading model chips are addressed; later chips remain references. */
 export function leadingComposerModelMentions(text: string) {
   const { targets, body } = leadingComposerAddressees(text);
   return {

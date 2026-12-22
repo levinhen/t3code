@@ -1313,7 +1313,7 @@ it.effect.each([false, true])(
         commandId: CommandId.make("direct-models"),
         threadId: parentThreadId,
         messageId: MessageId.make("direct-models-message"),
-        text: "model:codex/gpt-5.1-codex model:codex/gpt-6 Review this model:codex/gpt-5 reference",
+        text: "model:codex/gpt-6-mini model:codex/gpt-6 Review this model:codex/gpt-5 reference",
         attachments: [],
         dispatchMode: { type: "start_immediately" },
         createdBy: "user",

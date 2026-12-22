@@ -27,6 +27,8 @@ export interface TurnItemPositionStoreV2Shape {
     // Keep an existing position even when it lies outside the run's range.
     readonly keepExisting?: boolean;
     readonly moveToEnd?: boolean;
+    // Move to the end only from a position before this one.
+    readonly moveBefore?: number;
   }) => Effect.Effect<number, TurnItemPositionStoreError>;
   readonly normalize: (
     item: OrchestrationV2TurnItem,
@@ -52,6 +54,7 @@ export function preparePosition(
     placement,
     keepExisting,
     moveToEnd,
+    moveBefore,
   }: Parameters<TurnItemPositionStoreV2Shape["allocate"]>[0],
 ) {
   const run =
@@ -73,7 +76,11 @@ export function preparePosition(
       ? sql`CASE WHEN EXISTS(SELECT 1 FROM orchestration_v2_turn_item_positions WHERE thread_id = ${threadId} AND ordinal = ${lo}) THEN ${next} ELSE ${lo} END`
       : next;
   const writes = [];
-  if (moveToEnd || (!keepExisting && (runId !== null || runOrdinal !== undefined))) {
+  if (moveBefore !== undefined) {
+    writes.push(sql`${bounds} UPDATE orchestration_v2_turn_item_positions
+      SET ordinal = (${allocate})
+      WHERE thread_id = ${threadId} AND turn_item_id = ${turnItemId} AND ordinal < ${moveBefore}`);
+  } else if (moveToEnd || (!keepExisting && (runId !== null || runOrdinal !== undefined))) {
     // A steer that missed its turn moves into the next run's range.
     writes.push(sql`${bounds} UPDATE orchestration_v2_turn_item_positions
       SET ordinal = (${allocate})
@@ -138,6 +145,8 @@ export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlCli
           // Queued steers keep their submission order until their run starts (see Orchestrator).
           keepExisting: item.status === "pending",
           moveToEnd,
+          // A member's card moves below a message that joined its turn (see UserDirectedSubthreads).
+          ...(direct && item.type === "subagent" ? { moveBefore: item.ordinal } : {}),
           ...(positionRunOrdinal === undefined ? {} : { runOrdinal: positionRunOrdinal }),
         }).pipe(Effect.map((ordinal) => (item.ordinal === ordinal ? item : { ...item, ordinal })));
       }),
