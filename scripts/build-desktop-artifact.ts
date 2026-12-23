@@ -37,6 +37,7 @@ import {
   type WebAssetBrand,
 } from "./lib/brand-assets.ts";
 import { getDefaultBuildArch } from "./lib/build-target-arch.ts";
+import { cloneOnMac } from "./lib/clone-copy.ts";
 import {
   findInlinedExternalPackages,
   selectCliRuntimeExternalDependencies,
@@ -2273,7 +2274,7 @@ export const copyDirectoryPreservingSymlinks = Effect.fn("copyDirectoryPreservin
     const path = yield* Path.Path;
 
     // fs.cp rewrites links into the source tree. Recreate local junctions so probes remain isolated without symlink privileges.
-    yield* fs.copy(source, destination);
+    yield* fs.copy(source, destination).pipe(cloneOnMac(source, destination));
 
     const restoreRelativeSymlinks = Effect.fn("build-desktop-artifact.restoreRelativeSymlinks")(
       function* (
@@ -4088,7 +4089,10 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     );
   }
   if (options.platform !== "win") {
-    yield* fs.copy(distDirs.serverDist, path.join(stageAppDir, "apps/server/dist"));
+    const stagedServerDist = path.join(stageAppDir, "apps/server/dist");
+    yield* fs
+      .copy(distDirs.serverDist, stagedServerDist)
+      .pipe(cloneOnMac(distDirs.serverDist, stagedServerDist));
   }
   yield* stageResourceMonitor({
     repoRoot,
@@ -4463,7 +4467,7 @@ export const copyDesktopBuildArtifacts = Effect.fn("copyDesktopBuildArtifacts")(
           verbatimSymlinks: true,
         }),
       catch: (cause) => new DesktopBuildArtifactCopyError({ from, to, cause }),
-    });
+    }).pipe(cloneOnMac(from, to));
     copiedArtifacts.push(to);
   }
 

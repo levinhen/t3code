@@ -40,20 +40,10 @@ backup_database() {
   local db="$state/statev2.sqlite" tmp="$backup_dir/.partial.sqlite"
   [ -f "$db" ] || return 0
   mkdir -p "$backup_dir"
-  rm -f "$tmp" "$tmp-wal" "$tmp-shm"
-  if [ -f "$db-wal" ] && [ -f "$db-shm" ]; then
-    sqlite3 -readonly "$db" ".backup '$tmp'"
-  else
-    # A closed WAL database has no -shm, so sqlite3 -readonly cannot open it.
-    cp "$db" "$tmp"
-    if [ -f "$db-wal" ]; then
-      cp "$db-wal" "$tmp-wal"
-    fi
-  fi
-  sqlite3 "$tmp" "PRAGMA journal_mode=DELETE;" >/dev/null
-  rm -f "$tmp-wal" "$tmp-shm"
+  bash "$repo/scripts/fork-backup.sh" copy "$tmp"
   mv "$tmp" "$backup_dir/statev2-before-fork-$1.sqlite"
-  # Each install copies the whole database, so keep only the newest few; the daily job covers older days.
+  # A copy keeps the old version of whatever changes after it, so keep only the newest few; the daily
+  # job covers older days.
   ls -t "$backup_dir"/statev2-before-fork-*.sqlite | tail -n +6 | while IFS= read -r old; do
     rm -f "$old"
   done
