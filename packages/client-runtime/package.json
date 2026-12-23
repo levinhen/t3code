@@ -803,6 +803,10 @@
       "types": "./src/work-log/commandLabel.ts",
       "default": "./src/work-log/commandLabel.ts"
     },
+    "./work-log/live-command-text": {
+      "types": "./src/work-log/forkLiveCommandText.ts",
+      "default": "./src/work-log/forkLiveCommandText.ts"
+    },
     "./work-log/embedded-scripts": {
       "types": "./src/work-log/embeddedScripts.ts",
       "default": "./src/work-log/embeddedScripts.ts"

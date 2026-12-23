@@ -51,8 +51,8 @@ describe("long active tool groups", () => {
 });
 
 it.each([
-  { status: "inProgress", label: "Running pwd" },
-  { status: "completed", label: "Ran pwd" },
+  { status: "inProgress", label: "Running vp test run src/a.test.ts" },
+  { status: "completed", label: "Ran vp test run src/a.test.ts" },
 ] as const)("labels a $status command in an active turn as $label", ({ status, label }) => {
   const runId = RunId.make("active-run");
   const createdAt = "2026-10-12T00:00:00Z";
@@ -69,7 +69,7 @@ it.each([
           label: "Command",
           tone: "tool",
           itemType: "command_execution",
-          command: "pwd",
+          command: "bash -lc 'vp test run src/a.test.ts'",
           toolLifecycleStatus: status,
         },
       },
@@ -84,4 +84,31 @@ it.each([
   const row = rows.find((row) => row.kind === "work-live");
   expect(row?.active).toBe(true);
   expect(row && liveWorkEntryLabel(row.entry, undefined, row.active)).toBe(label);
+});
+
+it.each([
+  { status: "failed", command: "git push origin main", label: "Failed git push origin main" },
+  { status: "declined", command: "git push origin main", label: "Declined git push origin main" },
+  { status: "stopped", command: "git push origin main", label: "Stopped git push origin main" },
+  {
+    status: "inProgress",
+    command: "python3 - <<'EOF'\nprint(1)\nEOF",
+    label: "Running python3 - <<'EOF' print(1) EOF",
+  },
+  {
+    status: "inProgress",
+    command: `echo ${"x".repeat(5_000)}`,
+    label: `Running echo ${"x".repeat(195)}...`,
+  },
+] as const)("keeps a live $status command on one line", ({ status, command, label }) => {
+  const entry = {
+    id: "command",
+    createdAt: "2026-10-12T00:00:00Z",
+    label: "Command",
+    tone: "tool",
+    itemType: "command_execution",
+    command,
+    toolLifecycleStatus: status,
+  } as const;
+  expect(liveWorkEntryLabel(entry, undefined, true)).toBe(label);
 });

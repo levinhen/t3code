@@ -1,6 +1,7 @@
 import { graphemePrefixByCodePoints } from "@t3tools/shared/graphemes";
 import type { RunId, ScreenReaderAnnouncements } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { commandProgramName } from "@t3tools/client-runtime/work-log/command-label";
 import { workEntryFileAction } from "@t3tools/client-runtime/work-log/presentation";
 import { searchToolLabelParts } from "@t3tools/shared/toolActivity";
 import { type M, mSource, msg } from "gt-react";
@@ -98,7 +99,8 @@ function stepLabel(
   if (work.itemType === "reasoning") return m(msg("Thinking"));
   const status = work.toolLifecycleStatus;
   if (status === "failed" || status === "declined" || status === "stopped") return null;
-  const label = liveWorkEntryLabel(work, workspaceRoot, true, m, windowsHost)
+  // Read aloud, a command stays its program's name.
+  const label = liveWorkEntryLabel(work, workspaceRoot, true, m, windowsHost, commandProgramName)
     .replace(/\s+/g, " ")
     .trim();
   if (label === "") return null;

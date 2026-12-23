@@ -27,7 +27,8 @@ import {
   turnItemHasDetail,
   turnItemNeedsDetailFetch,
 } from "./itemDetail.ts";
-import { commandDisplayText, commandProgramName } from "./commandLabel.ts";
+import { commandDisplayText } from "./commandLabel.ts";
+import { liveCommandText } from "./forkLiveCommandText.ts";
 import {
   commandlessCommandLabel,
   workEntryCommandDescription,
@@ -3347,7 +3348,7 @@ function liveToolActivitySummary(
   if (description) return compactWorkEntryText(description);
   const command = activity.workEntry.command?.trim();
   if (command) {
-    const program = commandProgramName(command, windowsHost);
+    const program = liveCommandText(command);
     if (program === null || program === undefined) {
       return status === "inProgress"
         ? resolve(msg("Running command"))

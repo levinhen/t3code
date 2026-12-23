@@ -26,10 +26,8 @@ import {
 } from "@t3tools/client-runtime/user-message";
 import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
 import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
-import {
-  commandDisplayText,
-  commandProgramName,
-} from "@t3tools/client-runtime/work-log/command-label";
+import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
+import { liveCommandText } from "@t3tools/client-runtime/work-log/live-command-text";
 import {
   commandlessCommandLabel,
   workEntryCommandDescription,
@@ -271,6 +269,7 @@ export function liveWorkEntryLabel(
   active: boolean,
   resolve: MessageResolver = mSource,
   windowsHost = false,
+  commandText: (command: string, windowsHost: boolean) => string | null = liveCommandText,
 ) {
   const status = liveActivityToolStatus(entry.toolLifecycleStatus, active);
   if (entry.itemType === "reasoning") {
@@ -289,7 +288,7 @@ export function liveWorkEntryLabel(
   if (description) return description;
   const command = entry.command?.trim();
   if (command) {
-    const program = commandProgramName(command, windowsHost);
+    const program = commandText(command, windowsHost);
     if (program == null) {
       return genericCommandStatusLabel(status, resolve);
     }
