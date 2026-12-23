@@ -7,10 +7,10 @@ import { formatDayAwareTimestamp } from "~/timestampFormat";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { TimelineRowCtx } from "../chat/timelineRowContext";
 import { RoomAvatar, roomNameColor } from "../room/RoomSpeaker";
-import { type ChatBubble, HOST_MEMBER, memberKeyOf } from "./threadChat.logic";
+import { type ChatReply, HOST_MEMBER, memberKeyOf } from "./threadChat.logic";
 import { hostSpeakersAtom, type ThreadSpeaker, type ThreadSpeakers } from "./threadSpeakers";
 
-/** Who a bubble is from: the name in the member's color, then what sets it apart. */
+/** Who a reply is from: the name in the member's color, then what sets it apart. */
 export function ThreadSpeakerName(props: {
   readonly name: string;
   readonly tone: number | null;
@@ -29,12 +29,12 @@ export function ThreadSpeakerName(props: {
   );
 }
 
-/** The model that wrote a bubble: an older turn keeps its own after the thread switched models. */
-function useBubbleSpeaker(speaker: ThreadSpeaker, bubble: ChatBubble): ThreadSpeaker {
+/** The model that wrote a reply: an older turn keeps its own after the thread switched models. */
+function useReplySpeaker(speaker: ThreadSpeaker, reply: ChatReply): ThreadSpeaker {
   const ctx = use(TimelineRowCtx);
   const wrote =
-    bubble.speaker === HOST_MEMBER && bubble.runId !== null
-      ? ctx.runs.find((run) => run.id === bubble.runId)?.modelSelection
+    reply.speaker === HOST_MEMBER && reply.runId !== null
+      ? ctx.runs.find((run) => run.id === reply.runId)?.modelSelection
       : undefined;
   const { instanceId, model } = wrote ?? speaker.member;
   const host = useAtomValue(
@@ -46,7 +46,7 @@ function useBubbleSpeaker(speaker: ThreadSpeaker, bubble: ChatBubble): ThreadSpe
     : (host ?? speaker);
 }
 
-/** The time in a bubble's corner. Outside a chat, rows show theirs on hover. */
+/** The time of a message or answer. Outside a chat, rows show theirs on hover. */
 export function ThreadChatTime(props: { readonly at: string; readonly className?: string }) {
   const { timestampFormat } = use(TimelineRowCtx);
   const m = useMessages();
@@ -63,92 +63,68 @@ export function ThreadChatTime(props: { readonly at: string; readonly className?
 }
 
 /**
- * One timeline row inside its speaker's bubble. The list draws a turn as many rows, so each paints
- * its own slice: the first carries the name and the top corners, the last the avatar and the tail.
+ * One timeline row of its speaker's reply, which stands on the wall like a page of text. The list
+ * draws a turn as many rows: the first carries the face and the name.
  */
 export function ThreadChatRow(props: {
-  readonly bubble: ChatBubble | undefined;
+  readonly reply: ChatReply | undefined;
   readonly speakers: ThreadSpeakers | null;
   readonly row: MessagesTimelineRow;
   readonly children: ReactNode;
 }) {
-  const { bubble, speakers } = props;
-  const speaker = bubble === undefined ? undefined : speakers?.get(bubble.speaker);
-  if (bubble === undefined || speaker === undefined) return props.children;
+  const { reply, speakers } = props;
+  const speaker = reply === undefined ? undefined : speakers?.get(reply.speaker);
+  if (reply === undefined || speaker === undefined) return props.children;
   return (
-    <Bubble
-      bubble={bubble}
+    <Reply
+      reply={reply}
       speaker={speaker}
       amongOthers={speakers !== null && speakers.size > 1}
       row={props.row}
     >
       {props.children}
-    </Bubble>
+    </Reply>
   );
 }
 
-function Bubble(props: {
-  readonly bubble: ChatBubble;
+function Reply(props: {
+  readonly reply: ChatReply;
   readonly speaker: ThreadSpeaker;
   readonly amongOthers: boolean;
   readonly row: MessagesTimelineRow;
   readonly children: ReactNode;
 }) {
-  const { bubble, row } = props;
-  const speaker = useBubbleSpeaker(props.speaker, bubble);
-  const { start, end } = bubble;
-  const replied =
-    row.kind === "assistant-meta" ||
-    (row.kind === "message" && !row.message.streaming && row.showAssistantMeta);
-  // A turn's rows share one edge. A bubble of one row hugs its text, unless what it holds takes
-  // its width from the bubble.
-  const hugs = start && end && (row.kind === "message" || row.kind === "event");
+  const { reply, row } = props;
+  const speaker = useReplySpeaker(props.speaker, reply);
+  const { start, end } = reply;
   return (
     <div
-      className={cn("flex items-end gap-2", end && "pb-3.5")}
-      data-thread-speaker={bubble.speaker}
+      className={cn("flex items-start gap-2.5", end && "pb-3.5")}
+      data-thread-speaker={reply.speaker}
     >
       <span className="flex w-7.5 shrink-0 justify-center sm:w-9.5">
-        {bubble.faced && end ? (
+        {start ? (
           <RoomAvatar speaker={speaker} className="size-7.5 shadow-xs/5 sm:size-9.5" />
         ) : null}
       </span>
-      {bubble.bare ? (
-        <div className="min-w-0 flex-1">{props.children}</div>
-      ) : (
-        <div
-          className={cn(
-            "relative min-w-0 max-w-full overflow-x-clip bg-(--thread-chat-paper) px-3.5",
-            hugs ? "has-data-member-work:w-full" : "w-full",
-            start && "rounded-t-(--thread-chat-radius) pt-2.5",
-            // Stretched, since a last row shorter than the avatar would leave a gap above it.
-            !start && "-mt-px self-stretch pt-px",
-            end && "rounded-ee-(--thread-chat-radius) pb-1 shadow-xs/5",
-            end && (bubble.faced ? "rounded-es-md" : "rounded-es-(--thread-chat-radius)"),
-          )}
-          data-thread-bubble={end ? "end" : ""}
-        >
-          {bubble.speaker === HOST_MEMBER && bubble.named && start ? (
-            <ThreadSpeakerName
-              name={speaker.name}
-              tone={speaker.tone}
-              note={
-                props.amongOthers ? (
-                  <T context="the thread's own model among several, on its messages">main</T>
-                ) : null
-              }
-              className="pb-1"
-            />
-          ) : null}
-          {props.children}
-          {end && replied ? (
-            <ThreadChatTime at={row.message.updatedAt} className="absolute end-3.5 bottom-3" />
-          ) : null}
-          {end && row.kind === "context-compaction" && !row.active ? (
-            <ThreadChatTime at={row.createdAt} className="pb-1" />
-          ) : null}
-        </div>
-      )}
+      <div className="min-w-0 flex-1" data-thread-reply={end ? "end" : ""}>
+        {reply.speaker === HOST_MEMBER && start ? (
+          <ThreadSpeakerName
+            name={speaker.name}
+            tone={speaker.tone}
+            note={
+              props.amongOthers ? (
+                <T context="the thread's own model among several, on its messages">main</T>
+              ) : null
+            }
+            className="pb-1"
+          />
+        ) : null}
+        {props.children}
+        {end && row.kind === "context-compaction" && !row.active ? (
+          <ThreadChatTime at={row.createdAt} className="pb-1 text-start" />
+        ) : null}
+      </div>
     </div>
   );
 }

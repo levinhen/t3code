@@ -7,7 +7,7 @@ import { RoomAvatar } from "../room/RoomSpeaker";
 import { Button } from "../ui/button";
 import { useThreadSpeakers } from "./threadSpeakers";
 
-/** How much of a bubble has to show before its answer counts as seen, in pixels. */
+/** How much of an answer has to show before it counts as seen, in pixels. */
 const SEEN_HEIGHT = 48;
 
 const withId = (ids: ReadonlySet<NodeId>, id: NodeId): ReadonlySet<NodeId> =>
@@ -39,15 +39,15 @@ export function MemberAnsweredPill(props: {
       (filter === null || filter.shown.includes(task.member)),
   );
   const answeredId = answered?.id;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only the DOM knows whether the answer's bubble is on screen: the list draws rows near the viewport and scrolls without rendering
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only the DOM knows whether the answer is on screen: the list draws rows near the viewport and scrolls without rendering
   useLayoutEffect(() => {
     const wall = laneRef.current?.closest("[data-thread-chat-wall]");
     if (answeredId === undefined || !wall) return;
     const check = () => {
-      const bubble = wall.querySelector(`[data-member-answer="${CSS.escape(answeredId)}"]`);
-      if (!bubble) return;
+      const answer = wall.querySelector(`[data-member-answer="${CSS.escape(answeredId)}"]`);
+      if (!answer) return;
       const view = wall.getBoundingClientRect();
-      const rect = bubble.getBoundingClientRect();
+      const rect = answer.getBoundingClientRect();
       const shown = Math.min(rect.bottom, view.bottom - bottom) - Math.max(rect.top, view.top);
       if (shown >= Math.min(SEEN_HEIGHT, rect.height))
         setSeen((current) => withId(current, answeredId));

@@ -62,7 +62,7 @@ export interface TimelineRowSharedState {
   timestampFormat: TimestampFormat;
   routeThreadKey: string;
   threadRef: ScopedThreadRef | null;
-  /** The rows are bubbles of a chat with the thread's models. */
+  /** The rows are a chat with the thread's models. */
   readsAsChat?: boolean;
   readAloudEnabled: boolean;
   markdownCwd: string | undefined;

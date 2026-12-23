@@ -280,7 +280,7 @@ export function MemberAnswer(props: {
             </SharedTooltipTrigger>
           ) : null}
           {agent?.completedAt ? (
-            <ThreadChatTime at={DateTime.formatIso(agent.completedAt)} className="ms-auto" />
+            <ThreadChatTime at={DateTime.formatIso(agent.completedAt)} />
           ) : null}
         </div>
       )}

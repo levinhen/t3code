@@ -6,9 +6,9 @@ import { useLayoutEffect, useState } from "react";
 import { showThreadMembers, useThreadMemberFilter, useThreadMembers } from "~/state/threadMembers";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import {
-  createChatBubblesProjector,
+  createChatRepliesProjector,
   filterChatRows,
-  type ChatBubble,
+  type ChatReply,
   type ThreadMembers,
 } from "./threadChat.logic";
 import { hostSpeakersAtom, type ThreadSpeakers, useThreadSpeakers } from "./threadSpeakers";
@@ -18,8 +18,8 @@ const NO_HOST_ATOM = Atom.make<ThreadSpeakers | null>(null);
 
 export interface ThreadChatRows {
   readonly rows: MessagesTimelineRow[];
-  /** How each row sits in its speaker's bubble; null in a timeline that is not a chat. */
-  readonly bubbles: ReadonlyMap<string, ChatBubble> | null;
+  /** How each row sits in its speaker's reply; null in a timeline that is not a chat. */
+  readonly replies: ReadonlyMap<string, ChatReply> | null;
   readonly speakers: ThreadSpeakers | null;
 }
 
@@ -50,16 +50,16 @@ export function useThreadChatRows(
     host === null ? NO_HOST_ATOM : hostSpeakersAtom(options.environmentId, host),
   );
   const filter = useThreadMemberFilter(threadRef);
-  const [project] = useState(createChatBubblesProjector);
+  const [project] = useState(createChatRepliesProjector);
   if (members === null)
     return {
       rows: allRows,
-      bubbles: hostAlone === null ? null : project(allRows, HOST_ALONE),
+      replies: hostAlone === null ? null : project(allRows, HOST_ALONE),
       speakers: hostAlone,
     };
   const rows =
     filter === null || options.showAll
       ? allRows
       : filterChatRows(allRows, members, new Set(filter.shown));
-  return { rows, bubbles: project(rows, members), speakers };
+  return { rows, replies: project(rows, members), speakers };
 }

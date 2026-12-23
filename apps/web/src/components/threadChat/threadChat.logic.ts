@@ -95,7 +95,7 @@ export function quotedTaskId(
   return own.findLast((task) => letters(task.result ?? "").includes(quoted))?.id ?? null;
 }
 
-/** Whether pending work is a member answering the user, which its own bubble shows. */
+/** Whether pending work is a member answering the user, which its own reply shows. */
 export function isMemberWork(
   members: ThreadMembers | null,
   task: { readonly runId?: RunId | undefined; readonly childThreadId?: ThreadId | undefined },
@@ -249,25 +249,20 @@ export function messageRecipients(
 }
 
 /**
- * How one timeline row sits in the chat. Consecutive rows of the thread's own agent share a
- * bubble; a member's turn is one row and so a whole bubble.
+ * How one timeline row sits in the chat. Consecutive rows of the thread's own agent are one
+ * reply; a member's turn is one row and so a whole reply.
  */
-export interface ChatBubble {
+export interface ChatReply {
   readonly speaker: ThreadMemberKey;
-  /** First and last row of its bubble. */
+  /** First row of its reply, which shows who speaks, and the last. */
   readonly start: boolean;
   readonly end: boolean;
-  /** First bubble in a row from this speaker, which names it, and the last, which shows its face. */
-  readonly named: boolean;
-  readonly faced: boolean;
-  /** Wider than a bubble can be, so it stands on the wall by itself. */
-  readonly bare: boolean;
-  /** On a row that names the speaker or shows its face: the run that says which model it was. */
+  /** On the first row: the run that says which model it was. */
   readonly runId: RunId | null;
 }
 
 type RowRole =
-  | { readonly speaker: ThreadMemberKey; readonly bare: boolean; readonly whole: boolean }
+  | { readonly speaker: ThreadMemberKey; readonly whole: boolean }
   | { readonly speaker: null };
 
 function rowRole(row: MessagesTimelineRow, members: ThreadMembers): RowRole {
@@ -276,14 +271,10 @@ function rowRole(row: MessagesTimelineRow, members: ThreadMembers): RowRole {
     const { item } = row.projectedItem;
     if (isDirectUserSubagentTurnItem(item) && item.childThreadId !== null) {
       const speaker = members.keyByThread.get(item.childThreadId);
-      return speaker === undefined ? { speaker: null } : { speaker, bare: false, whole: true };
+      return speaker === undefined ? { speaker: null } : { speaker, whole: true };
     }
   }
-  return {
-    speaker: HOST_MEMBER,
-    bare: row.kind === "html-render" || row.kind === "mcp-app",
-    whole: false,
-  };
+  return { speaker: HOST_MEMBER, whole: false };
 }
 
 /** The run a row belongs to, when the row says. */
@@ -307,21 +298,21 @@ function rowRunId(row: MessagesTimelineRow): RunId | null {
   }
 }
 
-const bubbles = new Map<string, ChatBubble>();
+const replies = new Map<string, ChatReply>();
 /** One object per shape, so a memoized row keeps its props while others stream. */
-function bubble(next: ChatBubble): ChatBubble {
-  const key = `${next.speaker}\0${+next.start}${+next.end}${+next.named}${+next.faced}${+next.bare}${next.runId ?? ""}`;
-  const known = bubbles.get(key);
+function reply(next: ChatReply): ChatReply {
+  const key = `${next.speaker}\0${+next.start}${+next.end}${next.runId ?? ""}`;
+  const known = replies.get(key);
   if (known !== undefined) return known;
-  bubbles.set(key, next);
+  replies.set(key, next);
   return next;
 }
 
-export function deriveChatBubbles(
+export function deriveChatReplies(
   rows: ReadonlyArray<MessagesTimelineRow>,
   members: ThreadMembers,
-): ReadonlyMap<string, ChatBubble> {
-  const result = new Map<string, ChatBubble>();
+): ReadonlyMap<string, ChatReply> {
+  const result = new Map<string, ChatReply>();
   const roles = rows.map((row) => rowRole(row, members));
   const joins = (left: RowRole | undefined, right: RowRole | undefined) =>
     left !== undefined &&
@@ -329,46 +320,36 @@ export function deriveChatBubbles(
     left.speaker !== null &&
     left.speaker === right.speaker &&
     right.speaker !== null &&
-    !left.bare &&
-    !right.bare &&
     !left.whole &&
     !right.whole;
-  // Rows such as "Working" name no run, so they take the one of the rows they share a bubble with.
-  const runAt = (from: number, step: 1 | -1) => {
-    for (let index = from; ; index += step) {
+  // Rows such as "Working" name no run, so a reply that opens with one takes its next row's.
+  const firstRunId = (from: number) => {
+    for (let index = from; ; index += 1) {
       const runId = rowRunId(rows[index]!);
-      if (runId !== null) return runId;
-      const [left, right] = step === 1 ? [index, index + 1] : [index - 1, index];
-      if (!joins(roles[left], roles[right])) return null;
+      if (runId !== null || !joins(roles[index], roles[index + 1])) return runId;
     }
   };
   roles.forEach((role, index) => {
     if (role.speaker === null) return;
-    const previous = roles[index - 1];
-    const next = roles[index + 1];
-    const start = !joins(previous, role);
-    const end = !joins(role, next);
+    const start = !joins(roles[index - 1], role);
     result.set(
       rows[index]!.id,
-      bubble({
+      reply({
         speaker: role.speaker,
         start,
-        end,
-        named: previous?.speaker !== role.speaker,
-        faced: next?.speaker !== role.speaker,
-        bare: role.bare,
-        runId: start ? runAt(index, 1) : end ? runAt(index, -1) : null,
+        end: !joins(role, roles[index + 1]),
+        runId: start ? firstRunId(index) : null,
       }),
     );
   });
   return result;
 }
 
-/** Holds one map while its bubbles stay the same, so streaming text does not re-render every row. */
-export function createChatBubblesProjector() {
-  let previous: ReadonlyMap<string, ChatBubble> = new Map();
+/** Holds one map while its replies stay the same, so streaming text does not re-render every row. */
+export function createChatRepliesProjector() {
+  let previous: ReadonlyMap<string, ChatReply> = new Map();
   return (rows: ReadonlyArray<MessagesTimelineRow>, members: ThreadMembers) => {
-    const next = deriveChatBubbles(rows, members);
+    const next = deriveChatReplies(rows, members);
     const same =
       next.size === previous.size && [...next].every(([id, shape]) => previous.get(id) === shape);
     if (!same) previous = next;

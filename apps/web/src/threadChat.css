@@ -1,5 +1,5 @@
-/* The lane also holds the avatar and the bubble's padding, and the text is 1rem, so this fits about
-   as many characters in a line as the 46rem it replaces. The wide and full settings still win. */
+/* The lane also holds the avatar, and the text is 1rem, so this fits about as many characters in a
+   line as the 46rem it replaces. The wide and full settings still win. */
 :root {
   --chat-content-max-width: 56rem;
 }
@@ -7,10 +7,16 @@
 /* A thread reads as a chat between the user and its models. Its look hangs off these variables, on
    the chat column that carries data-thread-chat. */
 [data-thread-chat] {
-  --thread-chat-wall: #cfdccb;
+  --thread-chat-wall: #e9efe7;
   --thread-chat-mine: #1f4a3a;
   --thread-chat-mine-text: #fff;
   --thread-chat-paper: var(--card);
+  /* The wall is darker than the page, so gray text on it is too. */
+  --thread-chat-muted: color-mix(
+    in oklab,
+    var(--contrast-muted-foreground) 88%,
+    var(--contrast-foreground)
+  );
   --thread-chat-radius: 20px;
   --thread-chat-tail: 6px;
   --thread-chat-text: 1rem;
@@ -22,6 +28,7 @@
 .dark [data-thread-chat] {
   --thread-chat-wall: #0f1713;
   --thread-chat-paper: #1c2521;
+  --thread-chat-muted: var(--contrast-muted-foreground);
   --thread-chat-inset: color-mix(in srgb, var(--thread-chat-wall) 45%, var(--thread-chat-paper));
 }
 
@@ -31,6 +38,7 @@ html[data-theme-id] [data-thread-chat] {
   --thread-chat-mine: var(--message-surface);
   --thread-chat-mine-text: var(--message-foreground);
   --thread-chat-paper: var(--card);
+  --thread-chat-muted: var(--contrast-muted-foreground);
 }
 
 [data-thread-chat] [data-chat-header] {
@@ -48,7 +56,11 @@ html[data-theme-id] [data-thread-chat] {
   background-repeat: no-repeat;
 }
 
-[data-thread-chat] [data-thread-bubble] .chat-markdown,
+[data-thread-chat] [data-thread-reply] {
+  --contrast-muted-foreground: var(--thread-chat-muted);
+}
+
+[data-thread-chat] [data-thread-reply] .chat-markdown,
 [data-thread-chat] [data-user-message-bubble] .chat-markdown {
   font-size: var(--thread-chat-text);
 }
@@ -60,7 +72,7 @@ html[data-theme-id] [data-thread-chat] {
 }
 
 [data-thread-chat]
-  [data-thread-bubble]
+  [data-thread-reply]
   :is(
     [data-member-work],
     [data-timeline-row-kind="work"],
@@ -86,15 +98,15 @@ html[data-theme-id] [data-thread-chat] {
   padding: 0;
 }
 
-/* Rows inset their text from the lane; in a bubble it lines up with the speaker's name. */
+/* Rows inset their text from the lane; in a reply it lines up with the speaker's name. */
 [data-thread-chat]
-  [data-thread-bubble]
+  [data-thread-reply]
   > [data-timeline-row-kind]:not([data-timeline-row-kind="event"]) {
-  margin-inline: -4px;
+  margin-inline-start: -4px;
 }
 
-/* The bubble spaces what follows it, so its last row does not. */
-[data-thread-chat] [data-thread-bubble="end"] > [data-timeline-row-kind] {
+/* The reply spaces what follows it, so its last row does not. */
+[data-thread-chat] [data-thread-reply="end"] > [data-timeline-row-kind] {
   padding-bottom: 2px;
 }
 
@@ -138,22 +150,21 @@ html[data-theme-id] [data-thread-chat] {
   text-underline-offset: 3px;
 }
 
-/* Bubbles carry their time in the corner. */
-[data-thread-chat] [data-message-time] {
+/* The user's bubbles carry their time in the corner. */
+[data-thread-chat] [data-message-role="user"] [data-message-time] {
   display: none;
 }
 
-@keyframes thread-chat-ring {
+@keyframes thread-chat-found {
   0%,
   45% {
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--thread-chat-mine) 55%, var(--background));
+    background-color: color-mix(in srgb, var(--thread-chat-mine) 16%, transparent);
   }
 }
 
-[data-thread-chat]
-  [data-thread-flash]
-  :is([data-thread-bubble], [data-user-message-bubble].bg-message) {
-  animation: thread-chat-ring 1.5s ease-out;
+[data-thread-chat] [data-thread-flash] {
+  border-radius: var(--thread-chat-radius);
+  animation: thread-chat-found 1.5s ease-out;
 }
 
 /* Names that open the draft get the message; one further in is only mentioned. */

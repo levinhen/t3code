@@ -289,7 +289,7 @@ interface MessagesTimelineProps {
   onAskAssistantTextInSideChat?: (citation: AssistantCitation) => boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
   onAddressThread?: TimelineRowSharedState["onAddressThread"];
-  /** The thread's own model. Set where the timeline reads as a chat, each reply in a bubble. */
+  /** The thread's own model. Set where the timeline reads as a chat, each reply under its author's face. */
   chatModel?: Pick<ModelSelection, "instanceId" | "model"> | null;
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
@@ -1577,7 +1577,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     timestampFormat,
     routeThreadKey,
     threadRef: citationThreadRef,
-    readsAsChat: threadChat.bubbles !== null,
+    readsAsChat: threadChat.replies !== null,
     readAloudEnabled: readAloudSettings.provider !== "off",
     markdownCwd,
     resolvedTheme,
@@ -1895,7 +1895,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
             <ThreadChatRow
-              bubble={threadChat.bubbles?.get(item.id)}
+              reply={threadChat.replies?.get(item.id)}
               speakers={threadChat.speakers}
               row={item}
             >
@@ -1910,7 +1910,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
-    chatBubbles: threadChat.bubbles,
+    chatReplies: threadChat.replies,
     chatSpeakers: threadChat.speakers,
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,

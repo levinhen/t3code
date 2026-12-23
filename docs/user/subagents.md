@@ -15,10 +15,10 @@ In an existing main thread, start a message with one or more model names (`@opus
 
 A model you name again continues where it left off: it keeps what it already knows and is told only what was said since. For a second opinion without that memory, ask for a new one: choose **New** and the model's name in the `@` menu, or type `@new` before the name. The earlier one keeps working on its own task. The main agent sees everyone's answers the next time you message it.
 
-On web and desktop, every thread reads as a chat. With more than one model in it, each answer names its author, and its bubble holds the work that led to it:
+On web and desktop, every thread reads as a chat. With more than one model in it, each answer opens with its author's picture and name, and holds the work that led to it:
 
 - **Choose who gets the message**: Click the picture left of the text, or type a name. **Follow up** under an answer quotes it and addresses its author.
-- **Write to a model that is still working**: The message joins its work when the model can take one without cutting off a tool, and is next in line otherwise. **Stop** on its bubble stops only that model.
+- **Write to a model that is still working**: The message joins its work when the model can take one without cutting off a tool, and is next in line otherwise. **Stop** on its answer stops only that model.
 - **Ask another model while the main agent works**: The main agent is not interrupted. Its turn stays in one piece above your message, and an approval it waits for stays open.
 - **Follow one model**: Thread details lists the models with what each is doing and how full its context is. Click one to see only its messages and yours to it, or **Also show** to add another. A count marks new answers from models you are not showing.
 

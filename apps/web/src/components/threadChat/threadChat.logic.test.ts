@@ -15,7 +15,7 @@ import { makeThreadProjectionFixture } from "~/test-fixtures";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { deriveMemberStatus } from "./memberStatus";
 import {
-  deriveChatBubbles,
+  deriveChatReplies,
   deriveThreadMembers,
   filterChatRows,
   HOST_MEMBER,
@@ -146,39 +146,33 @@ const rows = [
 ];
 
 describe("chat rows", () => {
-  it("gives each speaker its bubbles and keeps an agent's own subagents in its bubble", () => {
-    const shapes = [...deriveChatBubbles(rows, members)].map(
-      ([id, { speaker, start, end, named, faced }]) =>
-        [
-          id,
-          speaker,
-          [start && "start", end && "end", named && "named", faced && "faced"]
-            .filter(Boolean)
-            .join(" "),
-        ] as const,
+  it("gives each speaker its replies and keeps an agent's own subagents in its reply", () => {
+    const shapes = [...deriveChatReplies(rows, members)].map(
+      ([id, { speaker, start, end }]) =>
+        [id, speaker, [start && "start", end && "end"].filter(Boolean).join(" ")] as const,
     );
     expect(shapes).toEqual([
-      ["host-1", HOST_MEMBER, "start named"],
+      ["host-1", HOST_MEMBER, "start"],
       ["compacted", HOST_MEMBER, ""],
-      ["host-2", HOST_MEMBER, "end faced"],
-      ["neon-answer", "agy/neon", "start end named"],
-      ["neon-again", "agy/neon", "start end faced"],
-      ["dispatched", HOST_MEMBER, "start end named faced"],
-      ["sol-answer", "codex/sol", "start end named faced"],
+      ["host-2", HOST_MEMBER, "end"],
+      ["neon-answer", "agy/neon", "start end"],
+      ["neon-again", "agy/neon", "start end"],
+      ["dispatched", HOST_MEMBER, "start end"],
+      ["sol-answer", "codex/sol", "start end"],
     ]);
   });
 
-  it("names a bubble after the run it shows, also where its first row belongs to none", () => {
+  it("names a reply after the run it shows, also where its first row belongs to none", () => {
     const working = { kind: "working", id: "working" } as unknown as MessagesTimelineRow;
     const thinking = { kind: "thinking", id: "thinking" } as unknown as MessagesTimelineRow;
-    const bubbles = deriveChatBubbles(
+    const replies = deriveChatReplies(
       [row.user("ask", "hi"), working, row.assistant("reply"), thinking, row.user("next", "ok")],
       { list: [], keyByThread: new Map() },
     );
-    expect([...bubbles].map(([id, { runId }]) => [id, runId])).toEqual([
+    expect([...replies].map(([id, { runId }]) => [id, runId])).toEqual([
       ["working", "run"],
       ["reply", null],
-      ["thinking", "run"],
+      ["thinking", null],
     ]);
   });
 
