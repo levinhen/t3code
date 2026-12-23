@@ -116,9 +116,11 @@ export function ForkSidebarQuickDeleteButton(props: {
   );
 }
 
-// Each icon is a 0.875rem square. The one to its right cuts a round outline out of it, so logos
-// never touch.
-const COVERED_ICON_MASK = `radial-gradient(circle at ${MODEL_STACK_STEP_REM + 0.4375}rem 50%, transparent 0.5rem, black 0.53125rem)`;
+/** The round face a model's 0.75rem logo sits on; an account's tab hangs out of its right side. */
+export const MODEL_FACE_CLASS_NAME =
+  "flex size-4.5 shrink-0 items-center rounded-full bg-sidebar-foreground/6 ps-0.75 ring-1 ring-inset ring-sidebar-foreground/15";
+// Faces are see-through, so the next one cuts its outline out of the one it covers.
+const COVERED_FACE_MASK = `radial-gradient(circle at ${MODEL_STACK_STEP_REM + 0.5625}rem 50%, transparent 0.625rem, black 0.65625rem)`;
 
 /**
  * The models of a thread before its title, on one line from left to right: its own, then the
@@ -145,10 +147,10 @@ export function ForkSidebarModelStack(props: {
       {entries.map((entry, index) => (
         <span
           key={entry.instanceId}
-          className="absolute top-px inline-flex"
+          className={cn("absolute -top-px", MODEL_FACE_CLASS_NAME)}
           style={{
-            left: `${0.0625 + index * MODEL_STACK_STEP_REM}rem`,
-            ...(index < entries.length - 1 ? { maskImage: COVERED_ICON_MASK } : {}),
+            left: `${index * MODEL_STACK_STEP_REM}rem`,
+            ...(index < entries.length - 1 ? { maskImage: COVERED_FACE_MASK } : {}),
           }}
         >
           <ProviderInstanceIcon
@@ -157,13 +159,13 @@ export function ForkSidebarModelStack(props: {
             accentColor={entry.accentColor}
             acpRegistryAgentId={entry.acpRegistryAgentId}
             acpRegistryIconUrl={entry.acpRegistryIconUrl}
-            // An account's tab hangs off its logo's right edge, where a stack has the next logo.
+            // In a stack the next face covers the place of an account's tab.
             showBadge={
               entries.length === 1 &&
               shouldShowInstanceBadge(entry, props.providerEntryByInstanceId.values())
             }
             size="compact"
-            iconClassName={props.isWorking ? "opacity-100" : "opacity-75"}
+            iconClassName={cn("size-3", !props.isWorking && "opacity-75")}
           />
         </span>
       ))}

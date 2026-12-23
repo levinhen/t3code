@@ -1785,16 +1785,15 @@ describe("sidebar row title", () => {
     const models = screen.container.querySelector("[data-model-stack]");
     const icon = models?.getBoundingClientRect();
     expect(icon ? Math.round(title.left - icon.right) : null).toBe(row.icon ? 6 : null);
-    const logos = [...(models?.querySelectorAll("svg") ?? [])].map((svg) =>
-      svg.getBoundingClientRect(),
-    );
-    expect(logos).toHaveLength(row.icon ? 1 + (row.earlier?.length ?? 0) : 0);
-    for (const [index, logo] of logos.entries()) {
-      const before = logos[index - 1];
+    const faces = [...(models?.children ?? [])].map((face) => face.getBoundingClientRect());
+    expect(faces).toHaveLength(row.icon ? 1 + (row.earlier?.length ?? 0) : 0);
+    expect(faces.at(-1)?.right).toBe(icon?.right);
+    for (const [index, face] of faces.entries()) {
+      const before = faces[index - 1];
       if (before === undefined) continue;
-      expect(logo.top).toBe(before.top);
-      expect(logo.left).toBeGreaterThan(before.left);
-      expect(logo.left).toBeLessThan(before.right);
+      expect(face.top).toBe(before.top);
+      expect(face.left).toBeGreaterThan(before.left);
+      expect(face.left).toBeLessThan(before.right);
     }
   });
 });

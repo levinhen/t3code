@@ -107,8 +107,10 @@ export function sidebarMemberInstanceIds<T extends SidebarTreeThread>(
 }
 
 const MODEL_STACK_LIMIT = 3;
-/** How far right each icon of a stack starts from the one before it, which it partly covers. */
-export const MODEL_STACK_STEP_REM = 0.5625;
+/** The round face around each icon of a stack. */
+const MODEL_FACE_REM = 1.125;
+/** How far right each face of a stack starts from the one before it, which it partly covers. */
+export const MODEL_STACK_STEP_REM = 0.75;
 
 /** The providers a thread's row shows, left to right: its own, the user's others, earlier ones. */
 export function sidebarModelStack<Entry>(
@@ -122,9 +124,9 @@ export function sidebarModelStack<Entry>(
     .slice(0, MODEL_STACK_LIMIT);
 }
 
-/** The room a stack takes in its row. One icon's slot stays when no provider is known. */
+/** The room a stack takes in its row. One face's slot stays when no provider is known. */
 export function sidebarModelStackWidthRem(modelCount: number) {
-  return 1 + Math.max(0, modelCount - 1) * MODEL_STACK_STEP_REM;
+  return MODEL_FACE_REM + Math.max(0, modelCount - 1) * MODEL_STACK_STEP_REM;
 }
 
 /** Where a thread counts in its parent's summary. */
