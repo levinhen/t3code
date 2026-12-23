@@ -59,6 +59,7 @@ const DevicePanel = lazyPanel(async () => ({
   default: (await import("../device/DevicePanel")).DevicePanel,
 }));
 const FilePreviewPanel = lazyPanel(() => import("../files/FilePreviewPanel"));
+const NoticeBoardPanel = lazyPanel(() => import("../room/NoticeBoardPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
 
 type RightPanelTerminalProps = Omit<
@@ -445,6 +446,16 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
       );
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
+    case "notice-board":
+      return (
+        <Suspense fallback={null}>
+          <NoticeBoardPanel
+            threadRef={threadRef}
+            visible={visible}
+            workspaceMutationId={props.workspaceMutationId}
+          />
+        </Suspense>
+      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (

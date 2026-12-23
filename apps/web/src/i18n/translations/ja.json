@@ -400,7 +400,6 @@
   "03f05e395eb0ecad": "自動 開く サブエージェント エージェント 差分 プルリクエスト PR 右パネル 完了 proactive",
   "03f150efa96ec728": "Windows に切り替え",
   "03f60bfa49fac05f": [["environment"], " はオフラインです"],
-  "040c4ff1f68297da": "Restore this version",
   "040f1a995e264cab": "ブラウザーのビューポートを右下隅からサイズ変更",
   "0419a86dcbff1088": "beta ポップアウト 分離 フローティング 独立 スレッド ウィンドウ",
   "041b79d69a47936f": "キュー内のメッセージで軌道修正",
@@ -528,7 +527,6 @@
   "0550e4adbe79adcf": "キュー内のメッセージをスタッシュに移動できませんでした",
   "055175efd7248ab4": "準備ができました。続行してショートカットを選択してください。",
   "0559468628fb94ad": "Open larger",
-  "055ba2e55cd2d4a6": ["Actions for @", ["handle"]],
   "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "0565bff67ab2c485": "with the phone layout",
   "05687ad16a38bd2d": "プルリクエスト マージ スカッシュ リベース 前回選択 merge method",
@@ -785,7 +783,6 @@
       }
     ]
   ],
-  "08948bcaac31e468": "Back to the shared folder",
   "08a0961d90770ea1": "エディターを選択",
   "08a21c563e58a6e1": [
     ["path"],
@@ -1089,13 +1086,13 @@
   "0b232608131cc08f": "承認待ち",
   "0b2a63f4f56a2294": "Git の状態を取得できません。",
   "0b2ecc0e3aa389ed": "Nest here",
+  "59b5db05d69f47d8": ", new on the notice board",
   "0b2f3c24621a97aa": "スヌーズしたスレッドが受信トレイに戻るタイミングを選択します。",
   "0b433751692060bb": "このプロファイルを削除する前に環境に接続してください。",
   "0b4734029bbd1829": "スクリプトは削除されましたが、権限が変更されたため、キーボードショートカットを削除できませんでした。",
   "0b4bb4e046d6fc32": "レート制限",
   "0b4cbe90b5ec4cd8": "スレッドはアーカイブされましたが、移動に失敗しました",
   "0b4cc8a51ae0f25f": "すべてのフォルダーを折りたたむ",
-  "0b5170da48556f5d": "Show",
   "0b55e124bf2b5da8": ["フィルター ", ["number"], " の条件"],
   "0b56144cfba079e9": "不安定なテストスイートを再実行し、2 回失敗したテストを報告します。",
   "0b5843cf39b250c2": "MCP サーバーを確認できませんでした",
@@ -2455,7 +2452,6 @@
     ["serverLabel"],
     " を実行している T3 Code デスクトップアプリを更新しますか？そのマシンでアプリが終了し、再起動します。"
   ],
-  "1b9dc3279d369c96": "Rename",
   "1ba73c78066f8f9d": "その他",
   "1ba8526e25ddf11d": "リポジトリのパスを入力し、Enter を押して検索します。",
   "1baa22111971cf0c": "スレッドのプロジェクトから",
@@ -2735,14 +2731,6 @@
   "1e7db752035af50b": "このスレッドはまだターンを開始中です。実行が始まってからもう一度お試しください。",
   "1e8399e4f616e26d": "ディスク I/O",
   "1e849a5eb5bbdb8f": "ブランチを更新",
-  "1e864fc3edba2a0b": [
-    "Wake @",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " as me"
-  ],
   "1e873c0ae926ec7a": [
     [
       "count",
@@ -2754,8 +2742,6 @@
   ],
   "1e881dda0ba6c531": "URL をコピーする際にクリップボード API を利用できませんでした。",
   "1e8868890c6605c5": "アーカイブ",
-  "1e8f0ca1e2756ab3": "This run's thread is not loaded. Open the thread to see it.",
-  "95a9fcc05d61a537": "Only you see this run; other members see only what is posted here.",
   "1ea98fb1513b6a6b": "ブラウザー URL をクリップボードにコピーできませんでした。",
   "1eaee247ae41504e": [["host"], " のトンネルアドレスを解決できませんでした"],
   "1ebdd631272d5865": ["VCS の ref を読み込めませんでした: ", ["cause"]],
@@ -2914,12 +2900,10 @@
       }
     ]
   ],
-  "206d4f461eb27b34": "The message was not sent. Try again.",
   "2079b62d3aa8498a": "デバイスツールを起動しています…",
   "207c38a9d85f6d9a": "予期しないルーターエラーが発生しました。",
   "2088f1033f6d45d1": "ターミナル: 新規",
   "208b09bf47d09af2": "デタッチされた HEAD: プッシュする前にブランチをチェックアウトしてください。",
-  "208cff4b46dfbb2e": "Hide this run",
   "2095109f28cf40e5": "動画のプレビューを利用できません",
   "209af684ae725118": "不明な IndexedDB カーソルエラー",
   "20b0ba4904b0f5cb": "Pin task group",
@@ -2995,16 +2979,6 @@
   "2221248c726b52db": "モデルを少なくとも 1 つ選択してください。",
   "222f13f4adfb81ed": ["OpenAI で ", ["email"], " として続行してください。"],
   "2239185717223c28": "現在の CPU",
-  "223f5255445fbe77": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "1 step",
-        "other": [["count"], " steps"]
-      }
-    ]
-  ],
   "224e9839195b63b2": "取り消す",
   "2251f0d3881496b8": "スナップショットのショートカットを変更",
   "226f216d4807b637": "カスタム絵文字",
@@ -3504,7 +3478,6 @@
   "2682ac8c9cb59733": "アップロードに失敗しました。タップして再試行してください。",
   "268dae0b09025f0b": ["明日 ", ["time"]],
   "26916b8f5cd2d44b": "メールのテンプレート",
-  "269887591fc6e261": "Paused at budget",
   "5a167e4d8a97864a": "The notice board could not be closed. Try again.",
   "26aafec418058787": "このデバイス上",
   "26abe4bd18904aa6": "What to start later, as you'd ask an agent",
@@ -3727,7 +3700,6 @@
   ],
   "29489e2aaa5dfbda": "プルリクエストをウォッチ",
   "295506a7f56f39ef": "一時停止中",
-  "29583ab22533308b": "working",
   "296b1f443c82bfd8": "自動マージを無効にできませんでした",
   "296de0abdaad2844": [
     "このデバイスの ",
@@ -4437,7 +4409,6 @@
   ],
   "303ee22b55e168c0": [["path"], " を含める"],
   "30440f98e929440a": "スタックをリベース",
-  "30444f6aff062c78": "The thread joins with its own model, workspace and history. Members never see its private turns, and joining revokes any guest link it has.",
   "30450f0f299c8add": "シークレットを確認しています",
   "3050b8972fc460c8": ["#", ["number"], " の操作"],
   "30517cfce6e466aa": "ここで作業するにはクローンするか、プロジェクトなしで開始してください。",
@@ -4451,7 +4422,6 @@
     ]
   ],
   "3054a3b9fe618eeb": ["グループ「", ["name"], "」内"],
-  "3056d088d2d717f7": "Start a new member thread",
   "305873990baf4738": "サイドバーのスレッドをプロジェクトフォルダーにまとめます。ピン留めしたスレッドは上部に残り、スヌーズ中と対応済みはフォルダーの下に表示されます。",
   "305dbd9eab931373": "ヘッダーを削除",
   "3061e50bc3dcb4ed": "このタスクは削除されたか、別のプロジェクトに属しています。プロジェクトのフィルターを確認してください。",
@@ -4673,11 +4643,8 @@
   "32cfc1bf9dd250a7": "プロジェクトフォルダーを変更",
   "32d4f2bfe10b233d": "URL を貼り付け、Streamable HTTP と OAuth を選択します。",
   "32d97c0c50a5adc2": "元の環境が接続されていません。",
-  "32dcfe2cd7abcbd1": "That name could not be used.",
-  "c902d45647d07564": "The notice board is off for this task group",
-  "964c54c018f9daa4": "Turn it on to give its threads one notice they all read, and a place to talk to each other and to you.",
-  "926835dba159d3c8": "Turn on Notice board in Settings → Threads on this server first.",
   "928271819f8c5682": "Turn on notice board",
+  "499c90e88066cc3e": "The notice board is closed, so threads no longer get the notice.",
   "32eb627b10b0c354": "ブラウザー プレビュー キーボードショートカット キー入力 オーバーレイ キャプチャ keystrokes",
   "32f0bf2767460473": "アプリを再読み込み",
   "32f47785ff4bbcbc": "次の土曜日",
@@ -5109,7 +5076,6 @@
   "36f90da0385c22bf": [["target"], " に接続中…"],
   "36fe056f9e13d36f": [["label"], " のピン留めを解除"],
   "3701c1824a7a9640": "デバイスのストリームが停止しました。再接続しています…",
-  "3705ed35978f5ad6": "Wake as me",
   "3706b4712aa54731": "直接ペアリングする前に、この環境に接続してください。",
   "370ab0d10ab2b0a8": [["total"], " MB 中 ", ["downloaded"], " MB をダウンロードしています。"],
   "3711f35d0ee40449": "添付したコンテキストをまだこのメッセージに取り込んでいます。",
@@ -5132,8 +5098,6 @@
   "37332cedde655a07": "終了ショートカット",
   "373403872e2cdd1e": [["date"], " に期限切れ"],
   "37369a29116b293b": "サブエージェント一覧に戻る",
-  "373af88e2457bcae": "A new budget applies from your next message, and to each Continue.",
-  "fdc5db2a639306c4": "Message the members",
   "373e4ba119612e4e": "スレッド ID をコピーできませんでした",
   "374caa799474ba78": "変更を保存",
   "374dac09151d4578": "保留中",
@@ -5486,7 +5450,7 @@
   "3ace8fd09305b601": "マッピング先",
   "3ad0bed813601676": "New thread in task group",
   "313e75b13b57588a": "Open notice board",
-  "3ebb641991d1a156": "Turn on notice board",
+  "07073b26191e8096": "Notice and shared folder",
   "3ad17519c118edf8": "電源を入れ直すか、別のコンピューターを接続してください。",
   "3ad4d91af683023d": [["count"], " 件を保有"],
   "3ae42022232d13ad": [
@@ -5589,7 +5553,6 @@
   "3b93e2367d454a12": "OpenRouter のコード",
   "3b970dd08cd01ad7": "リレーのエージェントアクティビティのスナップショットを読み取れませんでした。",
   "3b9e74970ae903b3": ["この環境に ", ["target"], " をリンク"],
-  "3ba20cb4979cec86": "Close the member's thread",
   "3ba884d2d1a3bf41": [
     [
       "count",
@@ -5836,8 +5799,6 @@
       }
     ]
   ],
-  "3df31e0eae9a0b66": "Stop discussion",
-  "bf375bee1f95e6e0": "Stop current replies and pause the discussion. Private turns keep running.",
   "3df90f5b06721f36": [
     [
       "term",
@@ -6160,7 +6121,6 @@
   "40d1fbb1d4441fae": "アドレスバー DuckDuckGo Google Bing Brave Kagi Ecosia カスタム URL search engine",
   "40dbbd6107c419b3": "使用中の T3 Connect トンネル",
   "40dd065b753f5977": "モニターを実行中",
-  "40df925a118e27a5": ["Mention ", ["name"]],
   "40e1974e273b1144": ["スキル ", ["label"]],
   "40f2237f3d34185f": "サインインが拒否されました",
   "40fb3e84f3a54aca": [
@@ -6351,7 +6311,6 @@
   "42f51f3ddf0d05fa": ["Web で ", ["label"], " を検索中"],
   "42f634397f3960aa": "スレッドの詳細に表示",
   "4313846f0ecda368": "音声 翻訳 英語 自動検出 translate",
-  "4319eda01f9e8643": "new member",
   "4324218013bcca9f": [
     [
       "status",
@@ -6483,7 +6442,6 @@
   "44ac2acedecb3119": "スクリプト全体を表示",
   "44b60fcd0e8fdf12": "この接続には選択した環境の設定を変更する権限がありません。",
   "44b65fb5f641b6fd": [["logins"], " にレビューを依頼できませんでした"],
-  "44b7c08477214aeb": "Request",
   "44bbb4a5e6fbd4bb": "フォルダーの読み込みを再試行",
   "44d2da5f43eb82da": "実行一覧に戻る",
   "44d341907571bd4f": "スレッドの名前を変更できませんでした",
@@ -7195,7 +7153,6 @@
     },
     " 個になります。"
   ],
-  "4b87789980ae6c17": "Wakes per message",
   "4b88979cfa4d7ef5": [["label"], " テーマを使用、現在有効"],
   "4b8bc85206949238": ["1 つのメッセージに付けられる添付ファイルは最大 ", ["max"], " 個です。"],
   "4ba4497d44b69930": "引用された応答を開けませんでした",
@@ -7246,7 +7203,6 @@
     ]
   ],
   "4bd0a9f2670abf4d": "ディスク ストレージ 削除 古い ブラウザー アーティファクト スクリーンショット キャプチャ ローテーション ログ クリーンアップ 保持 screenshots logs",
-  "4bd0d6ea9765455c": ["worktree ", ["branch"]],
   "4bd1a474bd649f6f": "15 分後",
   "4bd49aa9ad3673e4": "文字起こしの実行場所",
   "4bd6d5c945dae995": "テスト",
@@ -7425,9 +7381,7 @@
   "4dd4656ecbf1e048": "設定する",
   "4ddec58c4737e111": "アーカイブのメタデータが大きすぎます。",
   "4de003568e8815a2": "マシンのリソースを確認しています",
-  "4de0062f710e69e4": [["used"], "/", ["granted"], " wakes"],
   "4de11659532e840c": "失敗",
-  "4de4a93291750dcd": "failed",
   "4de86ef104523c56": [["duration"], " 経過"],
   "4dfea773d58f15a8": ["入力: ", ["tokens"]],
   "4e00c150291d7944": "プレビューブラウザーにファイルをアップロード",
@@ -7503,7 +7457,6 @@
   "4ed36b1c42bbf339": "サーバーを更新できませんでした",
   "4ed38c1a6fa4aa3a": "新しいリポジトリのホスト",
   "4edb4b5da168c9b7": "スレッドのプロジェクトから",
-  "4edb542f7a9a946d": "Everyone",
   "4ee4305040332225": "テスト 音声 モデル 文字起こし 認識 test voice",
   "4ee5dc198fa1142b": "プレビューブラウザーの外観を設定",
   "4ee65f5078109fbf": ["Could not queue step ", ["step"]],
@@ -7578,7 +7531,6 @@
     }
   ],
   "4f7ce0311aa2eebb": "期待した動作",
-  "4f8c0922b990d39f": "done",
   "4f8c1ef245d85427": "プレビュー: 拡大",
   "4f96b56e5ee2e4dc": "この環境は T3 Connect から削除されました。再度リンクするにはオンにしてください。",
   "4f9941ad8ed5c541": "接続されたらもう一度お試しください。",
@@ -7638,7 +7590,6 @@
   "4ff099da295322ea": "ワークツリーに変更はありません。コミットする前に変更を加えてください。",
   "4ffc7bec32e0b867": ["ナビゲーション項目: ", ["total"], " 個中 ", ["enabled"], " 個がオン"],
   "4ffd62e969e2e7f8": "このリポジトリにはラベルがありません。",
-  "5002519b0c881703": "Show",
   "500858aa642a94f8": "プロバイダーと使用量のソースを構成、インストール、サインイン、更新します。",
   "500ee9f256ddaf2f": "信頼されていない証明書",
   "5012753505e77a68": "入力",
@@ -8112,7 +8063,6 @@
   "5492129175e04f8d": "T3 Connect アカウントのトンネルを使い切りました。",
   "5493cb026f922103": "応答全体を待つ",
   "5493cf82a84deb83": [["item"], "を削除しました。"],
-  "5498fb071a64ab55": "New messages",
   "549d8157b9c49f9e": "キャプチャのセットアップを閉じられませんでした",
   "54a91ff60df73f67": "実行場所",
   "54aa046892677e0e": "再試行",
@@ -8865,7 +8815,6 @@
   "5d389cb6fccc8743": "表示サイズを大きくする",
   "5d3d77350b09e739": "ターミナルのフォントサイズ",
   "5d3ec9d6b326fe06": "トリアージを開始できませんでした",
-  "5d41f4af0a15dfc5": "Name, or empty for its model's",
   "5d425a19a50fc757": "プロセス履歴の期間",
   "5d487cad716be4b0": "相対パスをコピーできませんでした",
   "5d4ce58a69bafd3b": "ダウンロード中",
@@ -8948,7 +8897,6 @@
   "5e234c337a1af33b": "ここでは「1 回」を利用できません",
   "5e2462b7cffbb1ec": "ゲートウェイ URL",
   "5e26502f17e720a4": "Regenerate name",
-  "30dc73197da16ffb": "Notice board",
   "5e26a7ec14a66804": ["スレッド「", ["title"], "」を削除しますか？"],
   "5e298163efa2b042": [["item"], " をドロップしました。"],
   "5e304d3afa0b58f1": "軌道修正で中断",
@@ -8980,10 +8928,8 @@
   "5e99505822076595": "Function with steps",
   "5e9af86ca862bfd6": "リレークライアントをダウンロードしています",
   "5e9c9a38a3605adb": "モデルが対応している言語を確認しています…",
-  "5e9ccef7d86f7e83": "Private",
   "5ea59c69eab27009": "プロバイダー別の 1 時間ごとの処理トークン",
   "5ea671b718c8311f": [["name"], " を展開"],
-  "5eaf5e70a90e66dd": "Show beside",
   "5eb790ca0f90e09a": "プレビュートンネルを許可",
   "5eb8c8980296dbfb": "次へ",
   "5ec39810fe974f5c": ["T3 Connect が ", ["host"], " のトンネルに接続できませんでした"],
@@ -9228,7 +9174,6 @@
   ],
   "61918b75e76d6335": "バランス",
   "619892264737e0aa": "リンクされたマシンに問い合わせ中…",
-  "61a26b72c5d74244": "Add a thread",
   "61b6cb85c6bb0640": "ホストが自動マージのキャンセルを拒否しました。更新してもう一度お試しください。",
   "61b8b16c55464e97": [
     ["sender"],
@@ -9854,9 +9799,23 @@
   "683c45c1912cd9de": "サンプル",
   "68449937bfdab97c": "この設定を変更するには、選択した環境に再接続してください。",
   "684552d8719c3a60": "空のままにすると、「プロジェクトを追加」のブラウザーを開いたときに \"~/\" を使用します。",
-  "6848686ec40ee487": "Pause",
   "db609ec6e258f1a3": "Close notice board",
+  "d8c5bd481cd2a5d2": "The notice did not load.",
+  "310f0ad3b08ee701": "No notice yet. Every thread in the task group reads it on its next turn, and agents keep it current.",
   "6d82764c6bdced89": "Reopen notice board",
+  "b04218159acb6310": "These threads have messaged each other many times, so the rest are on hold",
+  "b24a4d6be1d4ed13": "Messages between these threads are on hold",
+  "434163fa5bd2187b": [
+    "A message to",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "waits for you"
+  ],
+  "ac96c4154faed845": "Deliver",
   "6849a0697389b2f1": "バックエンド + エージェント",
   "684b8803fe7b6818": [
     [
@@ -10316,8 +10275,6 @@
     ["status"],
     ")。再試行しています…"
   ],
-  "6c8397d987f7219d": "Unmute",
-  "3f2c261fbf12feb5": "Remove from task group",
   "6c94b1dc306cf78f": "プロジェクトからもう一度試すか、先にスレッドを開いてください。",
   "6c987c36a20ce867": "もう一度お試しください。",
   "6c9cb181dee397d3": ["待機中 · ", ["label"]],
@@ -11116,7 +11073,6 @@
   "7451ec36a3e4cc08": "下書きが変更されました",
   "745975a3581da25c": "文字起こしを整形",
   "745e5f986ecdbf3d": "接続がリセットされました",
-  "74638a4213de219d": "Answer in its thread",
   "74676ac4a7cd9524": "ブランチのプレフィックス",
   "746aed20f0de2083": "マシン",
   "74718b8533319acb": "テキスト生成モデルに従う",
@@ -11275,8 +11231,6 @@
   "75aebd806f505fd2": "モデルをダウンロードできませんでした",
   "75bda118b81be0be": "T3 Code はサインイン方法の確認時に MCP サーバーの TLS 証明書を検証できませんでした。プライベート認証局を使用している場合は、NODE_EXTRA_CA_CERTS にその認証局の PEM ファイルのパスを設定し、T3 Code サーバーを再起動してください。",
   "75c450c2fa57ab13": "その Open VSX テーマには読み取り可能なチェックサムがありません。",
-  "75c788918b31135d": "waits for its current turn to end",
-  "7926f83afaca6fcc": "The notice board could not be changed. Try again.",
   "75c9bfc379dc7215": "キャッシュされていない入力",
   "75caf74f220a8d5c": "Pick a project",
   "75cdbffdefbbae3a": "超高速モード オン",
@@ -11437,7 +11391,6 @@
   "7761fa9716fb211b": "貼り付けたテキストがこのメッセージには大きすぎます",
   "77653142b03d1f67": "ワークツリーの作成時に自動で実行",
   "776b57ff6b80a04d": "設定を検索",
-  "77778bad196b035f": "Members",
   "777cdcfac7e326e3": "Making three pages",
   "7782481f5c90d8ae": "あなたの回答を待っている質問",
   "7785b9c923092c58": "ランタイム",
@@ -11602,7 +11555,6 @@
   "790951b4fc82052f": "モデルをテスト",
   "790f22fda326432d": "リンクは 1 回だけ使用でき、24 時間で期限切れになります。",
   "791034d8f578b489": "更新コマンドをコピー",
-  "791165df56f427f7": "stopped",
   "79183ccad52902e4": "ターミナルの入力",
   "79223fd2dc2e037f": "録音しながら文字起こしします。どちらの設定でも、下書きに反映されるのは停止した後です。オフにすると停止後に文字起こしするため、文字起こしが遅れる場合に役立つことがあります。",
   "7925ae502ce5cf55": "値",
@@ -11795,8 +11747,6 @@
   "7a5b4572ef7aeae7": "環境の名前を変更",
   "7a5d1c9379d91c1d": "最新のターン",
   "7a679c7892b828b7": "エラーレポートをクリップボードにコピーできませんでした。",
-  "7a6c8ece1104e29e": "Mention",
-  "e904bb32a3b09999": "Stop its reply",
   "7a7799c708bace36": "プレビューを別のウィンドウにポップアウト",
   "7a790e431eace2aa": "T3 Connect を追加",
   "7a7a8dede71dc0db": "PDF 内を検索",
@@ -12043,9 +11993,6 @@
     " で更新してください"
   ],
   "7cb779231e4f820f": "この環境とペアリングしています",
-  "7cbb077c92b90863": "Members",
-  "5993dc57999c6354": "This notice board is read-only.",
-  "9fd248fe4c5cb2c4": "Message the members. Type @ to ask one of them or add a model.",
   "7cbc47dbf1db8280": "このブランチを削除するには再接続してください",
   "7cbf6648fc51999c": "負荷を自動的に分散",
   "7cc75baa727b5891": [
@@ -12063,7 +12010,6 @@
   "7ce4baaec52762dd": "サイドチャットを開始するには、メインウィンドウに戻ってください。",
   "7ce4f5a680529296": [["title"], "、", ["state"]],
   "7ce5c72d71db3d27": "エラー",
-  "7ced308e8667cc0f": [["granted"], " wakes"],
   "7cf00bd57f039338": "ファイル",
   "7cf85962765685ae": "選択した環境に一度だけダウンロードされ、テキストを外部に出さずに返信を読み上げます。",
   "7d0153532b939385": "外部 エージェント chatgpt claude codex ホスト型 ボット oauth サーバー アドレス コピー",
@@ -12150,14 +12096,6 @@
   "7d9ccc7743329c4f": "ブラウザーがコピー用にこの画像をデコードできませんでした。代わりに保存してみてください。",
   "7dab178ea6843399": "自動",
   "7db56829d11fb697": [["name"], " を更新しています"],
-  "7db56c470b20c642": "Send answers",
-  "7db633f58946587c": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " is asking you"
-  ],
   "7db68e9926f245ec": "「プルリクエストを T3 Code で開く」をデフォルトにリセット",
   "7dbd7e8943e8931f": "マイクを起動しています…",
   "7dbd8301a6cf363b": "同時セッション数",
@@ -12206,7 +12144,6 @@
   "7e162f5e585f704e": "スレッド: 停止",
   "7e1a2c0ff8376354": "再起動回数",
   "7e1af7e45a4afe12": "コードをコピー",
-  "7e1d6c7d336c54f3": "The member could not be woken. Try again.",
   "7e23a7462deca63c": "削除",
   "7e29158b49610cfd": "その他を閉じる",
   "7e29ccd5cb6fa639": ["このモデルの選択は保存されませんでした。", ["detail"]],
@@ -12233,7 +12170,6 @@
   "7ec0981306bb10d9": "権限なし",
   "7ecbb6ac7c1ff728": "Issue を読み取る",
   "7ed26b9d8bbcd20a": "ユニコーン",
-  "7ee538d81433b30d": "Close the shared folder",
   "7ee89f8b69b18700": [["target"], " をクリップボードにコピーできませんでした。"],
   "7ef07a30b9120e57": "T3 Connect のリンクを解除しました",
   "7efb4e8a964f7eb9": [
@@ -12422,7 +12358,6 @@
   "80f4072d6a200117": "チェックアウトしています...",
   "8101d1c902969bf7": "プルリクエストを読み込めませんでした",
   "8108b43f25cfe8f1": "カスタムモデルは常に選択メニューに表示されます",
-  "810fcd938707a509": "Show this run",
   "8112bef16ed1f818": [
     [
       "count",
@@ -12694,14 +12629,12 @@
   "83cae9e2273bb008": [["name"], " を削除"],
   "83d23a73a0803165": "音声を利用できません",
   "83df3974f69b8f9e": "プロバイダーのインスタンスをリセットできませんでした",
-  "83e0fe8bd8718527": "Muted",
   "83e9890e28774019": "バージョン表示",
   "83efb570f1e48e8a": "Could not load workflows",
   "83f1507db48c66df": "今すぐリセット",
   "84207cfdd492fd97": "コンテキストのみ、コードなし",
   "842d1da3568f931c": ["変更の適用先: ", ["destination"]],
   "842e4cebfe93d23f": [["host"], " のコード"],
-  "8430a67a5b574a68": "Notify",
   "8431b608a2a2db79": "サイドチャットは作成されましたが、このクライアントに届きませんでした。",
   "8439849a7c713585": "上下に分割",
   "843cddde704c0c07": "ターミナルの選択範囲をコピーする際にクリップボード API を利用できませんでした。",
@@ -13264,7 +13197,6 @@
       }
     ]
   ],
-  "89e909a7c6d3981a": "Hide",
   "89e943b7b71b1bef": "この接続には診断情報と使用量へのアクセス権がありません。",
   "89f807b5e63060fe": "アカウントの表示を切り替え",
   "89fe22755a8eca0f": "このガイドを書き直せませんでした。[設定] → [ソース管理] でレビューガイドのモデルを確認してください。",
@@ -13358,7 +13290,6 @@
   ],
   "8b3cdd5bc557db66": "ログアウトしています",
   "8b479a8cc85ec5d8": "スレッドを検索",
-  "7c6c17202c45aecc": "Add a thread to the task group",
   "8b47a54db7cec7b7": [["provider"], " の使用状況へのアクセス"],
   "8b47fb7d2c864432": "接続を確認する",
   "8b4a9395322e3100": "Pace",
@@ -13599,6 +13530,9 @@
   "8e3378b526d615f4": "複数をリンク…",
   "8e35418e7d8df684": "マネージドトンネル クラウド 他のデバイス リモート トンネル 上限 T3 Chat tunnel",
   "8e36744e6d4d7f62": "離して開く",
+  "296c5c1dbe5c11b7": "Notice board and shared folder",
+  "238b7a7ff59da970": "Notice board, new",
+  "6970706d1218be31": "Notice",
   "8e373b62a1f163c4": "境界線",
   "8e37da8f57090188": [
     "現在 ",
@@ -13616,14 +13550,9 @@
   "8e69f303e7e62311": "ショートカットを押してください。Esc でキャンセルします。",
   "8e728d2eab98cf3d": "認証を続行",
   "8e73b883d41d4102": "オフ",
-  "8e73efbc4cd40854": "Only the start of this file is shown.",
-  "2847299422147fc6": "Add notice",
   "702ca023f150c242": "Edit notice",
-  "3b18270266cfccae": "New notice board",
+  "9c3165f9ac86ad95": "Notice board options",
   "9440414427709868": ["Open notice board: ", ["title"]],
-  "584df287a3e5ec3d": "Pause this discussion",
-  "f9b601315e90a752": "Continue this discussion",
-  "150e5beeca008d85": "Stop this discussion",
   "8e7e8ecec78893de": "環境の識別をデフォルトにリセット",
   "8e7ed4a9fd24edb6": "インスタンスを追加",
   "8e800a9dfe7f9487": "対応済みにする",
@@ -14528,8 +14457,6 @@
   "9866fe39429ead09": [["environment"], " の ", ["root"], " 内に作成"],
   "986d460ef539bde2": "入力欄を展開",
   "98707f319f98bb28": "コメントはまだありません。",
-  "987153067035b8ed": "writer",
-  "987796c2241442d7": "Closed",
   "987f9aa263ef7cfd": "このメッセージの前までチャットを巻き戻します。プロンプトと添付ファイルは入力欄に戻ります。「リポジトリも元に戻す」を選ぶと、このスレッドのリポジトリワークツリーで自分が行った編集も元に戻ります。プロジェクトフォルダー自体のファイルはそのまま残ります。",
   "987ff891b1715764": [
     {
@@ -15499,7 +15426,6 @@
       }
     ]
   ],
-  "a29a685f84b7eb2b": "To:",
   "a29ce759c3db9fc9": "スクリーンショットを保存しました",
   "a2a0374a53c10794": "終了",
   "a2a2f8a1295648e2": "不明",
@@ -16164,7 +16090,6 @@
       }
     ]
   ],
-  "a8b8a51f12a7ea63": "This member's thread is not loaded. Open the thread to see it.",
   "a8b9148b7c375981": "リッチテキスト入力欄",
   "a8c1a1e41c6653b5": "使用状況データベースと Go キー",
   "a8c2b705bbb43a80": "一致するものはありません。",
@@ -17831,7 +17756,6 @@
   ],
   "ba742ef27be1950e": "ヘルスチェックの間隔",
   "ba7c2c6a906261d5": "復元したプロンプトが退避一覧に再び表示される可能性があります",
-  "ba7ceb9e3a4ce4f2": [["name"], "'s thread"],
   "ba7d1fb6196c7ebd": "キャプチャしたウィンドウに控えめな合図を表示します。",
   "ba7d611583efec3f": ["テーマの CSS は ", ["max"], " 文字以内のテキストである必要があります。"],
   "ba7fdeef79575be4": "既知の不具合があるバージョン",
@@ -18005,7 +17929,6 @@
   "bc4bdc80662d1fb0": ["観測済み ", ["bytes"]],
   "bc4f9e0dbf9ed78b": [["item"], " を元に戻しました。"],
   "bc532b0bba892d14": "サポートされていない言語です",
-  "bc57b9ea45bec1ef": "everyone",
   "bc57fdef2cf44507": [["environment"], " サーバー"],
   "bc5b3e98befaf0e5": ["環境 ", ["environmentId"], " はオフラインです。"],
   "bc5ec5a92e253965": "カスタム…",
@@ -18525,7 +18448,6 @@
   "c2beebce85252a36": "表示名",
   "c2c169478b2c7b13": "Tab でインデント、Shift+Tab でインデント解除します。抜けるには Escape を押してから Tab を押します。",
   "c2c58c0234355f79": "サブエージェント",
-  "c2c5f08db72d615a": "read-only",
   "c2c6dc4b52093b02": [["used"], " トークン"],
   "c2cd1abeed1da46d": "コンテキストの圧縮",
   "c2d2854c41d42826": [
@@ -19034,7 +18956,6 @@
   "c8725cc6e6144255": [["host"], " の ", ["label"], " アカウント"],
   "c8736e3e59638471": "試験管",
   "c876a52d35e9bda6": "ローカル環境",
-  "c87eec4260540827": "reminded",
   "c881c77ced4aa81e": ["コンテキスト: ", ["usedTokens"], " トークン使用"],
   "c883c4e2a030429c": "選択したマシンでは、エージェントのフィードバックモードが異なります。",
   "c88afa0588d3f7a7": "下書きを開く",
@@ -19421,7 +19342,6 @@
   "cb7082b43eca91e3": "スケジュールタスクを読み込んでいます…",
   "cb786d50180baabf": "使用量を開く",
   "cb839884c61d3288": "録画の最大フレームレートです。30 fps は CPU とストレージを節約し、60 fps はより滑らかです。",
-  "cb83e14ad717d5f0": "Next question",
   "cb8537abe04821da": "名前 アイコン 絵文字 画像 チェックアウト 削除 name icon emoji",
   "cba32673d613be50": "オフ",
   "cba461bbc218917d": [
@@ -19618,6 +19538,9 @@
   "cd904b1454c70227": "このクライアントは、ペアリング認証情報を発行できるユーザーを変更できます。",
   "cd9b1c1e88f7f0e7": "整形モデル",
   "cd9f8f72ab071e85": "The notice was not saved. Try again.",
+  "152fbdeb9ecb9cc0": "The notice board could not be turned on. Try again.",
+  "667636930e6e4ce7": "The messages could not be let through. Try again.",
+  "55966438baa7c397": "The message could not be let through. Try again.",
   "cdac45c7efe1cfcc": "なし",
   "cdaf8495788f5c45": "Git 操作を実行中です。",
   "cdb305d7c5065a39": "スレッド",
@@ -20125,7 +20048,6 @@
     ]
   ],
   "d26940b4c84bc412": "直接ペアリングできませんでした",
-  "d2696dcff738be0a": "Mute in broadcasts",
   "d270fb0473096c24": "終了ショートカットの動作をデフォルトにリセット",
   "d27b1db7f856ec3a": "このホストには、どのファイルを読んだかを共有して記録する仕組みがないため、確認済みマークはこの環境に保存されます。この環境に接続したアプリ間では共有されますが、ホストの Web UI には表示されません。",
   "d27c0abf15356201": "このブラウザーではスライドを描画できません。",
@@ -20245,7 +20167,6 @@
   "d3b70f68da309276": "Official",
   "d3b8e536205dde84": "文字起こしの整形に使うモデルです (安価なモデルや高速なモデルなど)。無効の場合は、この環境で設定したテキスト生成モデルを使用します。",
   "d3be0244005cb3ff": "確認なしでコマンドを実行し、ファイルを編集します",
-  "d3c7d3d7c457c952": "you",
   "d3ce1a00115898a6": "すべて更新",
   "d3d17822e1244e3f": "このバックエンドを追加しますか？",
   "d3d4906c67de01ee": "エクスプローラー",
@@ -20505,7 +20426,6 @@
   "d63c0bde4186681f": "パネルの開閉の速さを設定します。",
   "d63f5cf5fed19b5b": "タイポグラフィ フォント ファミリー サイズ システム サンセリフ font",
   "d64269d2c1506700": "このサーバーのスレッドを非表示にします。[環境] で再びオンにできます。",
-  "d646811566e6f952": "Wake again",
   "7923ca876208ea61": "Notice",
   "d65253205c9f4a93": "リレークライアントのインストールを確認できませんでした。",
   "d654e5ddaaf7538b": "アドレスをコピー",
@@ -20829,7 +20749,6 @@
     ["summary"]
   ],
   "d99058ae41ef9e3f": "リッチテキストのプレビューは 500 ページまでです。",
-  "d9973e8f0eb1f488": "No threads to add.",
   "d998de7c5cbaf5b8": [
     [
       "status",
@@ -20879,14 +20798,14 @@
   ],
   "d9bb5198dee0cfb9": "空白の変更を非表示",
   "d9bbb9ad8b910a4f": "次のメッセージでエージェントが再起動します。この会話はそのまま残ります。",
-  "d9c276ce7e9ee9d8": ["Replying to #", ["seq"], " from ", ["author"]],
   "d9d03bb9f1e156ab": [["label"], " アカウント"],
   "d9d8a9c7240fe119": [["alerts"], " の通知が有効です。"],
   "d9d94f6262580527": [["total"], " 件中 ", ["actionRequired"], " 件が対応待ち"],
   "d9d985895fec59a3": "あなたの Claude 設定で自動モードが無効になっています。",
   "d9da39b1e9b26f71": "カテゴリ",
   "d9da831ffc38c61b": "Could not open the shared folder",
-  "d9eca1d1e2fff0e8": "project checkout",
+  "e988a0e40dea94d0": "This thread is in no task group",
+  "bfaa661ad60c0695": "Threads in one task group share a notice board and a folder.",
   "d9f3b43b0caae8f3": "サーバーに接続できませんでした",
   "d9f4dc4452ea2a59": "ここではクリップボードにコピーできません。このコードを手動で別のクライアントにコピーしてください。",
   "d9f5bf8eeef91a04": [
@@ -21128,8 +21047,6 @@
   "dcbb63960222cddf": "音声 VAD Silero ポーズ ノイズ vad",
   "dcc1b9236fc4f330": "ファイルが破損しているか、有効な Office 文書ではありません。",
   "dcc6b032569c1cb0": "逆方向もリンク…",
-  "dcc777fc1bee54a4": "Load earlier messages",
-  "df12827485fd17ff": "Ask the members something. Your message wakes the ones you mention at its start, or every member when it starts with no mention.",
   "ce7e8330d9ccd0d4": "Notice board",
   "dcd0fc3afe1b15d5": "後で完了",
   "dcd203d82cc65b22": [
@@ -21336,7 +21253,6 @@
   "df6ab8940d546eec": "ローカルでは切断しましたが、T3 Connect からこの環境の削除が確認されませんでした",
   "df6cb24194da05fb": "この接続ではこの環境のプロジェクトを変更できません。",
   "df6dad594cd78417": "除外",
-  "df77132908cf2e72": ["Request → ", ["audience"]],
   "df7748381aa2e73b": [
     [
       "term",
@@ -21475,7 +21391,7 @@
   "e119ad846ff0bd30": "キーを選んでから、確認されたら権限のダイアログで許可してください。",
   "e11c623ba869d152": "このリポジトリで利用できるマージ方法はありません。",
   "e11e3e6a9023a722": "When a turn ends with a clear next step, such as going ahead with what the agent proposed, the agent can offer it on a card above the composer. Click a step to send it, or press Tab to fill in the first.",
-  "3df04d0f2cd322b9": "Task groups get a notice board, on from the start for new groups: their threads all read one notice and can ask and answer each other, and you see all of their work in one place. Turning this off stops new boards; boards already on keep working.",
+  "28ce621f02f43cda": "Task groups get a notice board, on from the start for new groups: their threads all read one notice and can ask and answer each other. Turning this off stops new boards; boards already on keep working.",
   "e11e974339bb75ad": "エージェントが T3 Code の問題を調査し、Issue の作成を手伝います",
   "e124560813bfaf77": [["option"], " オフ"],
   "e12d120334726a46": [
@@ -21679,8 +21595,6 @@
   "e2e8d16bb34d30c9": "超高",
   "e2ee6e4a9f2bcaaa": "設定でオフになっています。T3 Code はサインインを保持しています。",
   "e2efa801a5814a3b": "ターミナルを垂直に分割",
-  "e2f5a3551c85ac34": "You",
-  "46c6babc5595fb68": "can ask anyone; members see only what is posted here.",
   "e2f91d4dfb703df5": "ホストが拒否しました。このリポジトリへの書き込みアクセス権があることを確認してください。",
   "e2fe96d6d0d0df20": "開始できませんでした",
   "e302d19ce54a659b": "デバイスパネルでデバイスを開く",
@@ -22079,7 +21993,6 @@
   "e79dec7f0ce21466": [["fileManager"], " で開く"],
   "e7a3239dc21174b3": ["ターミナルを水平に分割 (グループあたり最大 ", ["max"], " 個)"],
   "e7b09b2e4c6c3bf5": [["target"], " でファイル ", ["glob"], " を検索しました"],
-  "e7b777b3860884a8": "Open shared folder",
   "e7b903477a595cf7": "プッシュ",
   "e7b9b5e4a3ea91e6": "リモートデバイス",
   "e7bc1ae8c3cc7ad1": [["step"], "、ステップ ", ["number"], "、", ["summary"]],
@@ -22145,7 +22058,6 @@
   "e83195b8efce45d6": "サイドチャットは利用できなくなりました。",
   "e8390228d598643b": "読み上げ",
   "e84e6c201ab89df1": "継承された値にリセット",
-  "e8535d843a967620": "system",
   "e855a298a345f695": "サーバーからインストールと認証の詳細が報告されるのを待っています。",
   "e860119a20aefc33": "カスタムのモデル価格",
   "e86d819e3d7f297a": [
@@ -22545,6 +22457,8 @@
   "ebabfd5ade14ab44": "レビューコメント",
   "ebae9b409a1fa046": "Open VSX から予想外に大きなマニフェストが返されました。",
   "ebaf0381e9fea19d": "Add notice",
+  "ef0b871f526bd800": "Turn on the notice board to give this task group one notice every thread reads.",
+  "139f01c8c47b9602": "To use a notice here, turn on Notice board in Settings → Threads for this server.",
   "ebb9b13f13e8ace6": [
     [
       "term",
@@ -22925,21 +22839,6 @@
   "ef237bd6b17dbad7": ["残り ", ["minutes"], " 分"],
   "ef28651b439c7ef2": "このデバイスに保存されています。変更するには「すべてのプロジェクト」を選択してください。",
   "ef2f7c9e97179446": [["server"], " に ", ["tool"], " の実行を許可しますか？"],
-  "ef343a110dab09eb": "Wake budget",
-  "062840abc0ec304d": "After each of your messages, members may wake each other this many times. Past that the discussion pauses until you continue it.",
-  "64b2c0889299dc5e": [
-    "Members woke each other ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " of ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " times since your last message. Past that the discussion pauses until you continue it."
-  ],
   "ef3efe4b3c6d8b03": ["所要時間が ", ["duration"], " 以上のスパン。"],
   "ef443da2fcc2c71f": "キーボードショートカットのファイルを開けませんでした。",
   "ef4769c41092fcfd": "メッセージ",
@@ -22983,7 +22882,6 @@
     },
     " に推奨。1.2 MB の無音検出器を含みます。"
   ],
-  "efdc23cf2ed14a19": ["Reply to #", ["seq"]],
   "efdd729d1ffcfa07": [
     {
       "i": 1,
@@ -23518,8 +23416,6 @@
   "f5abe37d221769d7": "新しいグループ…",
   "f5b66c481aa3e4df": "編集",
   "f5ba039534aba954": "使用状況: 表示を切り替え",
-  "f5bca2b2fae4b6d0": "Members used this round's wakes. Continue, or send a message to start a new round.",
-  "2be8ca5211560a95": "The discussion is paused. Continue, or send a message to start a new round.",
   "f5c63577e3b049cb": [["title"], " を一時停止"],
   "f5c8b08a9b00899b": "スクリーンショットのパスをコピーできません",
   "f5ccb1b5c018dcf4": "まず環境に接続してください。",
@@ -24142,7 +24038,6 @@
   "fce3c612dd8fcf83": "リンクなし",
   "fcec2af28d2309e2": [["count"], " 件実行中"],
   "4d76c55c33a91e34": [["count"], " more"],
-  "d10ef2ac858f16c0": ", new on the notice board",
   "fcf990eb937638a9": "サブモジュールを初期化",
   "fd0322cdd77dacec": "ファイルのダウンロードを準備中…",
   "fd10d26cf062a1f3": "リンクを作成",

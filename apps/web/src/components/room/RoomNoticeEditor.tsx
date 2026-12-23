@@ -7,10 +7,12 @@ import type { RoomNoticeDraft } from "~/state/rooms";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 
-/** Edits a room's notice; its footer wraps, so it fits the page and the thread details card. */
+/** Edits a room's notice; its footer wraps, so it fits a narrow panel. */
 export function RoomNoticeEditor(props: {
   readonly notice: RoomNotice;
   readonly draft: RoomNoticeDraft;
+  /** Off for a draft found on opening the panel, which must not take the focus. */
+  readonly autoFocus: boolean;
   readonly onDraftChange: (draft: RoomNoticeDraft | null) => void;
   readonly onSave: (text: string, expectedRevision: number) => Promise<boolean>;
 }) {
@@ -37,7 +39,7 @@ export function RoomNoticeEditor(props: {
       }}
     >
       <Textarea
-        autoFocus
+        autoFocus={props.autoFocus}
         value={draft.text}
         aria-invalid={tooLong || undefined}
         aria-label={gt`Notice`}

@@ -120,7 +120,7 @@ it.effect("a retry posts once and a changed retry is refused", () =>
   }).pipe(Effect.provide(layer)),
 );
 
-it.effect("member wakes spend the batch, hold past it, and continue after resume", () =>
+it.effect("member wakes spend the batch, hold past it, and continue once the user does", () =>
   Effect.gen(function* () {
     const { store } = yield* setup;
     const open = yield* store.post(userPost("u1", ["claude"]));
@@ -168,6 +168,17 @@ it.effect("member wakes spend the batch, hold past it, and continue after resume
       throughSeq: r3.message.seq,
     });
     assert.strictEqual(wakes[0]?.status, "reserved");
+
+    // Past the budget again, a message the user sends in a member's own thread continues it too.
+    yield* store.post(agentPost("a4", codex, "codex", { mentions: ["claude"] }));
+    const r5 = yield* store.post(agentPost("a5", claude, "claude", { mentions: ["codex"] }));
+    assert.strictEqual(r5.wakes[0]?.status, "held");
+    const message = { roomId, messageId: "own-thread", now };
+    assert.strictEqual(yield* store.replenishBudget(message), true);
+    assert.strictEqual(yield* store.replenishBudget(message), false);
+    state = (yield* store.getState(roomId))!;
+    assert.strictEqual(state.pausedAt, null);
+    assert.deepStrictEqual(state.batch, { seq: batch.message.seq, granted: 6, used: 5 });
   }).pipe(Effect.provide(layer)),
 );
 
@@ -313,25 +324,36 @@ it.effect("leaving releases a member's wakes and joining again starts a new gene
   }).pipe(Effect.provide(layer)),
 );
 
-it.effect("another member's message leaves the room unread until the user reads it", () =>
+it.effect("a member's notice change leaves the room unread until the user reads it", () =>
   Effect.gen(function* () {
-    const { store } = yield* setup;
+    const { store, claudeGen } = yield* setup;
     // Members joining follows what the user did, so it is not news.
     assert.strictEqual(yield* store.isUnread(roomId), false);
 
     const asked = yield* store.post(userPost("u1"));
     assert.strictEqual(yield* store.isUnread(roomId), false);
-    const answered = yield* store.post(agentPost("a1", claude, "claude", { kind: "notify" }));
+    // Members post for each other, so that is not news either.
+    yield* store.post(agentPost("a1", claude, "claude", { kind: "notify" }));
+    assert.strictEqual(yield* store.isUnread(roomId), false);
+    // The user's first message made the notice's first revision.
+    yield* store.setNotice({
+      roomId,
+      text: "@claude writes, @codex reviews.",
+      expectedRevision: 1,
+      editor: { type: "agent", threadId: claude, generation: claudeGen, handle: "claude" },
+      now,
+    });
+    const lastSeq = (yield* store.getState(roomId))!.lastSeq;
     assert.strictEqual(yield* store.isUnread(roomId), true);
 
-    // Reading only up to the user's own message leaves the answer unread.
+    // Reading only up to the user's own message leaves the change unread.
     yield* store.markRead({ roomId, throughSeq: asked.message.seq });
     assert.strictEqual(yield* store.isUnread(roomId), true);
     // A read position never passes the last message, and never moves back.
-    yield* store.markRead({ roomId, throughSeq: answered.message.seq + 10 });
-    assert.strictEqual((yield* store.getState(roomId))!.readSeq, answered.message.seq);
+    yield* store.markRead({ roomId, throughSeq: lastSeq + 10 });
+    assert.strictEqual((yield* store.getState(roomId))!.readSeq, lastSeq);
     yield* store.markRead({ roomId, throughSeq: 1 });
-    assert.strictEqual((yield* store.getState(roomId))!.readSeq, answered.message.seq);
+    assert.strictEqual((yield* store.getState(roomId))!.readSeq, lastSeq);
     assert.strictEqual(yield* store.isUnread(roomId), false);
   }).pipe(Effect.provide(layer)),
 );
@@ -352,7 +374,9 @@ it.effect("a handle stays with its thread: no other thread takes it, even after 
 it.effect("a display name names the member without changing its handle", () =>
   Effect.gen(function* () {
     const { store } = yield* setup;
-    assert.isTrue(yield* store.setDisplayName({ roomId, threadId: codex, displayName: "Reviewer" }));
+    assert.isTrue(
+      yield* store.setDisplayName({ roomId, threadId: codex, displayName: "Reviewer" }),
+    );
     const member = (yield* store.listMembers(roomId)).find((entry) => entry.threadId === codex);
     assert.deepStrictEqual([member?.handle, member?.displayName], ["codex", "Reviewer"]);
     yield* store.leave({ roomId, threadId: codex, now });
@@ -363,73 +387,78 @@ it.effect("a display name names the member without changing its handle", () =>
   }).pipe(Effect.provide(layer)),
 );
 
-it.effect("the notice changes only from the revision it was read at, and records who changed it", () =>
-  Effect.gen(function* () {
-    const { store, claudeGen } = yield* setup;
-    assert.deepStrictEqual(yield* store.getNotice(roomId), {
-      text: "",
-      revision: 0,
-      updatedAt: null,
-    });
-    const versionBefore = (yield* store.getState(roomId))!.version;
-    const set = yield* store.setNotice({
-      roomId,
-      text: "  @claude writes, @codex reviews.  ",
-      expectedRevision: 0,
-      editor: { type: "agent", threadId: claude, generation: claudeGen, handle: "claude" },
-      now,
-    });
-    assert.strictEqual(set?.type, "applied");
-    if (set?.type !== "applied") return;
-    assert.deepStrictEqual(set.notice, {
-      text: "@claude writes, @codex reviews.",
-      revision: 1,
-      updatedAt: now,
-    });
-    assert.strictEqual(set.message?.systemKind, "notice-changed");
-    assert.deepStrictEqual(set.message?.systemArgs, {
-      editor: "claude",
-      threadId: claude,
-      revision: "1",
-      text: "@claude writes, @codex reviews.",
-    });
-    assert.strictEqual((yield* store.getState(roomId))!.version, versionBefore + 1);
-    // A member's edit is news to the user; the user's own is not.
-    assert.strictEqual(yield* store.isUnread(roomId), true);
+it.effect(
+  "the notice changes only from the revision it was read at, and records who changed it",
+  () =>
+    Effect.gen(function* () {
+      const { store, claudeGen } = yield* setup;
+      assert.deepStrictEqual(yield* store.getNotice(roomId), {
+        text: "",
+        revision: 0,
+        updatedAt: null,
+      });
+      const versionBefore = (yield* store.getState(roomId))!.version;
+      const set = yield* store.setNotice({
+        roomId,
+        text: "  @claude writes, @codex reviews.  ",
+        expectedRevision: 0,
+        editor: { type: "agent", threadId: claude, generation: claudeGen, handle: "claude" },
+        now,
+      });
+      assert.strictEqual(set?.type, "applied");
+      if (set?.type !== "applied") return;
+      assert.deepStrictEqual(set.notice, {
+        text: "@claude writes, @codex reviews.",
+        revision: 1,
+        updatedAt: now,
+      });
+      assert.strictEqual(set.message?.systemKind, "notice-changed");
+      assert.deepStrictEqual(set.message?.systemArgs, {
+        editor: "claude",
+        threadId: claude,
+        revision: "1",
+        text: "@claude writes, @codex reviews.",
+      });
+      assert.strictEqual((yield* store.getState(roomId))!.version, versionBefore + 1);
+      // A member's edit is news to the user; the user's own is not.
+      assert.strictEqual(yield* store.isUnread(roomId), true);
 
-    const stale = yield* store.setNotice({
-      roomId,
-      text: "Something else.",
-      expectedRevision: 0,
-      editor: { type: "user" },
-      now,
-    });
-    assert.deepStrictEqual(stale, { type: "stale", notice: set.notice });
+      const stale = yield* store.setNotice({
+        roomId,
+        text: "Something else.",
+        expectedRevision: 0,
+        editor: { type: "user" },
+        now,
+      });
+      assert.deepStrictEqual(stale, { type: "stale", notice: set.notice });
 
-    // A retry of the edit that made the current revision changes nothing.
-    const retry = yield* store.setNotice({
-      roomId,
-      text: "@claude writes, @codex reviews.",
-      expectedRevision: 0,
-      editor: { type: "user" },
-      now,
-    });
-    assert.deepStrictEqual(retry, { type: "applied", notice: set.notice, message: null });
+      // A retry of the edit that made the current revision changes nothing.
+      const retry = yield* store.setNotice({
+        roomId,
+        text: "@claude writes, @codex reviews.",
+        expectedRevision: 0,
+        editor: { type: "user" },
+        now,
+      });
+      assert.deepStrictEqual(retry, { type: "applied", notice: set.notice, message: null });
 
-    yield* store.markRead({ roomId, throughSeq: (yield* store.getState(roomId))!.lastSeq });
-    const cleared = yield* store.setNotice({
-      roomId,
-      text: "",
-      expectedRevision: 1,
-      editor: { type: "user" },
-      now,
-    });
-    assert.strictEqual(cleared?.type === "applied" ? cleared.message?.text : null, "The user cleared the room notice.");
-    assert.strictEqual(yield* store.isUnread(roomId), false);
+      yield* store.markRead({ roomId, throughSeq: (yield* store.getState(roomId))!.lastSeq });
+      const cleared = yield* store.setNotice({
+        roomId,
+        text: "",
+        expectedRevision: 1,
+        editor: { type: "user" },
+        now,
+      });
+      assert.strictEqual(
+        cleared?.type === "applied" ? cleared.message?.text : null,
+        "The user cleared the room notice.",
+      );
+      assert.strictEqual(yield* store.isUnread(roomId), false);
 
-    // The user's first message seeds only a notice that was never set.
-    const posted = yield* store.post({ ...userPost("u1"), text: "@codex Ship it." });
-    assert.strictEqual(posted.notice, null);
-    assert.strictEqual((yield* store.getNotice(roomId))?.revision, 2);
-  }).pipe(Effect.provide(layer)),
+      // The user's first message seeds only a notice that was never set.
+      const posted = yield* store.post({ ...userPost("u1"), text: "@codex Ship it." });
+      assert.strictEqual(posted.notice, null);
+      assert.strictEqual((yield* store.getNotice(roomId))?.revision, 2);
+    }).pipe(Effect.provide(layer)),
 );

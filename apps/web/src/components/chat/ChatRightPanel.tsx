@@ -2,8 +2,10 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
 import { useThreadPreviewState } from "../../previewStateStore";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { RightPanelSheet } from "../RightPanelSheet";
 import { RightPanelTabs, type RightPanelTabsProps } from "../RightPanelTabs";
+import { useThreadTaskGroup } from "../room/useThreadTaskGroup";
 
 type ChatRightPanelProps = Omit<
   RightPanelTabsProps,
@@ -13,6 +15,7 @@ type ChatRightPanelProps = Omit<
   | "previewSessions"
   | "desktopByTabId"
   | "previewRuntimeTabId"
+  | "onAddNoticeBoard"
   | "widthStorageKey"
 > & {
   readonly threadRef: ScopedThreadRef;
@@ -48,10 +51,14 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
   const previewState = useThreadPreviewState(threadRef);
   const resolvePreviewRuntimeTabId = (tabId: string) =>
     previewRuntimeTabId(threadRef, previewState.serverEpoch, tabId);
+  const onAddNoticeBoard = useThreadTaskGroup(threadRef)
+    ? () => useRightPanelStore.getState().open(threadRef, "notice-board")
+    : undefined;
   if (!sheet) {
     return (
       <RightPanelTabs
         {...tabs}
+        onAddNoticeBoard={onAddNoticeBoard}
         mode="inline"
         maximized={maximized}
         inlineSize={inlineSize}
@@ -69,6 +76,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     >
       <RightPanelTabs
         {...tabs}
+        onAddNoticeBoard={onAddNoticeBoard}
         mode="sheet"
         inlineSize={inlineSize}
         layoutControls={layoutControls}

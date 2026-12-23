@@ -1190,14 +1190,15 @@ const make = Effect.gen(function* () {
       if (signal.type === "membership") return reconcileThread(signal.threadId);
       if (signal.type !== "user-message") return requestWork;
       return Effect.gen(function* () {
-        const member = yield* store.memberOf(signal.threadId, "family");
-        if (member !== null) {
-          yield* store.replenishFamilyBudget({
+        for (const scope of ["room", "family"] as const) {
+          const member = yield* store.memberOf(signal.threadId, scope);
+          if (member === null) continue;
+          const refilled = yield* store.replenishBudget({
             roomId: member.roomId,
             messageId: signal.messageId,
             now: yield* now,
           });
-          yield* publishRoom(member.roomId, { state: true });
+          if (refilled) yield* publishRoom(member.roomId, { state: true });
         }
         yield* requestWork;
       }).pipe(Effect.ignore({ log: true }));

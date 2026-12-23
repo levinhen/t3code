@@ -379,12 +379,11 @@ export const publicDelivery = ({
 }: StoredDelivery): RoomDelivery => delivery;
 
 /**
- * Messages that make the room unread: what members post or change in the room's turns, and notices
- * that wait for the user. The rest (joins, pauses, closing, the user's own edits, what a member
- * writes from its own thread, which the user follows there) follow what the user did.
+ * Messages that make the room unread: a member's change to the notice, and what waits for the user.
+ * What members post is for each other. The rest (joins, pauses, closing, the user's own edits, a
+ * notice changed from a member's own thread, which the user follows there) follow what the user did.
  */
 const needsReading = (input: {
-  readonly author: { readonly type: RoomAuthor["type"] };
   readonly systemKind: RoomSystemKind | null;
   readonly systemArgs: Readonly<Record<string, string>> | null;
   readonly fromOwnThread?: boolean | undefined;
@@ -392,8 +391,8 @@ const needsReading = (input: {
   input.systemKind === "budget-reached" ||
   input.systemKind === "wake-blocked" ||
   (input.fromOwnThread !== true &&
-    (input.author.type === "agent" ||
-      (input.systemKind === "notice-changed" && input.systemArgs?.editor !== "user")));
+    input.systemKind === "notice-changed" &&
+    input.systemArgs?.editor !== "user");
 
 /** What a retry must repeat; the text is compared on its own. */
 const postKey = (record: RoomPostRecord) =>
@@ -439,11 +438,15 @@ export class RoomStore extends Context.Service<
       readonly action: RoomControlAction;
       readonly now: string;
     }) => Effect.Effect<ControlOutcome | null, RoomStoreError>;
-    readonly replenishFamilyBudget: (input: {
+    /**
+     * Refills the wake budget after a message the user sent in a member's own thread, and lets go
+     * of wakes that waited for it. False when there was nothing to do.
+     */
+    readonly replenishBudget: (input: {
       readonly roomId: RoomId;
       readonly messageId: string;
       readonly now: string;
-    }) => Effect.Effect<void, RoomStoreError>;
+    }) => Effect.Effect<boolean, RoomStoreError>;
     /** Writes the message, works out whom it wakes, and spends budget, in one transaction. */
     readonly post: (
       record: RoomPostRecord,
@@ -801,30 +804,33 @@ const make = Effect.gen(function* () {
     return released;
   });
 
-  const replenishFamilyBudget = Effect.fn("RoomStore.replenishFamilyBudget")(function* (input: {
+  const replenishBudget = Effect.fn("RoomStore.replenishBudget")(function* (input: {
     readonly roomId: RoomId;
     readonly messageId: string;
     readonly now: string;
   }) {
-    yield* sql.withTransaction(
+    return yield* sql.withTransaction(
       Effect.gen(function* () {
         const { roomId, now } = input;
         const state = yield* readStateRow(roomId);
-        const operationId = `family-user:${input.messageId}`;
+        const operationId = `user-message:${input.messageId}`;
         if (
           state === null ||
           state.status !== "open" ||
           state.last_operation_id === operationId ||
           state.pause_reason === "user" ||
-          state.batch_seq === null
+          state.batch_seq === null ||
+          (state.pause_reason === null &&
+            (state.granted ?? 0) >= (state.used ?? 0) + state.budget_per_batch)
         )
-          return;
+          return false;
         yield* sql`UPDATE fork_room_batches SET granted = MAX(granted, used + ${state.budget_per_batch}) WHERE task_group_id = ${roomId} AND batch_seq = ${state.batch_seq}`;
         yield* releaseHeld(roomId, state.batch_seq, now);
         yield* sql`UPDATE fork_room_state SET paused_at = NULL, pause_reason = NULL, version = version + 1, last_operation_id = ${operationId}, updated_at = ${now} WHERE task_group_id = ${roomId}`;
+        return true;
       }),
     );
-  }, storeError("replenishFamilyBudget"));
+  }, storeError("replenishBudget"));
 
   const control = Effect.fn("RoomStore.control")(function* (input: {
     readonly roomId: RoomId;
@@ -1796,7 +1802,7 @@ const make = Effect.gen(function* () {
     open,
     close,
     control,
-    replenishFamilyBudget,
+    replenishBudget,
     post,
     appendSystem,
     listMessages,

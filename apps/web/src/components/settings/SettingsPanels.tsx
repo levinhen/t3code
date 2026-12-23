@@ -2254,7 +2254,7 @@ function RoomsRow() {
       serverScoped
       {...searchableSetting("rooms-beta")}
       settingKeys={["roomsEnabled"]}
-      description={gt`Task groups get a notice board, on from the start for new groups: their threads all read one notice and can ask and answer each other, and you see all of their work in one place. Turning this off stops new boards; boards already on keep working.`}
+      description={gt`Task groups get a notice board, on from the start for new groups: their threads all read one notice and can ask and answer each other. Turning this off stops new boards; boards already on keep working.`}
       control={
         <ScopedSwitch
           settingKeys={["roomsEnabled"]}

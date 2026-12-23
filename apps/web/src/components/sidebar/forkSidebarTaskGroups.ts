@@ -11,7 +11,6 @@ import {
   type TaskGroupUpdateInput,
 } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { useRouter } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -25,7 +24,6 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { readLocalApi } from "../../localApi";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import type { useProjects } from "../../state/entities";
-import { refreshRoom, roomEnvironment, useRoomEnvironmentIds } from "../../state/rooms";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
 import { taskGroupEnvironment, type EnvironmentTaskGroupShell } from "../../state/taskGroups";
@@ -33,7 +31,7 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { TASK_GROUP_COLORS, taskGroupColorClasses } from "../../taskGroupColors";
 import { useUiStateStore } from "../../uiStateStore";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
-import { taskGroupFolderPath } from "../room/room.logic";
+import { useOpenNoticeBoard } from "../room/useOpenNoticeBoard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { useSidebarMobile } from "../ui/sidebar";
 import { taskGroupKey } from "./taskGroups.logic";
@@ -71,7 +69,6 @@ export function useForkSidebarTaskGroups(input: {
   const { handleNewThread } = newThreadContext;
   const gt = useGT();
   const m = useMessages();
-  const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const setThreadSubtreeExpanded = useUiStateStore((store) => store.setThreadSubtreeExpanded);
   const updateTaskGroup = useOrchestrationCommand(taskGroupEnvironment.updateTaskGroup, {
@@ -87,8 +84,7 @@ export function useForkSidebarTaskGroups(input: {
     taskGroupEnvironment.regenerateTaskGroupTitle,
     { reportFailure: true },
   );
-  const roomEnvironmentIds = useRoomEnvironmentIds();
-  const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
+  const openNoticeBoard = useOpenNoticeBoard();
   const [renamingTaskGroupKey, setRenamingTaskGroupKey] = useState<string | null>(null);
   const [regeneratingKeys, setRegeneratingKeys] = useState<ReadonlySet<string>>(() => new Set());
   const regenerateName = useStableCallback((group: EnvironmentTaskGroupShell) => {
@@ -186,7 +182,6 @@ export function useForkSidebarTaskGroups(input: {
         const serverConfig = appAtomRegistry.get(
           serverEnvironment.configValueAtom(group.environmentId),
         );
-        const sharedFolder = taskGroupFolderPath(serverConfig, group.id);
         const snoozedWhole = snoozedTaskGroupBlocks.some((block) => block.key === groupKey);
         const menuOpenedAt = new Date();
         const snoozePresets =
@@ -242,14 +237,12 @@ export function useForkSidebarTaskGroups(input: {
                   icon: "message-square-plus",
                   disabled: taskGroupProjectRef(group, taskGroupMembers(groupKey)) === null,
                 },
-                ...(group.room != null
-                  ? [{ id: "room-view", label: gt`Open notice board`, icon: "megaphone" }]
-                  : roomEnvironmentIds.includes(group.environmentId)
-                    ? [{ id: "room-open", label: gt`Turn on notice board`, icon: "megaphone" }]
-                    : []),
-                ...(sharedFolder === null
-                  ? []
-                  : [{ id: "shared-folder", label: gt`Open shared folder`, icon: "folder-tree" }]),
+                {
+                  id: "notice-board",
+                  label: gt`Open notice board`,
+                  detail: gt`Notice and shared folder`,
+                  icon: "megaphone",
+                },
                 {
                   id: "rename",
                   label: gt`Rename task group`,
@@ -290,7 +283,7 @@ export function useForkSidebarTaskGroups(input: {
             canOperate
               ? items
               : items.map((item) =>
-                  item.id === "new-thread" || item.id === "room-view" || item.id === "shared-folder"
+                  item.id === "new-thread" || item.id === "notice-board"
                     ? item
                     : { ...item, disabled: true },
                 ),
@@ -324,30 +317,13 @@ export function useForkSidebarTaskGroups(input: {
           if (color !== undefined && color !== group.color) update({ color });
           return;
         }
-        const showRoom = (files?: true) =>
-          void router.navigate({
-            to: "/room/$environmentId/$taskGroupId",
-            params: { environmentId: group.environmentId, taskGroupId: group.id },
-            search: files === undefined ? {} : { files },
-          });
         switch (action) {
           case "new-thread":
             startThreadInTaskGroup(group);
             return;
-          case "room-view":
-            showRoom();
-            return;
-          case "shared-folder":
-            showRoom(true);
-            return;
-          case "room-open":
-            void openRoom({ environmentId: group.environmentId, input: { roomId: group.id } }).then(
-              (result) => {
-                if (result._tag !== "Success") return;
-                refreshRoom(group.environmentId, group.id);
-                showRoom();
-              },
-            );
+          case "notice-board":
+            if (isMobile) setOpenMobile(false);
+            void openNoticeBoard(group, newThreadContext.defaultProjectRef);
             return;
           case "rename":
             setRenamingTaskGroupKey(groupKey);

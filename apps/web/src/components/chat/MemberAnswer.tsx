@@ -19,9 +19,9 @@ import { responseContextRecord } from "~/lib/composerContextRecords";
 import { useThreadMembers } from "~/state/threadMembers";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { cn } from "~/lib/utils";
+import { orchestrationEnvironment } from "../../state/orchestration";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import ChatMarkdown from "../ChatMarkdown";
-import { ignore, noAttachmentUrls, turnItemSourceFor } from "../room/RoomRunBlock";
 import {
   type MemberRun,
   memberActionLabel,
@@ -34,10 +34,25 @@ import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { AgentElapsed } from "./AgentElapsed";
 import { INLINE_TIMELINE_CLASS_NAME, ReadOnlyThreadTimeline } from "./ReadOnlyThreadTimeline";
-import { TimelineRowCtx } from "./timelineRowContext";
+import { TimelineRowCtx, type TurnItemSource } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL } from "./TimelineRowParts";
 
 type SubagentItem = Extract<OrchestrationV2TurnItem, { readonly type: "subagent" }>;
+
+const ignore = () => {};
+// One shared map: the timeline re-derives (and re-renders) whenever this map's identity changes.
+const NO_ATTACHMENT_URLS: ReadonlyMap<string, string> = new Map();
+const noAttachmentUrls = () => NO_ATTACHMENT_URLS;
+const turnItemSources = new Map<EnvironmentId, TurnItemSource>();
+/** One per environment, so the expanded timeline keeps a stable source between renders. */
+function turnItemSourceFor(environmentId: EnvironmentId): TurnItemSource {
+  let source = turnItemSources.get(environmentId);
+  if (source === undefined) {
+    source = { detail: (input) => orchestrationEnvironment.turnItem({ environmentId, input }) };
+    turnItemSources.set(environmentId, source);
+  }
+  return source;
+}
 
 /** Everything the member did for this answer, as its own thread shows it. */
 function MemberWork(props: {

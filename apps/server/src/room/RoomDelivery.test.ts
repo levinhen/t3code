@@ -312,7 +312,7 @@ describe("room deliveries", () => {
   });
 
   it.effect(
-    "what a member writes from its own thread leaves the room read; a room turn's does not",
+    "a notice changed from a member's own thread leaves the room read; a room turn's does not",
     () => {
       const fake = makeFakeRoomThreads();
       fake.addGroup(room, "Room");
@@ -330,10 +330,6 @@ describe("room deliveries", () => {
             sourceRunId: runId,
             senderLimits: fullAccess,
           });
-        const readAll = Effect.flatMap(store.getState(room), (state) =>
-          store.markRead({ roomId: room, throughSeq: state!.lastSeq }),
-        );
-
         const privateRun = fake.userTurn(codex, "fix the tests");
         yield* postFrom(privateRun.id, "FYI: the tests live on feat/tests now.");
         yield* rooms.setNoticeAsMember({
@@ -349,8 +345,7 @@ describe("room deliveries", () => {
         const roomRun = fake.activeRun(codex)!;
         expect(roomRun.userMessageId).toBe(fake.deliveries(codex)[0]!.id);
         yield* postFrom(roomRun.id, "Done.");
-        expect(yield* store.isUnread(room)).toBe(true);
-        yield* readAll;
+        expect(yield* store.isUnread(room)).toBe(false);
         yield* rooms.setNoticeAsMember({
           threadId: codex,
           text: "@codex finished the tests.",

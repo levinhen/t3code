@@ -438,7 +438,6 @@
   "03f05e395eb0ecad": "proaktywnie automatycznie otwórz subagenci agenci diff pull request pr prawy panel agent zakończenie",
   "03f150efa96ec728": "Przełącz na Windows",
   "03f60bfa49fac05f": [["environment"], " jest offline"],
-  "040c4ff1f68297da": "Restore this version",
   "040f1a995e264cab": "Zmiana rozmiaru viewportu przeglądarki z prawego dolnego rogu",
   "0419a86dcbff1088": "beta popout odłącz pływające osobne wątek okno",
   "041b79d69a47936f": "Steruj wiadomością w kolejce",
@@ -572,7 +571,6 @@
   "0550e4adbe79adcf": "Nie udało się przenieść wiadomości z kolejki do schowka",
   "055175efd7248ab4": "Gotowe. Przejdź dalej, aby wybrać swój skrót.",
   "0559468628fb94ad": "Open larger",
-  "055ba2e55cd2d4a6": ["Actions for @", ["handle"]],
   "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "0565bff67ab2c485": "with the phone layout",
   "05687ad16a38bd2d": "pull request scalenie squash rebase ostatnio wybrane",
@@ -852,7 +850,6 @@
       }
     ]
   ],
-  "08948bcaac31e468": "Back to the shared folder",
   "08a0961d90770ea1": "Wybierz edytor",
   "08a21c563e58a6e1": [
     "Zainstalowano w ",
@@ -1165,13 +1162,13 @@
   "0b232608131cc08f": "Oczekujące na zatwierdzenie",
   "0b2a63f4f56a2294": "Status gita jest niedostępny.",
   "0b2ecc0e3aa389ed": "Nest here",
+  "59b5db05d69f47d8": ", new on the notice board",
   "0b2f3c24621a97aa": "Wybierz, kiedy uśpione wątki wrócą do Twojej skrzynki odbiorczej.",
   "0b433751692060bb": "Połącz się ze środowiskiem przed usunięciem tego profilu.",
   "0b4734029bbd1829": "Skrypt został usunięty, ale nie udało się usunąć jego skrótu klawiszowego, bo zmieniły się uprawnienia.",
   "0b4bb4e046d6fc32": "Limit zapytań",
   "0b4cbe90b5ec4cd8": "Wątek zarchiwizowany, ale nawigacja nie powiodła się",
   "0b4cc8a51ae0f25f": "Zwiń wszystkie foldery",
-  "0b5170da48556f5d": "Show",
   "0b55e124bf2b5da8": ["Test filtra ", ["number"]],
   "0b56144cfba079e9": "Uruchom ponownie niestabilny zestaw i zgłoś testy, które zawiodły dwa razy.",
   "0b5843cf39b250c2": "Nie udało się sprawdzić serwerów MCP",
@@ -2669,7 +2666,6 @@
     ["serverLabel"],
     "? Zostanie zamknięta i ponownie uruchomiona na tym komputerze."
   ],
-  "1b9dc3279d369c96": "Rename",
   "1ba73c78066f8f9d": "Inne",
   "1ba8526e25ddf11d": "Podaj ścieżkę repozytorium i naciśnij Enter, aby ją wyszukać.",
   "1baa22111971cf0c": "Z projektu wątku",
@@ -2962,14 +2958,6 @@
   "1e7db752035af50b": "Ten wątek wciąż rozpoczyna turę. Spróbuj ponownie, gdy będzie działał.",
   "1e8399e4f616e26d": "Operacje dysku",
   "1e849a5eb5bbdb8f": "Zaktualizuj gałąź",
-  "1e864fc3edba2a0b": [
-    "Wake @",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " as me"
-  ],
   "1e873c0ae926ec7a": [
     [
       "count",
@@ -2984,8 +2972,6 @@
   ],
   "1e881dda0ba6c531": "Clipboard API jest niedostępne podczas kopiowania adresu URL.",
   "1e8868890c6605c5": "Archiwizuj",
-  "1e8f0ca1e2756ab3": "This run's thread is not loaded. Open the thread to see it.",
-  "95a9fcc05d61a537": "Only you see this run; other members see only what is posted here.",
   "1ea98fb1513b6a6b": "Nie udało się skopiować adresu URL przeglądarki do schowka.",
   "1eaee247ae41504e": ["Adres tunelu hosta ", ["host"], " nie mógł zostać rozpoznany"],
   "1ebdd631272d5865": ["Nie udało się wczytać refów vcs: ", ["cause"]],
@@ -3157,12 +3143,10 @@
       }
     ]
   ],
-  "206d4f461eb27b34": "The message was not sent. Try again.",
   "2079b62d3aa8498a": "Uruchamianie narzędzi urządzeń…",
   "207c38a9d85f6d9a": "Wystąpił nieoczekiwany błąd routera.",
   "2088f1033f6d45d1": "Terminal: Nowy",
   "208b09bf47d09af2": "Detached HEAD: przełącz się na gałąź przed pushem.",
-  "208cff4b46dfbb2e": "Hide this run",
   "2095109f28cf40e5": "Podgląd wideo niedostępny",
   "209af684ae725118": "Nieznany błąd kursora IndexedDB",
   "20b0ba4904b0f5cb": "Pin task group",
@@ -3241,16 +3225,6 @@
   "2221248c726b52db": "Wybierz co najmniej jeden model.",
   "222f13f4adfb81ed": ["Kontynuuj jako ", ["email"], " na OpenAI."],
   "2239185717223c28": "Bieżące CPU",
-  "223f5255445fbe77": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "1 step",
-        "other": [["count"], " steps"]
-      }
-    ]
-  ],
   "224e9839195b63b2": "Cofnij",
   "2251f0d3881496b8": "Zmień skrót snapshotu",
   "226f216d4807b637": "Własny emoji",
@@ -3841,7 +3815,6 @@
   "2682ac8c9cb59733": "Nie udało się przesłać. Dotknij, aby spróbować ponownie.",
   "268dae0b09025f0b": ["jutro o ", ["time"]],
   "26916b8f5cd2d44b": "Szablon e-maila",
-  "269887591fc6e261": "Paused at budget",
   "5a167e4d8a97864a": "The notice board could not be closed. Try again.",
   "26aafec418058787": "Na tym urządzeniu",
   "26abe4bd18904aa6": "What to start later, as you'd ask an agent",
@@ -4074,7 +4047,6 @@
   ],
   "29489e2aaa5dfbda": "Obserwuj pull request",
   "295506a7f56f39ef": "Wstrzymane",
-  "29583ab22533308b": "working",
   "296b1f443c82bfd8": "Nie udało się wyłączyć automatycznego scalania",
   "296de0abdaad2844": [
     "Sesja tego urządzenia na ",
@@ -4814,7 +4786,6 @@
   ],
   "303ee22b55e168c0": ["Uwzględnij ", ["path"]],
   "30440f98e929440a": "Wykonaj rebase stacku",
-  "30444f6aff062c78": "The thread joins with its own model, workspace and history. Members never see its private turns, and joining revokes any guest link it has.",
   "30450f0f299c8add": "Sprawdzanie sekretu",
   "3050b8972fc460c8": ["Akcje dla #", ["number"]],
   "30517cfce6e466aa": "Sklonuj je, aby nad nim pracować tutaj, lub rozpocznij bez projektu.",
@@ -4831,7 +4802,6 @@
     ]
   ],
   "3054a3b9fe618eeb": ["W grupie ", ["name"]],
-  "3056d088d2d717f7": "Start a new member thread",
   "305873990baf4738": "Grupuj wątki panelu bocznego w foldery projektów. Przypięte wątki zostają na górze, a Uśpione i Dokończone pod folderami.",
   "305dbd9eab931373": "Usuń nagłówek",
   "3061e50bc3dcb4ed": "To zadanie zostało usunięte lub należy do innego projektu. Sprawdź filtr projektów.",
@@ -5069,11 +5039,8 @@
   "32cfc1bf9dd250a7": "Zmień folder projektu",
   "32d4f2bfe10b233d": "Wklej adres URL i wybierz Streamable HTTP oraz OAuth.",
   "32d97c0c50a5adc2": "Środowisko, z którego pochodzi, nie jest połączone.",
-  "32dcfe2cd7abcbd1": "That name could not be used.",
-  "c902d45647d07564": "The notice board is off for this task group",
-  "964c54c018f9daa4": "Turn it on to give its threads one notice they all read, and a place to talk to each other and to you.",
-  "926835dba159d3c8": "Turn on Notice board in Settings → Threads on this server first.",
   "928271819f8c5682": "Turn on notice board",
+  "499c90e88066cc3e": "The notice board is closed, so threads no longer get the notice.",
   "32eb627b10b0c354": "podgląd przeglądarki skróty klawiszowe naciśnięcia klawiszy nakładka przechwytywanie",
   "32f0bf2767460473": "Odśwież aplikację",
   "32f47785ff4bbcbc": "Przyszła sobota",
@@ -5543,7 +5510,6 @@
   "36f90da0385c22bf": ["Łączenie z ", ["target"], "…"],
   "36fe056f9e13d36f": ["Odepnij ", ["label"]],
   "3701c1824a7a9640": "Strumień urządzenia się zatrzymał. Ponowne łączenie…",
-  "3705ed35978f5ad6": "Wake as me",
   "3706b4712aa54731": "Połącz się z tym środowiskiem przed bezpośrednim parowaniem.",
   "370ab0d10ab2b0a8": ["Pobieranie ", ["downloaded"], " z ", ["total"], " MB."],
   "3711f35d0ee40449": "Nadal trwa dołączanie załączonego kontekstu do tej wiadomości.",
@@ -5568,8 +5534,6 @@
   "37332cedde655a07": "Skrót wyjścia",
   "373403872e2cdd1e": ["Wygasa ", ["date"]],
   "37369a29116b293b": "Wróć do subagentów",
-  "373af88e2457bcae": "A new budget applies from your next message, and to each Continue.",
-  "fdc5db2a639306c4": "Message the members",
   "373e4ba119612e4e": "Nie udało się skopiować identyfikatora wątku",
   "374caa799474ba78": "Zapisz zmiany",
   "374dac09151d4578": "Oczekujące",
@@ -5980,7 +5944,7 @@
   "3ace8fd09305b601": "Mapuj na",
   "3ad0bed813601676": "New thread in task group",
   "313e75b13b57588a": "Open notice board",
-  "3ebb641991d1a156": "Turn on notice board",
+  "07073b26191e8096": "Notice and shared folder",
   "3ad17519c118edf8": "Włącz go ponownie lub podłącz inny komputer.",
   "3ad4d91af683023d": [["count"], " zgromadzone"],
   "3ae42022232d13ad": [
@@ -6091,7 +6055,6 @@
   "3b93e2367d454a12": "Kod z OpenRouter",
   "3b970dd08cd01ad7": "Nie udało się odczytać migawki aktywności agenta z relay.",
   "3b9e74970ae903b3": ["Powiąż ", ["target"], " z tym środowiskiem"],
-  "3ba20cb4979cec86": "Close the member's thread",
   "3ba884d2d1a3bf41": [
     [
       "count",
@@ -6380,8 +6343,6 @@
       }
     ]
   ],
-  "3df31e0eae9a0b66": "Stop discussion",
-  "bf375bee1f95e6e0": "Stop current replies and pause the discussion. Private turns keep running.",
   "3df90f5b06721f36": [
     "Commit, push i ",
     [
@@ -6764,7 +6725,6 @@
   "40d1fbb1d4441fae": "pasek adresu duckduckgo google bing brave kagi ecosia własny url",
   "40dbbd6107c419b3": "Tunele T3 Connect w użyciu",
   "40dd065b753f5977": "Działa monitor",
-  "40df925a118e27a5": ["Mention ", ["name"]],
   "40e1974e273b1144": ["Umiejętność ", ["label"]],
   "40f2237f3d34185f": "Logowanie odrzucone",
   "40fb3e84f3a54aca": [
@@ -6959,7 +6919,6 @@
   "42f51f3ddf0d05fa": ["Wyszukiwanie ", ["label"], " w internecie"],
   "42f634397f3960aa": "Pokaż w szczegółach wątku",
   "4313846f0ecda368": "mowa głos tłumacz angielski auto wykryj",
-  "4319eda01f9e8643": "new member",
   "4324218013bcca9f": [
     [
       "status",
@@ -7157,7 +7116,6 @@
   "44ac2acedecb3119": "Pokaż pełny skrypt",
   "44b60fcd0e8fdf12": "To połączenie nie ma uprawnienia do zmiany ustawień w wybranym środowisku.",
   "44b65fb5f641b6fd": ["Nie udało się poprosić ", ["logins"], " o przegląd"],
-  "44b7c08477214aeb": "Request",
   "44bbb4a5e6fbd4bb": "Ponów wczytywanie folderu",
   "44d2da5f43eb82da": "Powrót do listy uruchomień",
   "44d341907571bd4f": "Nie udało się zmienić nazwy wątku",
@@ -7945,7 +7903,6 @@
     },
     "."
   ],
-  "4b87789980ae6c17": "Wakes per message",
   "4b88979cfa4d7ef5": ["Użyj motywu ", ["label"], ", obecnie aktywne"],
   "4b8bc85206949238": ["Wiadomość może mieć co najwyżej ", ["max"], " załączników."],
   "4ba4497d44b69930": "Nie udało się otworzyć cytowanej odpowiedzi",
@@ -7999,7 +7956,6 @@
     ]
   ],
   "4bd0a9f2670abf4d": "dysk pamięć usuwanie stare artefakty przeglądarki zrzuty ekranu przechwytywania rotowane logi czyszczenie przechowywanie",
-  "4bd0d6ea9765455c": ["worktree ", ["branch"]],
   "4bd1a474bd649f6f": "Po 15 minutach",
   "4bd49aa9ad3673e4": "Transkrybuj za pomocą",
   "4bd6d5c945dae995": "Testuj",
@@ -8194,9 +8150,7 @@
   "4dd4656ecbf1e048": "Skonfiguruj",
   "4ddec58c4737e111": "Metadane archiwum są zbyt duże.",
   "4de003568e8815a2": "Sprawdzanie zasobów komputera",
-  "4de0062f710e69e4": [["used"], "/", ["granted"], " wakes"],
   "4de11659532e840c": "Niepowodzenie",
-  "4de4a93291750dcd": "failed",
   "4de86ef104523c56": [["duration"], " do tej pory"],
   "4dfea773d58f15a8": ["Wejście: ", ["tokens"]],
   "4e00c150291d7944": "Prześlij pliki do przeglądarki podglądu",
@@ -8271,7 +8225,6 @@
   "4ed36b1c42bbf339": "Nie udało się zaktualizować serwera",
   "4ed38c1a6fa4aa3a": "Host nowego repozytorium",
   "4edb4b5da168c9b7": "Z projektu wątku",
-  "4edb542f7a9a946d": "Everyone",
   "4ee4305040332225": "testuj głos mowa model transkrypcja rozpoznawanie",
   "4ee5dc198fa1142b": "Ustaw wygląd przeglądarki podglądu",
   "4ee65f5078109fbf": ["Could not queue step ", ["step"]],
@@ -8391,7 +8344,6 @@
     }
   ],
   "4f7ce0311aa2eebb": "Oczekiwane",
-  "4f8c0922b990d39f": "done",
   "4f8c1ef245d85427": "Podgląd: Przybliż",
   "4f96b56e5ee2e4dc": "To środowisko zostało usunięte z T3 Connect. Włącz je, aby powiązać ponownie.",
   "4f9941ad8ed5c541": "Spróbuj ponownie, kiedy się połączy.",
@@ -8452,7 +8404,6 @@
   "4ff099da295322ea": "W worktree nie ma zmian. Wprowadź zmiany przed commitowaniem.",
   "4ffc7bec32e0b867": ["Elementy nawigacji: włączone ", ["enabled"], " z ", ["total"]],
   "4ffd62e969e2e7f8": "To repozytorium nie ma etykiet.",
-  "5002519b0c881703": "Show",
   "500858aa642a94f8": "Konfigurowanie, instalowanie, logowanie się i aktualizowanie dostawców oraz źródeł użycia.",
   "500ee9f256ddaf2f": "Niezaufany certyfikat",
   "5012753505e77a68": "Wejście",
@@ -8975,7 +8926,6 @@
   "5492129175e04f8d": "Konto T3 Connect wykorzystało już wszystkie tunele.",
   "5493cb026f922103": "Czekaj na pełną odpowiedź",
   "5493cf82a84deb83": ["Usunięto: ", ["item"], "."],
-  "5498fb071a64ab55": "New messages",
   "549d8157b9c49f9e": "Nie udało się zamknąć konfiguracji przechwytywania",
   "54a91ff60df73f67": "Uruchamia się na",
   "54aa046892677e0e": "Spróbuj ponownie",
@@ -9782,7 +9732,6 @@
   "5d389cb6fccc8743": "Zwiększ rozmiar czytania",
   "5d3d77350b09e739": "Rozmiar czcionki terminala",
   "5d3ec9d6b326fe06": "Nie udało się rozpocząć triażu",
-  "5d41f4af0a15dfc5": "Name, or empty for its model's",
   "5d425a19a50fc757": "Okres historii procesów",
   "5d487cad716be4b0": "Nie udało się skopiować ścieżki względnej",
   "5d4ce58a69bafd3b": "pobieranie",
@@ -9868,7 +9817,6 @@
   "5e234c337a1af33b": "Jednorazowo nie jest tutaj dostępne",
   "5e2462b7cffbb1ec": "Adres URL bramy",
   "5e26502f17e720a4": "Regenerate name",
-  "30dc73197da16ffb": "Notice board",
   "5e26a7ec14a66804": ["Usunąć wątek \\\"", ["title"], "\\\"?"],
   "5e298163efa2b042": ["Upuszczono: ", ["item"], "."],
   "5e304d3afa0b58f1": "Ucięte przez sterowanie",
@@ -9903,10 +9851,8 @@
   "5e99505822076595": "Function with steps",
   "5e9af86ca862bfd6": "Pobieranie klienta relay",
   "5e9c9a38a3605adb": "Sprawdzanie, jakie języki obsługuje model…",
-  "5e9ccef7d86f7e83": "Private",
   "5ea59c69eab27009": "Godzinowo przetworzone tokeny według dostawcy",
   "5ea671b718c8311f": ["Rozwiń ", ["name"]],
-  "5eaf5e70a90e66dd": "Show beside",
   "5eb790ca0f90e09a": "Zezwól na tunel podglądu",
   "5eb8c8980296dbfb": "Dalej",
   "5ec39810fe974f5c": ["T3 Connect nie mogło połączyć się z tunelem hosta ", ["host"]],
@@ -10194,7 +10140,6 @@
   ],
   "61918b75e76d6335": "Zrównoważony",
   "619892264737e0aa": "Odpytywanie powiązanych komputerów…",
-  "61a26b72c5d74244": "Add a thread",
   "61b6cb85c6bb0640": "Host odmówił anulowania automatycznego scalania. Odśwież i spróbuj ponownie.",
   "61b8b16c55464e97": [
     ["sender"],
@@ -10925,9 +10870,23 @@
   "683c45c1912cd9de": "Próbki",
   "68449937bfdab97c": "Połącz ponownie wybrane środowisko, aby zmienić to ustawienie.",
   "684552d8719c3a60": "Zostaw puste, aby użyć \"~/\" przy otwarciu okna dodawania projektu.",
-  "6848686ec40ee487": "Pause",
   "db609ec6e258f1a3": "Close notice board",
+  "d8c5bd481cd2a5d2": "The notice did not load.",
+  "310f0ad3b08ee701": "No notice yet. Every thread in the task group reads it on its next turn, and agents keep it current.",
   "6d82764c6bdced89": "Reopen notice board",
+  "b04218159acb6310": "These threads have messaged each other many times, so the rest are on hold",
+  "b24a4d6be1d4ed13": "Messages between these threads are on hold",
+  "434163fa5bd2187b": [
+    "A message to",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "waits for you"
+  ],
+  "ac96c4154faed845": "Deliver",
   "6849a0697389b2f1": "Backend + agenci",
   "684b8803fe7b6818": [
     [
@@ -11485,8 +11444,6 @@
     ["status"],
     "). Ponawianie…"
   ],
-  "6c8397d987f7219d": "Unmute",
-  "3f2c261fbf12feb5": "Remove from task group",
   "6c94b1dc306cf78f": "Spróbuj ponownie z poziomu projektu albo najpierw otwórz wątek.",
   "6c987c36a20ce867": "Spróbuj ponownie.",
   "6c9cb181dee397d3": ["Oczekiwanie · ", ["label"]],
@@ -12370,7 +12327,6 @@
   "7451ec36a3e4cc08": "Wersja robocza zmieniona",
   "745975a3581da25c": "Czyszczenie transkrypcji",
   "745e5f986ecdbf3d": "Połączenie zostało zresetowane",
-  "74638a4213de219d": "Answer in its thread",
   "74676ac4a7cd9524": "Prefiks gałęzi",
   "746aed20f0de2083": "Komputer",
   "74718b8533319acb": "Podąża za modelem generowania tekstu",
@@ -12537,8 +12493,6 @@
   "75aebd806f505fd2": "Nie udało się pobrać modelu",
   "75bda118b81be0be": "Podczas sprawdzania opcji logowania T3 Code nie mógł zweryfikować certyfikatu TLS serwera MCP. Jeśli korzystasz z prywatnego urzędu certyfikacji, ustaw NODE_EXTRA_CA_CERTS na ścieżkę do jego pliku PEM i uruchom ponownie serwer T3 Code.",
   "75c450c2fa57ab13": "Ten motyw Open VSX nie ma czytelnej sumy kontrolnej.",
-  "75c788918b31135d": "waits for its current turn to end",
-  "7926f83afaca6fcc": "The notice board could not be changed. Try again.",
   "75c9bfc379dc7215": "Wejście bez cache",
   "75caf74f220a8d5c": "Pick a project",
   "75cdbffdefbbae3a": "Tryb ultraszybki włączony",
@@ -12721,7 +12675,6 @@
   "7761fa9716fb211b": "Wklejony tekst jest za duży na tę wiadomość",
   "77653142b03d1f67": "Uruchamiaj automatycznie po utworzeniu worktree",
   "776b57ff6b80a04d": "Szukaj w ustawieniach",
-  "77778bad196b035f": "Members",
   "777cdcfac7e326e3": "Making three pages",
   "7782481f5c90d8ae": "Pytania czekające na ciebie",
   "7785b9c923092c58": "Runtime",
@@ -12898,7 +12851,6 @@
   "790951b4fc82052f": "Przetestuj model",
   "790f22fda326432d": "Link działa jednorazowo i wygasa po 24 godzinach.",
   "791034d8f578b489": "Skopiuj polecenie aktualizacji",
-  "791165df56f427f7": "stopped",
   "79183ccad52902e4": "Wejście terminala",
   "79223fd2dc2e037f": "Transkrybuje w trakcie nagrywania. W obu trybach szkic aktualizuje się dopiero po zatrzymaniu. Wyłącz, aby transkrybować po zatrzymaniu, co może pomóc, gdy transkrypcja nie nadąża.",
   "7925ae502ce5cf55": "wartość",
@@ -13111,8 +13063,6 @@
   "7a5b4572ef7aeae7": "Zmień nazwę środowiska",
   "7a5d1c9379d91c1d": "Ostatnia tura",
   "7a679c7892b828b7": "Nie udało się skopiować raportu o błędach do schowka.",
-  "7a6c8ece1104e29e": "Mention",
-  "e904bb32a3b09999": "Stop its reply",
   "7a7799c708bace36": "Przenieś podgląd do osobnego okna",
   "7a790e431eace2aa": "Dodaj T3 Connect",
   "7a7a8dede71dc0db": "Znajdź w pliku PDF",
@@ -13386,9 +13336,6 @@
     ["from"]
   ],
   "7cb779231e4f820f": "Parowanie z tym środowiskiem",
-  "7cbb077c92b90863": "Members",
-  "5993dc57999c6354": "This notice board is read-only.",
-  "9fd248fe4c5cb2c4": "Message the members. Type @ to ask one of them or add a model.",
   "7cbc47dbf1db8280": "Połącz się ponownie, aby usunąć tę gałąź",
   "7cbf6648fc51999c": "Automatycznie balansuj obciążenie",
   "7cc75baa727b5891": [
@@ -13406,7 +13353,6 @@
   "7ce4baaec52762dd": "Wróć do głównego okna, aby uruchomić czat boczny.",
   "7ce4f5a680529296": [["title"], ", ", ["state"]],
   "7ce5c72d71db3d27": "Błąd",
-  "7ced308e8667cc0f": [["granted"], " wakes"],
   "7cf00bd57f039338": "Plik",
   "7cf85962765685ae": "Pobierany raz do wybranego środowiska, które czyta odpowiedzi bez wysyłania tekstu poza nie.",
   "7d0153532b939385": "zewnętrzni agenci chatgpt claude codex hostowany bot oauth serwer adres kopiuj",
@@ -13501,14 +13447,6 @@
   "7d9ccc7743329c4f": "Przeglądarka nie mogła zdekodować tego obrazu do skopiowania. Spróbuj go zapisać.",
   "7dab178ea6843399": "Automatycznie",
   "7db56829d11fb697": ["Aktualizowanie ", ["name"]],
-  "7db56c470b20c642": "Send answers",
-  "7db633f58946587c": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " is asking you"
-  ],
   "7db68e9926f245ec": "Resetuj otwieranie pull requestów w T3 Code do wartości domyślnej",
   "7dbd7e8943e8931f": "Otwieranie mikrofonu…",
   "7dbd8301a6cf363b": "Sesje jednocześnie",
@@ -13563,7 +13501,6 @@
   "7e162f5e585f704e": "Wątek: Zatrzymaj",
   "7e1a2c0ff8376354": "Ponowne uruchomienia",
   "7e1af7e45a4afe12": "Kopiuj kod",
-  "7e1d6c7d336c54f3": "The member could not be woken. Try again.",
   "7e23a7462deca63c": "Usunięte",
   "7e29158b49610cfd": "Zamknij pozostałe",
   "7e29ccd5cb6fa639": ["Ten wybór modelu nie został zapisany. ", ["detail"]],
@@ -13590,7 +13527,6 @@
   "7ec0981306bb10d9": "brak uprawnień",
   "7ecbb6ac7c1ff728": "Przeczytaj zgłoszenie",
   "7ed26b9d8bbcd20a": "Jednorożec",
-  "7ee538d81433b30d": "Close the shared folder",
   "7ee89f8b69b18700": ["Nie udało się skopiować ", ["target"], " do schowka."],
   "7ef07a30b9120e57": "T3 Connect niepowiązane",
   "7efb4e8a964f7eb9": [
@@ -13800,7 +13736,6 @@
   "80f4072d6a200117": "Wykonywanie checkoutu...",
   "8101d1c902969bf7": "Nie udało się wczytać pull requestów",
   "8108b43f25cfe8f1": "Modele niestandardowe są zawsze pokazywane w selektorze",
-  "810fcd938707a509": "Show this run",
   "8112bef16ed1f818": [
     [
       "count",
@@ -14095,14 +14030,12 @@
   "83cae9e2273bb008": ["Zapomnij ", ["name"]],
   "83d23a73a0803165": "Dźwięk niedostępny",
   "83df3974f69b8f9e": "Nie udało się przywrócić instancji dostawcy",
-  "83e0fe8bd8718527": "Muted",
   "83e9890e28774019": "Plakietka wersji",
   "83efb570f1e48e8a": "Could not load workflows",
   "83f1507db48c66df": "resetuje się teraz",
   "84207cfdd492fd97": "Kontekst, bez kodu",
   "842d1da3568f931c": ["Zmiany mają zastosowanie do ", ["destination"]],
   "842e4cebfe93d23f": ["Kod z ", ["host"]],
-  "8430a67a5b574a68": "Notify",
   "8431b608a2a2db79": "Czat boczny został utworzony, ale nie dotarł do tego klienta.",
   "8439849a7c713585": "Skumulowany",
   "843cddde704c0c07": "Clipboard API jest niedostępne podczas kopiowania zaznaczenia z terminala.",
@@ -14719,7 +14652,6 @@
       }
     ]
   ],
-  "89e909a7c6d3981a": "Hide",
   "89e943b7b71b1bef": "To połączenie nie ma dostępu do diagnostyki i statystyk użycia.",
   "89f807b5e63060fe": "Przełącz widoczność konta",
   "89fe22755a8eca0f": "Nie udało się przepisać tego przewodnika. Sprawdź model przewodnika po przeglądzie w Ustawienia → Kontrola wersji.",
@@ -14819,7 +14751,6 @@
   ],
   "8b3cdd5bc557db66": "Wylogowywanie",
   "8b479a8cc85ec5d8": "Szukaj w wątkach",
-  "7c6c17202c45aecc": "Add a thread to the task group",
   "8b47a54db7cec7b7": ["Dostęp do użycia dla ", ["provider"]],
   "8b47fb7d2c864432": "Sprawdzanie połączenia",
   "8b4a9395322e3100": "Pace",
@@ -15082,6 +15013,9 @@
   "8e3378b526d615f4": "Powiąż kilka…",
   "8e35418e7d8df684": "zarządzany tunel chmura inne urządzenia zdalne tunele limit t3 chat",
   "8e36744e6d4d7f62": "Puść, aby otworzyć",
+  "296c5c1dbe5c11b7": "Notice board and shared folder",
+  "238b7a7ff59da970": "Notice board, new",
+  "6970706d1218be31": "Notice",
   "8e373b62a1f163c4": "Obramowanie",
   "8e37da8f57090188": [
     "Żadna maszyna nie może teraz przejść na ",
@@ -15099,14 +15033,9 @@
   "8e69f303e7e62311": "Naciśnij swój skrót. Esc anuluje.",
   "8e728d2eab98cf3d": "Kontynuuj uwierzytelnianie",
   "8e73b883d41d4102": "Wył.",
-  "8e73efbc4cd40854": "Only the start of this file is shown.",
-  "2847299422147fc6": "Add notice",
   "702ca023f150c242": "Edit notice",
-  "3b18270266cfccae": "New notice board",
+  "9c3165f9ac86ad95": "Notice board options",
   "9440414427709868": ["Open notice board: ", ["title"]],
-  "584df287a3e5ec3d": "Pause this discussion",
-  "f9b601315e90a752": "Continue this discussion",
-  "150e5beeca008d85": "Stop this discussion",
   "8e7e8ecec78893de": "Przywróć domyślną identyfikację środowisk",
   "8e7ed4a9fd24edb6": "Dodaj instancję",
   "8e800a9dfe7f9487": "Dokończ",
@@ -16100,8 +16029,6 @@
   "9866fe39429ead09": ["Trafia do ", ["root"], " na ", ["environment"]],
   "986d460ef539bde2": "Rozwiń kompozytor",
   "98707f319f98bb28": "Brak komentarzy.",
-  "987153067035b8ed": "writer",
-  "987796c2241442d7": "Closed",
   "987f9aa263ef7cfd": "Przewiń czat do miejsca przed tą wiadomością. Twój prompt i załączniki wracają do kompozytora. Opcja “Przywróć też repozytoria” cofa również Twoje własne edycje w worktree repozytoriów tego wątku. Pliki w samym folderze projektu pozostają bez zmian.",
   "987ff891b1715764": [
     "Z Twojej historii ",
@@ -17167,7 +17094,6 @@
       }
     ]
   ],
-  "a29a685f84b7eb2b": "To:",
   "a29ce759c3db9fc9": "Zapisano zrzut ekranu",
   "a2a0374a53c10794": "Zakończ",
   "a2a2f8a1295648e2": "Nieznane",
@@ -17932,7 +17858,6 @@
       }
     ]
   ],
-  "a8b8a51f12a7ea63": "This member's thread is not loaded. Open the thread to see it.",
   "a8b9148b7c375981": "Composer tekstu sformatowanego",
   "a8c1a1e41c6653b5": "Baza danych użycia i klucz Go",
   "a8c2b705bbb43a80": "Nie znaleziono dopasowań.",
@@ -19843,7 +19768,6 @@
   ],
   "ba742ef27be1950e": "Interwał sprawdzania stanu",
   "ba7c2c6a906261d5": "Przywrócony prompt może ponownie pojawić się w schowku",
-  "ba7ceb9e3a4ce4f2": [["name"], "'s thread"],
   "ba7d1fb6196c7ebd": "Pokazuj delikatną sygnalizację na przechwytywanym oknie.",
   "ba7d611583efec3f": ["CSS motywu musi być tekstem o długości maksymalnie ", ["max"], " znaków."],
   "ba7fdeef79575be4": "Znana uszkodzona wersja",
@@ -20051,7 +19975,6 @@
   "bc4bdc80662d1fb0": [["bytes"], " zaobserwowano"],
   "bc4f9e0dbf9ed78b": ["Odłożono z powrotem: ", ["item"], "."],
   "bc532b0bba892d14": "Język nie jest obsługiwany",
-  "bc57b9ea45bec1ef": "everyone",
   "bc57fdef2cf44507": ["serwer ", ["environment"]],
   "bc5b3e98befaf0e5": ["Środowisko ", ["environmentId"], " jest offline."],
   "bc5ec5a92e253965": "Niestandardowe…",
@@ -20656,7 +20579,6 @@
   "c2beebce85252a36": "Nazwa wyświetlana",
   "c2c169478b2c7b13": "Tab wciąga. Shift+Tab cofa wcięcie. Esc, a potem Tab, aby wyjść.",
   "c2c58c0234355f79": "Subagent",
-  "c2c5f08db72d615a": "read-only",
   "c2c6dc4b52093b02": [["used"], " tokenów"],
   "c2cd1abeed1da46d": "Kompaktowanie kontekstu",
   "c2d2854c41d42826": [
@@ -21248,7 +21170,6 @@
   "c8725cc6e6144255": ["Konto ", ["label"], " dla ", ["host"]],
   "c8736e3e59638471": "Probówka",
   "c876a52d35e9bda6": "Środowisko lokalne",
-  "c87eec4260540827": "reminded",
   "c881c77ced4aa81e": ["Kontekst: ", ["usedTokens"], " tokenów w użyciu"],
   "c883c4e2a030429c": "Wybrane komputery używają różnych trybów informacji zwrotnej agentów.",
   "c88afa0588d3f7a7": "Otwórz wersję roboczą",
@@ -21658,7 +21579,6 @@
   "cb7082b43eca91e3": "Ładowanie zaplanowanych zadań…",
   "cb786d50180baabf": "Otwórz użycie",
   "cb839884c61d3288": "Maksymalna częstotliwość nagrywania. 30 fps oszczędza CPU i miejsce; 60 fps jest bardziej płynne.",
-  "cb83e14ad717d5f0": "Next question",
   "cb8537abe04821da": "nazwa ikona emoji obraz checkout usuń usuwanie",
   "cba32673d613be50": "Wyłączone",
   "cba461bbc218917d": [
@@ -21865,6 +21785,9 @@
   "cd904b1454c70227": "Ten klient może zmieniać, kto może wystawiać dane parowania.",
   "cd9b1c1e88f7f0e7": "Model czyszczenia",
   "cd9f8f72ab071e85": "The notice was not saved. Try again.",
+  "152fbdeb9ecb9cc0": "The notice board could not be turned on. Try again.",
+  "667636930e6e4ce7": "The messages could not be let through. Try again.",
+  "55966438baa7c397": "The message could not be let through. Try again.",
   "cdac45c7efe1cfcc": "brak",
   "cdaf8495788f5c45": "Trwa akcja gita.",
   "cdb305d7c5065a39": "Wątek",
@@ -22499,7 +22422,6 @@
     ]
   ],
   "d26940b4c84bc412": "Nie udało się sparować bezpośrednio",
-  "d2696dcff738be0a": "Mute in broadcasts",
   "d270fb0473096c24": "Zresetuj zachowanie skrótu wyjścia do domyślnego",
   "d27b1db7f856ec3a": "Ten host nie przechowuje wspólnego zapisu, które pliki przeczytałeś, więc te znaczniki są przechowywane przez to środowisko. Towarzyszą Ci między aplikacjami z nim połączonymi, ale własny interfejs webowy hosta nie będzie ich wyświetlał.",
   "d27c0abf15356201": "Ta przeglądarka nie potrafi rysować slajdów.",
@@ -22630,7 +22552,6 @@
   "d3b70f68da309276": "Official",
   "d3b8e536205dde84": "Model do czyszczenia transkrypcji, na przykład tańszy lub szybszy. Gdy wyłączone, używany jest model generowania tekstu skonfigurowany dla tego środowiska.",
   "d3be0244005cb3ff": "Uruchamia polecenia i edytuje pliki bez pytania",
-  "d3c7d3d7c457c952": "you",
   "d3ce1a00115898a6": "Zaktualizuj wszystkie",
   "d3d17822e1244e3f": "Dodać ten backend?",
   "d3d4906c67de01ee": "Eksplorator plików",
@@ -22906,7 +22827,6 @@
   "d63c0bde4186681f": "Ustaw, jak szybko panele się otwierają i zamykają.",
   "d63f5cf5fed19b5b": "typografia rodzina rozmiar systemowy sans bezszeryfowa",
   "d64269d2c1506700": "Ukryj wątki tego serwera. Włącz go ponownie w Środowiskach.",
-  "d646811566e6f952": "Wake again",
   "7923ca876208ea61": "Notice",
   "d65253205c9f4a93": "Nie udało się potwierdzić instalacji klienta relay.",
   "d654e5ddaaf7538b": "Skopiuj adres",
@@ -23249,7 +23169,6 @@
     ["summary"]
   ],
   "d99058ae41ef9e3f": "Podgląd tekstu sformatowanego jest ograniczony do 500 stron.",
-  "d9973e8f0eb1f488": "No threads to add.",
   "d998de7c5cbaf5b8": [
     [
       "status",
@@ -23298,14 +23217,14 @@
   ],
   "d9bb5198dee0cfb9": "Ukryj zmiany białych znaków",
   "d9bbb9ad8b910a4f": "Twoja następna wiadomość zrestartuje agenta. Ta rozmowa zostanie zachowana.",
-  "d9c276ce7e9ee9d8": ["Replying to #", ["seq"], " from ", ["author"]],
   "d9d03bb9f1e156ab": ["Konto ", ["label"]],
   "d9d8a9c7240fe119": ["Alerty włączone dla: ", ["alerts"], "."],
   "d9d94f6262580527": [["actionRequired"], " z ", ["total"], " oczekuje na działania"],
   "d9d985895fec59a3": "Twoje ustawienia Claude wyłączają tryb automatyczny.",
   "d9da39b1e9b26f71": "Kategoria",
   "d9da831ffc38c61b": "Could not open the shared folder",
-  "d9eca1d1e2fff0e8": "project checkout",
+  "e988a0e40dea94d0": "This thread is in no task group",
+  "bfaa661ad60c0695": "Threads in one task group share a notice board and a folder.",
   "d9f3b43b0caae8f3": "Nie udało się połączyć z serwerem",
   "d9f4dc4452ea2a59": "Kopiowanie do schowka jest tutaj niedostępne. Ręcznie przepisz ten kod do innego klienta.",
   "d9f5bf8eeef91a04": [
@@ -23624,8 +23543,6 @@
   "dcbb63960222cddf": "głos mowa vad silero pauzy szum",
   "dcc1b9236fc4f330": "Ten plik jest uszkodzony lub nie jest prawidłowym dokumentem Office.",
   "dcc6b032569c1cb0": "Powiąż z powrotem…",
-  "dcc777fc1bee54a4": "Load earlier messages",
-  "df12827485fd17ff": "Ask the members something. Your message wakes the ones you mention at its start, or every member when it starts with no mention.",
   "ce7e8330d9ccd0d4": "Notice board",
   "dcd0fc3afe1b15d5": "Zakończ później",
   "dcd203d82cc65b22": [
@@ -23838,7 +23755,6 @@
   "df6ab8940d546eec": "Rozłączono lokalnie, ale T3 Connect nie potwierdziło usunięcia tego środowiska",
   "df6cb24194da05fb": "To połączenie nie może zmieniać projektów w tym środowisku.",
   "df6dad594cd78417": "Wykluczone",
-  "df77132908cf2e72": ["Request → ", ["audience"]],
   "df7748381aa2e73b": [
     "Nie udało się skopiować numeru ",
     [
@@ -23982,7 +23898,7 @@
   "e119ad846ff0bd30": "Wybierz klawisze, a następnie zatwierdź monit o uprawnienie, jeśli się pojawi.",
   "e11c623ba869d152": "Dla tego repozytorium nie jest dostępna żadna metoda scalania.",
   "e11e3e6a9023a722": "When a turn ends with a clear next step, such as going ahead with what the agent proposed, the agent can offer it on a card above the composer. Click a step to send it, or press Tab to fill in the first.",
-  "3df04d0f2cd322b9": "Task groups get a notice board, on from the start for new groups: their threads all read one notice and can ask and answer each other, and you see all of their work in one place. Turning this off stops new boards; boards already on keep working.",
+  "28ce621f02f43cda": "Task groups get a notice board, on from the start for new groups: their threads all read one notice and can ask and answer each other. Turning this off stops new boards; boards already on keep working.",
   "e11e974339bb75ad": "Agent bada problem z T3 Code i pomaga utworzyć zgłoszenie",
   "e124560813bfaf77": [["option"], ": Wyłączone"],
   "e12d120334726a46": [
@@ -24191,8 +24107,6 @@
   "e2e8d16bb34d30c9": "Bardzo wysoki",
   "e2ee6e4a9f2bcaaa": "Wyłączony w ustawieniach. T3 Code nadal przechowuje logowanie.",
   "e2efa801a5814a3b": "Podziel terminal w pionie",
-  "e2f5a3551c85ac34": "You",
-  "46c6babc5595fb68": "can ask anyone; members see only what is posted here.",
   "e2f91d4dfb703df5": "Host go odrzucił. Sprawdź, czy masz dostęp do zapisu w tym repozytorium.",
   "e2fe96d6d0d0df20": "Nie udało się rozpocząć",
   "e302d19ce54a659b": "Otwórz urządzenie w panelu Device",
@@ -24616,7 +24530,6 @@
   "e79dec7f0ce21466": ["Otwórz w ", ["fileManager"]],
   "e7a3239dc21174b3": ["Podziel terminal w poziomie (maks. ", ["max"], " na grupę)"],
   "e7b09b2e4c6c3bf5": ["Przeszukano pliki ", ["glob"], " w ", ["target"]],
-  "e7b777b3860884a8": "Open shared folder",
   "e7b903477a595cf7": "Push",
   "e7b9b5e4a3ea91e6": "Urządzenie zdalne",
   "e7bc1ae8c3cc7ad1": [["step"], ", krok ", ["number"], ", ", ["summary"]],
@@ -24691,7 +24604,6 @@
   "e83195b8efce45d6": "Czat boczny nie jest już dostępny.",
   "e8390228d598643b": "Czytaj na głos",
   "e84e6c201ab89df1": "Zresetuj do wartości dziedziczonej",
-  "e8535d843a967620": "system",
   "e855a298a345f695": "Oczekiwanie, aż serwer zgłosi szczegóły instalacji i uwierzytelnienia.",
   "e860119a20aefc33": "Własne ceny modeli",
   "e86d819e3d7f297a": [
@@ -25122,6 +25034,8 @@
   "ebabfd5ade14ab44": "Komentarz przeglądu",
   "ebae9b409a1fa046": "Open VSX zwróciło nieoczekiwanie duży manifest.",
   "ebaf0381e9fea19d": "Add notice",
+  "ef0b871f526bd800": "Turn on the notice board to give this task group one notice every thread reads.",
+  "139f01c8c47b9602": "To use a notice here, turn on Notice board in Settings → Threads for this server.",
   "ebb9b13f13e8ace6": [
     "Otwarto ",
     [
@@ -25554,21 +25468,6 @@
   "ef237bd6b17dbad7": ["Pozostało ", ["minutes"], " min"],
   "ef28651b439c7ef2": "Zapisane na tym urządzeniu. Wybierz Wszystkie projekty, aby to zmienić.",
   "ef2f7c9e97179446": ["Pozwolić ", ["server"], " uruchomić ", ["tool"], "?"],
-  "ef343a110dab09eb": "Wake budget",
-  "062840abc0ec304d": "After each of your messages, members may wake each other this many times. Past that the discussion pauses until you continue it.",
-  "64b2c0889299dc5e": [
-    "Members woke each other ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " of ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " times since your last message. Past that the discussion pauses until you continue it."
-  ],
   "ef3efe4b3c6d8b03": ["Spany o czasie trwania ", ["duration"], " lub dłuższym."],
   "ef443da2fcc2c71f": "Plik skrótów klawiszowych nie został otwarty.",
   "ef4769c41092fcfd": "Wiadomość",
@@ -25619,7 +25518,6 @@
     },
     ". Zawiera detektor ciszy 1.2 MB."
   ],
-  "efdc23cf2ed14a19": ["Reply to #", ["seq"]],
   "efdd729d1ffcfa07": [
     "Uwierzytelniono jako",
     " ",
@@ -26167,8 +26065,6 @@
   "f5abe37d221769d7": "Nowa grupa…",
   "f5b66c481aa3e4df": "Edytuj",
   "f5ba039534aba954": "Użycie: Przełącznik",
-  "f5bca2b2fae4b6d0": "Members used this round's wakes. Continue, or send a message to start a new round.",
-  "2be8ca5211560a95": "The discussion is paused. Continue, or send a message to start a new round.",
   "f5c63577e3b049cb": ["Wstrzymaj ", ["title"]],
   "f5c8b08a9b00899b": "Nie udało się skopiować ścieżki zrzutu ekranu",
   "f5ccb1b5c018dcf4": "Najpierw połącz się ze środowiskiem.",
@@ -26838,7 +26734,6 @@
   "fce3c612dd8fcf83": "Brak powiązań",
   "fcec2af28d2309e2": [["count"], " działa"],
   "4d76c55c33a91e34": [["count"], " more"],
-  "d10ef2ac858f16c0": ", new on the notice board",
   "fcf990eb937638a9": "Inicjowanie submodułów",
   "fd0322cdd77dacec": "Przygotowywanie pobierania pliku…",
   "fd10d26cf062a1f3": "Utwórz link",

@@ -55,7 +55,7 @@ const GROUP_DOT_LABEL = {
   unread: msg({ context: "project folder status, read after its name" })`, done`,
   working: msg({ context: "project folder status, read after its name" })`, working`,
   "room-unread": msg({
-    context: "task group status, read after its name: members posted in its room chat",
+    context: "task group status, read after its name: a thread changed its notice",
   })`, new on the notice board`,
 } as const;
 
