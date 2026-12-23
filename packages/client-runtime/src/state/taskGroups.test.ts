@@ -6,7 +6,40 @@ import { expect, it } from "vite-plus/test";
 import { PrimaryConnectionTarget } from "../connection/model.ts";
 import type { EnvironmentCatalogState } from "./connections.ts";
 import { v2ShellSnapshot, v2TaskGroup } from "./orchestrationV2TestFixtures.ts";
-import { createEnvironmentTaskGroupAtoms } from "./taskGroups.ts";
+import {
+  MOBILE_DEFAULT_STORED_LAYOUT,
+  resolveSidebarRowLayout,
+  resolveSidebarRowLines,
+} from "../threadRowLayout.ts";
+import { createEnvironmentTaskGroupAtoms, taskGroupOneLineRowLayout } from "./taskGroups.ts";
+
+it.each([
+  { client: "web", layout: resolveSidebarRowLayout({}) },
+  { client: "mobile", layout: resolveSidebarRowLayout({}, MOBILE_DEFAULT_STORED_LAYOUT) },
+  {
+    client: "an arranged sidebar with a branch and even heights",
+    layout: resolveSidebarRowLayout({
+      top: ["title:wrap", "time"],
+      middle: ["projectName", "branch:wide"],
+      bottom: ["environment:wide", "agents"],
+      keep: ["middle", "bottom"],
+    }),
+  },
+])("puts everything but the project on the title's line for $client", ({ layout }) => {
+  const oneLine = taskGroupOneLineRowLayout(layout);
+  const lines = resolveSidebarRowLines({
+    lines: oneLine,
+    titleLine: "top",
+    keepLines: oneLine.keepLines,
+    hasContent: () => true,
+  });
+  const shown = lines.top!.map((token) => token.id);
+  expect([lines.middle, lines.bottom]).toEqual([null, null]);
+  expect(shown.slice(0, 2)).toEqual(["title", "time"]);
+  expect(shown).toEqual(expect.arrayContaining(["environment", "agents"]));
+  expect(shown).not.toContain("projectIcon");
+  expect(shown).not.toContain("projectName");
+});
 
 it("scopes groups by environment and follows replacement snapshots and catalog removal", () => {
   const local = EnvironmentId.make("local");

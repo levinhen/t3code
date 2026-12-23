@@ -607,6 +607,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           <ThreadListRow
             threadSwipes={threadSwipes}
             rowLayout={rowLayout}
+            taskGroupOneLine={item.taskGroupOneLine}
             selectionMode={selectionMode}
             multiSelected={selectedThreadKeys.has(threadKey)}
             onStartMultiSelect={startSelection}

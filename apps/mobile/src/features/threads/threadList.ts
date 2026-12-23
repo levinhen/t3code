@@ -427,6 +427,8 @@ export interface ThreadListThreadRow {
   readonly canMoveDown: boolean;
   /** Set on a task group member: the colour of its group's rail. */
   readonly taskGroupRail?: TaskGroupColor;
+  /** Set when the row's task group works in one project, so the row takes one line without it. */
+  readonly taskGroupOneLine?: boolean;
 }
 
 export interface ThreadListPendingListItem {
@@ -512,7 +514,8 @@ export function threadListRowsAreEqual(
         previous.reorderSupported === item.reorderSupported &&
         previous.canMoveUp === item.canMoveUp &&
         previous.canMoveDown === item.canMoveDown &&
-        previous.taskGroupRail === item.taskGroupRail
+        previous.taskGroupRail === item.taskGroupRail &&
+        previous.taskGroupOneLine === item.taskGroupOneLine
       );
     case "list-group":
       return (

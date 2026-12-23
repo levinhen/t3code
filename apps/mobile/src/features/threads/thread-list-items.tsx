@@ -41,6 +41,7 @@ import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
+import { taskGroupOneLineRowLayout } from "@t3tools/client-runtime/state/task-groups";
 import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
@@ -1458,6 +1459,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
   readonly rowLayout: SidebarRowLayout;
+  /** The row's task group works in one project: one line, without the project. */
+  readonly taskGroupOneLine?: boolean | undefined;
   readonly threadSwipes?: ThreadSwipePreferences;
   readonly pane?: "screen" | "sidebar";
   readonly showTrailingDivider?: boolean;
@@ -1521,7 +1524,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const {
     thread,
     variant,
-    rowLayout,
     onSelectThread,
     onOpenThreadPullRequests,
     onDeleteThread,
@@ -1540,6 +1542,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onStartMultiSelect,
     onToggleMultiSelect,
   } = props;
+  const rowLayout = useMemo(
+    () => (props.taskGroupOneLine ? taskGroupOneLineRowLayout(props.rowLayout) : props.rowLayout),
+    [props.rowLayout, props.taskGroupOneLine],
+  );
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
   const selectionMode = props.selectionMode === true;

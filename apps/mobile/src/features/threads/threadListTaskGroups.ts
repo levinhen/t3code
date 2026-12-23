@@ -1,6 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   partitionTaskGroupMembers,
+  taskGroupSharesProject,
   type EnvironmentTaskGroupShell,
 } from "@t3tools/client-runtime/state/task-groups";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
@@ -8,7 +9,7 @@ import {
   isShownUnderParent,
   sidebarChildrenWithListedParents,
 } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId, ProjectId, TaskGroupColor } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 
 import {
@@ -36,6 +37,8 @@ interface TaskGroupBlockLayout {
   readonly members: ReadonlyArray<ThreadListItem>;
   readonly settledFold: ThreadListTaskGroupSettledItem | null;
   readonly settledMembers: ReadonlyArray<ThreadListItem>;
+  /** Every member works in one project, so the rows leave it out and take one line. */
+  readonly sharesProject: boolean;
 }
 
 export interface ThreadListTaskGroupLayout {
@@ -197,6 +200,7 @@ export function layoutThreadListTaskGroups(input: {
         wokeAt: null,
         isLast: false,
       })),
+      sharesProject: taskGroupSharesProject(block),
     };
   };
   const blocks = partition.blocks.map((block) => blockLayout(block, false));
@@ -232,17 +236,23 @@ export function insertThreadListTaskGroupItems(
   ) {
     return items;
   }
-  const memberRows = (members: ReadonlyArray<ThreadListItem>, color: TaskGroupColor) =>
+  const memberRows = (members: ReadonlyArray<ThreadListItem>, block: TaskGroupBlockLayout) =>
     members.length === 0
       ? []
       : buildThreadListRowItems({ ...rowOptions, items: members, pendingTasks: [] }).map((row) =>
-          row.type === "list-thread" ? { ...row, taskGroupRail: color } : row,
+          row.type === "list-thread"
+            ? {
+                ...row,
+                taskGroupRail: block.header.group.color,
+                taskGroupOneLine: block.sharesProject,
+              }
+            : row,
         );
   const blockItems = (block: TaskGroupBlockLayout): ThreadListRowItem[] => [
     block.header,
-    ...memberRows(block.members, block.header.group.color),
+    ...memberRows(block.members, block),
     ...(block.settledFold === null ? [] : [block.settledFold]),
-    ...memberRows(block.settledMembers, block.header.group.color),
+    ...memberRows(block.settledMembers, block),
   ];
   const groupItems = layout.blocks.flatMap(blockItems);
   let at = 0;

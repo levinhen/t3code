@@ -2,6 +2,8 @@ export {
   compareTaskGroups,
   partitionTaskGroupMembers,
   taskGroupKey,
+  taskGroupOneLineRowLayout,
+  taskGroupSharesProject,
   threadTaskGroupKey,
 } from "@t3tools/client-runtime/state/task-groups";
 

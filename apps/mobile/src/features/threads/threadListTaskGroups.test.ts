@@ -258,6 +258,28 @@ describe("insertThreadListTaskGroupItems", () => {
     expect(memberRow.type === "list-thread" ? memberRow.taskGroupRail : null).toBe("green");
   });
 
+  it("shortens rows to one line only when every member is in one project", () => {
+    const other = ProjectId.make("project-other");
+    const oneLine = (settledProject: ProjectId) => {
+      const result = layout(
+        [
+          makeThread("open", { taskGroupId: groupA, projectId }),
+          makeThread("settled", {
+            taskGroupId: groupA,
+            projectId: settledProject,
+            settledOverride: "settled",
+          }),
+        ],
+        [makeGroup(groupA)],
+      );
+      return insertThreadListTaskGroupItems([], result, {}, SHELF).flatMap((item) =>
+        item.type === "list-thread" ? [item.taskGroupOneLine] : [],
+      );
+    };
+    expect(oneLine(projectId)).toEqual([true]);
+    expect(oneLine(other)).toEqual([false]);
+  });
+
   it("returns the items themselves when there is nothing to place", () => {
     const items = buildThreadListRowItems({ items: [], pendingTasks: [] });
     expect(

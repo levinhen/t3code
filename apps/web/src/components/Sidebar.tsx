@@ -323,6 +323,7 @@ import {
   sidebarJoinKey,
   sidebarTaskGroupDropKey,
   sidebarTaskGroupRowId,
+  taskGroupOneLineRowLayout,
 } from "./sidebar/taskGroups.logic";
 import { useForkSidebarTaskGroups } from "./sidebar/forkSidebarTaskGroups";
 import {
@@ -1526,6 +1527,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  const taskGroupOneLineLayout = taskGroupOneLineRowLayout(rowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
@@ -4577,6 +4579,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       folderRow?: string,
                       // The tree row of the task group this row sits in.
                       groupRow?: string,
+                      // Every thread of the task group is in one project, so its rows leave it out.
+                      oneLine = false,
                     ) => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
@@ -4603,7 +4607,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             ? "folder-multiline"
                             : "folder"
                           : isCard
-                            ? "card"
+                            ? oneLine
+                              ? "folder-multiline"
+                              : "card"
                             : "slim";
                       const subtree = collectVisibleSidebarDescendants(
                         threadKey,
@@ -4642,7 +4648,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           groupTint={
                             groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
                           }
-                          layout={rowLayout}
+                          layout={oneLine ? taskGroupOneLineLayout : rowLayout}
+                          inTaskGroup={groupRow !== undefined}
                           section={section}
                           navigationParent={
                             groupRow ??

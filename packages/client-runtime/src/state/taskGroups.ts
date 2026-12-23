@@ -4,6 +4,7 @@ import {
   type EnvironmentId,
   type OrchestrationTaskGroupShell,
   type OrchestrationV2ShellSnapshot,
+  type ProjectId,
   type TaskGroupId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -11,6 +12,7 @@ import { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import type { SidebarRowLayout, SidebarRowToken } from "../threadRowLayout.ts";
 import { enabledEnvironmentIds, type EnvironmentCatalogState } from "./connections.ts";
 import { arrayElementsEqual } from "./entities.ts";
 import type { EnvironmentTaskGroupShell } from "./models.ts";
@@ -57,6 +59,54 @@ export interface TaskGroupBlock<G, T> {
   readonly openThreads: readonly T[];
   /** Settled members, newest first; they fold at the bottom of the group. */
   readonly settledThreads: readonly T[];
+}
+
+/**
+ * Whether every member works in one project, so no row has to name it. Projects of one repository
+ * still count apart: each shows its own name.
+ */
+export function taskGroupSharesProject(
+  block: Pick<
+    TaskGroupBlock<unknown, { readonly projectId: ProjectId }>,
+    "openThreads" | "settledThreads"
+  >,
+): boolean {
+  const members = [...block.openThreads, ...block.settledThreads];
+  return members.every((thread) => thread.projectId === members[0]?.projectId);
+}
+
+/**
+ * The one-line row for members of a group that shares a project: `layout` without the project, its
+ * other items as badges. They sit on their own line, which folds onto the title's and lets web wrap
+ * them when the title runs short.
+ */
+export function taskGroupOneLineRowLayout(layout: SidebarRowLayout): SidebarRowLayout {
+  const shown = [...layout.top, ...layout.middle, ...layout.bottom];
+  const only = (id: SidebarRowToken["id"]) => shown.filter((token) => token.id === id);
+  return {
+    top: [
+      ...only("title").map((token) => ({ ...token, form: "truncate" as const })),
+      ...only("time"),
+    ],
+    middle: [],
+    bottom: shown.flatMap((token) => {
+      switch (token.id) {
+        case "title":
+        case "time":
+        case "projectIcon":
+        case "projectName":
+        case "spacer":
+          return [];
+        case "environment":
+        case "branch":
+          return [{ ...token, form: "compact" as const }];
+        default:
+          return [token];
+      }
+    }),
+    hidden: [...layout.hidden, ...only("projectIcon"), ...only("projectName")],
+    keepLines: [],
+  };
 }
 
 const latestMs = (times: ReadonlyArray<string | null | undefined>) =>

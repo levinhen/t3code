@@ -21,7 +21,11 @@ import {
   SidebarTaskGroupFolderHeader,
   SidebarTaskGroupRegion,
 } from "./SidebarTaskGroupBlock";
-import { groupTaskGroupThreadsByFolder, sidebarTaskGroupRowId } from "./taskGroups.logic";
+import {
+  groupTaskGroupThreadsByFolder,
+  sidebarTaskGroupRowId,
+  taskGroupSharesProject,
+} from "./taskGroups.logic";
 
 type SidebarTaskGroupBlockView = TaskGroupBlock<
   EnvironmentTaskGroupShell,
@@ -47,6 +51,7 @@ export function forkSidebarTaskGroupRegion(input: {
     section: SidebarSection,
     folderRow?: string,
     groupRow?: string,
+    oneLine?: boolean,
   ) => void;
   readonly groupByFolder: boolean;
   readonly projectGroups: ReadonlyArray<{
@@ -78,6 +83,7 @@ export function forkSidebarTaskGroupRegion(input: {
         );
         const memberRows: ReactNode[] = [];
         const settledRows: ReactNode[] = [];
+        const sharesProject = taskGroupSharesProject(block);
         if (block.collapsed) {
           for (const thread of [...block.visibleOpenThreads, ...block.visibleSettledThreads]) {
             appendThreadRows(
@@ -86,19 +92,22 @@ export function forkSidebarTaskGroupRegion(input: {
               thread.settledOverride === "settled" ? "settled" : section,
               undefined,
               rowId,
+              sharesProject,
             );
           }
         } else {
           // Folders follow the sidebar's project groups, so a repo's
           // projects share one folder as they share one name.
-          const folders = input.groupByFolder
-            ? groupTaskGroupThreadsByFolder(
-                block.visibleOpenThreads,
-                (thread) =>
-                  projectGroupKeyByProjectKey.get(`${thread.environmentId}:${thread.projectId}`) ??
-                  `${thread.environmentId}:${thread.projectId}`,
-              )
-            : [{ folderKey: null, threads: block.visibleOpenThreads }];
+          const folders =
+            input.groupByFolder && !sharesProject
+              ? groupTaskGroupThreadsByFolder(
+                  block.visibleOpenThreads,
+                  (thread) =>
+                    projectGroupKeyByProjectKey.get(
+                      `${thread.environmentId}:${thread.projectId}`,
+                    ) ?? `${thread.environmentId}:${thread.projectId}`,
+                )
+              : [{ folderKey: null, threads: block.visibleOpenThreads }];
           for (const folder of folders) {
             const first = folder.threads[0];
             if (folder.folderKey !== null && first !== undefined) {
@@ -121,11 +130,11 @@ export function forkSidebarTaskGroupRegion(input: {
               );
             }
             for (const thread of folder.threads) {
-              appendThreadRows(memberRows, thread, section, undefined, rowId);
+              appendThreadRows(memberRows, thread, section, undefined, rowId, sharesProject);
             }
           }
           for (const thread of block.visibleSettledThreads) {
-            appendThreadRows(settledRows, thread, "settled", undefined, rowId);
+            appendThreadRows(settledRows, thread, "settled", undefined, rowId, sharesProject);
           }
         }
         return (

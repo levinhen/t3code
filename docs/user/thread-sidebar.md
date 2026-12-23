@@ -110,6 +110,9 @@ new name. The pen button on a group starts a thread inside it, in the project it
 uses. On any new thread, **Task group** under the composer picks a group for it to join, or
 **New task group** to start one when you send.
 
+While every thread in a group belongs to one project, each takes a single line without the project
+name. A group across projects names the project above each title.
+
 Settled threads fold into the group's own **Settled** list. Snoozed threads wait in **Snoozed**
 and return to their group when they wake. **Snooze task group** in the group's menu snoozes all
 of its open threads until the same time, and the whole group waits in **Snoozed** with that wake
@@ -119,9 +122,9 @@ to **Snoozed**, even when only snoozed threads are left. **Complete task group**
 threads and moves the group to **Completed tasks**, below **Settled**. **Restore task group** brings it back with
 the threads that completing it settled. **Ungroup threads**
 removes the group and keeps every thread; **Undo** in the notice that follows brings the group back
-with its threads. Turn on **Settings → Labs → Task group folders** to
-split each group by project. A group belongs to one machine, so threads on other machines can't
-join it.
+with its threads. Turn on **Settings → Labs → Task group folders** to give each project its own
+folder inside a group that spans several. A group belongs to one machine, so threads on other
+machines can't join it.
 
 On mobile, each open group shows as a block below your pinned threads. Tap its header to fold it,
 or long-press it or tap **⋯** to rename it, write a new name, change the colour, pin it, snooze or
