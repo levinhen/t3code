@@ -302,12 +302,7 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
             />
           }
         >
-          <span
-            className={cn(
-              "inline-flex size-3.5 shrink-0 items-center justify-center",
-              isWorking && "motion-safe:animate-provider-hop",
-            )}
-          >
+          <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
             {providerEntry ? (
               <ProviderInstanceIcon
                 driverKind={providerEntry.driverKind}

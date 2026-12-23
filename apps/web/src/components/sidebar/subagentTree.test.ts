@@ -351,14 +351,13 @@ describe("sidebar subagent tree", () => {
     const members = sidebarMemberInstanceIds(rootKey, children, idle);
     expect(members).toEqual([antigravity, claude]);
 
-    // Its own model stays in front, and what no longer fits is dropped from the back.
-    expect(sidebarModelStack({ ...root, providerInstanceHistory: [cursor, codex] })).toEqual([
-      codex,
-      cursor,
-    ]);
-    expect(
-      sidebarModelStack({ ...root, providerInstanceHistory: [cursor, codex] }, members),
-    ).toEqual([codex, antigravity, claude]);
+    // Its own model comes first, and what no longer fits is dropped from the end.
+    const known = new Map([codex, claude, cursor, antigravity].map((id) => [id as string, id]));
+    const switched = { ...root, providerInstanceHistory: [cursor, codex] };
+    expect(sidebarModelStack(switched, known)).toEqual([codex, cursor]);
+    expect(sidebarModelStack(switched, known, members)).toEqual([codex, antigravity, claude]);
+    known.delete(antigravity);
+    expect(sidebarModelStack(switched, known, members)).toEqual([codex, claude, cursor]);
   });
 
   it("counts each state apart and peeks the running and waiting ones in tree order", () => {

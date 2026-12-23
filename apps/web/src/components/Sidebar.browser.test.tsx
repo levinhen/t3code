@@ -21,6 +21,7 @@ import {
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   SourceControlProviderKind,
   RunId,
@@ -31,7 +32,8 @@ import {
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { DEFAULT_STORED_SIDEBAR_ROW_LAYOUT } from "@t3tools/shared/sidebarRowLayout";
-import { AsyncResult } from "effect/reactivity";
+import { RegistryContext } from "@effect/atom-react";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { useState } from "react";
@@ -63,7 +65,7 @@ import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
-import Sidebar from "./Sidebar";
+import Sidebar, { sidebarProviderEntriesAtom } from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
@@ -1684,9 +1686,24 @@ describe("sidebar row title", () => {
     middle: ["title"],
     hidden: ["branch:wide", "agents"],
   };
+  const providers = ["codex", "claudeAgent", "cursor"].map((driver) => ({
+    instanceId: ProviderInstanceId.make(driver),
+    driverKind: ProviderDriverKind.make(driver),
+    enabled: true,
+    displayName: driver,
+    models: [],
+  }));
+  const [codex, claude, cursor] = providers.map((provider) => provider.instanceId);
   // The tree computes the title's place instead of measuring it, so every row kind has to agree.
   it.each([
     { name: "card", settings: {}, icon: true },
+    { name: "card with several models", settings: {}, icon: true, earlier: [cursor!, claude!] },
+    {
+      name: "folder row with several models",
+      settings: { boringSidebarEnabled: true },
+      icon: true,
+      earlier: [claude!],
+    },
     { name: "card without models", settings: { sidebarRowLayout: NO_MODELS }, icon: false },
     { name: "folder row", settings: { boringSidebarEnabled: true }, icon: true },
     {
@@ -1715,6 +1732,8 @@ describe("sidebar row title", () => {
       projectId: web.id,
       id: ThreadId.make("lead-root"),
       title: "Lead parent",
+      providerInstanceId: codex!,
+      providerInstanceHistory: row.earlier ?? [],
     });
     const child = makeThreadFixture({
       environmentId: web.environmentId,
@@ -1736,12 +1755,26 @@ describe("sidebar row title", () => {
       routeDraftId: null,
       routeThreadRef: null,
     });
+    const registry = AtomRegistry.make({
+      initialValues: [
+        Atom.initialValue(
+          sidebarProviderEntriesAtom,
+          new Map([
+            [web.environmentId, new Map(providers.map((entry) => [entry.instanceId, entry]))],
+          ]),
+        ),
+      ],
+    });
+    stack.defer(() => registry.dispose());
+    stack.defer(registry.mount(sidebarProviderEntriesAtom));
     await using screen = await render(
-      <SidebarProvider>
-        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-        </div>
-      </SidebarProvider>,
+      <RegistryContext value={registry}>
+        <SidebarProvider>
+          <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
+        </SidebarProvider>
+      </RegistryContext>,
     );
     await expect.element(screen.getByText("Lead child")).toBeVisible();
     const title = screen.getByText("Lead parent").element().getBoundingClientRect();
@@ -1749,8 +1782,20 @@ describe("sidebar row title", () => {
       .querySelector("[data-subagent-tree-item] > span[aria-hidden]")!
       .getBoundingClientRect();
     expect(line.left - title.left).toBeCloseTo(7, 0);
-    const icon = screen.container.querySelector("[data-model-stack]")?.getBoundingClientRect();
+    const models = screen.container.querySelector("[data-model-stack]");
+    const icon = models?.getBoundingClientRect();
     expect(icon ? Math.round(title.left - icon.right) : null).toBe(row.icon ? 6 : null);
+    const logos = [...(models?.querySelectorAll("svg") ?? [])].map((svg) =>
+      svg.getBoundingClientRect(),
+    );
+    expect(logos).toHaveLength(row.icon ? 1 + (row.earlier?.length ?? 0) : 0);
+    for (const [index, logo] of logos.entries()) {
+      const before = logos[index - 1];
+      if (before === undefined) continue;
+      expect(logo.top).toBe(before.top);
+      expect(logo.left).toBeGreaterThan(before.left);
+      expect(logo.left).toBeLessThan(before.right);
+    }
   });
 });
 

@@ -107,16 +107,24 @@ export function sidebarMemberInstanceIds<T extends SidebarTreeThread>(
 }
 
 const MODEL_STACK_LIMIT = 3;
+/** How far right each icon of a stack starts from the one before it, which it partly covers. */
+export const MODEL_STACK_STEP_REM = 0.5625;
 
-/** The providers a thread's row shows, front first: its own, the user's others, earlier ones. */
-export function sidebarModelStack(
+/** The providers a thread's row shows, left to right: its own, the user's others, earlier ones. */
+export function sidebarModelStack<Entry>(
   thread: Pick<SidebarThreadSummary, "modelSelection" | "runtime" | "providerInstanceHistory">,
+  providerEntryByInstanceId: ReadonlyMap<string, Entry>,
   memberInstanceIds: ReadonlyArray<ProviderInstanceId> = NO_MEMBERS,
-): ReadonlyArray<ProviderInstanceId> {
+): ReadonlyArray<Entry> {
   const own = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  return [
-    ...new Set([own, ...memberInstanceIds, ...thread.providerInstanceHistory.toReversed()]),
-  ].slice(0, MODEL_STACK_LIMIT);
+  return [...new Set([own, ...memberInstanceIds, ...thread.providerInstanceHistory.toReversed()])]
+    .flatMap((instanceId) => providerEntryByInstanceId.get(instanceId) ?? [])
+    .slice(0, MODEL_STACK_LIMIT);
+}
+
+/** The room a stack takes in its row. One icon's slot stays when no provider is known. */
+export function sidebarModelStackWidthRem(modelCount: number) {
+  return 1 + Math.max(0, modelCount - 1) * MODEL_STACK_STEP_REM;
 }
 
 /** Where a thread counts in its parent's summary. */
@@ -354,8 +362,7 @@ function withLines<T extends SidebarTreeThread>(
     .toReversed();
 }
 
-/** A 1rem icon before the title and the gap after it. */
-const LEAD_ICON_REM = 1.375;
+const LEAD_GAP_REM = 0.375;
 
 /**
  * Where a row's title starts, in rem from the row's edge: the line to its nested threads hangs
@@ -365,27 +372,30 @@ export function sidebarRowTitleInsetRem(input: {
   readonly variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
   readonly inTaskGroup: boolean;
   readonly layout: SidebarRowLayout;
+  readonly modelCount: number;
 }) {
   const { variant, layout } = input;
   const padding = 0.625;
+  const models = sidebarModelStackWidthRem(input.modelCount) + LEAD_GAP_REM;
   const hides = (id: SidebarRowItemId) => layout.hidden.some((token) => token.id === id);
   const modelLeads = !hides("agents");
   switch (variant) {
     case "folder":
     case "folder-multiline":
-      if (input.inTaskGroup) return modelLeads ? padding + LEAD_ICON_REM : padding;
-      return modelLeads ? 1.25 + LEAD_ICON_REM : 2.25;
+      if (input.inTaskGroup) return modelLeads ? padding + models : padding;
+      return modelLeads ? 1.25 + models : 2.25;
     case "outline":
       return hides("projectIcon") ? 2 : 3.625;
     case "slim":
       if (!hides("projectIcon")) return padding + 1.625;
-      return modelLeads ? padding + LEAD_ICON_REM : padding;
+      return modelLeads ? padding + models : padding;
     case "card": {
       const titleLine = [layout.top, layout.middle, layout.bottom].find((line) =>
         line.some((token) => token.id === "title"),
       );
       const lead = titleLine?.[1]?.id === "title" ? titleLine[0]?.id : undefined;
-      return lead === "projectIcon" || lead === "agents" ? padding + LEAD_ICON_REM : padding;
+      if (lead === "agents") return padding + models;
+      return lead === "projectIcon" ? padding + 1 + LEAD_GAP_REM : padding;
     }
   }
 }

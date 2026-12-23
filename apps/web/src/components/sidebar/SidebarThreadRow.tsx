@@ -289,8 +289,6 @@ const DIMMED_PROJECT_ICON_CLASS_NAME =
 
 export function SidebarProviderStack(props: {
   thread: SidebarThreadSummary;
-  /** Hops while the thread works. */
-  isWorking?: boolean | undefined;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
 }) {
   const stack = resolveThreadProviderStack(props.thread);
@@ -301,7 +299,6 @@ export function SidebarProviderStack(props: {
     currentEntry,
     props.providerEntryByInstanceId.values(),
   );
-  const hop = props.isWorking && "motion-safe:animate-provider-hop";
   const current = (
     <ProviderInstanceIcon
       driverKind={currentEntry.driverKind}
@@ -311,11 +308,11 @@ export function SidebarProviderStack(props: {
       acpRegistryIconUrl={currentEntry.acpRegistryIconUrl}
       showBadge={showInstanceBadge}
       size="compact"
-      iconClassName={props.isWorking ? "opacity-100" : "opacity-60"}
+      iconClassName="opacity-60"
     />
   );
   if (stack.length === 1) {
-    return <span className={cn("inline-flex shrink-0 items-center", hop)}>{current}</span>;
+    return <span className="inline-flex shrink-0 items-center">{current}</span>;
   }
   return (
     <span className="inline-flex shrink-0 items-center">
@@ -336,7 +333,7 @@ export function SidebarProviderStack(props: {
           />
         );
       })}
-      <span className={cn("relative z-10 inline-flex items-center", hop)}>{current}</span>
+      {current}
     </span>
   );
 }

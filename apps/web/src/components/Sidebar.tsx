@@ -339,6 +339,7 @@ import { SidebarSubagentTreeRow, SidebarThreadFamilyMount } from "./sidebar/Side
 import {
   collectVisibleSidebarDescendants,
   sidebarMemberInstanceIds,
+  sidebarModelStack,
   sidebarRowTitleInsetRem,
 } from "./sidebar/subagentTree";
 import {
@@ -4630,6 +4631,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         routeThreadKey !== null &&
                         subtree.rows.some((descendant) => descendant.threadKey === routeThreadKey);
                       const parentIsActive = !routeInDescendants && routeRowThreadKey === threadKey;
+                      const memberInstanceIds = sidebarMemberInstanceIds(
+                        threadKey,
+                        childThreadsByParent,
+                        idleSubagents,
+                      );
+                      const modelCount = sidebarModelStack(
+                        thread,
+                        providerEntriesByEnvironment.get(thread.environmentId) ??
+                          EMPTY_PROVIDER_ENTRIES,
+                        memberInstanceIds,
+                      ).length;
                       target.push(
                         <ThreadRow
                           key={threadKey}
@@ -4756,11 +4768,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onUnpin={attemptUnpin}
                           onAcknowledgeWoke={acknowledgeWoke}
                           onFileDropThreads={handleFileDrop}
-                          memberInstanceIds={sidebarMemberInstanceIds(
-                            threadKey,
-                            childThreadsByParent,
-                            idleSubagents,
-                          )}
+                          memberInstanceIds={memberInstanceIds}
                           subtreeFold={subtree.fold}
                           onToggleSubtree={toggleThreadSubtree}
                         />,
@@ -4780,6 +4788,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               variant: rowVariant,
                               inTaskGroup: groupRow !== undefined,
                               layout: oneLine ? taskGroupOneLineLayout : rowLayout,
+                              modelCount,
                             })}
                             isActive={routeThreadKey === descendant.threadKey}
                             contextDrag={isContextDrag}
