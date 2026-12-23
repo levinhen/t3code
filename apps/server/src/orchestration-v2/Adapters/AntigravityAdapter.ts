@@ -327,9 +327,17 @@ export function makeAntigravityAcpAdapterFlavor(
               reads.reset();
               const first = startupDone ? undefined : yield* Deferred.make<void>();
               startupActivity = first;
-              const sending = yield* prompt(payload, { ...promptOptions, dispatched }).pipe(
-                Effect.forkChild({ startImmediately: true }),
-              );
+              const sending = yield* prompt(payload, {
+                ...promptOptions,
+                dispatched,
+                // agy is already working on a turn a hot swap kept running, and a quiet command
+                // could keep it from reporting that for a long time.
+                onJoined: (promptOptions?.onJoined ?? Effect.void).pipe(
+                  Effect.andThen(
+                    first === undefined ? Effect.void : Deferred.succeed(first, undefined),
+                  ),
+                ),
+              }).pipe(Effect.forkChild({ startImmediately: true }));
               // agy takes concurrent prompts in any order, so a steer behind the first prompt
               // waits until agy works on it. Later prompts bypass the gate entirely.
               yield* Effect.raceFirst(

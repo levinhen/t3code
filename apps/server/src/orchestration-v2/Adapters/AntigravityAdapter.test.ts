@@ -1035,6 +1035,68 @@ describe("AntigravityAdapter profile MCP wait", () => {
       assert.deepEqual(log, ["A", "agy works on A", "B"]);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
+  // A turn a hot swap kept running is already past its start, however long its tool stays quiet.
+  it.live("sends a steer to a joined turn that reports nothing", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const random = yield* SecureRandom.SecureRandom;
+      const profileDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      const log: Array<string> = [];
+      const finishJoined = yield* Deferred.make<void>();
+      const inner = {
+        prompt: (
+          payload: { prompt: ReadonlyArray<{ text?: string }> },
+          options?: {
+            dispatched?: Deferred.Deferred<void>;
+            continueInFlight?: boolean;
+            onJoined?: Effect.Effect<void>;
+          },
+        ) =>
+          Effect.gen(function* () {
+            const joins = options?.continueInFlight === true;
+            if (joins) yield* options.onJoined ?? Effect.void;
+            log.push(payload.prompt[0]?.text ?? "");
+            if (options?.dispatched) yield* Deferred.succeed(options.dispatched, undefined);
+            if (joins) yield* Deferred.await(finishJoined);
+            return END_TURN;
+          }),
+        cancel: Effect.void,
+      } as unknown as AcpSessionRuntime.AcpSessionRuntime["Service"];
+      const flavor = makeAntigravityAcpAdapterFlavor({
+        instanceId: ProviderInstanceId.make("antigravity-joined-steer-test"),
+        random,
+        fileSystem,
+        path,
+        host: undefined as never,
+        selfInvocation: undefined as never,
+        makeRuntime: () => Effect.succeed(inner),
+        withProcess: (_stop, task) => task,
+        defaultModel: Effect.undefined,
+        profileDirectory,
+      });
+      const runtime = yield* flavor.makeRuntime({
+        cwd: profileDirectory,
+        mcpServers: [],
+      } as unknown as Parameters<typeof flavor.makeRuntime>[0]);
+
+      const joined = yield* Effect.forkChild(
+        runtime.prompt(
+          { prompt: [{ type: "text", text: "joined" }] },
+          { continueInFlight: true, onJoined: Effect.sync(() => void log.push("commands kept")) },
+        ),
+        { startImmediately: true },
+      );
+      const steer = yield* Effect.forkChild(
+        runtime.prompt({ prompt: [{ type: "text", text: "steer" }] }),
+        { startImmediately: true },
+      );
+      yield* Fiber.join(steer).pipe(Effect.timeout("5 seconds"));
+      assert.deepEqual(log, ["commands kept", "joined", "steer"]);
+      yield* Deferred.succeed(finishJoined, undefined);
+      yield* Fiber.join(joined);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
   it.effect("drops a steer still waiting for its turn when Stop comes", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
