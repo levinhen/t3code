@@ -12,6 +12,7 @@ import {
   AuthOrchestrationOperateScope,
   type Design,
   type DesignStep,
+  type DesignVariantRef,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
@@ -72,6 +73,7 @@ export function useDesignThread(threadRef: ScopedThreadRef, design: Design) {
   const [sending, setSending] = useState(false);
   /** The run that was latest at the last send: until another shows up, that send is starting. */
   const [sentAfterRun, setSentAfterRun] = useState<string | null>(null);
+  const [pageReloads, setPageReloads] = useState(0);
   const cwd = shell?.worktreePath ?? project?.workspaceRoot ?? null;
   if (shell === null || cwd === null) return null;
 
@@ -130,6 +132,7 @@ export function useDesignThread(threadRef: ScopedThreadRef, design: Design) {
     setSending(false);
     return sent;
   };
+  const reloadPage = () => setPageReloads((count) => count + 1);
   return {
     threadRef,
     design,
@@ -140,12 +143,19 @@ export function useDesignThread(threadRef: ScopedThreadRef, design: Design) {
     canOperate,
     canWrite,
     record,
+    pageReloads,
+    /** Shows the page's file again after the app itself wrote it. */
+    reloadPage,
     /** Makes one variant the page. False when that failed. */
-    pick: async (round: number, letter: string) =>
-      (await applyDesign(
+    pick: async ({ round, letter }: DesignVariantRef) => {
+      const applied = await applyDesign(
         { environmentId, cwd, relativePath: designPagePath(design) },
         { _tag: "Variant", relativePath: designVariantPath(design, round, letter) },
-      )) && (await record({ _tag: "Pick", round, letter })),
+      );
+      if (!applied) return false;
+      reloadPage();
+      return await record({ _tag: "Pick", round, letter });
+    },
     /** Asks for a round or a change. False when not sent. */
     request: (request: DesignRequest) => {
       const { message, step } = designRequest(design, request);
@@ -167,10 +177,16 @@ export function useDesignThread(threadRef: ScopedThreadRef, design: Design) {
 }
 
 /** One of the design's files, read again whenever the agent may have changed it. */
-export function useDesignFile(thread: DesignThread, relativePath: string) {
+export function useDesignFile(
+  thread: DesignThread,
+  relativePath: string,
+  /** False where something else on screen already does. */
+  follow = true,
+) {
   const { environmentId } = thread.threadRef;
   const file = useProjectFileQuery(environmentId, thread.cwd, relativePath);
   useWorkspaceMutationRefresh({
+    enabled: follow,
     mutationId: thread.mutationId,
     refresh: file.refresh,
     resourceKey: JSON.stringify([environmentId, thread.cwd, relativePath]),

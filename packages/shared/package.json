@@ -258,6 +258,10 @@
       "types": "./src/htmlTweaks.ts",
       "import": "./src/htmlTweaks.ts"
     },
+    "./htmlDraft": {
+      "types": "./src/htmlDraft.ts",
+      "import": "./src/htmlDraft.ts"
+    },
     "./htmlPick": {
       "types": "./src/htmlPick.ts",
       "import": "./src/htmlPick.ts"

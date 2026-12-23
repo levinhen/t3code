@@ -1,8 +1,8 @@
+import type { DesignVariantRef } from "@t3tools/contracts";
 import {
-  DESIGN_LETTERS,
   type DesignRequest,
-  type DesignStage,
   designProgress,
+  designVariantName,
   readDesignMessage,
 } from "@t3tools/shared/designStudio";
 import { type HtmlPick, htmlPickName } from "@t3tools/shared/htmlPick";
@@ -13,6 +13,7 @@ import { composerDraftHasUserContent, useComposerDraftStore } from "~/composerDr
 import { useComposerHandleContext } from "~/composerHandleContext";
 import { useStableCallback } from "~/hooks/useStableCallback";
 
+import { PAGE_ID, readVariantName } from "./designCanvasLayout";
 import type { DesignComposer, DesignTarget } from "./designComposer";
 import type { DesignThread } from "./useDesignThread";
 
@@ -23,16 +24,17 @@ export const canAskDesign = ({ agent, canOperate }: DesignThread) =>
   canOperate && (agent.type === "idle" || agent.type === "failed");
 
 /**
- * What the user selected on the page. Their words in the conversation and the page's buttons are
- * both about it, and a button takes along what is written in the composer.
+ * What the user selected on the canvas. Their words in the conversation and the canvas's buttons
+ * are both about it, and a button takes along what is written in the composer. With nothing
+ * selected, words are a plain message.
  */
-export function useDesignSelection(thread: DesignThread, stage: DesignStage) {
+export function useDesignSelection(thread: DesignThread) {
   const gt = useGT();
   const composerRef = useComposerHandleContext();
-  const { rounds, picked } = designProgress(thread.design.steps);
-  // Both hold only for the rounds they were made in: a new one opens by itself, with no choice.
-  const [opened, setOpened] = useState<{ readonly rounds: number; readonly round: number }>();
-  const [chosen, setChosen] = useState<{ round: number; letters: ReadonlyArray<string> }>();
+  const { steps } = thread.design;
+  const { rounds, picked, edits } = designProgress(steps);
+  /** Holds until the next step, which decides again: a round selects nothing, all else the page. */
+  const [chosen, setChosen] = useState<{ steps: number; ids: ReadonlyArray<string> }>();
   const [picking, setPicking] = useState(false);
   const [parts, setParts] = useState<ReadonlyArray<HtmlPick>>([]);
   /** Closed for the parts selected so far; they stay selected for the user's words. */
@@ -40,15 +42,28 @@ export function useDesignSelection(thread: DesignThread, stage: DesignStage) {
   /** The button being pressed, while its request goes out through the composer. */
   const pressedRef = useRef<DesignRequest | null>(null);
 
-  const round = opened?.rounds === rounds ? opened.round : rounds;
-  // The variant already being worked on stays selected, so words written here are still about it.
-  const inOrderChosen =
-    chosen?.round === round ? chosen.letters : picked?.round === round ? [picked.letter] : [];
-  const letters = DESIGN_LETTERS.filter((letter) => inOrderChosen.includes(letter));
-  const [first, second] = letters;
+  const selected =
+    chosen?.steps === steps.length
+      ? chosen.ids
+      : picked !== null && steps.at(-1)?._tag !== "Round"
+        ? [PAGE_ID]
+        : [];
+  const pageSelected = selected.includes(PAGE_ID);
+  const variants = selected
+    .flatMap((id) => readVariantName(id) ?? [])
+    .toSorted((a, b) => a.round - b.round || a.letter.localeCompare(b.letter));
+  const [first, second] = variants;
+  /** The page came from this variant, so words about it are about the page. */
+  const isPageSource = (variant: DesignVariantRef) =>
+    picked?.round === variant.round && picked.letter === variant.letter;
+
   const clearParts = () => {
     setParts([]);
     setPicking(false);
+  };
+  const select = (ids: ReadonlyArray<string>) => {
+    if (!ids.includes(PAGE_ID)) clearParts();
+    setChosen({ steps: steps.length, ids });
   };
   const togglePart = (part: HtmlPick) =>
     setParts((current) => {
@@ -57,48 +72,51 @@ export function useDesignSelection(thread: DesignThread, stage: DesignStage) {
     });
 
   const canAsk = canAskDesign(thread);
-  const clearLetters = () => setChosen({ round, letters: [] });
+  const clear = () => select([]);
+  const changesPage = gt`Sending changes the page`;
   const target: DesignTarget | null = !canAsk
     ? null
-    : stage === "directions"
-      ? second !== undefined
-        ? {
-            request: { type: "round", from: "mix", variants: { round, letters } },
-            label: gt`Sending mixes ${{ first }} and ${{ second }}`,
-            onClear: clearLetters,
-          }
-        : first !== undefined && thread.canWrite
+    : pageSelected
+      ? {
+          request: { type: "edit", change: "words", parts },
+          label: parts.length === 0 ? changesPage : gt`Only change`,
+          parts: parts.map((part) => ({
+            key: part.selector,
+            name: htmlPickName(part),
+            onRemove: () => togglePart(part),
+          })),
+          onClear: parts.length === 0 ? clear : clearParts,
+        }
+      : first === undefined
+        ? null
+        : second !== undefined
           ? {
-              request: { type: "edit", change: "words" },
-              label: gt`Sending changes ${{ letter: first }}`,
-              onClear: clearLetters,
+              request: { type: "round", from: "mix", variants },
+              label: gt`Sending mixes ${{ first: designVariantName(first) }} and ${{ second: designVariantName(second) }}`,
+              onClear: clear,
             }
-          : null
-      : stage === "refine" || stage === "handoff"
-        ? {
-            request: { type: "edit", change: "words", parts },
-            label: parts.length === 0 ? null : gt`Only change`,
-            parts: parts.map((part) => ({
-              key: part.selector,
-              name: htmlPickName(part),
-              onRemove: () => togglePart(part),
-            })),
-            onClear: clearParts,
-          }
-        : null;
+          : thread.canWrite
+            ? {
+                request: { type: "edit", change: "words" },
+                label: isPageSource(first)
+                  ? changesPage
+                  : gt`Sending changes ${{ letter: designVariantName(first) }}`,
+                onClear: clear,
+              }
+            : null;
   const placeholder = !canAsk
     ? null
-    : stage === "brief"
+    : rounds === 0
       ? gt`Anything else it should know`
       : target === null
         ? null
-        : stage === "directions"
-          ? second !== undefined
-            ? gt`Say how to mix ${{ first }} and ${{ second }}`
-            : gt`Say what to change in ${{ letter: first }}`
-          : parts.length > 0
-            ? gt`Say what to change in what you selected`
-            : gt`Say what to change in ${{ letter: picked?.letter ?? "" }}`;
+        : parts.length > 0
+          ? gt`Say what to change in what you selected`
+          : first === undefined || (second === undefined && isPageSource(first))
+            ? gt`Say what to change in the page`
+            : second !== undefined
+              ? gt`Say how to mix ${{ first: designVariantName(first) }} and ${{ second: designVariantName(second) }}`
+              : gt`Say what to change in ${{ letter: designVariantName(first) }}`;
 
   const beginTurn = useStableCallback((): ReturnType<DesignComposer["beginTurn"]> => {
     const pressed = pressedRef.current;
@@ -107,10 +125,10 @@ export function useDesignSelection(thread: DesignThread, stage: DesignStage) {
     // Words about a variant are the first change to it, so it becomes the page before they go out.
     const variant =
       pressed === null &&
-      stage === "directions" &&
       request.type === "edit" &&
+      !pageSelected &&
       first !== undefined &&
-      (picked?.round !== round || picked.letter !== first)
+      !isPageSource(first)
         ? first
         : null;
     return async (words) => {
@@ -119,7 +137,7 @@ export function useDesignSelection(thread: DesignThread, stage: DesignStage) {
         // A command, only attachments, or a step's own message sent once more.
         (words.trim() === "" || words.trimStart().startsWith("/") || readDesignMessage(words));
       if (plain) return { text: words, onSent: () => {} };
-      if (variant !== null && !(await thread.pick(round, variant))) return null;
+      if (variant !== null && !(await thread.pick(variant))) return null;
       const turn = thread.turn({ ...request, words });
       return {
         text: turn.text,
@@ -134,18 +152,26 @@ export function useDesignSelection(thread: DesignThread, stage: DesignStage) {
 
   return {
     composer,
-    rounds,
-    round,
-    openRound: (next: number) => setOpened({ rounds, round: next }),
-    letters,
-    toggleLetter: (letter: string) =>
-      setChosen({
-        round,
-        letters: inOrderChosen.includes(letter)
-          ? inOrderChosen.filter((other) => other !== letter)
-          : [...inOrderChosen, letter].slice(-2),
-      }),
-    picking: picking && canAsk,
+    selected,
+    pageSelected,
+    /** The selected variants, oldest round first. */
+    variants,
+    /** The page came from the one selected variant, and changed since. */
+    startsOver: first !== undefined && isPageSource(first) && edits > 0,
+    isPageSource,
+    clear,
+    selectPage: () => select([PAGE_ID]),
+    /** Up to two variants, or the page alone. */
+    toggle: (id: string) =>
+      select(
+        selected.includes(id)
+          ? selected.filter((other) => other !== id)
+          : id === PAGE_ID
+            ? [PAGE_ID]
+            : [...selected.filter((other) => other !== PAGE_ID), id].slice(-2),
+      ),
+    selectOnly: (id: string) => select([id]),
+    picking: picking && canAsk && pageSelected,
     setPicking,
     parts,
     controlsOpen: parts.length > 0 && !controlsClosed,
@@ -158,8 +184,7 @@ export function useDesignSelection(thread: DesignThread, stage: DesignStage) {
       togglePart(part);
       composerRef?.current?.focusAtEnd();
     },
-    clearParts,
-    /** Asks for a step the way the page's buttons do. */
+    /** Asks for a step the way the canvas's buttons do. */
     ask: async (request: DesignRequest) => {
       const draft = useComposerDraftStore.getState().getComposerDraft(thread.threadRef);
       const handle = composerRef?.current;

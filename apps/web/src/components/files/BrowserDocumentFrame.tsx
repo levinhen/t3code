@@ -7,6 +7,7 @@ import {
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
 import {
+  FILE_PREVIEW_SCROLL_SCRIPT,
   type FilePreviewScroll,
   filePreviewRestoreScrollMessage,
   isFilePreviewScrollRestored,
@@ -23,6 +24,7 @@ import {
   readHtmlRenderKeyDown,
   readHtmlRenderLinkRequest,
 } from "@t3tools/shared/htmlRender";
+import { htmlDraftMessage } from "@t3tools/shared/htmlDraft";
 import { htmlPickMessage, readHtmlPick } from "@t3tools/shared/htmlPick";
 import { htmlTweaksMessage } from "@t3tools/shared/htmlTweaks";
 import {
@@ -43,6 +45,7 @@ import {
 } from "react";
 import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
+import { HtmlDraftContext } from "./htmlDraftContext";
 import { HtmlPickContext } from "./htmlPickContext";
 import { HtmlTweakValuesContext } from "./htmlTweakValuesContext";
 import { createPositionMemory, PreviewPositionKey } from "./previewPosition";
@@ -166,7 +169,8 @@ function PdfDocumentRevision(props: {
  * the app's session or storage. PDFs use a native viewer or the lazy PDF.js fallback.
  */
 export function BrowserDocumentFrame(props: {
-  readonly src: string;
+  /** Null for an HTML file that is still being written (see `HtmlDraftContext`). */
+  readonly src: string | null;
   readonly title: string;
   readonly pdf: boolean;
   readonly isLocalFile?: boolean;
@@ -179,38 +183,35 @@ export function BrowserDocumentFrame(props: {
   /** Toolbar actions for the in-app PDF viewer; Chromium's own viewer brings its own. */
   readonly pdfActions?: ReactNode;
 }) {
-  const key = props.documentKey ?? props.src;
-  return props.pdf ? (
+  const { src } = props;
+  const key = props.documentKey ?? src ?? "unwritten";
+  return src !== null && props.pdf ? (
     <PdfDocument
       key={props.documentId ?? key}
       documentKey={key}
-      isLocalFile={props.isLocalFile === true || props.src.startsWith("blob:")}
-      src={props.src}
+      isLocalFile={props.isLocalFile === true || src.startsWith("blob:")}
+      src={src}
       title={props.title}
       threadRef={props.threadRef}
       actions={props.pdfActions}
     />
-  ) : props.htmlRender ? (
+  ) : src !== null && props.htmlRender ? (
     <HtmlRenderDocument
       key={key}
-      src={props.src}
+      src={src}
       title={props.title}
       threadRef={props.threadRef}
       className="min-h-0 flex-1"
     />
   ) : (
-    <FileDocument
-      key={props.documentId ?? key}
-      documentKey={key}
-      src={props.src}
-      title={props.title}
-    />
+    <FileDocument key={props.documentId ?? key} documentKey={key} src={src} title={props.title} />
   );
 }
 
 interface FileDocumentRevision {
   readonly key: string;
-  readonly src: string;
+  /** Null for a file an agent is still writing: a blank page that shows its draft. */
+  readonly src: string | null;
 }
 
 interface FileDocumentFrames {
@@ -257,9 +258,9 @@ function postMessageFrom(view: Window, target: Window, message: unknown) {
 // URL renewals keep a revision's first URL, so they do not discard form input or scroll. A new
 // revision loads beneath the page on screen, takes its scroll position and replaces it once
 // painted, so no blank frame shows and the reader keeps their place.
-function FileDocument(props: {
+export function FileDocument(props: {
   readonly documentKey: string;
-  readonly src: string;
+  readonly src: string | null;
   readonly title: string;
 }) {
   const [frames, setFrames] = useState<FileDocumentFrames>(() => ({
@@ -342,6 +343,17 @@ function FileDocument(props: {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts the selection to the sandboxed page on screen
   useEffect(() => onPicker(picker), [picker]);
+  const draft = useContext(HtmlDraftContext);
+  const postDraft = (update: typeof draft, frame: HTMLIFrameElement | null) => {
+    const page = frame?.contentWindow;
+    if (update && page) postMessageFrom(view, page, htmlDraftMessage(update));
+  };
+  const onDraft = useEffectEvent((update: typeof draft) => {
+    postDraft(update, shownFrame.current);
+    postDraft(update, nextFrame.current);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts what the agent writes to the sandboxed page on screen
+  useEffect(() => onDraft(draft), [draft]);
   // The shown frame stays last so it paints on top and is never moved, which would reload it.
   return (
     <div className="relative min-h-0 flex-1">
@@ -350,7 +362,9 @@ function FileDocument(props: {
           <iframe
             key={revision.key}
             ref={revision === next ? nextFrame : shownFrame}
-            src={revision.src}
+            {...(revision.src === null
+              ? { srcDoc: FILE_PREVIEW_SCROLL_SCRIPT }
+              : { src: revision.src })}
             title={props.title}
             className="absolute inset-0 size-full border-0"
             style={{ backgroundColor: "Canvas" }}
@@ -360,6 +374,7 @@ function FileDocument(props: {
             onLoad={(event) => {
               postTweaks(tweakValues, event.currentTarget);
               postPicker(picker, event.currentTarget);
+              postDraft(draft, event.currentTarget);
               const restore = revision === next ? scroll.current : restoreOnLoad.current;
               restoreOnLoad.current = null;
               if (restore === null) {

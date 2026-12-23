@@ -12,7 +12,17 @@ const english = ((message) => mSource(message)) as MessageResolver;
 const steps: ReadonlyArray<DesignStep> = [
   { _tag: "Round", round: 1, from: "brief", letters: [], words: "" },
   { _tag: "Round", round: 2, from: "mix", letters: ["A", "C"], words: "the colors of C" },
-  { _tag: "Round", round: 3, from: "words", letters: [], words: "more like a receipt" },
+  {
+    _tag: "Round",
+    round: 3,
+    from: "mix",
+    letters: ["A", "B"],
+    sources: [
+      { round: 1, letter: "A" },
+      { round: 2, letter: "B" },
+    ],
+    words: "",
+  },
   { _tag: "Pick", round: 3, letter: "B" },
   { _tag: "Edit", change: "phone", words: "" },
   { _tag: "HandOff" },
@@ -21,7 +31,7 @@ const steps: ReadonlyArray<DesignStep> = [
 describe("designTrail", () => {
   it("names each choice, with the user's own words, and leaves out the hand-off", () => {
     expect(designTrail(steps, english)).toBe(
-      "Three directions → Mixed A and C “the colors of C” → “more like a receipt” → Chose B → Added the phone layout",
+      "Three directions → Mixed 1A and 1C “the colors of C” → Mixed 1A and 2B → Chose 3B → Added the phone layout",
     );
   });
 });
@@ -36,10 +46,13 @@ describe("designMessageText", () => {
       shown({
         type: "round",
         from: "mix",
-        variants: { round: 1, letters: ["A", "C"] },
+        variants: [
+          { round: 1, letter: "A" },
+          { round: 1, letter: "C" },
+        ],
         words: "the colors of C",
       }),
-    ).toEqual({ about: "Mixed A and C", words: "the colors of C" });
+    ).toEqual({ about: "Mixed 1A and 1C", words: "the colors of C" });
     expect(
       shown({
         type: "edit",

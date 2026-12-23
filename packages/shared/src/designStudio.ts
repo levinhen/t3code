@@ -5,6 +5,7 @@ import {
   DESIGN_STEP_WORDS_MAX_CHARS,
   type Design,
   type DesignStep,
+  type DesignVariantRef,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -72,54 +73,54 @@ export function readDesignQuestions(json: string): ReadonlyArray<DesignQuestion>
   });
 }
 
-export type DesignStage = "brief" | "directions" | "refine" | "handoff";
-export const DESIGN_STAGES = [
-  "brief",
-  "directions",
-  "refine",
-  "handoff",
-] as const satisfies ReadonlyArray<DesignStage>;
+/** What to call a variant wherever several rounds show, such as "2B". */
+export const designVariantName = ({ round, letter }: DesignVariantRef) => `${round}${letter}`;
+
+/** The variants a round started from. */
+export const designRoundSources = (
+  step: Extract<DesignStep, { _tag: "Round" }>,
+): ReadonlyArray<DesignVariantRef> =>
+  step.sources ?? step.letters.map((letter) => ({ round: Math.max(1, step.round - 1), letter }));
 
 export interface DesignProgress {
-  /** Where the last step left the user. */
-  readonly stage: DesignStage;
-  /** The last stage they can go to. */
-  readonly reached: DesignStage;
   /** Rounds asked for so far. */
   readonly rounds: number;
   /** The variant `design.html` was made from last. */
-  readonly picked: { readonly round: number; readonly letter: string } | null;
+  readonly picked: DesignVariantRef | null;
+  /** How many rounds there were at that pick. */
+  readonly pickedAfter: number;
+  /** Changes asked for since that pick. */
+  readonly edits: number;
   /** The page has had its phone layout since that pick. */
   readonly phone: boolean;
 }
 
 export function designProgress(steps: ReadonlyArray<DesignStep>): DesignProgress {
-  let stage: DesignStage = "brief";
   let rounds = 0;
   let picked: DesignProgress["picked"] = null;
+  let pickedAfter = 0;
+  let edits = 0;
   let phone = false;
   for (const step of steps) {
     switch (step._tag) {
       case "Round":
-        stage = "directions";
         rounds = Math.max(rounds, step.round);
         break;
       case "Pick":
-        stage = "refine";
         picked = { round: step.round, letter: step.letter };
+        pickedAfter = rounds;
+        edits = 0;
         phone = false;
         break;
       case "Edit":
-        stage = "refine";
+        edits += 1;
         phone ||= step.change === "phone";
         break;
       case "HandOff":
-        stage = "handoff";
         break;
     }
   }
-  const reached = picked !== null ? "handoff" : rounds > 0 ? "directions" : "brief";
-  return { stage, reached, rounds, picked, phone };
+  return { rounds, picked, pickedAfter, edits, phone };
 }
 
 /** What a button or the user's own words ask for. */
@@ -127,8 +128,8 @@ export type DesignRequest = (
   | {
       readonly type: "round";
       readonly from: "brief" | "fresh" | "near" | "mix" | "page" | "words";
-      /** The variants it starts from, of the round on screen. */
-      readonly variants?: { readonly round: number; readonly letters: ReadonlyArray<string> };
+      /** The variants it starts from. */
+      readonly variants?: ReadonlyArray<DesignVariantRef>;
       readonly answers?: ReadonlyArray<{ readonly question: string; readonly answer: string }>;
     }
   | { readonly type: "edit"; readonly change: "phone" | "bolder" | "calmer" | "words" }
@@ -145,6 +146,9 @@ const list = (items: ReadonlyArray<string>) =>
 /** Between the user's words and what the page adds for the agent. */
 const RULE = "---";
 const LANGUAGE = "Write everything I read in the language of my brief.";
+/** Only what goes through a file tool can show while the agent writes it (see DesignDrafts). */
+const LIVE =
+  "Write with your file tools, not with shell commands: the page shows me your text as you write it.";
 const DONE =
   "I already see the files, so do not open, render or link them. Reply with one short line.";
 
@@ -173,10 +177,10 @@ Leave out what my brief or the project already answers. ${LANGUAGE} ${DONE}`;
 
 function roundTask(
   design: Pick<Design, "folder">,
-  { from, variants, answers = [] }: Extract<DesignRequest, { type: "round" }>,
+  { from, variants = [], answers = [] }: Extract<DesignRequest, { type: "round" }>,
 ): string {
-  const sources = (variants?.letters ?? []).map(
-    (letter) => `\`${designVariantPath(design, variants!.round, letter)}\``,
+  const sources = variants.map(
+    ({ round, letter }) => `\`${designVariantPath(design, round, letter)}\``,
   );
   switch (from) {
     case "brief": {
@@ -238,11 +242,12 @@ export function designRequest(
       message: [
         ...said,
         ...selected,
-        `Change \`${page}\`: ${EDITS[request.change]}. I may have set values with my controls, so read the file again first. Keep my values, the tweak comments and all I did not mention. ${DONE}`,
+        `Change \`${page}\`: ${EDITS[request.change]}. I may have set values with my controls, so read the file again first. Keep my values, the tweak comments and all I did not mention. ${LIVE} ${DONE}`,
       ].join("\n\n"),
       step: { _tag: "Edit", change: request.change, words: stepWords },
     };
   }
+  const { variants = [], answers = [] } = request;
   const round = designProgress(design.steps).rounds + 1;
   const files = DESIGN_LETTERS.map((letter) => `\`${designVariantPath(design, round, letter)}\``);
   return {
@@ -251,13 +256,22 @@ export function designRequest(
       ...selected,
       roundTask(design, request),
       ...(words === "" ? [] : ["What I wrote above holds for all three."]),
-      `Write ${list(files)}. Each is one complete, self-contained page with real copy that looks right from 390 px to 1440 px wide. Its \`<title>\` says in 2 to 6 words what sets it apart; I see it as the caption. On the 3 to 6 \`:root\` variables that matter most, add a comment that gives me a control: \`--radius: 12px; /* tweak: Corner radius [0..24] */\`, \`[0.8..1.4 step 0.05]\`, \`[row | column]\`, or no brackets for a hex color. The page's CSS must use each of them, so that moving the control shows. ${LANGUAGE} That includes the names of the controls. ${DONE}`,
+      `Write ${list(files)}. Each is one complete, self-contained page with real copy that looks right from 390 px to 1440 px wide. Its \`<title>\` says in 2 to 6 words what sets it apart; I see it as the caption. On the 3 to 6 \`:root\` variables that matter most, add a comment that gives me a control: \`--radius: 12px; /* tweak: Corner radius [0..24] */\`, \`[0.8..1.4 step 0.05]\`, \`[row | column]\`, or no brackets for a hex color. The page's CSS must use each of them, so that moving the control shows. ${LANGUAGE} That includes the names of the controls. ${LIVE} ${DONE}`,
     ].join("\n\n"),
     step: {
       _tag: "Round",
       round,
       from: request.from,
-      letters: [...(request.variants?.letters ?? [])],
+      letters: variants.map(({ letter }) => letter),
+      ...(variants.length === 0 ? {} : { sources: variants }),
+      ...(answers.length === 0
+        ? {}
+        : {
+            answers: answers.map(({ question, answer }) => ({
+              question: cut(question, DESIGN_STEP_WORDS_MAX_CHARS),
+              answer: cut(answer, DESIGN_STEP_WORDS_MAX_CHARS),
+            })),
+          }),
       words: stepWords,
     },
   };
@@ -265,28 +279,32 @@ export function designRequest(
 
 /** Sent when a turn ended without the files it was asked for. */
 export const designRetryMessage = (paths: ReadonlyArray<string>) =>
-  `I do not see ${list(paths.map((path) => `\`${path}\``))} yet. Finish the last step. ${DONE}`;
+  `I do not see ${list(paths.map((path) => `\`${path}\``))} yet. Finish the last step. ${LIVE} ${DONE}`;
 
 /** What a step asks for, without the round it makes or the words that came with it. */
 export type DesignAsk =
-  | Pick<Extract<DesignStep, { _tag: "Round" }>, "_tag" | "from" | "letters">
+  | {
+      readonly _tag: "Round";
+      readonly from: Extract<DesignStep, { _tag: "Round" }>["from"];
+      readonly sources: ReadonlyArray<DesignVariantRef>;
+    }
   | Pick<Extract<DesignStep, { _tag: "Edit" }>, "_tag" | "change">;
 
 function readAsk(task: string): DesignAsk | null {
   for (const change of ["phone", "bolder", "calmer", "words"] as const) {
     if (task.includes(`: ${EDITS[change]}.`)) return { _tag: "Edit", change };
   }
-  const letters = (opening: string) =>
+  const sources = (opening: string) =>
     [
       ...(task
         .split("\n")
         .find((line) => line.startsWith(opening))
-        ?.matchAll(/\/round-\d+\.([a-z])\.html`/g) ?? []),
-    ].map(([, letter]) => letter!.toUpperCase());
-  const near = letters("I like ");
-  if (near.length > 0) return { _tag: "Round", from: "near", letters: near };
-  const mix = letters("Mix ");
-  if (mix.length > 0) return { _tag: "Round", from: "mix", letters: mix };
+        ?.matchAll(/\/round-(\d+)\.([a-z])\.html`/g) ?? []),
+    ].map(([, round, letter]) => ({ round: Number(round), letter: letter!.toUpperCase() }));
+  const near = sources("I like ");
+  if (near.length > 0) return { _tag: "Round", from: "near", sources: near };
+  const mix = sources("Mix ");
+  if (mix.length > 0) return { _tag: "Round", from: "mix", sources: mix };
   const from = (
     [
       ["brief", "Make three directions for"],
@@ -295,7 +313,7 @@ function readAsk(task: string): DesignAsk | null {
       ["words", "Make three new pages from"],
     ] as const
   ).find(([, opening]) => task.includes(opening))?.[0];
-  return from === undefined ? null : { _tag: "Round", from, letters: [] };
+  return from === undefined ? null : { _tag: "Round", from, sources: [] };
 }
 
 /**

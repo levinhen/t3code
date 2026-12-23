@@ -1962,6 +1962,14 @@
   "15acc9e2fc4d0919": [["environment"], " の ", ["path"], " のグループ化ルール"],
   "15ad1883cffd8252": ["設定された ", ["name"], " のバイナリはまだ確認されていません。"],
   "15b47c05bd90b59a": "Reading the brief and the project",
+  "d1dc1ee832c8aa23": [
+    "Writing ",
+    {
+      "i": 1,
+      "k": "variant",
+      "v": "v"
+    }
+  ],
   "15c077af28a80771": "セルの値のみです。グラフ、画像、書式は表示されません。プレビューは 250,000 行、1,024 列、一定の長さのセルテキストまでに限定されます。",
   "15c195c21d74e854": [["project"], " の ", ["tracker"], " ", ["scope"]],
   "15c3625e1fb38d6f": "タブを左にスクロール",
@@ -2194,6 +2202,7 @@
   "18600b36873c0a35": "T3 Code ホーム",
   "1860144bdea16f13": "リレーの環境一覧の取得がタイムアウトしました。",
   "18617c48ad63b6fb": "最後の応答からフォーク",
+  "bbc09116214ee6d0": "Design a page on a canvas, step by step",
   "186789c94ac9930b": "使用量: 期間: 7 日間",
   "186de0880630db0b": "このアクションの実行時に自動でプレビューを開く",
   "187648445dbb3bbb": "Git のクローン URL を入力し、Enter を押して続行します。",
@@ -5102,9 +5111,9 @@
   "374caa799474ba78": "変更を保存",
   "374dac09151d4578": "保留中",
   "3751256d2cd6d469": "フルパスをコピー",
-  "3756cfbbf472978e": ["Go on with ", ["letter"]],
   "3757a7e7e6614061": "リレーの T3 Chat リンク解除がタイムアウトしました。",
   "37594e7aadec2c39": "スマートフォン",
+  "4792f662c596e478": "Design canvas",
   "375a5129f8602c27": [["target"], " はこのアプリでオフになっています。"],
   "375a956a303bff4e": [
     [
@@ -5521,7 +5530,6 @@
       }
     ]
   ],
-  "3b6d58a005961f44": "Refine",
   "3b6ec15f71774d59": "Generated files",
   "3b7e02db063aee0c": [
     {
@@ -7090,7 +7098,6 @@
     ]
   ],
   "4aff6a945816a99f": "指定した表記で書く名前や用語です。このデバイスに保存されます。",
-  "4b006194edc45f93": "Directions",
   "4b06ecc433d44388": "一致するアクセス権を持つユーザーはいません。",
   "4b0d04596075e4c8": "すべてのリポジトリでデフォルトのアカウントを使用します。オーナーやリポジトリごとに別のログインを使うには、上書きを追加してください。",
   "4b13408f82da728d": "前のストップ",
@@ -7386,7 +7393,6 @@
   "4dfea773d58f15a8": ["入力: ", ["tokens"]],
   "4e00c150291d7944": "プレビューブラウザーにファイルをアップロード",
   "4e039697e2ab9f67": "ACP プロバイダー用のプロジェクト",
-  "4e12c4e9cbafed0a": ["Three more like ", ["letter"]],
   "4e15e440ba9dc3f5": "リポジトリ",
   "4e1b110c75783939": "上書きを解除",
   "4e1d112780ba8549": [
@@ -8051,6 +8057,7 @@
     ]
   ],
   "54749e4dbf685fcb": "再接続しています…",
+  "bf42fd9a50803c5f": "Brief",
   "547d15c444d601ac": "スクリプトは保存されましたが、この接続ではキーボードショートカットを変更できなくなりました。",
   "547f96861c267f10": "ファイルを読み取りました",
   "5480cdeb9795f7a1": "プロジェクトを追加できる接続済みの環境がありません",
@@ -10731,6 +10738,7 @@
   "712008dc3d24f18f": "このスレッドにはまだリポジトリのワークツリーがありません。",
   "712489f7d888b1d7": "キャプチャのサウンド",
   "712cb9cb991c268c": "Read the design file first. Use the project's own components and style variables rather than copying its CSS.",
+  "8214f56475723b09": "Sending changes the page",
   "351714a03a7d98e1": ["Sending mixes ", ["first"], " and ", ["second"]],
   "96379b583d3e11eb": ["Sending changes ", ["letter"]],
   "ff19060cef6904f9": "Only change",
@@ -12660,8 +12668,8 @@
   "847d9f569fae7112": "管理者向けのリクエストをコピー",
   "847dfcd39ed0f9a5": "バージョン管理ツールとホスティング連携を確認するには、環境に接続してください。",
   "847e680908469878": "このブランチにはコミットがありません。",
-  "8487b3a8b24c7ce0": "Hand off",
   "a67fc865f4991093": "Open the full conversation",
+  "b8f1613287b8d2ee": "Have an agent build it",
   "848822d3afa775b2": "表示サイズを小さくする",
   "848e3a957d60d93d": "ホストにラベルを付けてください。",
   "84971e17f765464c": "Remove skill",
@@ -13957,6 +13965,7 @@
   "933e1fd1e99baa07": "接続の診断情報をクリップボードにコピーできませんでした。",
   "933f40af3b5876b3": "使用量: 上限",
   "9342cc686b92d010": "Hand it off to",
+  "03fcc8be8117b3fb": "Hand off the design",
   "934e34d29c3f289b": ["localhost:", ["port"], " の転送を停止"],
   "93518930036bf744": "スレッドをフォークしました",
   "9361a5a94ab1a281": [
@@ -16891,6 +16900,9 @@
   ],
   "b1452506ac0b94fd": "~/.hermes/config.yaml の mcp_servers に、URL と auth: oauth を指定して t3code を追加します。",
   "b14b71f795f83bf5": ["Mix ", ["first"], " and ", ["second"]],
+  "2d78babf31df6d19": ["Start over from ", ["letter"]],
+  "bde315320d1955ce": "Go on with this",
+  "236217c1638dfac3": "Three more like it",
   "b14f3ea04823081f": "たった今",
   "b153ba11b13829e6": [
     ["host"],
@@ -17612,7 +17624,6 @@
   "b8cdfff5c128f754": "拒否",
   "b8cf40695721fb68": "ファイルパスのコピーに失敗しました",
   "b8d3d9ed62bb71cf": "空欄にすると自動生成されます",
-  "b8d3eceac2377c06": "Round",
   "b8d46922f95dcbbf": [["title"], " フェーズを展開、", ["status"]],
   "b8d9c5212b4e3869": [
     [
@@ -18252,6 +18263,8 @@
   "c05d6d0dace18dc4": "このプロジェクトで作業するエージェントだけが利用できます。",
   "c062521c475d6cf9": "環境を追加",
   "c0632754a7f9a225": ["Round ", ["round"]],
+  "c1600f9c976e8ec7": "See all",
+  "4a495c83371059a3": "See the page",
   "c0669001abafbec7": "カスタムの整形指示",
   "c069c56a37d2e044": "新しい下書きは保持されています。",
   "c073826b4a985c97": "一致するコマンドはありません。",
@@ -18548,7 +18561,6 @@
   "c43633124300955f": [["size"], " MB のダウンロード。"],
   "c437138069a08cb9": "この画像は大きすぎるか、有効なサイズがありません。代わりに保存してみてください。",
   "c44384bc2871dca0": "本文の有効な HMAC-SHA256 署名がないリクエストを拒否します。",
-  "c444fa88cf8bd89e": "Enlarge",
   "c4477849dc0359c1": "環境から継承",
   "c44f94c59e5d5430": [
     [
@@ -19316,7 +19328,6 @@
   "cb116c139cdace98": "報告されたチェックはありません",
   "cb1660ea32c16e1b": "処理中…",
   "cb1b1265696a5ca0": "新しいセッションでは更新されたプロバイダーが使用されます。",
-  "cb1ee94b119de47a": "Three more like one",
   "cb21c831f0c34e8f": [
     [
       "count",
@@ -20074,6 +20085,22 @@
   "d29cec697cb73237": "エージェントツールを起動しています…",
   "d29dd5b18e59088b": "The agent reads your brief and the project first, then asks what would change the design most.",
   "ad82eb019779b28a": "There are no questions. Say what matters to you, or go straight on.",
+  "9485787e49dc4295": "Show three directions",
+  "38fe1e6ba148e813": ["From ", ["letter"]],
+  "146bf7f835379eb1": [
+    "From ",
+    ["letter"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "=1": "changed once",
+        "other": ["changed ", ["count"], " times"]
+      }
+    ]
+  ],
+  "8bd6bbd2554edfbb": "Page",
   "d2a1bf41151c3ed6": "コードを貼り付け",
   "d2a72df6448d8909": [
     [
@@ -20287,6 +20314,8 @@
   "d510b122f84051a0": "CSV としてコピー",
   "d5110e041bd41b25": "スヌーズのオプション",
   "d51fee6504a59104": "Three more from this",
+  "026652629c4bc2ca": "Exit",
+  "af85b913f92a8a34": "Enlarge",
   "d5369c73812d6bce": "コーディングエージェントである必要があります。多くのステップでプルリクエストを読み込むためです。オフの場合は文章作成モデルを使用し、そのモデルがテキスト生成専用の場合は Codex または Claude を使用します。",
   "d539069ef50b4453": "ソース管理と Issue",
   "d53e5e16b5632f2a": "変数と !、&&、||、括弧を使用できます。",
@@ -20691,7 +20720,6 @@
   "d8c6ecae71665200": "このプロジェクトは独自のコマンドでワークツリーを準備しますが、現在の内容はまだ誰も承認していません。この接続では承認できません。ターミナルを使用できるクライアントから承認してください。",
   "d8db23c37e3b4683": "ワークツリーの場所をデフォルトにリセット",
   "d8e7674da43f3186": "リポジトリの t3.json から継承",
-  "d8ed51293ecce9e3": "Pick one to go on",
   "d8eefaa63f4e7c6d": "サイドチャットを使うには、この環境の T3 Code サーバーを更新してください。",
   "d8f0cf01b570f653": [
     ["label"],
@@ -20888,7 +20916,6 @@
   "dafe71617c4db2a2": "フォアグラウンド",
   "db00c929f2ff47c0": "軌道修正または開始",
   "db135655b9ec1f23": [["percent"], "% 使用中 · ディスク 1 台 · ", ["name"]],
-  "db154591c1448ec1": ["Choose variant ", ["letter"]],
   "db156f54150910d9": [
     [
       "count",
@@ -21039,7 +21066,6 @@
   "dc8379827614781d": "プロバイダーを更新中",
   "dc86c8aff6df73a3": ["現在のプロジェクトで新しいスレッド: Shift+クリック (", ["shortcut"], ")"],
   "dc87902396b8ade4": "英字、数字、'-'、'_'。",
-  "dc87a8348243d9da": "Brief",
   "dc9a0b68d101e904": "すでにリンクされています。再度リンクすると、選択したアクセス権で更新されます。",
   "dca14d90e7fef651": ["スレッドを読み込めませんでした: ", ["cause"]],
   "dcb47916fc66aaf5": "Nothing waiting on you",
@@ -21069,7 +21095,6 @@
   "dd12e4956281f080": "プルリクエストをリンク",
   "dd20b2bcee55a644": "現在この操作は利用できません。",
   "dd23ffb4bc888868": "Webhook の URL をコピーする際にクリップボード API を利用できませんでした。",
-  "dd2863e6b4372bc5": ["Enlarge variant ", ["letter"]],
   "dd2ac2de2ccbf08b": "プロジェクトなしで開始",
   "dd2bf8db8f44ab76": "未コミット",
   "dd2d9da97c1faf1f": "録音時間",
@@ -21235,7 +21260,6 @@
   "df319c2f329d9589": "実行",
   "df3222fe79bb95d2": "デフォルトのビューポートの高さ",
   "df39fd80b3b9e7e7": "設定の検索結果",
-  "df3b8b1286b7f040": "Design a page step by step on its own screen",
   "df402692553d8fd4": "その他の出力",
   "df464f1dbe07cc2d": "Use letters, digits, _ . or -, starting with a letter or _.",
   "df473787d3255703": "アイドル状態が続いたら、環境上のモデルのメモリを解放します。",
@@ -21760,7 +21784,6 @@
   "e51036642a853dac": "スレッドのメッセージを検索できませんでした。",
   "e516960215bf709e": "セッションをインポートする前にプロジェクトを追加してください。",
   "e5178e2feb17b236": "接続しています...",
-  "e51a466ed2046e99": "Design steps",
   "e51c447fc7c634c6": "アイドル時間 (分)",
   "e52142cc42fac170": "前の編集は保存されました。新しい変更を確認して、もう一度保存してください。",
   "e5256aaa5ee248ad": "Could not translate this question.",
@@ -24302,13 +24325,15 @@
   "fff4e0dabbb7668d": "グループに新しいスレッド",
   "fff871900dfc17d9": "Leave blank",
   "fffe0c4762768026": "すべてリセット",
-  "e87dfa56824a738b": "Show three directions",
   "187f171d8ccbe3d9": ["Say what to change in ", ["letter"]],
   "9d44394e410e970d": ["Say how to mix ", ["first"], " and ", ["second"]],
   "a260efa8eec66ee2": "Say what to change in what you selected",
-  "3e7786a16516cddb": "Done, hand it off",
+  "542ed0e8cfe6e8bd": "Say what to change in the page",
   "74168f716a64b493": "Select on the page",
-  "42573af5c9dfd4e2": "Pick one to work on, or two to mix.",
   "ccd7aee67d1e3de2": ["Deselect ", ["name"]],
-  "194245d672d1d731": "Deselect and send a plain message"
+  "194245d672d1d731": "Deselect and send a plain message",
+  "98aa6e7833e2835c": ["Select ", ["name"]],
+  "bd849f786ca5dedf": ["Select ", ["name"], ": ", ["title"]],
+  "a8f59becc04a8fa7": "Click to show this page",
+  "8dbdcf32d9cb41bd": "Writing its styles"
 }

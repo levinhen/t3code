@@ -2143,6 +2143,14 @@
   "15acc9e2fc4d0919": ["Reguła grupowania dla ", ["path"], " na ", ["environment"]],
   "15ad1883cffd8252": ["Skonfigurowany plik binarny ", ["name"], " nie został jeszcze sprawdzony."],
   "15b47c05bd90b59a": "Reading the brief and the project",
+  "d1dc1ee832c8aa23": [
+    "Writing ",
+    {
+      "i": 1,
+      "k": "variant",
+      "v": "v"
+    }
+  ],
   "15c077af28a80771": "Tylko wartości komórek. Wykresy, obrazy i formatowanie nie są wyświetlane. Podgląd ograniczony do 250 000 wierszy, 1024 kolumn i ograniczonego tekstu komórek.",
   "15c195c21d74e854": [["scope"], " ", ["tracker"], " dla ", ["project"]],
   "15c3625e1fb38d6f": "Przewiń karty w lewo",
@@ -2393,6 +2401,7 @@
   "18600b36873c0a35": "Strona główna T3 Code",
   "1860144bdea16f13": "Wyświetlanie listy środowisk relay przekroczyło limit czasu.",
   "18617c48ad63b6fb": "Forkuj z ostatniej odpowiedzi",
+  "bbc09116214ee6d0": "Design a page on a canvas, step by step",
   "186789c94ac9930b": "Użycie: Okres: 7 dni",
   "186de0880630db0b": "Otwieraj podgląd automatycznie, gdy to działanie się uruchamia",
   "187648445dbb3bbb": "Podaj adres URL klonowania Gita i naciśnij Enter, aby kontynuować.",
@@ -5538,9 +5547,9 @@
   "374caa799474ba78": "Zapisz zmiany",
   "374dac09151d4578": "Oczekujące",
   "3751256d2cd6d469": "Skopiuj pełną ścieżkę",
-  "3756cfbbf472978e": ["Go on with ", ["letter"]],
   "3757a7e7e6614061": "Usuwanie powiązania T3 Chat z relay przekroczyło limit czasu.",
   "37594e7aadec2c39": "Telefon",
+  "4792f662c596e478": "Design canvas",
   "375a5129f8602c27": [["target"], " jest wyłączone w tej aplikacji."],
   "375a956a303bff4e": [
     [
@@ -6024,7 +6033,6 @@
       }
     ]
   ],
-  "3b6d58a005961f44": "Refine",
   "3b6ec15f71774d59": "Generated files",
   "3b7e02db063aee0c": [
     {
@@ -7834,7 +7842,6 @@
     ]
   ],
   "4aff6a945816a99f": "Nazwy i terminy zapisywane po Twojemu, zapisane na tym urządzeniu.",
-  "4b006194edc45f93": "Directions",
   "4b06ecc433d44388": "Żadna osoba z dostępem nie pasuje.",
   "4b0d04596075e4c8": "Każde repozytorium używa konta domyślnego. Dodaj nadpisanie, aby użyć innego loginu dla właściciela lub repozytorium.",
   "4b13408f82da728d": "Poprzedni przystanek",
@@ -8155,7 +8162,6 @@
   "4dfea773d58f15a8": ["Wejście: ", ["tokens"]],
   "4e00c150291d7944": "Prześlij pliki do przeglądarki podglądu",
   "4e039697e2ab9f67": "Projekt dla dostawców ACP",
-  "4e12c4e9cbafed0a": ["Three more like ", ["letter"]],
   "4e15e440ba9dc3f5": "Repozytoria",
   "4e1b110c75783939": "Usuń nadpisanie",
   "4e1d112780ba8549": [
@@ -8914,6 +8920,7 @@
     ]
   ],
   "54749e4dbf685fcb": "Ponowne łączenie…",
+  "bf42fd9a50803c5f": "Brief",
   "547d15c444d601ac": "Skrypt został zapisany, ale to połączenie nie może już zmieniać skrótów klawiszowych.",
   "547f96861c267f10": "Odczytano plik",
   "5480cdeb9795f7a1": "Żadne połączone środowisko nie może dodać projektu",
@@ -11948,6 +11955,7 @@
   "712008dc3d24f18f": "Ten wątek nie ma jeszcze worktree repozytoriów.",
   "712489f7d888b1d7": "Dźwięk przechwytywania",
   "712cb9cb991c268c": "Read the design file first. Use the project's own components and style variables rather than copying its CSS.",
+  "8214f56475723b09": "Sending changes the page",
   "351714a03a7d98e1": ["Sending mixes ", ["first"], " and ", ["second"]],
   "96379b583d3e11eb": ["Sending changes ", ["letter"]],
   "ff19060cef6904f9": "Only change",
@@ -14061,8 +14069,8 @@
   "847d9f569fae7112": "Skopiuj żądanie dla administratora",
   "847dfcd39ed0f9a5": "Połącz środowisko, aby przejrzeć jego narzędzia kontroli wersji i integracje hostingowe.",
   "847e680908469878": "Brak commitów na tej gałęzi.",
-  "8487b3a8b24c7ce0": "Hand off",
   "a67fc865f4991093": "Open the full conversation",
+  "b8f1613287b8d2ee": "Have an agent build it",
   "848822d3afa775b2": "Zmniejsz rozmiar czytania",
   "848e3a957d60d93d": "Nadaj hostowi etykietę.",
   "84971e17f765464c": "Remove skill",
@@ -15463,6 +15471,7 @@
   "933e1fd1e99baa07": "Nie udało się skopiować diagnostyki połączenia do schowka.",
   "933f40af3b5876b3": "Użycie: Limity",
   "9342cc686b92d010": "Hand it off to",
+  "03fcc8be8117b3fb": "Hand off the design",
   "934e34d29c3f289b": ["Zatrzymaj przekierowanie localhost:", ["port"]],
   "93518930036bf744": "Wątek sforkowany",
   "9361a5a94ab1a281": [
@@ -18772,6 +18781,9 @@
   ],
   "b1452506ac0b94fd": "Dodaj t3code pod mcp_servers w ~/.hermes/config.yaml, z adresem URL i auth: oauth.",
   "b14b71f795f83bf5": ["Mix ", ["first"], " and ", ["second"]],
+  "2d78babf31df6d19": ["Start over from ", ["letter"]],
+  "bde315320d1955ce": "Go on with this",
+  "236217c1638dfac3": "Three more like it",
   "b14f3ea04823081f": "właśnie teraz",
   "b153ba11b13829e6": [
     "Zatwierdź to urządzenie na ",
@@ -19612,7 +19624,6 @@
   "b8cdfff5c128f754": "Odrzuć",
   "b8cf40695721fb68": "Nie udało się skopiować ścieżki pliku",
   "b8d3d9ed62bb71cf": "Zostaw puste, aby wygenerować automatycznie",
-  "b8d3eceac2377c06": "Round",
   "b8d46922f95dcbbf": ["Rozwiń fazę ", ["title"], ", ", ["status"]],
   "b8d9c5212b4e3869": [
     "Wczytywanie akcji: ",
@@ -20353,6 +20364,8 @@
   "c05d6d0dace18dc4": "Dostają je tylko agenci pracujący w tym projekcie.",
   "c062521c475d6cf9": "Dodaj środowisko",
   "c0632754a7f9a225": ["Round ", ["round"]],
+  "c1600f9c976e8ec7": "See all",
+  "4a495c83371059a3": "See the page",
   "c0669001abafbec7": "Niestandardowe instrukcje czyszczenia",
   "c069c56a37d2e044": "Twoja nowa wersja robocza została zachowana.",
   "c073826b4a985c97": "Brak pasującego polecenia.",
@@ -20687,7 +20700,6 @@
   "c43633124300955f": ["Pobieranie ", ["size"], " MB."],
   "c437138069a08cb9": "Ten obraz jest zbyt duży lub nie ma użytecznych wymiarów. Spróbuj go zapisać.",
   "c44384bc2871dca0": "Odrzucaj żądania bez prawidłowego podpisu HMAC-SHA256 treści.",
-  "c444fa88cf8bd89e": "Enlarge",
   "c4477849dc0359c1": "Dziedziczone ze środowiska",
   "c44f94c59e5d5430": [
     [
@@ -21550,7 +21562,6 @@
   "cb116c139cdace98": "Brak zgłoszonych sprawdzeń",
   "cb1660ea32c16e1b": "Działanie…",
   "cb1b1265696a5ca0": "Nowe sesje będą używać zaktualizowanych dostawców.",
-  "cb1ee94b119de47a": "Three more like one",
   "cb21c831f0c34e8f": [
     [
       "count",
@@ -22448,6 +22459,22 @@
   "d29cec697cb73237": "Uruchamianie narzędzi agenta…",
   "d29dd5b18e59088b": "The agent reads your brief and the project first, then asks what would change the design most.",
   "ad82eb019779b28a": "There are no questions. Say what matters to you, or go straight on.",
+  "9485787e49dc4295": "Show three directions",
+  "38fe1e6ba148e813": ["From ", ["letter"]],
+  "146bf7f835379eb1": [
+    "From ",
+    ["letter"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "=1": "changed once",
+        "other": ["changed ", ["count"], " times"]
+      }
+    ]
+  ],
+  "8bd6bbd2554edfbb": "Page",
   "d2a1bf41151c3ed6": "Wklej kod",
   "d2a72df6448d8909": [
     [
@@ -22680,6 +22707,8 @@
   "d510b122f84051a0": "Kopiuj jako CSV",
   "d5110e041bd41b25": "Opcje uśpienia",
   "d51fee6504a59104": "Three more from this",
+  "026652629c4bc2ca": "Exit",
+  "af85b913f92a8a34": "Enlarge",
   "d5369c73812d6bce": "Musi to być agent kodujący: czyta pull request wieloma krokami. Opcja Wył. używa modelu zapisu albo Codex lub Claude, jeśli ten model jest generatorem tekstu.",
   "d539069ef50b4453": "Kontrola wersji i zgłoszenia",
   "d53e5e16b5632f2a": "Używaj zmiennych z !, &&, || i nawiasów.",
@@ -23111,7 +23140,6 @@
   "d8c6ecae71665200": "Ten projekt konfiguruje worktree własnym poleceniem, którego w obecnej formie nikt nie zatwierdził. To połączenie nie może go zatwierdzić: zatwierdź go z klienta, który może korzystać z terminala.",
   "d8db23c37e3b4683": "Zresetuj lokalizację worktree do domyślnej",
   "d8e7674da43f3186": "Dziedziczone z pliku t3.json repozytorium",
-  "d8ed51293ecce9e3": "Pick one to go on",
   "d8eefaa63f4e7c6d": "Zaktualizuj serwer T3 Code tego środowiska, aby korzystać z czatów bocznych.",
   "d8f0cf01b570f653": [
     ["label"],
@@ -23318,7 +23346,6 @@
   "dafe71617c4db2a2": "Na pierwszym planie",
   "db00c929f2ff47c0": "Steruj lub rozpocznij",
   "db135655b9ec1f23": ["Zajęto ", ["percent"], "% · 1 dysk · ", ["name"]],
-  "db154591c1448ec1": ["Choose variant ", ["letter"]],
   "db156f54150910d9": [
     [
       "count",
@@ -23535,7 +23562,6 @@
   "dc8379827614781d": "aktualizowanie dostawców",
   "dc86c8aff6df73a3": ["Nowy wątek w bieżącym projekcie: Shift+klik (", ["shortcut"], ")"],
   "dc87902396b8ade4": "Litery, cyfry, \\\"-\\\" lub \\\"_\\\".",
-  "dc87a8348243d9da": "Brief",
   "dc9a0b68d101e904": "Już powiązane. Ponowne powiązanie odnawia go z wybranym dostępem.",
   "dca14d90e7fef651": ["Nie udało się wczytać wątku: ", ["cause"]],
   "dcb47916fc66aaf5": "Nothing waiting on you",
@@ -23566,7 +23592,6 @@
   "dd12e4956281f080": "Powiąż pull request",
   "dd20b2bcee55a644": "To działanie jest obecnie niedostępne.",
   "dd23ffb4bc888868": "Clipboard API jest niedostępne podczas kopiowania adresu URL webhooka.",
-  "dd2863e6b4372bc5": ["Enlarge variant ", ["letter"]],
   "dd2ac2de2ccbf08b": "Zacznij bez projektu",
   "dd2bf8db8f44ab76": "Niezcommitowane",
   "dd2d9da97c1faf1f": "Czas nagrania",
@@ -23737,7 +23762,6 @@
   "df319c2f329d9589": "Uruchomienie",
   "df3222fe79bb95d2": "Domyślna wysokość viewportu",
   "df39fd80b3b9e7e7": "Wyniki wyszukiwania ustawień",
-  "df3b8b1286b7f040": "Design a page step by step on its own screen",
   "df402692553d8fd4": "Pozostałe wyjście",
   "df464f1dbe07cc2d": "Use letters, digits, _ . or -, starting with a letter or _.",
   "df473787d3255703": "Zwalnia pamięć modelu na środowisku po okresie bezczynności.",
@@ -24281,7 +24305,6 @@
   "e51036642a853dac": "Nie udało się przeszukać wiadomości wątku.",
   "e516960215bf709e": "Dodaj projekt przed importowaniem sesji.",
   "e5178e2feb17b236": "Łączenie...",
-  "e51a466ed2046e99": "Design steps",
   "e51c447fc7c634c6": "Minuty bezczynności",
   "e52142cc42fac170": "Wcześniejsza edycja została zapisana. Przejrzyj nowsze zmiany i zapisz ponownie.",
   "e5256aaa5ee248ad": "Could not translate this question.",
@@ -27064,13 +27087,15 @@
   "fff4e0dabbb7668d": "Nowy wątek w grupie",
   "fff871900dfc17d9": "Leave blank",
   "fffe0c4762768026": "Zresetuj wszystkie",
-  "e87dfa56824a738b": "Show three directions",
   "187f171d8ccbe3d9": ["Say what to change in ", ["letter"]],
   "9d44394e410e970d": ["Say how to mix ", ["first"], " and ", ["second"]],
   "a260efa8eec66ee2": "Say what to change in what you selected",
-  "3e7786a16516cddb": "Done, hand it off",
+  "542ed0e8cfe6e8bd": "Say what to change in the page",
   "74168f716a64b493": "Select on the page",
-  "42573af5c9dfd4e2": "Pick one to work on, or two to mix.",
   "ccd7aee67d1e3de2": ["Deselect ", ["name"]],
-  "194245d672d1d731": "Deselect and send a plain message"
+  "194245d672d1d731": "Deselect and send a plain message",
+  "98aa6e7833e2835c": ["Select ", ["name"]],
+  "bd849f786ca5dedf": ["Select ", ["name"], ": ", ["title"]],
+  "a8f59becc04a8fa7": "Click to show this page",
+  "8dbdcf32d9cb41bd": "Writing its styles"
 }

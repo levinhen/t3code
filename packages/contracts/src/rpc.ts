@@ -640,6 +640,8 @@ import {
   Design,
   DesignAddStepInput,
   DesignCreateInput,
+  DesignDraftEvent,
+  DesignDraftsInput,
   DesignError,
   DesignsSnapshot,
 } from "./designs.ts";
@@ -654,6 +656,7 @@ export const WS_METHODS = {
   designVersionsSync: "designVersions.sync",
   designVersionsApply: "designVersions.apply",
   designsSubscribe: "designs.subscribe",
+  designsDrafts: "designs.drafts",
   designsCreate: "designs.create",
   designsAddStep: "designs.addStep",
   projectsMutate: "projects.mutate",
@@ -2151,6 +2154,13 @@ const WsDesignsSubscribeRpc = Rpc.make(WS_METHODS.designsSubscribe, {
   stream: true,
 });
 
+const WsDesignsDraftsRpc = Rpc.make(WS_METHODS.designsDrafts, {
+  payload: DesignDraftsInput,
+  success: DesignDraftEvent,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsDesignsCreateRpc = Rpc.make(WS_METHODS.designsCreate, {
   payload: DesignCreateInput,
   success: Design,
@@ -3490,6 +3500,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignVersionsSyncRpc,
   WsDesignVersionsApplyRpc,
   WsDesignsSubscribeRpc,
+  WsDesignsDraftsRpc,
   WsDesignsCreateRpc,
   WsDesignsAddStepRpc,
   WsProjectsMutateRpc,

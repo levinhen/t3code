@@ -1,5 +1,10 @@
 import type { Design, DesignStep } from "@t3tools/contracts";
-import { type DesignAsk, readDesignMessage } from "@t3tools/shared/designStudio";
+import {
+  type DesignAsk,
+  designRoundSources,
+  designVariantName,
+  readDesignMessage,
+} from "@t3tools/shared/designStudio";
 import { type HtmlTweak, readHtmlTweaks } from "@t3tools/shared/htmlTweaks";
 import { msg } from "gt-react";
 
@@ -10,7 +15,7 @@ type LabeledStep = DesignAsk | Exclude<DesignStep, { _tag: DesignAsk["_tag"] }>;
 function stepLabel(step: LabeledStep, m: MessageResolver): string | null {
   switch (step._tag) {
     case "Round": {
-      const [first = "", second = ""] = step.letters;
+      const [first = "", second = ""] = step.sources.map(designVariantName);
       switch (step.from) {
         case "brief":
           return m(msg("Three directions"));
@@ -27,7 +32,7 @@ function stepLabel(step: LabeledStep, m: MessageResolver): string | null {
       }
     }
     case "Pick":
-      return m(msg`Chose ${{ letter: step.letter }}`);
+      return m(msg`Chose ${{ letter: designVariantName(step) }}`);
     case "Edit":
       switch (step.change) {
         case "phone":
@@ -46,7 +51,10 @@ function stepLabel(step: LabeledStep, m: MessageResolver): string | null {
 
 /** What one step did, in the user's language: a button's name, their own words, or both. */
 export function designStepText(step: DesignStep, m: MessageResolver): string | null {
-  const label = stepLabel(step, m);
+  const label = stepLabel(
+    step._tag === "Round" ? { ...step, sources: designRoundSources(step) } : step,
+    m,
+  );
   const words = "words" in step && step.words !== "" ? `“${step.words}”` : null;
   return label !== null && words !== null ? `${label} ${words}` : (label ?? words);
 }

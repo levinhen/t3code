@@ -1,10 +1,5 @@
 import type { Design, ScopedThreadRef } from "@t3tools/contracts";
-import {
-  DESIGN_STAGES,
-  type DesignStage,
-  designPagePath,
-  designProgress,
-} from "@t3tools/shared/designStudio";
+import { designPagePath, designProgress } from "@t3tools/shared/designStudio";
 import { T, useGT } from "gt-react";
 import { Maximize2Icon, MessageSquareTextIcon, PencilRulerIcon } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
@@ -25,14 +20,15 @@ import { DesignConversation } from "./DesignConversation";
 import { useDesignSelection } from "./useDesignSelection";
 import { type DesignThread, useDesignFile, useDesignThread } from "./useDesignThread";
 
-// Only the step loads on demand. The chat must not sit under a Suspense boundary that is still
+// Only the canvas loads on demand. The chat must not sit under a Suspense boundary that is still
 // loading: React delays the first reveal, and Tiptap destroys an editor not mounted at once.
-const DesignStepContent = lazy(() => import("./DesignStepContent"));
+const DesignCanvas = lazy(() => import("./DesignCanvas"));
+const DesignHandoff = lazy(() => import("./DesignHandoff"));
 
 /**
- * A design thread's own screen: its conversation, and beside it the brief, directions, refine and
- * hand-off steps. The conversation's composer is the page's one input, and everything the steps
- * show comes from the design's files and recorded steps.
+ * A design thread's own screen: its conversation, and beside it a canvas with the brief, every
+ * round and the page. The conversation's composer is the one input, and everything on the canvas
+ * comes from the design's files and recorded steps.
  */
 export function DesignPage(props: {
   readonly threadRef: ScopedThreadRef;
@@ -54,24 +50,11 @@ function LoadedDesignPage({ thread }: { readonly thread: DesignThread }) {
   const gt = useGT();
   const showFullConversation = useShowDesignConversation(threadRef);
   const { isMobile, open: listShown } = useSidebar();
-  const progress = designProgress(design.steps);
-  // The user's own way back or ahead, until the next step decides again.
-  const [opened, setOpened] = useState<{ readonly steps: number; readonly stage: DesignStage }>();
+  const { picked } = designProgress(design.steps);
   /** Which half a narrow page shows. */
-  const [narrowPane, setNarrowPane] = useState<"page" | "conversation">("page");
-  const stage = opened?.steps === design.steps.length ? opened.stage : progress.stage;
-  const selection = useDesignSelection(thread, stage);
-  const open = (next: DesignStage) => {
-    selection.clearParts();
-    setOpened({ steps: design.steps.length, stage: next });
-  };
-  const names: Record<DesignStage, string> = {
-    brief: gt({ context: "design step: what the page is for" })`Brief`,
-    directions: gt({ context: "design step: variants to choose from" })`Directions`,
-    refine: gt({ context: "design step: adjusting the chosen page" })`Refine`,
-    handoff: gt({ context: "design step: giving the page to a thread that builds it" })`Hand off`,
-  };
-  const reached = DESIGN_STAGES.indexOf(progress.reached);
+  const [narrowPane, setNarrowPane] = useState<"canvas" | "conversation">("canvas");
+  const [handingOff, setHandingOff] = useState(false);
+  const selection = useDesignSelection(thread);
   return (
     <div className="@container/design flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <WorkspacePageHeader electron={isElectron} className="border-b">
@@ -95,39 +78,30 @@ function LoadedDesignPage({ thread }: { readonly thread: DesignThread }) {
             <Maximize2Icon />
           </SharedTooltipTrigger>
         </div>
-        <nav
-          aria-label={gt`Design steps`}
-          className="flex min-w-0 shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]"
-        >
-          {DESIGN_STAGES.map((value, index) => (
-            <Button
-              key={value}
-              size="xs"
-              variant={stage === value ? "secondary" : "ghost-muted"}
-              aria-current={stage === value ? "step" : undefined}
-              aria-label={`${index + 1} ${names[value]}`}
-              disabled={index > reached}
-              onClick={() => {
-                open(value);
-                setNarrowPane("page");
-              }}
-            >
-              <span className="tabular-nums">{index + 1}</span>
-              <span className="max-sm:hidden">{names[value]}</span>
-            </Button>
-          ))}
-        </nav>
         <div className="flex shrink-0 items-center gap-1 empty:hidden [-webkit-app-region:no-drag]">
-          {stage === "refine" ? <DesignPageVersions thread={thread} /> : null}
+          {picked === null ? null : (
+            <>
+              <DesignPageVersions thread={thread} />
+              <Button
+                size="xs"
+                disabled={thread.agent.type === "working"}
+                onClick={() => setHandingOff(true)}
+              >
+                <T context="button: gives the finished design to an agent that builds it">
+                  Have an agent build it
+                </T>
+              </Button>
+            </>
+          )}
           <Button
             size="xs"
             variant="outline"
             className="@4xl/design:hidden"
-            onClick={() => setNarrowPane(narrowPane === "page" ? "conversation" : "page")}
+            onClick={() => setNarrowPane(narrowPane === "canvas" ? "conversation" : "canvas")}
           >
-            {narrowPane === "page" ? <MessageSquareTextIcon /> : <PencilRulerIcon />}
+            {narrowPane === "canvas" ? <MessageSquareTextIcon /> : <PencilRulerIcon />}
             <span className="max-sm:sr-only">
-              {narrowPane === "page" ? (
+              {narrowPane === "canvas" ? (
                 <T context="button: shows the thread behind a design page">Conversation</T>
               ) : (
                 <T context="button: opens the step-by-step design page of this thread">
@@ -143,7 +117,7 @@ function LoadedDesignPage({ thread }: { readonly thread: DesignThread }) {
           aria-label={gt`Conversation`}
           className={cn(
             "flex min-h-0 min-w-0 flex-1 flex-col @4xl/design:border-r @4xl/design:border-border/60",
-            narrowPane === "page" && "@max-4xl/design:hidden",
+            narrowPane === "canvas" && "@max-4xl/design:hidden",
           )}
         >
           <DesignConversation threadRef={threadRef} composer={selection.composer} />
@@ -155,11 +129,9 @@ function LoadedDesignPage({ thread }: { readonly thread: DesignThread }) {
           )}
         >
           <Suspense>
-            <DesignStepContent
+            <DesignCanvas
               thread={thread}
               selection={selection}
-              stage={stage}
-              onOpen={open}
               onShowConversation={() => setNarrowPane("conversation")}
             />
           </Suspense>
@@ -171,6 +143,11 @@ function LoadedDesignPage({ thread }: { readonly thread: DesignThread }) {
           </div>
         )}
       </div>
+      {handingOff ? (
+        <Suspense>
+          <DesignHandoff thread={thread} onClose={() => setHandingOff(false)} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }
@@ -187,7 +164,7 @@ function DesignPageVersions({ thread }: { readonly thread: DesignThread }) {
         relativePath: path,
       }}
       contents={file.contents}
-      onApplied={file.refresh}
+      onApplied={thread.reloadPage}
     />
   );
 }

@@ -10,20 +10,24 @@ Ask an agent for a visual (e.g. "show this as a chart" or "make a collage of the
 - **Preview browser**: Before publishing, agents verify their visual with T3 Code's bundled headless Chromium (~120 MB one-time download, shared with [remote browser tabs](./remote-access.md#browser-host-setup)).
 - **Network restrictions**: Previews can load public CDN assets but block private/local-network IPs. If Clash/Mihomo fake-IP DNS causes CDN loads to fail, inline the resource, add the host to `fake-ip-filter`, or switch proxy DNS to `redir-host`.
 
-## Design a page step by step
+## Design a page on a canvas
 
-Send `/design` with what you want, such as `/design a pricing page for our invoicing tool`, from any thread or a new one. T3 Code starts a thread for the design and opens its design page: the conversation on the left, and beside it the pages themselves, with buttons for what comes next. It is available on web and desktop.
+Send `/design` with what you want, such as `/design a pricing page for our invoicing tool`, from any thread or a new one. T3 Code starts a thread for the design and opens its design page: the conversation on the left, and beside it one canvas with your brief, every page the agent makes, and lines that show which page came from which. It is available on web and desktop.
 
-1. **Brief**: The agent looks at your project and asks up to three questions. Answer the ones you care about.
-2. **Directions**: Three pages side by side. Select one to go on with it, or two to mix them. You can also ask for three more like one, or start over with three new ones. Earlier rounds stay available.
-3. **Refine**: Ask for a phone layout, a bolder or calmer version, or a change in your own words. To change only some parts, turn on **Select on the page** and click them. Selecting a part also opens the design's controls for color, spacing, and layout beside the page. They apply to the whole design. Close them if you only want to write; the part stays selected.
-4. **Hand off**: T3 Code writes a message with the design file, the values you settled on, and how you got there, and puts it in the composer of a new thread or of the thread you came from. Read it over and send it to have the design built in your project.
+1. **Brief**: The agent looks at your project and asks up to three questions. Answer the ones you care about, then ask for three directions.
+2. **Rounds**: Each round is a row of three pages. Select one and choose **Go on with this**, or ask for three more like it. Select two, from any rounds, to mix them. **Three new ones** starts over without losing the earlier rows.
+3. **Page**: The page you went on with gets its own place. Select it to ask for a phone layout, a bolder or calmer version, three more from it, or a change in your own words. To change only some parts, choose **Select on the page** and click them. Selecting a part also opens the design's controls for color, spacing, and layout. They apply to the whole design. Close them if you only want to write; the part stays selected.
+4. **Have an agent build it**: T3 Code writes a message with the design file, the values you settled on, and how you got there, and puts it in the composer of a new thread or of the thread you came from. Read it over and send it to have the design built in your project.
 
-What you type in the conversation works on what you selected, which shows above the message box: with page B selected, it changes B; with A and B selected, it mixes them. With no page selected in **Directions**, it is an ordinary message. Words you have typed but not sent go along when you press a button on the page.
+Drag or scroll to move around the canvas, and pinch or hold Cmd/Ctrl while scrolling to zoom. Double-click a page, or choose **Enlarge**, to use it: its buttons and scrolling work until you choose **Exit**.
 
-Buttons that ask for new pages or changes run an agent turn. Picking a page, moving sliders, and going back to an earlier step do not.
+What you type in the conversation is about what you selected, which shows above the message box: with a page selected, it changes that page; with two selected, it mixes them. With nothing selected, it is an ordinary message. Words you have typed but not sent go along when you press a button on the canvas.
 
-The design's thread is a normal thread in the sidebar. Open it any time to continue where you left off. The thread list is hidden while you are on a design page and comes back when you leave; what is waiting for you still shows at the bottom left. The arrows next to the title open the full conversation, and **Design page** brings you back. In a narrow window, a button at the top right switches between the page and the conversation. The files are in a `design/` folder in the project; a design started from a new worktree's draft goes in the project's main folder.
+With Claude, a page appears on the canvas while it is being written, and a change shows as the agent types it. Other agents' pages appear when each file is saved.
+
+Buttons that ask for new pages or changes run an agent turn. Going on with a page, moving sliders, and going back to an earlier version do not.
+
+The design's thread is a normal thread in the sidebar. Open it any time to continue where you left off. The thread list is hidden while you are on a design page and comes back when you leave; what is waiting for you still shows at the bottom left. The arrows next to the title open the full conversation, and **Design page** brings you back. In a narrow window, a button at the top right switches between the canvas and the conversation. The files are in a `design/` folder in the project; a design started from a new worktree's draft goes in the project's main folder.
 
 ### Controls and versions
 

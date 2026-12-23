@@ -1,7 +1,9 @@
 import { WS_METHODS, type Design, type ScopedThreadRef } from "@t3tools/contracts";
+import * as Stream from "effect/Stream";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { type DesignPageDrafts, NO_DESIGN_DRAFTS, reduceDesignDrafts } from "./designDrafts.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import {
   createEnvironmentRpcCommand,
@@ -25,6 +27,20 @@ export function createDesignEnvironmentAtoms<R, E>(
         : null;
     }).pipe(Atom.withLabel(`environment-data:thread-design:${key}`));
   });
+  // An older server fails this one too; its pages then show once they are saved.
+  const drafts = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:design-drafts",
+    tag: WS_METHODS.designsDrafts,
+    transform: (stream) =>
+      stream.pipe(Stream.scan((): DesignPageDrafts => NO_DESIGN_DRAFTS, reduceDesignDrafts)),
+  });
+  const threadDrafts = Atom.family((key: string) => {
+    const { environmentId, threadId } = parseThreadKey(key);
+    return Atom.make((get): DesignPageDrafts => {
+      const result = get(drafts({ environmentId, input: { threadId } }));
+      return AsyncResult.getOrElse(result, () => NO_DESIGN_DRAFTS);
+    }).pipe(Atom.withLabel(`environment-data:thread-design-drafts:${key}`));
+  });
   const threadConcurrency = {
     mode: "serial",
     key: ({
@@ -38,6 +54,8 @@ export function createDesignEnvironmentAtoms<R, E>(
   return {
     /** The design a thread makes, or null for any other thread. */
     threadDesignAtom: (ref: ScopedThreadRef) => threadDesign(threadKey(ref)),
+    /** What the agent is writing into the design's pages, before it saves them. */
+    threadDraftsAtom: (ref: ScopedThreadRef) => threadDrafts(threadKey(ref)),
     create: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:commands:designs:create",
       tag: WS_METHODS.designsCreate,

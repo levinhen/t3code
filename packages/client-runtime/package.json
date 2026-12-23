@@ -635,6 +635,10 @@
       "types": "./src/state/designVersions.ts",
       "default": "./src/state/designVersions.ts"
     },
+    "./state/designDrafts": {
+      "types": "./src/state/designDrafts.ts",
+      "default": "./src/state/designDrafts.ts"
+    },
     "./state/designs": {
       "types": "./src/state/designs.ts",
       "default": "./src/state/designs.ts"

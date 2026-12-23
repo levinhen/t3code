@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as PersistenceFixtures from "../../testkit/PersistenceFixtures.ts";
@@ -300,6 +301,36 @@ describe("CheckoutEdits.beforeWrite", () => {
       yield* send(bob);
       assert.include(messageOf(yield* ask(bob, "b.ts")), '"Work of alice"');
       assert.deepEqual(yield* ask(alice, "lib/generated.ts"), { type: "allow" });
+    }).pipe(Effect.provide(layerTest), Effect.scoped),
+  );
+
+  it.effect("counts a design's folder as its thread's, whoever saved the page", () =>
+    Effect.gen(function* () {
+      const { edits, repo, ask, edit, put, run, send } = yield* sharedCheckout;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO fork_designs ${sql.insert({
+        thread_id: bob,
+        folder: "design/pricing",
+        steps: "[]",
+        created_at: "2026-12-01T00:00:00.000Z",
+      })}`;
+      yield* put("design/pricing/design.html", "picked on the design page\n");
+      yield* put("design/pricing-2/design.html", "of another design\n");
+      yield* run("add", "-A");
+
+      assert.deepEqual(yield* ask(bob, "design/pricing/design.html"), { type: "allow" });
+      const plan = yield* edits.planCarry({ threadId: bob, checkout: repo });
+      assert.deepEqual(
+        plan?.files.map(({ file }) => file),
+        ["design/pricing/design.html"],
+      );
+      assert.strictEqual((yield* ask(bob, "design/pricing-2/design.html")).type, "refuse");
+
+      yield* put("design/pricing/round-1.a.html", "by hand\n");
+      yield* TestClock.adjust("5 seconds");
+      yield* edit(alice, "a.ts");
+      yield* send(alice);
+      assert.strictEqual((yield* ask(alice, "design/pricing/round-1.a.html")).type, "refuse");
     }).pipe(Effect.provide(layerTest), Effect.scoped),
   );
 

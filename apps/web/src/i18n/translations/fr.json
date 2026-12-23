@@ -2041,6 +2041,14 @@
   "15acc9e2fc4d0919": ["Règle de regroupement de ", ["path"], " sur ", ["environment"]],
   "15ad1883cffd8252": ["Le binaire ", ["name"], " configuré n’a pas encore été vérifié."],
   "15b47c05bd90b59a": "Reading the brief and the project",
+  "d1dc1ee832c8aa23": [
+    "Writing ",
+    {
+      "i": 1,
+      "k": "variant",
+      "v": "v"
+    }
+  ],
   "15c077af28a80771": "Valeurs des cellules uniquement. Les graphiques, les images et la mise en forme ne sont pas affichés. Aperçu limité à 250 000 lignes, 1 024 colonnes et un texte de cellule borné.",
   "15c195c21d74e854": [["scope"], " ", ["tracker"], " pour ", ["project"]],
   "15c3625e1fb38d6f": "Faire défiler les onglets vers la gauche",
@@ -2284,6 +2292,7 @@
   "18600b36873c0a35": "Accueil T3 Code",
   "1860144bdea16f13": "Délai dépassé pour la liste des environnements du relais.",
   "18617c48ad63b6fb": "Créer un fork depuis la dernière réponse",
+  "bbc09116214ee6d0": "Design a page on a canvas, step by step",
   "186789c94ac9930b": "Utilisation : période : 7 jours",
   "186de0880630db0b": "Ouvrir l’aperçu automatiquement quand cette action s’exécute",
   "187648445dbb3bbb": "Saisissez une URL de clonage Git et appuyez sur Enter pour continuer.",
@@ -5294,9 +5303,9 @@
   "374caa799474ba78": "Enregistrer les modifications",
   "374dac09151d4578": "En attente",
   "3751256d2cd6d469": "Copier le chemin complet",
-  "3756cfbbf472978e": ["Go on with ", ["letter"]],
   "3757a7e7e6614061": "Délai dépassé pour la dissociation de T3 Chat du relais.",
   "37594e7aadec2c39": "Téléphone",
+  "4792f662c596e478": "Design canvas",
   "375a5129f8602c27": [["target"], " est désactivé dans cette app."],
   "375a956a303bff4e": [
     [
@@ -5750,7 +5759,6 @@
       }
     ]
   ],
-  "3b6d58a005961f44": "Refine",
   "3b6ec15f71774d59": "Generated files",
   "3b7e02db063aee0c": [
     {
@@ -7425,7 +7433,6 @@
     ]
   ],
   "4aff6a945816a99f": "Noms et termes à orthographier à votre façon, enregistrés sur cet appareil.",
-  "4b006194edc45f93": "Directions",
   "4b06ecc433d44388": "Aucune personne ayant accès ne correspond.",
   "4b0d04596075e4c8": "Chaque dépôt utilise le compte par défaut. Ajoutez un remplacement pour utiliser un autre identifiant pour un propriétaire ou un dépôt.",
   "4b13408f82da728d": "Étape précédente",
@@ -7740,7 +7747,6 @@
   "4dfea773d58f15a8": ["Entrée : ", ["tokens"]],
   "4e00c150291d7944": "Envoyer des fichiers vers le navigateur d’aperçu",
   "4e039697e2ab9f67": "Projet pour les fournisseurs ACP",
-  "4e12c4e9cbafed0a": ["Three more like ", ["letter"]],
   "4e15e440ba9dc3f5": "Dépôts",
   "4e1b110c75783939": "Supprimer le remplacement",
   "4e1d112780ba8549": [
@@ -8435,6 +8441,7 @@
     ]
   ],
   "54749e4dbf685fcb": "Reconnexion…",
+  "bf42fd9a50803c5f": "Brief",
   "547d15c444d601ac": "Le script a été enregistré, mais cette connexion ne peut plus modifier les raccourcis clavier.",
   "547f96861c267f10": "Fichier lu",
   "5480cdeb9795f7a1": "Aucun environnement connecté ne peut ajouter de projet",
@@ -11297,6 +11304,7 @@
   "712008dc3d24f18f": "Ce fil n’a pas encore de worktrees de dépôt.",
   "712489f7d888b1d7": "Son de capture",
   "712cb9cb991c268c": "Read the design file first. Use the project's own components and style variables rather than copying its CSS.",
+  "8214f56475723b09": "Sending changes the page",
   "351714a03a7d98e1": ["Sending mixes ", ["first"], " and ", ["second"]],
   "96379b583d3e11eb": ["Sending changes ", ["letter"]],
   "ff19060cef6904f9": "Only change",
@@ -13290,8 +13298,8 @@
   "847d9f569fae7112": "Copier la demande pour l’administrateur",
   "847dfcd39ed0f9a5": "Connectez un environnement pour inspecter ses outils de gestion de versions et ses intégrations d’hébergement.",
   "847e680908469878": "Aucun commit sur cette branche.",
-  "8487b3a8b24c7ce0": "Hand off",
   "a67fc865f4991093": "Open the full conversation",
+  "b8f1613287b8d2ee": "Have an agent build it",
   "848822d3afa775b2": "Réduire la taille de lecture",
   "848e3a957d60d93d": "Donnez un libellé à l’hôte.",
   "84971e17f765464c": "Remove skill",
@@ -14643,6 +14651,7 @@
   "933e1fd1e99baa07": "Impossible de copier les diagnostics de connexion dans le presse-papiers.",
   "933f40af3b5876b3": "Utilisation : limites",
   "9342cc686b92d010": "Hand it off to",
+  "03fcc8be8117b3fb": "Hand off the design",
   "934e34d29c3f289b": ["Arrêter de rediriger localhost:", ["port"]],
   "93518930036bf744": "Fil dupliqué",
   "9361a5a94ab1a281": [
@@ -17722,6 +17731,9 @@
   ],
   "b1452506ac0b94fd": "Ajoutez t3code sous mcp_servers dans ~/.hermes/config.yaml, avec l’URL et auth: oauth.",
   "b14b71f795f83bf5": ["Mix ", ["first"], " and ", ["second"]],
+  "2d78babf31df6d19": ["Start over from ", ["letter"]],
+  "bde315320d1955ce": "Go on with this",
+  "236217c1638dfac3": "Three more like it",
   "b14f3ea04823081f": "à l’instant",
   "b153ba11b13829e6": [
     "Approuvez cet appareil sur ",
@@ -18502,7 +18514,6 @@
   "b8cdfff5c128f754": "Refuser",
   "b8cf40695721fb68": "Impossible de copier le chemin du fichier",
   "b8d3d9ed62bb71cf": "Laissez vide pour générer automatiquement",
-  "b8d3eceac2377c06": "Round",
   "b8d46922f95dcbbf": ["Développer la phase ", ["title"], ", ", ["status"]],
   "b8d9c5212b4e3869": [
     "Chargement des actions de la ",
@@ -19172,6 +19183,8 @@
   "c05d6d0dace18dc4": "Seuls les agents qui travaillent dans ce projet les reçoivent.",
   "c062521c475d6cf9": "Ajouter un environnement",
   "c0632754a7f9a225": ["Round ", ["round"]],
+  "c1600f9c976e8ec7": "See all",
+  "4a495c83371059a3": "See the page",
   "c0669001abafbec7": "Instructions de nettoyage personnalisées",
   "c069c56a37d2e044": "Votre nouveau brouillon a été conservé.",
   "c073826b4a985c97": "Aucune commande correspondante.",
@@ -19473,7 +19486,6 @@
   "c43633124300955f": ["Téléchargement de ", ["size"], " Mo."],
   "c437138069a08cb9": "Cette image est trop grande ou n’a pas de dimensions exploitables. Essayez plutôt de l’enregistrer.",
   "c44384bc2871dca0": "Rejette les requêtes sans signature HMAC-SHA256 valide du corps.",
-  "c444fa88cf8bd89e": "Enlarge",
   "c4477849dc0359c1": "Hérité de l’environnement",
   "c44f94c59e5d5430": [
     [
@@ -20250,7 +20262,6 @@
   "cb116c139cdace98": "Aucun check signalé",
   "cb1660ea32c16e1b": "En cours…",
   "cb1b1265696a5ca0": "Les nouvelles sessions utiliseront les fournisseurs mis à jour.",
-  "cb1ee94b119de47a": "Three more like one",
   "cb21c831f0c34e8f": [
     [
       "count",
@@ -21061,6 +21072,22 @@
   "d29cec697cb73237": "Démarrage des outils de l’agent…",
   "d29dd5b18e59088b": "The agent reads your brief and the project first, then asks what would change the design most.",
   "ad82eb019779b28a": "There are no questions. Say what matters to you, or go straight on.",
+  "9485787e49dc4295": "Show three directions",
+  "38fe1e6ba148e813": ["From ", ["letter"]],
+  "146bf7f835379eb1": [
+    "From ",
+    ["letter"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "=1": "changed once",
+        "other": ["changed ", ["count"], " times"]
+      }
+    ]
+  ],
+  "8bd6bbd2554edfbb": "Page",
   "d2a1bf41151c3ed6": "Collez le code",
   "d2a72df6448d8909": [
     [
@@ -21291,6 +21318,8 @@
   "d510b122f84051a0": "Copier en CSV",
   "d5110e041bd41b25": "Options de report",
   "d51fee6504a59104": "Three more from this",
+  "026652629c4bc2ca": "Exit",
+  "af85b913f92a8a34": "Enlarge",
   "d5369c73812d6bce": "Doit être un agent de code : il lit la pull request en de nombreuses étapes. Désactivé, le modèle de rédaction est utilisé, ou Codex ou Claude si ce modèle est un générateur de texte.",
   "d539069ef50b4453": "Gestion de versions et tickets",
   "d53e5e16b5632f2a": "Utilisez des variables avec !, &&, || et des parenthèses.",
@@ -21706,7 +21735,6 @@
   "d8c6ecae71665200": "Ce projet prépare ses worktrees avec sa propre commande, que personne n’a approuvée telle qu’elle est écrite actuellement. Cette connexion ne peut pas l’approuver : approuvez-la depuis un client qui peut utiliser le terminal.",
   "d8db23c37e3b4683": "Réinitialiser l’emplacement des worktrees à la valeur par défaut",
   "d8e7674da43f3186": "Hérité du t3.json du dépôt",
-  "d8ed51293ecce9e3": "Pick one to go on",
   "d8eefaa63f4e7c6d": "Mettez à jour le serveur T3 Code de cet environnement pour utiliser les discussions annexes.",
   "d8f0cf01b570f653": [
     ["label"],
@@ -21912,7 +21940,6 @@
   "dafe71617c4db2a2": "Premier plan",
   "db00c929f2ff47c0": "Réorienter ou démarrer",
   "db135655b9ec1f23": [["percent"], " % utilisé · 1 disque · ", ["name"]],
-  "db154591c1448ec1": ["Choose variant ", ["letter"]],
   "db156f54150910d9": [
     [
       "count",
@@ -22082,7 +22109,6 @@
   "dc8379827614781d": "mise à jour des fournisseurs",
   "dc86c8aff6df73a3": ["Nouveau fil dans le projet actuel : Shift+clic (", ["shortcut"], ")"],
   "dc87902396b8ade4": "Lettres, chiffres, '-' ou '_'.",
-  "dc87a8348243d9da": "Brief",
   "dc9a0b68d101e904": "Déjà associé. Associer à nouveau renouvelle l’association avec l’accès que vous choisissez.",
   "dca14d90e7fef651": ["Impossible de charger le fil : ", ["cause"]],
   "dcb47916fc66aaf5": "Nothing waiting on you",
@@ -22113,7 +22139,6 @@
   "dd12e4956281f080": "Associer une pull request",
   "dd20b2bcee55a644": "Cette action est actuellement indisponible.",
   "dd23ffb4bc888868": "L’API Presse-papiers n’est pas disponible pour copier l’URL du webhook.",
-  "dd2863e6b4372bc5": ["Enlarge variant ", ["letter"]],
   "dd2ac2de2ccbf08b": "Démarrer sans projet",
   "dd2bf8db8f44ab76": "Locales",
   "dd2d9da97c1faf1f": "Durée d’enregistrement",
@@ -22280,7 +22305,6 @@
   "df319c2f329d9589": "L'exécution",
   "df3222fe79bb95d2": "Hauteur d’affichage par défaut",
   "df39fd80b3b9e7e7": "Résultats de la recherche dans les paramètres",
-  "df3b8b1286b7f040": "Design a page step by step on its own screen",
   "df402692553d8fd4": "Autre sortie",
   "df464f1dbe07cc2d": "Use letters, digits, _ . or -, starting with a letter or _.",
   "df473787d3255703": "Libère la mémoire du modèle dans l’environnement après une période d’inactivité.",
@@ -22812,7 +22836,6 @@
   "e51036642a853dac": "Impossible de rechercher dans les messages des fils.",
   "e516960215bf709e": "Ajoutez un projet avant d’importer des sessions.",
   "e5178e2feb17b236": "Connexion...",
-  "e51a466ed2046e99": "Design steps",
   "e51c447fc7c634c6": "Minutes d’inactivité",
   "e52142cc42fac170": "La modification précédente a été enregistrée. Relisez vos changements plus récents et enregistrez à nouveau.",
   "e5256aaa5ee248ad": "Could not translate this question.",
@@ -25465,13 +25488,15 @@
   "fff4e0dabbb7668d": "Nouveau fil dans le groupe",
   "fff871900dfc17d9": "Leave blank",
   "fffe0c4762768026": "Tout réinitialiser",
-  "e87dfa56824a738b": "Show three directions",
   "187f171d8ccbe3d9": ["Say what to change in ", ["letter"]],
   "9d44394e410e970d": ["Say how to mix ", ["first"], " and ", ["second"]],
   "a260efa8eec66ee2": "Say what to change in what you selected",
-  "3e7786a16516cddb": "Done, hand it off",
+  "542ed0e8cfe6e8bd": "Say what to change in the page",
   "74168f716a64b493": "Select on the page",
-  "42573af5c9dfd4e2": "Pick one to work on, or two to mix.",
   "ccd7aee67d1e3de2": ["Deselect ", ["name"]],
-  "194245d672d1d731": "Deselect and send a plain message"
+  "194245d672d1d731": "Deselect and send a plain message",
+  "98aa6e7833e2835c": ["Select ", ["name"]],
+  "bd849f786ca5dedf": ["Select ", ["name"], ": ", ["title"]],
+  "a8f59becc04a8fa7": "Click to show this page",
+  "8dbdcf32d9cb41bd": "Writing its styles"
 }

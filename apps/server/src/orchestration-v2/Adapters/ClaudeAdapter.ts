@@ -238,6 +238,8 @@ import {
   type CompiledClaudeModelSelection,
 } from "../../claudeModelOptions.ts";
 import * as ServerConfig from "../../config.ts";
+import * as DesignDrafts from "../../design/DesignDrafts.ts";
+import { followClaudeDesignDrafts } from "../../design/claudeDesignDrafts.ts";
 import { NativeTelemetryClient } from "../../resourceTelemetry/NativeTelemetryClient.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
 import * as ProcessRunner from "../../processRunner.ts";
@@ -6896,6 +6898,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const designDrafts = yield* Effect.serviceOption(DesignDrafts.DesignDrafts);
   // Read per session: the environment default changes without recreating the instance.
   const configuredAutoCompactWindow = Option.isSome(serverSettings)
     ? serverSettings.value.getSettings.pipe(
@@ -11789,6 +11792,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           });
           input.context.toolCalls.clear();
           input.context.streamToolBlocks.clear();
+          if (Option.isSome(designDrafts)) {
+            yield* designDrafts.value.settle(input.context.input.threadId);
+          }
           for (const toolCall of endingSubagentCalls) {
             subagentToolCalls.delete(toolCall.nativeItemId);
           }
@@ -13391,6 +13397,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           if (message.type === "stream_event" && !message.parent_tool_use_id) {
             const event = message.event;
             const reasoning = context.reasoning;
+            yield* followClaudeDesignDrafts(designDrafts, {
+              threadId: context.input.threadId,
+              cwd: context.input.runtimePolicy.cwd,
+              event,
+            });
             if (event.type === "message_start") {
               reasoning.messageId = event.message.id;
               reasoning.streamBlocks.clear();

@@ -9,14 +9,24 @@ export const DESIGN_NAME_MAX_CHARS = 40;
 const DesignLetter = Schema.String.check(Schema.isPattern(/^[A-Z]$/));
 const DesignWords = Schema.String.check(Schema.isMaxLength(DESIGN_STEP_WORDS_MAX_CHARS));
 
+/** One page of a round. */
+export const DesignVariantRef = Schema.Struct({ round: PositiveInt, letter: DesignLetter });
+export type DesignVariantRef = typeof DesignVariantRef.Type;
+
 /** What the user did on the design page, in order: the page reads its state from these alone. */
 export const DesignStep = Schema.Union([
   /** Asked for the variants `round-<round>.a.html`, `.b.html` and `.c.html`. */
   Schema.TaggedStruct("Round", {
     round: PositiveInt,
-    /** `near` and `mix` start from `letters` of an earlier round, `page` from the chosen page. */
+    /** `near` and `mix` start from `letters` of earlier rounds, `page` from the chosen page. */
     from: Schema.Literals(["brief", "fresh", "near", "mix", "page", "words"]),
     letters: Schema.Array(DesignLetter),
+    /** The same with their rounds, which may differ. Steps recorded before the canvas lack it. */
+    sources: Schema.optionalKey(Schema.Array(DesignVariantRef)),
+    /** What the user picked of the agent's questions about the brief. */
+    answers: Schema.optionalKey(
+      Schema.Array(Schema.Struct({ question: DesignWords, answer: DesignWords })),
+    ),
     words: DesignWords,
   }),
   /** Made a variant the page, `design.html`. */
@@ -60,6 +70,30 @@ export type DesignCreateInput = typeof DesignCreateInput.Type;
 
 export const DesignAddStepInput = Schema.Struct({ threadId: ThreadId, step: DesignStep });
 export type DesignAddStepInput = typeof DesignAddStepInput.Type;
+
+export const DesignDraftsInput = Schema.Struct({ threadId: ThreadId });
+export type DesignDraftsInput = typeof DesignDraftsInput.Type;
+
+/** What the agent is writing into a design's pages before it saves them. */
+export const DesignDraftEvent = Schema.Union([
+  /** First on every subscription: drafts from an earlier one are gone. */
+  Schema.TaggedStruct("Reset", {}),
+  Schema.TaggedStruct("Start", {
+    id: Schema.String,
+    /** In the thread's workspace, such as `design/pricing-page/round-1.a.html`. */
+    path: Schema.String,
+    /** The part of the page `text` replaces and what is around it; null when `text` is the page. */
+    edit: Schema.NullOr(
+      Schema.Struct({ before: Schema.String, replaced: Schema.String, after: Schema.String }),
+    ),
+    text: Schema.String,
+  }),
+  /** More text, after what came before. */
+  Schema.TaggedStruct("Text", { id: Schema.String, text: Schema.String }),
+  /** `written` is false when the agent stopped partway, so the file stays as it was. */
+  Schema.TaggedStruct("End", { id: Schema.String, written: Schema.Boolean }),
+]);
+export type DesignDraftEvent = typeof DesignDraftEvent.Type;
 
 export class DesignError extends Schema.TaggedError<DesignError>()("DesignError", {
   reason: Schema.Literals(["missing", "unavailable"]),

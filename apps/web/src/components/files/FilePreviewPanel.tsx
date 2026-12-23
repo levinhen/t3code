@@ -116,6 +116,7 @@ import type { AttachPreviewFile } from "../media/mediaContent";
 import { AttachmentFilePreview } from "./AttachmentFilePreview";
 import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
 import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
+import { HtmlDraftContext } from "./htmlDraftContext";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
@@ -352,6 +353,8 @@ export function WorkspaceBrowserPreview(props: {
   readonly refreshRevision?: number;
 }) {
   const messages = useMessages();
+  /** An agent is writing the page, so there is something to show before the file exists. */
+  const written = useContext(HtmlDraftContext) !== null;
   const isLocalFile = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
   const pdf = isPdfPreviewFile(props.absolutePath);
   const resource = workspaceAssetResource({
@@ -405,6 +408,12 @@ export function WorkspaceBrowserPreview(props: {
       ? ""
       : `${url?.includes("?") ? "&" : "?"}${fileRevision !== undefined ? "file" : "workspace"}-revision=${encodeURIComponent(revision)}`;
 
+  const documentId = `${props.environmentId}:${resource._tag}:${props.threadRef.threadId}:${props.absolutePath}`;
+  if (written && assetUrl._tag !== "Success") {
+    return (
+      <BrowserDocumentFrame src={null} documentId={documentId} title={props.title} pdf={false} />
+    );
+  }
   if (assetUrl._tag === "Failure") {
     return (
       <FileSurfaceFailure
@@ -423,7 +432,6 @@ export function WorkspaceBrowserPreview(props: {
       </div>
     );
   }
-  const documentId = `${props.environmentId}:${resource._tag}:${props.threadRef.threadId}:${props.absolutePath}`;
   return (
     <BrowserDocumentFrame
       src={`${url}${revisionSuffix}`}
