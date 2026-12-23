@@ -175,6 +175,46 @@ describe("makeCodexHandoffShim", () => {
     ]);
   });
 
+  it.each(["before", "after"] as const)(
+    "sends a resume to Codex for a thread archived %s the swap",
+    (when) => {
+      // Archiving unloads the thread without `thread/closed`.
+      const archive = (shim: ReturnType<typeof makeCodexHandoffShim>) => {
+        for (const message of [
+          {
+            method: "thread/status/changed",
+            params: { threadId: "native-2", status: { type: "notLoaded" } },
+          },
+          { method: "thread/archived", params: { threadId: "native-2" } },
+        ]) {
+          shim.fromAgent(line(message));
+        }
+      };
+      const shim = runningTurn();
+      shim.fromClient(line({ id: 4, method: "thread/resume", params: { threadId: "native-2" } }));
+      shim.fromAgent(
+        line({
+          id: 4,
+          result: { thread: { id: "native-2", status: { type: "idle" } }, model: "m" },
+        }),
+      );
+      if (when === "before") archive(shim);
+      const next = adopt(shim);
+      if (when === "after") archive(next);
+      const resume = line({ id: 3, method: "thread/resume", params: { threadId: "native-2" } });
+      const resumed = next.fromClient(resume);
+      expect(resumed.toClient).toEqual([]);
+      expect(parsed(resumed.toAgent)).toEqual([
+        { id: 5, method: "thread/resume", params: { threadId: "native-2" } },
+      ]);
+      // Codex answers for the archived thread itself, which makes the adapter unarchive it.
+      const archived = { code: -32600, message: "session native-2 is archived" };
+      expect(parsed(next.fromAgent(line({ id: 5, error: archived })).toClient)).toEqual([
+        { id: 3, error: archived },
+      ]);
+    },
+  );
+
   it("drops answers to requests the old server sent", () => {
     const shim = runningTurn();
     shim.fromClient(line({ id: 9, method: "config/read", params: {} }));

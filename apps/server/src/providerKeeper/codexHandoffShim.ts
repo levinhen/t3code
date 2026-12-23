@@ -474,7 +474,9 @@ export const makeCodexHandoffShim = (
     const threadId = text(params?.threadId);
     if (method === "thread/resume" && threadId !== undefined && adopted !== undefined) {
       const loaded = threads.get(threadId)?.loaded;
-      if (loaded !== undefined) {
+      // Archiving unloads a thread without `thread/closed`; only its status tells.
+      const unloaded = record(record(loaded?.thread)?.status)?.type === "notLoaded";
+      if (loaded !== undefined && !unloaded) {
         const configured = text(record(params?.config)?.[T3_THREAD_CONFIG_KEY]);
         if (configured !== undefined) updateThread(threadId, { t3: configured });
         return { toClient: [line({ id: message.id, result: loaded })], toAgent: [] };
