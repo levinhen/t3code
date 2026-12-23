@@ -37,6 +37,9 @@ html[data-theme-id] [data-thread-chat] {
 
 [data-thread-chat] [data-chat-composer-overlay] {
   background-image: linear-gradient(transparent, var(--thread-chat-wall) 40%);
+  /* Leaves the timeline's scrollbar lane uncovered. */
+  background-size: calc(100% - var(--app-scrollbar-width)) 100%;
+  background-repeat: no-repeat;
 }
 
 [data-thread-chat] [data-thread-bubble] .chat-markdown,

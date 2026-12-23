@@ -26,6 +26,8 @@ import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
+import composerBottomCutCss from "~/composerBottomCut.css?inline";
+import appCss from "~/index.css?inline";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
@@ -94,6 +96,27 @@ function acceptAttachmentUploads(): Disposable {
       mint[Symbol.dispose]();
       verify[Symbol.dispose]();
     },
+  };
+}
+
+/** Reads how much redder than green each painted point of `element` is, by client coordinates. */
+async function readRedness(element: HTMLElement) {
+  const origin = element.getBoundingClientRect();
+  const png = await page.screenshot({ element, save: false });
+  const bitmap = await createImageBitmap(
+    await (await fetch(`data:image/png;base64,${png}`)).blob(),
+  );
+  const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
+  context.drawImage(bitmap, 0, 0);
+  const scale = bitmap.width / origin.width;
+  return (x: number, y: number) => {
+    const [red = 0, green = 0] = context.getImageData(
+      Math.floor((x - origin.left) * scale),
+      Math.floor((y - origin.top) * scale),
+      1,
+      1,
+    ).data;
+    return red - green;
   };
 }
 
@@ -682,6 +705,73 @@ it("pins queued messages above the composer instead of the end of the timeline",
   expect(element.closest('[data-chat-composer-stack="true"]')).not.toBeNull();
   expect(element.closest(".messages-timeline-scroll")).toBeNull();
 });
+
+it.each([false, true])(
+  "the timeline ends at the composer card's bottom edge (context strip kept: %s)",
+  async (persistComposerContextStrip) => {
+    await page.viewport(1000, 700);
+    await using cleanup = new AsyncDisposableStack();
+    const style = document.createElement("style");
+    // Whatever the timeline still paints comes out red.
+    style.textContent = `${appCss}\n${composerBottomCutCss}\n.messages-timeline-scroll { background: rgb(255 0 0); }`;
+    document.head.append(style);
+    cleanup.defer(() => style.remove());
+    const thread = threadWithHistory("thread-composer-cut", 6);
+    using _environment = installFakeEnvironment([thread]);
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+      persistComposerContextStrip,
+    });
+    const router = getRouter(
+      createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+    );
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, {
+      // AppRoot brings its own router.
+      router: false,
+    });
+    const editor = page.getByTestId("composer-editor");
+    await expect.element(editor).toBeVisible();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-slot="composer-context-strip"]') !== null).toBe(
+        persistComposerContextStrip,
+      ),
+    );
+    const wall = document.querySelector<HTMLElement>("[data-thread-chat-wall]")!;
+    const card = document.querySelector<HTMLElement>('[data-chat-composer-main-surface="true"]')!;
+
+    const expectCutAtCard = async () => {
+      const redAt = await readRedness(wall);
+      const wallRect = wall.getBoundingClientRect();
+      const cardRect = card.getBoundingClientRect();
+      const columns = Array.from({ length: 24 }, (_, index) => (wallRect.width * index) / 24 + 4);
+      const below = columns.flatMap((x) =>
+        [cardRect.bottom + 2, (cardRect.bottom + wallRect.bottom) / 2, wallRect.bottom - 2].map(
+          (y) => redAt(wallRect.left + x, y),
+        ),
+      );
+      expect(Math.max(...below)).toBeLessThan(8);
+      // Outside the card's rounded corners.
+      expect(redAt(cardRect.left + 1, cardRect.bottom - 2)).toBeLessThan(40);
+      expect(redAt(cardRect.right - 2, cardRect.bottom - 2)).toBeLessThan(40);
+      // The glass still shows the timeline behind it down to its edge.
+      expect(redAt(cardRect.left + cardRect.width / 2, cardRect.bottom - 4)).toBeGreaterThan(20);
+      // The scrollbar keeps its lane down to the window's edge.
+      expect(redAt(wallRect.right - 3, wallRect.bottom - 2)).toBeGreaterThan(200);
+      expect(redAt(wallRect.left + 8, cardRect.top)).toBeGreaterThan(200);
+    };
+    await vi.waitFor(expectCutAtCard);
+
+    const restingHeight = card.getBoundingClientRect().height;
+    await editor.click();
+    await insertText("line\n".repeat(6));
+    await vi.waitFor(() =>
+      expect(card.getBoundingClientRect().height).toBeGreaterThan(restingHeight + 40),
+    );
+    await vi.waitFor(expectCutAtCard);
+  },
+);
 
 it("Escape in the empty composer shows Stop as Stopping, like a click", async () => {
   const history = threadWithHistory("stopping", 1);

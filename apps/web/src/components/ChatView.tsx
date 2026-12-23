@@ -32,6 +32,7 @@ import { environmentFileUploadLimit } from "./chat/composerAttachmentFiles";
 import { useComposerSelection } from "./chat/useComposerSelection";
 import { useDefaultModelSwap } from "./chat/useDefaultModelSwap";
 import { useDoubleEscapeStop } from "./chat/useDoubleEscapeStop";
+import { publishComposerBottomCut } from "./chat/forkComposerBottomCut";
 import { useComposerFocus } from "./chat/useComposerFocus";
 import { useProjectCloneBanner } from "./chat/useProjectCloneBanner";
 import { useAttachmentPreviewHandoff } from "./chat/useAttachmentPreviewHandoff";
@@ -2932,6 +2933,7 @@ export default function ChatView(props: ChatViewProps) {
   const publishComposerOverlayHeight = (height: number) => {
     const nextHeight = Math.ceil(height);
     if (nextHeight <= 0) return;
+    publishComposerBottomCut(composerOverlayElement);
     if (composerTimelineInsetRef.current !== nextHeight) {
       composerTimelineInsetRef.current = nextHeight;
       setComposerTimelineInset(nextHeight);
