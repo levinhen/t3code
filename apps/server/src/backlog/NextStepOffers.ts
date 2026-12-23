@@ -1,5 +1,5 @@
-// The latest suggest_next_steps offer of each thread, kept so the status board can tell a thread
-// waiting to be continued from one with nothing left, across restarts and devices.
+// The latest suggest_next_steps offer of each thread, kept so its card and its place on the status
+// board survive restarts and show on every device.
 import {
   RunId,
   ThreadId,
@@ -8,6 +8,8 @@ import {
   type NextStepOffer,
   type NextStepOffersSnapshot,
   type OrchestrationV2NextStep,
+  type OrchestrationV2PromptSuggestion,
+  type OrchestrationV2Run,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -53,6 +55,14 @@ const offerOf = (row: OfferRow): ReadonlyArray<NextStepOffer> => {
       ];
 };
 
+const suggestionOf = (row: Pick<OfferRow, "run_id" | "steps"> | undefined) => {
+  const steps = row === undefined ? [] : Option.getOrElse(decodeSteps(row.steps), () => []);
+  const [first] = steps;
+  return row === undefined || first === undefined
+    ? null
+    : { runId: RunId.make(row.run_id), text: first.prompt, nextSteps: steps };
+};
+
 export class NextStepOffers extends Context.Service<
   NextStepOffers,
   {
@@ -63,6 +73,18 @@ export class NextStepOffers extends Context.Service<
       readonly steps: ReadonlyArray<OrchestrationV2NextStep>;
     }) => Effect.Effect<void>;
     readonly recordActivity: (input: NextStepActivityInput) => Effect.Effect<void>;
+    /**
+     * Moves the offer of a turn a restart cut short to the run that continues it. A turn that had
+     * ended keeps its offer, which the continuation then replaces like any later turn.
+     */
+    readonly carryOver: (
+      continuation: Pick<OrchestrationV2Run, "id" | "threadId" | "restartContinuationOfRunId">,
+    ) => Effect.Effect<void>;
+    /** The thread's open offer, or the provider's prediction for any other run. */
+    readonly suggestions: (
+      threadId: ThreadId,
+      predictions: Stream.Stream<OrchestrationV2PromptSuggestion>,
+    ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
     /** Open offers whose run is still the thread's latest, then again after every change. */
     readonly subscribe: () => Stream.Stream<NextStepOffersSnapshot>;
   }
@@ -157,7 +179,68 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return NextStepOffers.of({ record, recordActivity, subscribe });
+  const carryOver = Effect.fn("NextStepOffers.carryOver")(function* (
+    continuation: Pick<OrchestrationV2Run, "id" | "threadId" | "restartContinuationOfRunId">,
+  ) {
+    const sourceRunId = continuation.restartContinuationOfRunId;
+    if (sourceRunId === undefined) return;
+    yield* sql`
+      UPDATE fork_next_step_offers SET run_id = ${continuation.id}
+      WHERE thread_id = ${continuation.threadId} AND run_id = ${sourceRunId}
+        AND EXISTS (
+          SELECT 1 FROM orchestration_v2_projection_runs source
+          WHERE source.run_id = ${sourceRunId} AND source.status = 'cancelled'
+        )
+      RETURNING thread_id
+    `.pipe(
+      Effect.flatMap((rows) =>
+        rows.length === 0 ? Effect.void : PubSub.publish(changes, undefined),
+      ),
+      Effect.ignoreCause({ log: true }),
+    );
+  });
+
+  // Clients drop an offer once a later run takes over, so only closed ones and deleted threads
+  // are left out here.
+  const openOffer = Effect.fn("NextStepOffers.openOffer")(function* (threadId: ThreadId) {
+    const rows = yield* sql<Pick<OfferRow, "run_id" | "steps">>`
+      SELECT offer.run_id, offer.steps
+      FROM fork_next_step_offers offer
+      JOIN orchestration_v2_projection_threads thread ON thread.thread_id = offer.thread_id
+      WHERE offer.thread_id = ${threadId}
+        AND offer.closed_at IS NULL
+        AND thread.deleted_at IS NULL
+    `.pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not read a thread's next-step offer.", { threadId, cause }).pipe(
+          Effect.as([]),
+        ),
+      ),
+    );
+    return rows[0];
+  });
+
+  const suggestions = (
+    threadId: ThreadId,
+    predictions: Stream.Stream<OrchestrationV2PromptSuggestion>,
+  ) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const subscription = yield* PubSub.subscribe(changes);
+        const offers = Stream.concat(
+          Stream.fromEffect(openOffer(threadId)),
+          Stream.fromSubscription(subscription).pipe(Stream.mapEffect(() => openOffer(threadId))),
+        ).pipe(
+          Stream.changesWith((a, b) => a?.run_id === b?.run_id && a?.steps === b?.steps),
+          Stream.map(suggestionOf),
+        );
+        return Stream.zipLatestWith(predictions, offers, (prediction, offer) =>
+          prediction === null || prediction.runId === offer?.runId ? offer : prediction,
+        ).pipe(Stream.changes);
+      }),
+    );
+
+  return NextStepOffers.of({ record, recordActivity, carryOver, suggestions, subscribe });
 });
 
 export const layer = Layer.effect(NextStepOffers, make);

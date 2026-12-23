@@ -37,6 +37,7 @@ import * as Backlog from "../backlog/Backlog.ts";
 import * as DesignRoundsRecorder from "../design/DesignRoundsRecorder.ts";
 import * as Designs from "../design/Designs.ts";
 import * as NextStepOffers from "../backlog/NextStepOffers.ts";
+import * as NextStepOffersCarryOver from "../backlog/NextStepOffersCarryOver.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
@@ -535,7 +536,10 @@ export const layerProduction = Layer.mergeAll(
   layerManagedProjectFoldersProvided,
   ProjectNotes.layer.pipe(Layer.provide(ProjectStore.layer)),
   LocalBehaviorLog.layer,
-  NextStepOffers.layer,
+  NextStepOffersCarryOver.layer.pipe(
+    Layer.provideMerge(NextStepOffers.layer),
+    Layer.provide(layerOrchestratorProvided),
+  ),
   CheckoutEditsRecorder.layer.pipe(Layer.provide(layerOrchestratorProvided)),
   Backlog.layer.pipe(Layer.provide(ProjectStore.layer)),
   DesignRoundsRecorder.layer.pipe(

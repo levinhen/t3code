@@ -32,6 +32,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
@@ -46,10 +47,12 @@ import {
   OrchestratorProviderSelectionBusyError,
   OrchestratorThreadMovedError,
 } from "../../orchestration-v2/Orchestrator.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadViewers from "../../orchestration-v2/ThreadViewers.ts";
+import * as NextStepOffers from "../../backlog/NextStepOffers.ts";
 import * as LocalBehaviorLog from "../../telemetry/LocalBehaviorLog.ts";
 import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
@@ -461,11 +464,11 @@ it.effect.each([
   "suggest_next_steps offers its steps only during the caller's turn: $turn",
   ({ activeRunId, offered }) =>
     Effect.gen(function* () {
-      const offers: Array<unknown> = [];
       const recorded: Array<LocalBehaviorLog.BehaviorEvent> = [];
-      const result = yield* Effect.gen(function* () {
+      const { result, offers } = yield* Effect.gen(function* () {
         const server = yield* McpServer.McpServer;
-        return yield* server
+        const sql = yield* SqlClient.SqlClient;
+        const result = yield* server
           .callTool({
             name: "suggest_next_steps",
             arguments: {
@@ -480,6 +483,8 @@ it.effect.each([
             Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
             Effect.provideService(McpSchema.McpServerClient, client),
           );
+        const offers = yield* sql`SELECT thread_id, run_id, steps FROM fork_next_step_offers`;
+        return { result, offers };
       }).pipe(
         Effect.provide(
           McpHttpServer.layerMessageToolkit.pipe(
@@ -493,9 +498,11 @@ it.effect.each([
             ),
             Layer.provide(
               Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
-                offerNextSteps: (input) => Effect.sync(() => offers.push(input) > 0),
+                offerNextSteps: () => Effect.succeed(true),
               }),
             ),
+            Layer.provide(NextStepOffers.layer),
+            Layer.provideMerge(SqlitePersistence.layerMemory),
             Layer.provide(
               Layer.mock(LocalBehaviorLog.LocalBehaviorLog)({
                 record: (event) => Effect.sync(() => void recorded.push(event)),
@@ -510,12 +517,9 @@ it.effect.each([
         offered
           ? [
               {
-                threadId,
-                runId: activeRunId,
-                steps: [
-                  { prompt: "做吧", newThread: false },
-                  { prompt: "部署", newThread: true },
-                ],
+                thread_id: threadId,
+                run_id: activeRunId,
+                steps: '[{"prompt":"做吧","newThread":false},{"prompt":"部署","newThread":true}]',
               },
             ]
           : [],

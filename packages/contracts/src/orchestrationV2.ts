@@ -4744,6 +4744,7 @@ export const OrchestrationV2PromptSuggestion = Schema.NullOr(
   Schema.Struct({
     runId: RunId,
     text: Schema.String,
+    /** An agent's offer, kept across server restarts; `text` is then its first step. */
     nextSteps: Schema.optionalKey(Schema.Array(OrchestrationV2NextStep)),
   }),
 );

@@ -2376,10 +2376,10 @@ it.effect("ProviderSessionManagerV2 terminal detach revokes the thread's MCP cre
 );
 
 it.effect.each([
-  { enabled: true, served: ["做吧", "next run"] },
+  { enabled: true, served: [undefined, "next run"] },
   { enabled: false, served: ["add tests", "next run"] },
 ])(
-  "ProviderSessionManagerV2 serves an agent's next steps over the provider's prediction for its run: $enabled",
+  "ProviderSessionManagerV2 drops the provider's predictions for a run whose agent offers next steps: $enabled",
   ({ enabled, served }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
@@ -2398,8 +2398,9 @@ it.effect.each([
         });
         yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
         const queue = (yield* Ref.get(state)).eventQueues.get(String(providerSessionId));
-        const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-        const nextRunId = idAllocator.derive.run({ threadId, ordinal: 2 });
+        const previousRunId = idAllocator.derive.run({ threadId, ordinal: 1 });
+        const runId = idAllocator.derive.run({ threadId, ordinal: 2 });
+        const nextRunId = idAllocator.derive.run({ threadId, ordinal: 3 });
         const predict = (text: string, run: typeof runId) =>
           Queue.offer(queue!, {
             type: "prompt_suggestion.updated",
@@ -2415,11 +2416,9 @@ it.effect.each([
         );
         assert.isNull(yield* Queue.take(received));
 
-        yield* manager.offerNextSteps({
-          threadId,
-          runId,
-          steps: [{ prompt: "做吧", newThread: false }],
-        });
+        yield* predict("last run", previousRunId);
+        assert.equal((yield* Queue.take(received))?.text, "last run");
+        yield* manager.offerNextSteps({ threadId, runId });
         yield* predict("add tests", runId);
         yield* predict("next run", nextRunId);
 

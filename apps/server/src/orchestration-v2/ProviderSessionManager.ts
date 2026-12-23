@@ -8,7 +8,6 @@ import {
   type OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
   OrchestrationV2ProviderSession,
-  type OrchestrationV2NextStep,
   type OrchestrationV2PromptSuggestion,
   type OrchestrationV2RestartCancelledBackgroundWork as Work,
   type OrchestrationV2ProviderThread,
@@ -363,13 +362,12 @@ export interface ProviderSessionManagerV2Shape {
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
   /**
-   * The next steps an agent offered for its run (`suggest_next_steps`); a provider prediction for
-   * that run does not replace them. False when the setting is off and nothing was offered.
+   * Makes way for the next steps an agent offers for its run (kept by NextStepOffers): drops the
+   * thread's predicted prompt and ignores later ones for that run. False when the setting is off.
    */
   readonly offerNextSteps: (input: {
     readonly threadId: ThreadId;
     readonly runId: RunId;
-    readonly steps: ReadonlyArray<OrchestrationV2NextStep>;
   }) => Effect.Effect<boolean>;
 }
 
@@ -4424,17 +4422,9 @@ export const layerWithOptions = (
             agentSuggestedRunByThread.delete(threadId);
           }
           yield* SubscriptionRef.update(promptSuggestionStore, (current) => {
+            if (!current.has(input.threadId)) return current;
             const next = new Map(current);
             next.delete(input.threadId);
-            next.set(input.threadId, {
-              runId: input.runId,
-              text: input.steps[0]?.prompt ?? "",
-              nextSteps: input.steps,
-            });
-            for (const threadId of next.keys()) {
-              if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
-              next.delete(threadId);
-            }
             return next;
           });
           return true;

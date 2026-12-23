@@ -58,7 +58,7 @@ const handlers = {
       const sessions = yield* Effect.serviceOption(ProviderSessionManager.ProviderSessionManagerV2);
       const offered =
         Option.isSome(sessions) &&
-        (yield* sessions.value.offerNextSteps({ threadId, runId: shell.activeRunId, steps }));
+        (yield* sessions.value.offerNextSteps({ threadId, runId: shell.activeRunId }));
       const offers = yield* Effect.serviceOption(NextStepOffers.NextStepOffers);
       if (offered && Option.isSome(offers)) {
         yield* offers.value.record({ threadId, runId: shell.activeRunId, steps });
