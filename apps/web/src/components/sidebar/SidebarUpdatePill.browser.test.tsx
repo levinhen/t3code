@@ -3,9 +3,15 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { render, stubGlobal } from "../../../test/render";
+import "~/sidebarFooterFit.css";
+import { useThreadUndoNotice } from "~/hooks/showThreadUndoNotice";
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { act, render, stubGlobal } from "../../../test/render";
+import { SidebarProvider } from "../ui/sidebar";
+import { SidebarChromeFooter } from "./SidebarChrome";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
-import type { UpdateEverythingRow } from "./updateEverything.logic";
+import type { UpdateEverythingRow, UpdateEverythingRun } from "./updateEverything.logic";
+import { setUpdateEverythingRun } from "./updateEverythingRun";
 
 const mocks = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -38,6 +44,10 @@ vi.mock("../../env", async (importOriginal) => ({
   get isElectron() {
     return mocks.isElectron;
   },
+}));
+vi.mock("../../state/environments", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../state/environments")>()),
+  useIssuesSupported: () => true,
 }));
 vi.mock("./useUpdateEverything", async () => {
   const { useSyncExternalStore } = await import("react");
@@ -155,5 +165,113 @@ describe("SidebarUpdatePill update everything", () => {
 
     await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
     expect(checkForUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("the sidebar footer at the minimum sidebar width", () => {
+  const available = nightlyUpdate([]);
+  const run: UpdateEverythingRun = {
+    localVersion: "0.0.50-nightly.2",
+    phase: "countdown",
+    restartAt: 0,
+    machines: [],
+  };
+
+  /** Every button in the footer row, left to right, with the row's room for them. */
+  const footerRow = (container: HTMLElement) => {
+    const sidebar = container.querySelector<HTMLElement>("[data-test-sidebar]")!;
+    const buttons = [...sidebar.querySelectorAll<HTMLElement>("[data-slot='sidebar-menu'] > li")]
+      .map((item) => item.querySelector("button")!.getBoundingClientRect())
+      .toSorted((left, right) => left.left - right.left);
+    return { sidebar: sidebar.getBoundingClientRect(), buttons };
+  };
+
+  const renderFooter = (width: number) =>
+    render(
+      <AppAtomRegistryProvider>
+        <SidebarProvider>
+          <div data-test-sidebar="" className="shrink-0 border-r" style={{ width }}>
+            <SidebarChromeFooter isElectron />
+          </div>
+        </SidebarProvider>
+      </AppAtomRegistryProvider>,
+    );
+
+  it.each<[string, DesktopUpdateState, UpdateEverythingRun | null]>([
+    ["available", available, null],
+    ["downloading", { ...available, status: "downloading", downloadPercent: 40 }, null],
+    [
+      "downloaded",
+      { ...available, status: "downloaded", downloadedVersion: "0.0.50-nightly.2" },
+      null,
+    ],
+    ["failed", { ...available, status: "error", errorContext: "download", canRetry: true }, null],
+    ["running", { ...available, status: "downloaded" }, run],
+    ["running a download", { ...available, status: "downloading", downloadPercent: 40 }, run],
+  ])("keeps every button inside the sidebar while an update is %s", async (_, update, running) => {
+    using _bridge = stubGlobal("desktopBridge", { getLocalEnvironmentBootstraps: () => [] });
+    using _run = { [Symbol.dispose]: () => setUpdateEverythingRun(() => null) };
+    setup(update);
+    setUpdateEverythingRun(() => running);
+    await using screen = await renderFooter(208);
+
+    const { sidebar, buttons } = footerRow(screen.container);
+    expect(buttons).toHaveLength(6);
+    expect(buttons.at(-1)!.right).toBeLessThanOrEqual(sidebar.right - 4);
+    expect(buttons[0]!.left).toBeGreaterThanOrEqual(sidebar.left + 4);
+    for (const [index, button] of buttons.entries()) {
+      expect(button.width).toBeGreaterThanOrEqual(28);
+      expect(button.height).toBeGreaterThanOrEqual(28);
+      if (index > 0) expect(button.left).toBeGreaterThanOrEqual(buttons[index - 1]!.right);
+    }
+    const round = buttons.at(-1)!;
+    expect(round.width).toBeCloseTo(round.height, 1);
+  });
+
+  it("still fits when a machine warning or an undo joins the update", async () => {
+    using _bridge = stubGlobal("desktopBridge", { getLocalEnvironmentBootstraps: () => [] });
+    using _undo = { [Symbol.dispose]: () => useThreadUndoNotice.setState({ notice: null }) };
+    setup(available);
+    await using screen = await renderFooter(208);
+    const expectFit = () => {
+      const { sidebar, buttons } = footerRow(screen.container);
+      expect(buttons).toHaveLength(7);
+      expect(buttons.at(-1)!.right).toBeLessThanOrEqual(sidebar.right - 4);
+      expect(buttons[0]!.left).toBeGreaterThanOrEqual(sidebar.left + 4);
+      for (const [index, button] of buttons.entries()) {
+        if (index > 0) expect(button.left).toBeGreaterThanOrEqual(buttons[index - 1]!.right - 0.1);
+      }
+      return buttons;
+    };
+
+    const menu = screen.container.querySelector("[data-slot='sidebar-menu']")!;
+    const warning = menu.querySelector("li")!.cloneNode(true) as HTMLElement;
+    warning.querySelector("button")!.dataset.hostPressure = "cups";
+    menu.append(warning);
+    for (const button of expectFit()) expect(button.width).toBeGreaterThanOrEqual(28);
+    warning.remove();
+
+    await act(() =>
+      useThreadUndoNotice.setState({
+        notice: { action: "Settled", count: 1, undo: async () => {} },
+      }),
+    );
+    expectFit();
+    await expect.element(screen.getByRole("button", { name: /undo/i })).toBeVisible();
+  });
+
+  it("leaves a wide sidebar's buttons as they were", async () => {
+    using _bridge = stubGlobal("desktopBridge", { getLocalEnvironmentBootstraps: () => [] });
+    setup(available);
+    await using screen = await renderFooter(256);
+    const { sidebar, buttons } = footerRow(screen.container);
+    expect(buttons.map((button) => [button.width, button.height])).toEqual(
+      Array.from({ length: 6 }, () => [32, 32]),
+    );
+    expect(buttons.slice(1, 5).map((button, index) => button.left - buttons[index]!.right)).toEqual(
+      [4, 4, 4, 4],
+    );
+    // One pixel of the sidebar is its border.
+    expect(sidebar.right - 1 - buttons.at(-1)!.right).toBe(8);
   });
 });

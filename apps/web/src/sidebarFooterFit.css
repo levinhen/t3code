@@ -1,0 +1,61 @@
+/* The sidebar footer's buttons keep their 2rem size while they fit, then give up width together
+   down to 1.75rem, so the row never runs past the sidebar's edge at its minimum width. */
+[data-slot="sidebar-footer"] [data-slot="sidebar-menu"] {
+  > li:has(> [data-size="icon"]),
+  > [data-sidebar-update]:has(> button) {
+    flex: 0 1 2rem;
+    min-width: 1.75rem;
+  }
+
+  [data-size="icon"] {
+    width: 100%;
+    max-width: none;
+  }
+
+  > [data-sidebar-update] {
+    min-width: 1.75rem;
+
+    > button {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1;
+    }
+  }
+
+  /* A machine warning or an undo is one button more than the gaps leave room for. */
+  @container (max-width: 13.75rem) {
+    &:has([data-host-pressure], [data-sidebar-undo]) {
+      gap: 0;
+      width: calc(100% + 0.5rem);
+      margin-inline: -0.25rem;
+
+      > li:has(> [data-host-pressure]) {
+        margin-inline-start: 0;
+      }
+    }
+
+    &:not(:has([data-host-pressure])) > [data-sidebar-undo] {
+      min-width: 1.75rem;
+    }
+  }
+
+  /* The download's progress ring is as wide as a full-size button. */
+  [data-sidebar-update] span:has(> svg circle) {
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
+@container sidebar-update (max-width: 1.99rem) {
+  [data-sidebar-update] > div {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+
+    > :last-child {
+      width: 100%;
+      height: 100%;
+    }
+  }
+}
