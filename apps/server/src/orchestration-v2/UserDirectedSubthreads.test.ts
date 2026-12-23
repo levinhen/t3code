@@ -11,7 +11,10 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
+  type RunId,
+  RuntimeRequestId,
   ThreadId,
+  type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
 } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -20,10 +23,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -33,6 +38,7 @@ import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ThreadChannelContext from "./ThreadChannelContext.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 
 const instanceId = ProviderInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.1-codex" };
@@ -68,6 +74,7 @@ const layerWith = (
   settings: NonNullable<
     Parameters<typeof ProviderReplayHarness.layerWithRegistry>[2]
   >["settings"] = {},
+  continuationRequests?: Layer.Layer<never>,
 ) =>
   Layer.mergeAll(
     layerDatabase,
@@ -76,7 +83,12 @@ const layerWith = (
     ProviderReplayHarness.layerWithRegistry(
       { name: "user-directed-subthreads" },
       ProviderAdapterRegistry.layerFromAdapters([adapter]),
-      { databaseLayer: layerDatabase, runEffectWorker: false, settings },
+      {
+        databaseLayer: layerDatabase,
+        runEffectWorker: false,
+        settings,
+        ...(continuationRequests === undefined ? {} : { continuationRequests }),
+      },
     ),
   );
 const layerTest = layerWith();
@@ -114,7 +126,12 @@ const answer = Effect.fn("answer")(function* (run: OrchestrationV2Run, text: str
         threadId: run.threadId,
         runId: run.id,
         occurredAt: now,
-        payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+        payload: {
+          ...run,
+          status: "completed",
+          startedAt: run.startedAt ?? now,
+          completedAt: now,
+        },
       },
     ],
   });
@@ -348,15 +365,15 @@ it.effect("a reply quote before a leading model chip stays out of the new child'
   }).pipe(Effect.provide(layerTest)),
 );
 
-const layerChannel = ThreadChannelContext.layer.pipe(
+const layerContext = ThreadChannelContext.layer.pipe(
   Layer.provide(
     Layer.succeed(McpAppModelContext.McpAppModelContext, {
       set: () => Effect.void,
       forThread: () => Effect.succeed([]),
     }),
   ),
-  Layer.provideMerge(layerTest),
 );
+const layerChannel = layerContext.pipe(Layer.provideMerge(layerTest));
 
 const channelNote = Effect.fn("channelNote")(function* (threadId: ThreadId) {
   const context = yield* McpAppModelContext.McpAppModelContext;
@@ -748,4 +765,338 @@ it.effect("only a chip that directs sends the message to a child an agent starte
     assert.lengthOf(parent.runs, 2);
     assert.lengthOf(yield* askedOf(childThreadId!), 2);
   }).pipe(Effect.provide(layerTest)),
+);
+
+// Wakes stay owed on the parent's runs, so a test reads them instead of racing their delivery.
+const layerWakesHeld = Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+  offer: () => Effect.void,
+  take: Effect.never,
+});
+const layerSubChats = layerContext.pipe(
+  Layer.provideMerge(DelegatedTaskQuestionReactor.layer),
+  Layer.provideMerge(layerWith({}, layerWakesHeld)),
+);
+
+/** Starts a thread's latest run, as its provider turn would. */
+const begin = Effect.fn("begin")(function* (threadId: ThreadId) {
+  const eventSink = yield* EventSink.EventSinkV2;
+  const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const { runs } = yield* orchestrator.getThreadProjection(threadId);
+  const run = runs.toSorted((a, b) => b.ordinal - a.ordinal)[0]!;
+  const now = yield* DateTime.now;
+  yield* eventSink.write({
+    events: [
+      {
+        id: EventId.make(`event:begin:${run.id}`),
+        type: "run.updated",
+        threadId,
+        runId: run.id,
+        occurredAt: now,
+        payload: { ...run, status: "running", startedAt: now },
+      },
+    ],
+  });
+  yield* TestClock.adjust("1 second");
+});
+
+const subChatsNote = Effect.fn("subChatsNote")(function* (threadId: ThreadId) {
+  const context = yield* McpAppModelContext.McpAppModelContext;
+  const entries = yield* context.forThread(threadId);
+  return entries.find((entry) => entry.itemId === ThreadChannelContext.SUB_CHATS_CONTEXT_KEY)?.text;
+});
+
+/** A thread whose agent started a sub that has answered, and whose own turn is over. */
+const openWithSub = Effect.fn("openWithSub")(function* (id: string) {
+  const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const thread = yield* openThread(id);
+  yield* thread.send("Build the page");
+  const [hostRun] = (yield* thread.read).runs;
+  yield* orchestrator.dispatch({
+    type: "delegated_task.request",
+    commandId: CommandId.make(`${id}-delegate`),
+    parentThreadId: thread.threadId,
+    parentRunId: hostRun!.id,
+    parentNodeId: hostRun!.rootNodeId!,
+    task: "Make the button",
+    title: "Button",
+    modelSelection: { instanceId, model: "gpt-other" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    completionWake: "always",
+    wakeGroup: "default",
+    createdBy: "agent",
+    creationSource: "mcp",
+  });
+  const [subId] = yield* thread.members;
+  const sub = subId!;
+  yield* thread.answerLatest(thread.threadId, "Waiting for the button");
+  yield* TestClock.adjust("1 second");
+  yield* thread.answerLatest(sub, "Button made");
+  yield* TestClock.adjust("1 second");
+  const say = Effect.fn("say")(function* (
+    text: string,
+    from: { readonly senderThreadId?: ThreadId; readonly steers?: RunId } = {},
+    to: ThreadId = sub,
+  ) {
+    yield* TestClock.adjust("1 second");
+    const { messages } = yield* orchestrator.getThreadProjection(to);
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(`${to}-say-${messages.length}`),
+      threadId: to,
+      messageId: MessageId.make(`${to}-said-${messages.length}`),
+      text,
+      attachments: [],
+      dispatchMode:
+        from.steers === undefined
+          ? { type: "start_immediately" }
+          : { type: "steer_active", targetRunId: from.steers },
+      ...(from.senderThreadId === undefined
+        ? { createdBy: "user", creationSource: "web" }
+        : { senderThreadId: from.senderThreadId, createdBy: "agent", creationSource: "mcp" }),
+    });
+    yield* TestClock.adjust("1 second");
+  });
+  const task = Effect.fn("task")(function* (prompt: string) {
+    return (yield* thread.read).subagents.find((row) => row.prompt === prompt)!;
+  });
+  /** What the tasks were asked whose results the thread's agent is woken for. */
+  const wakesFor = thread.read.pipe(
+    Effect.map(({ runs, subagents }) =>
+      runs
+        .flatMap((run) => run.delegatedCompletion?.delivery?.taskIds ?? [])
+        .map((id) => subagents.find((row) => row.id === id)?.prompt),
+    ),
+  );
+  return { ...thread, sub, say, task, wakesFor };
+});
+
+it.effect("what the user says on a sub's own page wakes no one and is read at the next turn", () =>
+  Effect.gen(function* () {
+    const thread = yield* openWithSub("thread:sub-chat");
+    const before = yield* thread.read;
+    assert.deepEqual(yield* thread.wakesFor, ["Make the button"]);
+
+    yield* thread.say("Make it blue");
+    const chat = yield* thread.task("Make it blue");
+    assert.equal(chat.completionDelivery?.state, "disposed");
+    assert.isUndefined(chat.wakeGroup);
+    assert.include(yield* subChatsNote(thread.sub), "Your answer does not wake the main agent");
+    yield* thread.answerLatest(thread.sub, "Blue now");
+    assert.deepEqual(yield* thread.wakesFor, ["Make the button"]);
+    assert.lengthOf((yield* thread.read).messages, before.messages.length);
+    assert.equal((yield* thread.task("Make it blue")).result, "Blue now");
+
+    yield* thread.send("Ship it");
+    const note = yield* subChatsNote(thread.threadId);
+    assert.include(note, `[User to "Button" (gpt-other), thread ${thread.sub}] Make it blue`);
+    assert.include(note, `["Button" (gpt-other)] Blue now`);
+    assert.notInclude(note, "Make the button");
+    assert.notInclude(note, "Button made");
+
+    yield* thread.answerLatest(thread.threadId, "Shipped");
+    yield* thread.send("Thanks");
+    assert.isUndefined(yield* subChatsNote(thread.threadId));
+  }).pipe(Effect.provide(layerSubChats)),
+);
+
+it.effect("a chat the user has with a working sub is read with the words it had so far", () =>
+  Effect.gen(function* () {
+    const thread = yield* openWithSub("thread:sub-chat-open");
+    yield* thread.say("Make it blue");
+    yield* begin(thread.sub);
+    yield* thread.send("Ship it");
+    yield* begin(thread.threadId);
+    assert.include(
+      yield* subChatsNote(thread.threadId),
+      `thread ${thread.sub}, not answered yet] Make it blue`,
+    );
+    yield* thread.answerLatest(thread.sub, "Blue now");
+    yield* thread.answerLatest(thread.threadId, "Shipped");
+    yield* thread.send("And now?");
+    const note = yield* subChatsNote(thread.threadId);
+    assert.include(note, `thread ${thread.sub}] Make it blue`);
+    assert.include(note, "Blue now");
+  }).pipe(Effect.provide(layerSubChats)),
+);
+
+it.effect("a chat is left out once the sub told the parent's agent itself", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const thread = yield* openWithSub("thread:sub-chat-told");
+    yield* thread.say("Make it blue, and tell main");
+    yield* begin(thread.sub);
+    yield* thread.say("The user wants blue", { senderThreadId: thread.sub }, thread.threadId);
+    yield* thread.answerLatest(thread.sub, "Told it");
+    yield* thread.answerLatest(thread.threadId, "Noted");
+    assert.isUndefined(yield* subChatsNote(thread.threadId));
+
+    yield* thread.say("Make it red, and tell main");
+    const [run] = (yield* orchestrator.getThreadProjection(thread.sub)).runs.toSorted(
+      (a, b) => b.ordinal - a.ordinal,
+    );
+    const room = `thread-family:${thread.threadId}`;
+    const at = DateTime.formatIso(yield* DateTime.now);
+    yield* sql`INSERT INTO fork_room_members ${sql.insert({
+      task_group_id: room,
+      thread_id: thread.threadId,
+      generation: 1,
+      handle: "main",
+      joined_seq: 0,
+      delivered_seq: 0,
+      joined_at: at,
+    })}`;
+    yield* sql`INSERT INTO fork_room_messages ${sql.insert({
+      message_id: "post",
+      task_group_id: room,
+      seq: 1,
+      author_kind: "agent",
+      author_thread_id: thread.sub,
+      source_run_id: run!.id,
+      kind: "notify",
+      mentions_json: "[]",
+      text: "@main red",
+      request_hash: "post",
+      created_at: at,
+    })}`;
+    yield* thread.answerLatest(thread.sub, "Red now");
+    yield* thread.send("Ship it");
+    // A post that wakes no one leaves the exchange untold.
+    assert.include(yield* subChatsNote(thread.threadId), "Red now");
+    yield* sql`INSERT INTO fork_room_wakes ${sql.insert({
+      task_group_id: room,
+      seq: 1,
+      thread_id: thread.threadId,
+      generation: 1,
+      status: "delivered",
+      updated_at: at,
+    })}`;
+    assert.isUndefined(yield* subChatsNote(thread.threadId));
+  }).pipe(Effect.provide(layerSubChats)),
+);
+
+it.effect("work an agent asks of a sub still wakes it, in the user's own chat too", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const thread = yield* openWithSub("thread:sub-chat-agent");
+    yield* thread.say("Round the corners", { senderThreadId: thread.threadId });
+    yield* thread.answerLatest(thread.sub, "Rounded");
+    assert.deepEqual(yield* thread.wakesFor, ["Make the button", "Round the corners"]);
+
+    yield* thread.say("Make it blue");
+    const [run] = (yield* orchestrator.getThreadProjection(thread.sub)).runs.toSorted(
+      (a, b) => b.ordinal - a.ordinal,
+    );
+    yield* startTurn(run!);
+    yield* thread.say("Add a shadow too", { senderThreadId: thread.threadId, steers: run!.id });
+    assert.equal((yield* thread.task("Make it blue")).completionDelivery?.state, "pending");
+    yield* thread.answerLatest(thread.sub, "Blue with a shadow");
+    assert.deepEqual(yield* thread.wakesFor, [
+      "Make the button",
+      "Round the corners",
+      "Make it blue",
+    ]);
+  }).pipe(Effect.provide(layerSubChats)),
+);
+
+it.effect("a question the sub asks the user in their chat wakes no one", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const reactor = yield* DelegatedTaskQuestionReactor.DelegatedTaskQuestionReactor;
+    const thread = yield* openWithSub("thread:sub-chat-question");
+    const ask = Effect.fn("ask")(function* (id: string) {
+      const [run] = (yield* orchestrator.getThreadProjection(thread.sub)).runs.toSorted(
+        (a, b) => b.ordinal - a.ordinal,
+      );
+      const now = yield* DateTime.now;
+      const question = {
+        id: EventId.make(`event:${id}`),
+        type: "runtime-request.updated",
+        threadId: thread.sub,
+        runId: run!.id,
+        occurredAt: now,
+        payload: {
+          id: RuntimeRequestId.make(id),
+          nodeId: run!.rootNodeId!,
+          providerTurnId: null,
+          nativeRequestRef: null,
+          kind: "user_input",
+          status: "pending",
+          responseCapability: { type: "message" },
+          createdAt: now,
+          resolvedAt: null,
+        },
+      } satisfies OrchestrationV2DomainEvent;
+      yield* eventSink.write({ events: [question] });
+      yield* reactor.handle(question);
+      return (yield* thread.read).messages.filter((message) => message.text.includes(id)).length;
+    });
+    yield* thread.say("Make it blue");
+    assert.equal(yield* ask("request:which-blue"), 0);
+    yield* thread.answerLatest(thread.sub, "Blue now");
+    yield* thread.say("Round the corners", { senderThreadId: thread.threadId });
+    assert.equal(yield* ask("request:how-round"), 1);
+  }).pipe(Effect.provide(layerSubChats)),
+);
+
+it.effect("a chat on the page of a sub the user started reaches the thread's agent too", () =>
+  Effect.gen(function* () {
+    const thread = yield* openThread("thread:member-chat");
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* thread.send("model:codex/gpt-other Review this");
+    const [member] = yield* thread.members;
+    assert.isUndefined(yield* subChatsNote(member!));
+    yield* thread.answerLatest(member!, "Looks fine");
+    yield* TestClock.adjust("1 second");
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("member-chat-ask"),
+      threadId: member!,
+      messageId: MessageId.make("member-chat-asked"),
+      text: "Check the tests too",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    assert.include(yield* subChatsNote(member!), "Your answer does not wake the main agent");
+    yield* TestClock.adjust("1 second");
+    yield* thread.answerLatest(member!, "Tests pass");
+    assert.lengthOf((yield* thread.read).runs, 0);
+
+    yield* thread.send("Merge it");
+    const note = yield* subChatsNote(thread.threadId);
+    assert.include(note, "Check the tests too");
+    assert.include(note, "Tests pass");
+    assert.notInclude(note, "] Review this");
+    assert.notInclude(note, "Looks fine");
+  }).pipe(Effect.provide(layerChannel)),
+);
+
+it.effect("a message queued behind the running turn does not hide what it has not seen", () =>
+  Effect.gen(function* () {
+    const thread = yield* openThread("thread:queued-behind");
+    yield* thread.send("Start");
+    yield* thread.answerLatest(thread.threadId, "Started");
+    yield* thread.send("model:codex/gpt-other Review this");
+    const [member] = yield* thread.members;
+    yield* thread.answerLatest(member!, "Looks fine");
+    yield* thread.send("Merge it");
+    yield* startTurn((yield* thread.read).runs.toSorted((a, b) => b.ordinal - a.ordinal)[0]!);
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("queued-behind"),
+      threadId: thread.threadId,
+      messageId: MessageId.make("queued-behind-message"),
+      text: "Then deploy",
+      attachments: [],
+      dispatchMode: { type: "queue_after_active" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    assert.include(yield* channelNote(thread.threadId), "Looks fine");
+  }).pipe(Effect.provide(layerChannel)),
 );

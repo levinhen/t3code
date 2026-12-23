@@ -1650,8 +1650,8 @@ it.effect("wakes the parent once when its delegated task asks a question", () =>
       text: "Check the sources again",
       attachments: [],
       dispatchMode: { type: "start_immediately" },
-      createdBy: "user",
-      creationSource: "web",
+      createdBy: "agent",
+      creationSource: "mcp",
     });
     const followup = (yield* projections.getThreadRecords(task.childThreadId!, ["runs"])).runs.find(
       (run) => run.userMessageId === "message:question-followup",
@@ -1851,8 +1851,8 @@ it.effect.each([false])("drops a stale question wake (missed terminal event: %s)
       text: "Capture another proof",
       attachments: [],
       dispatchMode: { type: "start_immediately" },
-      createdBy: "user",
-      creationSource: "web",
+      createdBy: "agent",
+      creationSource: "mcp",
     });
     const followup = (yield* projections.getThreadRecords(task.childThreadId!, ["runs"])).runs.find(
       (run) => run.userMessageId === "message:stale-question-followup",

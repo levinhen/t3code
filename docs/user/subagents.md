@@ -34,6 +34,7 @@ The bubble names the reviewer. Click the name to choose another model or effort;
 
 - Expand the work duration and select a subagent to see its timeline. Use **Show more** to reveal the remaining agents in place and **Show less** to shorten the list. On mobile, tap the agent count beside the collapsed duration to open **Agents**.
 - **Results**: The subagents an agent starts in one turn report back together once all have finished, so the agent is woken once. A subagent that fails or is stopped reports right away. The agent can give a subagent more work, or redirect it, without starting a new one.
+- **Talking to a subagent yourself**: Open a subagent and write to it. Once its task is done, its answer to you does not wake the parent; the parent reads your messages and the answers together at the start of its next turn. To let the parent know sooner, ask the subagent to tell the main thread. If you answer a question the subagent asked during its task, the result still reports back as usual.
 - **Side panel vs. main view**: On web and desktop, subagents open as a tab in the right panel by default (`Cmd`/`Ctrl`-click or middle-click opens in the main view). Change the default in **Settings → Chat → Open subagents and side chats in**.
 - **Stopping & archiving**: Pressing **Stop** on a parent thread also stops its delegated subagents. Wait for or cancel active delegated tasks before archiving the parent thread.
 - **Permissions**: A delegated subagent can never exceed its parent thread's [permission mode](./permission-modes.md).

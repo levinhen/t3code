@@ -19,6 +19,7 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { isUserSubChat } from "./UserSubChats.ts";
 
 export class DelegatedTaskQuestionReactor extends Context.Service<
   DelegatedTaskQuestionReactor,
@@ -203,6 +204,7 @@ const make = Effect.gen(function* () {
       if (
         task === undefined ||
         (task.createdBy === "user" && task.runId === null) ||
+        isUserSubChat(task) ||
         parent.thread.archivedAt !== null ||
         parent.thread.deletedAt !== null
       ) {

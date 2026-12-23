@@ -112,6 +112,7 @@ import {
   resolveUserDirectedSubthreads,
   withChipEfforts,
 } from "./UserDirectedSubthreads.ts";
+import { claimUserSubChat, isUserSubChat, userSubChatFields } from "./UserSubChats.ts";
 import {
   contextBoundaryOrdinal,
   isScheduledFreshRun,
@@ -12053,7 +12054,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (event.type === "run.created" && event.payload.id === message.runId) ||
         (event.type === "run-attempt.created" && event.payload.runId === message.runId),
     );
-    if (!startsAttempt) return;
+    if (!startsAttempt)
+      return yield* claimUserSubChat(
+        command,
+        message.runId,
+        projectionStore,
+        emit(events, command),
+      ).pipe(mapDispatchError(command));
     const child = yield* projectionStore.getThread(command.threadId);
     const parentThreadId = child.lineage.parentThreadId;
     // Any thread's send, a sibling's included, is work the parent waits on; a run the child
@@ -12174,6 +12181,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       startedAt: now,
       completedAt: null,
       updatedAt: now,
+      ...(yield* userSubChatFields(command, run, original, latestFollowupId, projectionStore).pipe(
+        mapDispatchError(command),
+      )),
     };
     const node: OrchestrationV2ExecutionNode = {
       id: taskId,
@@ -12220,7 +12230,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Stop disposed the results owed at the time; a follow-up started after it is owed a wake again.
     // Re-read the owner so a terminal update since `parent` was read is kept.
     const currentOwner =
-      owner.delegatedCompletion?.disposition === "stopped"
+      owner.delegatedCompletion?.disposition === "stopped" && !isUserSubChat(task)
         ? (yield* projectionStore
             .getThreadRecords(parentThreadId, ["runs"], { runIds: [owner.id] })
             .pipe(mapDispatchError(command))).runs[0]

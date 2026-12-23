@@ -232,6 +232,7 @@ export function pendingStoppedDelegatedTasks(input: {
     (task) =>
       task.origin === "app_owned" &&
       task.runId !== null &&
+      task.createdBy !== "user" &&
       stoppedRunIds.has(task.runId) &&
       task.status === "interrupted" &&
       task.cancelledRunId === undefined &&
