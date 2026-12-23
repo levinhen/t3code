@@ -2,6 +2,7 @@ import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requ
 import * as Dialog from "../../components/ui/Dialog";
 import type {
   EnvironmentId,
+  ModelSelection,
   ProjectId,
   ServerProvider,
   ThreadId,
@@ -86,6 +87,7 @@ import { threadOpens } from "../../state/threadOpens";
 import type { ModelOption } from "../../lib/modelOptions";
 import type { MessageResolver } from "../../i18n/messages";
 import type { ComposerCommandItem } from "./ComposerCommandPopover";
+import { frequentModelItems, useFrequentModels } from "./frequentModelItems";
 import { scoreSlashSkillQuery } from "./composerSlashSkillSearch";
 import { awaitAtomResult, settleAsyncResult } from "@t3tools/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
@@ -324,6 +326,7 @@ export function useComposerCommandMenu({
   onOpenModelPicker,
   modelOptions,
   modelProviders,
+  currentModel,
   onFreshSession,
   onForkLatest,
   offersSideChat = false,
@@ -353,6 +356,8 @@ export function useComposerCommandMenu({
   readonly onOpenModelPicker: () => void;
   readonly modelOptions?: ReadonlyArray<ModelOption>;
   readonly modelProviders?: ReadonlyArray<ServerProvider>;
+  /** The model the composer sends to. */
+  readonly currentModel?: ModelSelection;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly onForkLatest?: ForkLatest | undefined;
@@ -368,6 +373,7 @@ export function useComposerCommandMenu({
   }));
   // Thread mentions rank by recency as of when the composer mounted.
   const [now] = useState(() => Date.now());
+  const frequentModels = useFrequentModels(environmentId);
   const insertedSelection = useComposerDraftSelection(ownerKey, draftMessage);
   const selection = resolveComposerMenuSelection({
     draftMessage,
@@ -611,7 +617,17 @@ export function useComposerCommandMenu({
         modelOptions && modelProviders
           ? buildComposerModelItems(modelOptions, trigger.query, modelProviders)
           : [];
+      const frequentItems =
+        trigger.query === "" && currentModel && modelOptions && modelProviders
+          ? frequentModelItems({
+              frequent: frequentModels,
+              current: currentModel,
+              options: modelOptions,
+              providers: modelProviders,
+            })
+          : [];
       return [
+        ...frequentItems,
         ...threadItems,
         ...environmentItems,
         ...modelItems,

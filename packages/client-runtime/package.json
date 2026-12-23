@@ -91,6 +91,10 @@
       "types": "./src/composerShortcutContext.ts",
       "default": "./src/composerShortcutContext.ts"
     },
+    "./frequent-composer-models": {
+      "types": "./src/frequentComposerModels.ts",
+      "default": "./src/frequentComposerModels.ts"
+    },
     "./composer-model-mentions": {
       "types": "./src/composerModelMentions.ts",
       "default": "./src/composerModelMentions.ts"

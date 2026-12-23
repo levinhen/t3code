@@ -52,6 +52,7 @@ import {
 } from "../pullRequest/pullRequestList.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { matchComposerModelItems } from "./composerModelMentions";
+import { frequentModelItems, useFrequentModels } from "./frequentModelItems";
 import type { ModelEsque } from "./providerIconUtils";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import {
@@ -124,6 +125,7 @@ export function useComposerMenuItems({
   readonly modelMentions: {
     readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
     readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
+    readonly current: { readonly instanceId: ProviderInstanceId; readonly model: string };
   };
 }) {
   const gt = useGT();
@@ -146,6 +148,7 @@ export function useComposerMenuItems({
   const isPathTrigger = composerTriggerKind === "path";
   const environmentThreadShells = useVisibleThreadShells(isPathTrigger);
   const projects = useProjects();
+  const frequentModels = useFrequentModels(environmentId);
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
   useThreadSearch(
@@ -233,6 +236,13 @@ export function useComposerMenuItems({
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
       return [
+        ...(composerTrigger.query === ""
+          ? frequentModelItems({
+              ...modelMentions,
+              current: { ...modelMentions.current, driverKind: selectedProvider },
+              frequent: frequentModels,
+            })
+          : []),
         ...matchComposerThreadItems(
           {
             shells: environmentThreadShells,

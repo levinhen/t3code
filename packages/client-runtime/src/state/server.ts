@@ -21,6 +21,7 @@ import {
   resolveProviderInstanceEnabled,
   shouldRecommendDatabaseCompaction,
   USAGE_CONTRACT_VERSION,
+  FrequentModels,
   UsageRhythm,
   UsageSummary,
   type UsageSummaryInput,
@@ -1839,6 +1840,14 @@ export function createServerEnvironmentAtoms<R, E>(
       staleTimeMs: 60 * 60_000,
       idleTtlMs: 60 * 60_000,
       persistence: persistQuery(UsageRhythm),
+    }),
+    frequentModels: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:frequent-models",
+      tag: WS_METHODS.serverGetFrequentModels,
+      // The saved copy keeps rows from appearing above an `@` menu that is already open.
+      staleTimeMs: 60 * 60_000,
+      idleTtlMs: 60 * 60_000,
+      persistence: persistQuery(FrequentModels),
     }),
     resourceTelemetry: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:resource-telemetry",

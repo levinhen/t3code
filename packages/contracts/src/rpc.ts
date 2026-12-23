@@ -480,6 +480,7 @@ import {
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import { UsageRhythm, UsageRhythmInput } from "./usageRhythm.ts";
+import { FrequentModels } from "./frequentModels.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,
@@ -854,6 +855,7 @@ export const WS_METHODS = {
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
   serverGetUsageRhythm: "server.getUsageRhythm",
+  serverGetFrequentModels: "server.getFrequentModels",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -1618,6 +1620,12 @@ const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
 const WsServerGetUsageRhythmRpc = Rpc.make(WS_METHODS.serverGetUsageRhythm, {
   payload: UsageRhythmInput,
   success: UsageRhythm,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsServerGetFrequentModelsRpc = Rpc.make(WS_METHODS.serverGetFrequentModels, {
+  payload: Schema.Struct({}),
+  success: FrequentModels,
   error: EnvironmentAuthorizationError,
 });
 
@@ -3374,6 +3382,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerGetUsageRhythmRpc,
+  WsServerGetFrequentModelsRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
