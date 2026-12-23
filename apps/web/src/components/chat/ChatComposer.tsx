@@ -1671,11 +1671,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
     workspaceSkillsScanning,
     questionAttachmentTarget,
-    modelMentions: {
-      instanceEntries: providerInstanceEntries,
-      modelOptionsByInstance,
-      current: selectedModelSelection,
-    },
+    modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
   });
   const composerMenuItems =
     recipients?.menuItems(composerTrigger, generalMenuItems) ?? generalMenuItems;

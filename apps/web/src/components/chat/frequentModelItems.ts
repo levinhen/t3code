@@ -1,8 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type FrequentModelChoice,
-  frequentComposerModels,
-} from "@t3tools/client-runtime/frequent-composer-models";
+import { frequentComposerModels } from "@t3tools/client-runtime/frequent-composer-models";
 import type { EnvironmentId, FrequentModels, ProviderInstanceId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 
@@ -22,13 +19,11 @@ export function useFrequentModels(environmentId: EnvironmentId): FrequentModels 
 /** The model rows a bare `@` opens with. */
 export function frequentModelItems(input: {
   readonly frequent: FrequentModels;
-  readonly current: FrequentModelChoice;
   readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
 }) {
   return frequentComposerModels(
     input.frequent,
-    input.current,
     (instanceId, model): Extract<ComposerCommandItem, { type: "model" }> | undefined => {
       const entry = input.instanceEntries.find((entry) => entry.instanceId === instanceId);
       const option = input.modelOptionsByInstance

@@ -125,7 +125,6 @@ export function useComposerMenuItems({
   readonly modelMentions: {
     readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
     readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
-    readonly current: { readonly instanceId: ProviderInstanceId; readonly model: string };
   };
 }) {
   const gt = useGT();
@@ -237,11 +236,7 @@ export function useComposerMenuItems({
     if (composerTrigger.kind === "path") {
       return [
         ...(composerTrigger.query === ""
-          ? frequentModelItems({
-              ...modelMentions,
-              current: { ...modelMentions.current, driverKind: selectedProvider },
-              frequent: frequentModels,
-            })
+          ? frequentModelItems({ ...modelMentions, frequent: frequentModels })
           : []),
         ...matchComposerThreadItems(
           {
