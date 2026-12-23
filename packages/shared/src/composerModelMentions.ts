@@ -120,6 +120,20 @@ export function leadingComposerAddressees(
   };
 }
 
+/** The addressees that are not the thread's own agent; asking for a new one of its model counts. */
+export function addresseesBesides(
+  host: { readonly instanceId: string; readonly model: string },
+  targets: ReadonlyArray<ComposerAddressee>,
+) {
+  return targets.filter(
+    (target) =>
+      target.kind === "thread" ||
+      target.mention.fresh ||
+      target.mention.instanceId !== host.instanceId ||
+      target.mention.model !== host.model,
+  );
+}
+
 /** Only the leading model chips are addressed; later chips remain references. */
 export function leadingComposerModelMentions(text: string) {
   const { targets, body } = leadingComposerAddressees(text);

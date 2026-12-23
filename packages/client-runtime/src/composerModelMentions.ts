@@ -47,6 +47,7 @@ export function rankComposerModelMentions<T>(
 }
 
 export {
+  addresseesBesides,
   collectComposerModelMentions,
   formatComposerModelMention,
   leadingComposerAddressees,

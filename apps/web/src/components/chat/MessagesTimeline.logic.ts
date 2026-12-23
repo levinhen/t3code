@@ -93,6 +93,7 @@ import {
   formatSearchToolLabel,
 } from "@t3tools/shared/toolActivityCopy";
 import { isHostPath } from "@t3tools/shared/path";
+import { isAside, isAsideMessage, trailingAsides } from "../threadChat/keepTurnsWhole";
 
 export function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (entry.kind === "message") {
@@ -1101,7 +1102,10 @@ function timelineEntryIsSteer(entry: TimelineEntry): boolean {
 
 export function timelineEntryStartsResponse(entry: TimelineEntry): boolean {
   return (
-    (entry.kind === "message" && entry.message.role === "user" && !timelineEntryIsSteer(entry)) ||
+    (entry.kind === "message" &&
+      entry.message.role === "user" &&
+      !timelineEntryIsSteer(entry) &&
+      !isAsideMessage(entry)) ||
     (entry.kind === "work" && entry.entry.itemType === "notification")
   );
 }
@@ -1302,6 +1306,7 @@ function groupTimelineEntriesByTurn(
   const wakes = createSubagentWakeMatcher();
   let previousKey: RunId | null = null;
   for (const [index, entry] of timelineEntries.entries()) {
+    if (isAside(entry)) continue;
     const wake =
       entry.kind === "work" && entry.entry.itemType === "notification" ? entry.entry : null;
     if (
@@ -2044,6 +2049,10 @@ export function deriveMessagesTimelineRows(
       ...input,
       timelineEntries: input.timelineEntries.filter((entry) => !isPendingSteer(entry)),
     };
+  }
+  const asides = input.isWorking ? trailingAsides(input.timelineEntries) : [];
+  if (asides.length > 0) {
+    input = { ...input, timelineEntries: input.timelineEntries.slice(0, -asides.length) };
   }
   const timelineEntries = timelineRowEntries(input);
   const embeddedResultRunIds = new Set<RunId>();
@@ -3039,6 +3048,23 @@ export function deriveMessagesTimelineRows(
     }
   }
 
+  if (asides.length > 0) {
+    const { locale, toolCallVisibility, subagentRequests } = input;
+    nextRows.push(
+      ...deriveMessagesTimelineRows(
+        {
+          ...(locale === undefined ? {} : { locale }),
+          ...(toolCallVisibility === undefined ? {} : { toolCallVisibility }),
+          subagentRequests,
+          timelineEntries: asides,
+          isWorking: false,
+          turnDiffSummaries: [],
+          supportsConversationRollback: false,
+        },
+        resolve,
+      ),
+    );
+  }
   for (const steer of pendingSteers) {
     nextRows.push({
       ...steer,

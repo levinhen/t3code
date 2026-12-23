@@ -1,6 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
-import type { EnvironmentId } from "@t3tools/contracts";
 import { T, useMessages } from "gt-react";
 import { type ReactNode, use } from "react";
 
@@ -9,8 +7,8 @@ import { formatDayAwareTimestamp } from "~/timestampFormat";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { TimelineRowCtx } from "../chat/timelineRowContext";
 import { RoomAvatar, roomNameColor } from "../room/RoomSpeaker";
-import { type ChatBubble, HOST_MEMBER, rowRunId } from "./threadChat.logic";
-import { presentationAtom, type ThreadSpeaker, type ThreadSpeakers } from "./threadSpeakers";
+import { type ChatBubble, HOST_MEMBER, memberKeyOf } from "./threadChat.logic";
+import { hostSpeakersAtom, type ThreadSpeaker, type ThreadSpeakers } from "./threadSpeakers";
 
 /** Who a bubble is from: the name in the member's color, then what sets it apart. */
 export function ThreadSpeakerName(props: {
@@ -31,28 +29,24 @@ export function ThreadSpeakerName(props: {
   );
 }
 
-function HostName(props: {
-  readonly speaker: ThreadSpeaker;
-  readonly run: HandoffTimelineRun | undefined;
-  readonly environmentId: EnvironmentId;
-}) {
-  // An older turn keeps the name of the model that wrote it after the thread switched models.
-  const { instanceId, model } = props.run?.modelSelection ?? props.speaker.member;
-  const name = useAtomValue(
-    presentationAtom(props.environmentId, instanceId, model),
-    (presentation) => presentation?.label,
+/** The model that wrote a bubble: an older turn keeps its own after the thread switched models. */
+function useBubbleSpeaker(speaker: ThreadSpeaker, bubble: ChatBubble): ThreadSpeaker {
+  const ctx = use(TimelineRowCtx);
+  const wrote =
+    bubble.speaker === HOST_MEMBER && bubble.runId !== null
+      ? ctx.runs.find((run) => run.id === bubble.runId)?.modelSelection
+      : undefined;
+  const { instanceId, model } = wrote ?? speaker.member;
+  const host = useAtomValue(
+    hostSpeakersAtom(ctx.activeThreadEnvironmentId, { instanceId, model }),
+    (speakers) => speakers.get(HOST_MEMBER),
   );
-  return (
-    <ThreadSpeakerName
-      name={name ?? props.speaker.name}
-      tone={props.speaker.tone}
-      note={<T context="the thread's own model among several, on its messages">main</T>}
-      className="pb-1"
-    />
-  );
+  return wrote === undefined || memberKeyOf(wrote) === memberKeyOf(speaker.member)
+    ? speaker
+    : (host ?? speaker);
 }
 
-/** The time in a bubble's corner. Outside a chat of several models, rows show theirs on hover. */
+/** The time in a bubble's corner. Outside a chat, rows show theirs on hover. */
 export function ThreadChatTime(props: { readonly at: string; readonly className?: string }) {
   const { timestampFormat } = use(TimelineRowCtx);
   const m = useMessages();
@@ -78,15 +72,37 @@ export function ThreadChatRow(props: {
   readonly row: MessagesTimelineRow;
   readonly children: ReactNode;
 }) {
-  const { bubble, row } = props;
-  const ctx = use(TimelineRowCtx);
-  const speaker = bubble === undefined ? undefined : props.speakers?.get(bubble.speaker);
+  const { bubble, speakers } = props;
+  const speaker = bubble === undefined ? undefined : speakers?.get(bubble.speaker);
   if (bubble === undefined || speaker === undefined) return props.children;
+  return (
+    <Bubble
+      bubble={bubble}
+      speaker={speaker}
+      amongOthers={speakers !== null && speakers.size > 1}
+      row={props.row}
+    >
+      {props.children}
+    </Bubble>
+  );
+}
+
+function Bubble(props: {
+  readonly bubble: ChatBubble;
+  readonly speaker: ThreadSpeaker;
+  readonly amongOthers: boolean;
+  readonly row: MessagesTimelineRow;
+  readonly children: ReactNode;
+}) {
+  const { bubble, row } = props;
+  const speaker = useBubbleSpeaker(props.speaker, bubble);
   const { start, end } = bubble;
-  const runId = rowRunId(row);
   const replied =
     row.kind === "assistant-meta" ||
     (row.kind === "message" && !row.message.streaming && row.showAssistantMeta);
+  // A turn's rows share one edge. A bubble of one row hugs its text, unless what it holds takes
+  // its width from the bubble.
+  const hugs = start && end && (row.kind === "message" || row.kind === "event");
   return (
     <div
       className={cn("flex items-end gap-2", end && "pb-3.5")}
@@ -102,9 +118,8 @@ export function ThreadChatRow(props: {
       ) : (
         <div
           className={cn(
-            "relative min-w-0 max-w-[90%] overflow-x-clip bg-(--thread-chat-paper) px-3.5 sm:max-w-(--thread-chat-width)",
-            // A turn's rows share one edge; a bubble of one row can hug its text.
-            !(start && end) && "w-full",
+            "relative min-w-0 max-w-full overflow-x-clip bg-(--thread-chat-paper) px-3.5",
+            hugs ? "has-data-member-work:w-full" : "w-full",
             start && "rounded-t-(--thread-chat-radius) pt-2.5",
             // Stretched, since a last row shorter than the avatar would leave a gap above it.
             !start && "-mt-px self-stretch pt-px",
@@ -114,10 +129,15 @@ export function ThreadChatRow(props: {
           data-thread-bubble={end ? "end" : ""}
         >
           {bubble.speaker === HOST_MEMBER && bubble.named && start ? (
-            <HostName
-              speaker={speaker}
-              run={runId === null ? undefined : ctx.runs.find((run) => run.id === runId)}
-              environmentId={ctx.activeThreadEnvironmentId}
+            <ThreadSpeakerName
+              name={speaker.name}
+              tone={speaker.tone}
+              note={
+                props.amongOthers ? (
+                  <T context="the thread's own model among several, on its messages">main</T>
+                ) : null
+              }
+              className="pb-1"
             />
           ) : null}
           {props.children}

@@ -4341,7 +4341,7 @@ export default function ChatView(props: ChatViewProps) {
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
-        data-thread-chat={threadMembers === null ? undefined : ""}
+        data-thread-chat=""
         style={
           {
             "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
@@ -4486,6 +4486,7 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   onReplyToResponse={replyToResponseStable}
                   onAddressThread={addressThreadStable}
+                  chatModel={activeThread.modelSelection}
                   {...(activeProject && !runsOutsideHostCheckout
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
                     : {})}

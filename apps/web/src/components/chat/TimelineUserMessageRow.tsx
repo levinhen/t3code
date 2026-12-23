@@ -26,7 +26,6 @@ import { useEnvironmentLabel, useEnvironmentMachine } from "../../state/environm
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
-import { useThreadMembers } from "../../state/threadMembers";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { memo, use, useState, type ReactNode } from "react";
@@ -1085,8 +1084,7 @@ function UserTimelineRow({
 
   // Touch shows actions all the time, and narrow lanes have no room beside the
   // bubble, so both keep the actions on their own line.
-  const inThreadChat = useThreadMembers(ctx.threadRef) !== null;
-  const floatActions = (row.groupedWithNext === true || inThreadChat) && !coarsePointer;
+  const floatActions = (row.groupedWithNext === true || ctx.readsAsChat === true) && !coarsePointer;
   const messageActions = (
     <div
       className={cn(

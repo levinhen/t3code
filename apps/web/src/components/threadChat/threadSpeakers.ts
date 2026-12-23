@@ -1,6 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type { AssistantCitation, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import {
+  type AssistantCitation,
+  type EnvironmentId,
+  type ModelSelection,
+  ProviderInstanceId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { threadMembersAtom, useThreadMembers } from "~/state/threadMembers";
@@ -28,6 +34,41 @@ export type ThreadSpeakers = ReadonlyMap<ThreadMemberKey, ThreadSpeaker>;
 export const presentationAtom = (environmentId: EnvironmentId, instanceId: string, model: string) =>
   modelMentionPresentationAtom(`${environmentId}\u0000${modelMentionKey(instanceId, model)}`);
 
+const speakerOf = (
+  member: ThreadMember,
+  presentation: ModelMentionPresentation | null,
+  tone: number,
+): ThreadSpeaker => {
+  const name = presentation?.label ?? member.model;
+  return {
+    member,
+    name,
+    handle: name,
+    tone,
+    provider:
+      presentation === null
+        ? undefined
+        : { ...presentation, displayName: presentation.providerDisplayName },
+  };
+};
+
+const hostSpeakersFamily = Atom.family((key: string) =>
+  Atom.make((get): ThreadSpeakers => {
+    const [, instanceId, model] = key.split("\u0000") as [string, string, string];
+    const presentation = get(modelMentionPresentationAtom(key));
+    const host = { key: HOST_MEMBER, instanceId: ProviderInstanceId.make(instanceId), model };
+    const member = { ...host, threadIds: [], currentThreadId: null };
+    const [tone] = memberTones([presentation?.driverKind]);
+    return new Map([[HOST_MEMBER, speakerOf(member, presentation, tone!)]]);
+  }).pipe(Atom.withLabel("web-thread-host-speakers")),
+);
+
+/** A model speaking for the thread by itself: the only one there, or the one an older turn ran on. */
+export const hostSpeakersAtom = (
+  environmentId: EnvironmentId,
+  { instanceId, model }: Pick<ModelSelection, "instanceId" | "model">,
+) => hostSpeakersFamily(`${environmentId}\u0000${modelMentionKey(instanceId, model)}`);
+
 const speakersAtom = Atom.family((key: string) => {
   const { environmentId } = parseThreadKey(key);
   let previous: {
@@ -48,23 +89,10 @@ const speakersAtom = Atom.family((key: string) => {
       return previous.speakers;
     const tones = memberTones(shown.map((presentation) => presentation?.driverKind));
     const speakers = new Map(
-      members.map((member, index) => {
-        const presentation = shown[index] ?? null;
-        const name = presentation?.label ?? member.model;
-        return [
-          member.key,
-          {
-            member,
-            name,
-            handle: name,
-            tone: tones[index]!,
-            provider:
-              presentation === null
-                ? undefined
-                : { ...presentation, displayName: presentation.providerDisplayName },
-          },
-        ] as const;
-      }),
+      members.map(
+        (member, index) =>
+          [member.key, speakerOf(member, shown[index] ?? null, tones[index]!)] as const,
+      ),
     );
     previous = { members, shown, speakers };
     return speakers;

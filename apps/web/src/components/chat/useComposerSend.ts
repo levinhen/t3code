@@ -1,7 +1,10 @@
 import * as Equal from "effect/Equal";
 import { type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
+import {
+  addresseesBesides,
+  leadingComposerAddressees,
+} from "@t3tools/shared/composerModelMentions";
 import {
   isClearComposerCommand,
   isForkComposerCommand,
@@ -119,7 +122,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { startComposerTurn, threadEnvironment } from "../../state/threads";
 import { readThreadShell } from "../../state/entities";
 import { revealRecipients } from "../../state/threadMembers";
-import { memberKeyOf } from "../threadChat/threadChat.logic";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated } from "../../hooks/useSettings";
@@ -240,7 +242,7 @@ export function addressesSubthreads(
   thread: EnvironmentThreadShell,
   text: string,
   threadContexts: ReadonlyArray<ThreadContextRecord>,
-) {
+): false | "only" | "too" {
   if (!isListedThreadLineage(thread.lineage)) return false;
   const { targets } = leadingComposerAddressees(text, (contextId) => {
     // The server checks who started the chip's thread.
@@ -250,12 +252,9 @@ export function addressesSubthreads(
       : null;
     return child?.lineage.parentThreadId === thread.id;
   });
-  return targets.some(
-    (target) =>
-      target.kind === "thread" ||
-      target.mention.fresh ||
-      memberKeyOf(target.mention) !== memberKeyOf(thread.modelSelection),
-  );
+  const others = addresseesBesides(thread.modelSelection, targets);
+  if (others.length === 0) return false;
+  return others.length === targets.length ? "only" : "too";
 }
 
 function draftHasNonPromptContent(target: ComposerThreadTarget) {
@@ -1503,7 +1502,11 @@ export function useComposerSend(input: ComposerSendInput) {
             sendCtx?.shownPendingApprovalIds.includes(approval.requestId),
           )
         : [];
-    if (approvalsToDecline.length > 0 || approvalFeedbackTarget !== undefined) {
+    // A message for other models redirects nothing, so the agent keeps waiting for its answer.
+    if (
+      sendsToSubthreads !== "only" &&
+      (approvalsToDecline.length > 0 || approvalFeedbackTarget !== undefined)
+    ) {
       // A draft edited since send, or a paste still landing in it, is no longer the message
       // the user sent.
       const attachmentIdsAtSend = composerAttachmentsSnapshot.map((attachment) => attachment.id);

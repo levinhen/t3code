@@ -73,6 +73,10 @@ import {
   type CodexArtifactTemplate,
 } from "@t3tools/shared/codexArtifactTemplates";
 import {
+  addresseesBesides,
+  leadingComposerAddressees,
+} from "@t3tools/client-runtime/composer-model-mentions";
+import {
   declinePendingApprovals,
   sendApprovalFeedback,
   type ApprovalResponder,
@@ -95,7 +99,11 @@ import {
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
-import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  isListedThreadLineage,
+  isProviderNativeSubagentThread,
+} from "@t3tools/contracts";
 import { getQueuedRunEdit, type QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -1592,6 +1600,15 @@ function ThreadDetailBody(
         ? async (text: string, hasAttachmentsOrContext: boolean) => {
             if (scope.aborted || stillSendable?.() === false || props.respondingApprovalId !== null)
               return false;
+            // A message for other models redirects nothing; the agent keeps waiting.
+            const { targets } = leadingComposerAddressees(text);
+            const others = addresseesBesides(props.selectedThread.modelSelection, targets);
+            if (
+              others.length > 0 &&
+              others.length === targets.length &&
+              isListedThreadLineage(props.selectedThread.lineage)
+            )
+              return true;
             const feedbackTarget = approvalsToDecline[0];
             if (feedbackTarget?.supportsFeedback) {
               if (hasAttachmentsOrContext) {

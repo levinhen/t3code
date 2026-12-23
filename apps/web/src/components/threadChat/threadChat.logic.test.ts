@@ -168,6 +168,20 @@ describe("chat rows", () => {
     ]);
   });
 
+  it("names a bubble after the run it shows, also where its first row belongs to none", () => {
+    const working = { kind: "working", id: "working" } as unknown as MessagesTimelineRow;
+    const thinking = { kind: "thinking", id: "thinking" } as unknown as MessagesTimelineRow;
+    const bubbles = deriveChatBubbles(
+      [row.user("ask", "hi"), working, row.assistant("reply"), thinking, row.user("next", "ok")],
+      { list: [], keyByThread: new Map() },
+    );
+    expect([...bubbles].map(([id, { runId }]) => [id, runId])).toEqual([
+      ["working", "run"],
+      ["reply", null],
+      ["thinking", "run"],
+    ]);
+  });
+
   it("filters to what a member said and was told", () => {
     const shown = (...keys: string[]) =>
       filterChatRows(rows, members, new Set(keys)).map(({ id }) => id);

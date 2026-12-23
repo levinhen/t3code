@@ -1,5 +1,11 @@
-/* A thread the user shares between several models reads as a chat. Everything that sets it apart
-   hangs off these variables, on the chat column that carries data-thread-chat. */
+/* The lane also holds the avatar and the bubble's padding, and the text is 1rem, so this fits about
+   as many characters in a line as the 46rem it replaces. The wide and full settings still win. */
+:root {
+  --chat-content-max-width: 56rem;
+}
+
+/* A thread reads as a chat between the user and its models. Its look hangs off these variables, on
+   the chat column that carries data-thread-chat. */
 [data-thread-chat] {
   --thread-chat-wall: #cfdccb;
   --thread-chat-mine: #1f4a3a;
@@ -53,7 +59,15 @@ html[data-theme-id] [data-thread-chat] {
   display: none;
 }
 
-[data-thread-chat] [data-thread-bubble] [data-member-work] .chat-markdown {
+[data-thread-chat]
+  [data-thread-bubble]
+  :is(
+    [data-member-work],
+    [data-timeline-row-kind="work"],
+    [data-timeline-row-kind="work-live"],
+    [data-timeline-row-kind="thinking"]
+  )
+  .chat-markdown {
   font-size: 0.875rem;
 }
 

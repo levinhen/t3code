@@ -262,6 +262,8 @@ export interface ChatBubble {
   readonly faced: boolean;
   /** Wider than a bubble can be, so it stands on the wall by itself. */
   readonly bare: boolean;
+  /** On a row that names the speaker or shows its face: the run that says which model it was. */
+  readonly runId: RunId | null;
 }
 
 type RowRole =
@@ -269,7 +271,6 @@ type RowRole =
   | { readonly speaker: null };
 
 function rowRole(row: MessagesTimelineRow, members: ThreadMembers): RowRole {
-  if (row.kind === "worktree-setup") return { speaker: null };
   if (row.kind === "message" && row.message.role !== "assistant") return { speaker: null };
   if (row.kind === "event" && row.projectedItem.item.type === "subagent") {
     const { item } = row.projectedItem;
@@ -285,8 +286,8 @@ function rowRole(row: MessagesTimelineRow, members: ThreadMembers): RowRole {
   };
 }
 
-/** The run a row belongs to, when the row says; it names the model that wrote the row. */
-export function rowRunId(row: MessagesTimelineRow): RunId | null {
+/** The run a row belongs to, when the row says. */
+function rowRunId(row: MessagesTimelineRow): RunId | null {
   switch (row.kind) {
     case "turn-fold":
     case "attempt-fold":
@@ -309,7 +310,7 @@ export function rowRunId(row: MessagesTimelineRow): RunId | null {
 const bubbles = new Map<string, ChatBubble>();
 /** One object per shape, so a memoized row keeps its props while others stream. */
 function bubble(next: ChatBubble): ChatBubble {
-  const key = `${next.speaker}\0${+next.start}${+next.end}${+next.named}${+next.faced}${+next.bare}`;
+  const key = `${next.speaker}\0${+next.start}${+next.end}${+next.named}${+next.faced}${+next.bare}${next.runId ?? ""}`;
   const known = bubbles.get(key);
   if (known !== undefined) return known;
   bubbles.set(key, next);
@@ -332,19 +333,31 @@ export function deriveChatBubbles(
     !right.bare &&
     !left.whole &&
     !right.whole;
+  // Rows such as "Working" name no run, so they take the one of the rows they share a bubble with.
+  const runAt = (from: number, step: 1 | -1) => {
+    for (let index = from; ; index += step) {
+      const runId = rowRunId(rows[index]!);
+      if (runId !== null) return runId;
+      const [left, right] = step === 1 ? [index, index + 1] : [index - 1, index];
+      if (!joins(roles[left], roles[right])) return null;
+    }
+  };
   roles.forEach((role, index) => {
     if (role.speaker === null) return;
     const previous = roles[index - 1];
     const next = roles[index + 1];
+    const start = !joins(previous, role);
+    const end = !joins(role, next);
     result.set(
       rows[index]!.id,
       bubble({
         speaker: role.speaker,
-        start: !joins(previous, role),
-        end: !joins(role, next),
+        start,
+        end,
         named: previous?.speaker !== role.speaker,
         faced: next?.speaker !== role.speaker,
         bare: role.bare,
+        runId: start ? runAt(index, 1) : end ? runAt(index, -1) : null,
       }),
     );
   });

@@ -7,7 +7,10 @@ import {
   leadingComposerModelMentions,
   rankComposerModelMentions,
 } from "./composerModelMentions.ts";
-import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
+import {
+  addresseesBesides,
+  leadingComposerAddressees,
+} from "@t3tools/shared/composerModelMentions";
 
 const models = [
   { id: "traex:gpt", name: "GPT-6.1", driverKind: "codex", providerDisplayName: "Traex" },
@@ -187,6 +190,17 @@ it("addresses leading thread chips only for members, and stops at any other chip
   const reference = leadingComposerAddressees(`${other} ${member} Read this`, isMember);
   expect(reference.targets).toEqual([]);
   expect(reference.body).toBe(`${other} ${member} Read this`);
+});
+
+it("leaves the thread's own agent out of the others a message goes to", () => {
+  const host = { instanceId: "claude", model: "opus" };
+  const isMember = (contextId: string) => contextId === "thread_member";
+  const others = (text: string) =>
+    addresseesBesides(host, leadingComposerAddressees(text, isMember).targets).length;
+  expect(others("model:claude/opus Look")).toBe(0);
+  expect(others("model:claude/opus model:codex/gpt-6 Look")).toBe(1);
+  expect(others("[Codex](t3-context://v1/thread/thread_member) Look")).toBe(1);
+  expect(others(`${formatComposerModelMention("claude", "opus", true)} Look`)).toBe(1);
 });
 
 describe("composerModelMentionsToPlainText", () => {

@@ -4,6 +4,7 @@ import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { ThreadChatRow } from "../threadChat/ThreadChatRow";
 import { showAnswerRow } from "../threadChat/showAnswerRow";
 import { useAnswerScroll } from "../threadChat/useAnswerScroll";
+import { keepTurnsWhole } from "../threadChat/keepTurnsWhole";
 import { useThreadChatRows } from "../threadChat/useThreadChatRows";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
@@ -36,6 +37,7 @@ import {
   type AssistantCitation,
   type EnvironmentId,
   type MessageId,
+  type ModelSelection,
   type OrchestrationV2TurnItem,
   type RunAttemptId,
   type RunId,
@@ -287,6 +289,8 @@ interface MessagesTimelineProps {
   onAskAssistantTextInSideChat?: (citation: AssistantCitation) => boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
   onAddressThread?: TimelineRowSharedState["onAddressThread"];
+  /** The thread's own model. Set where the timeline reads as a chat, each reply in a bubble. */
+  chatModel?: Pick<ModelSelection, "instanceId" | "model"> | null;
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
   syncing?: boolean;
@@ -436,6 +440,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onAskAssistantTextInSideChat,
   onReplyToResponse,
   onAddressThread,
+  chatModel = null,
   isWorking,
   syncing = false,
   runlessWorkActive = false,
@@ -455,7 +460,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   awaitingUser = null,
   awaitingRequestId = null,
   listRef,
-  timelineEntries,
+  timelineEntries: sentEntries,
   findOpen = false,
   findExpanded = false,
   findQuery = "",
@@ -510,6 +515,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   historyControls,
   openWork = false,
 }: MessagesTimelineProps) {
+  const timelineEntries = keepTurnsWhole(sentEntries);
   const m = useMessages();
   const windowsHost = useAtomValue(
     serverEnvironment.configValueAtom(activeThreadEnvironmentId),
@@ -841,6 +847,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     revealedMessageId,
   });
   const threadChat = useThreadChatRows(citationThreadRef, rawRows, {
+    host: chatModel,
+    environmentId: activeThreadEnvironmentId,
     showAll: findActive,
     citationKey: citationRequest?.key ?? null,
   });
@@ -1569,6 +1577,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     timestampFormat,
     routeThreadKey,
     threadRef: citationThreadRef,
+    readsAsChat: threadChat.bubbles !== null,
     readAloudEnabled: readAloudSettings.provider !== "off",
     markdownCwd,
     resolvedTheme,
