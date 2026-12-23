@@ -16,8 +16,8 @@ export function useOpenRoomAction(
   const group = useRoomTaskGroup(environmentId, taskGroupId);
   if (group === null || group.room == null) return null;
   return {
-    accessibilityLabel: gt`Open room`,
-    icon: "bubble.left.and.bubble.right",
+    accessibilityLabel: gt`Open notice board`,
+    icon: "megaphone",
     subtitle: group.title,
     overflowOnly: true,
     onPress: () => openRoom(navigation, environmentId, group.id),

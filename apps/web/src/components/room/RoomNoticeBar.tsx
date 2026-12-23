@@ -38,7 +38,7 @@ export function RoomNoticeBar(props: {
           <button
             type="button"
             aria-expanded={expanded}
-            aria-label={gt`Room notice`}
+            aria-label={gt`Notice`}
             className={cn(
               "min-w-0 flex-1 cursor-pointer text-start whitespace-pre-wrap wrap-anywhere",
               !expanded && "line-clamp-2",
@@ -86,7 +86,7 @@ export function RoomNoticeBar(props: {
           autoFocus
           value={draft.text}
           aria-invalid={tooLong || undefined}
-          aria-label={gt`Room notice`}
+          aria-label={gt`Notice`}
           placeholder={gt`Compact shared index: who does what, branches, key files, shared-folder notes.`}
           onChange={(event) => props.onDraftChange({ ...draft, text: event.target.value })}
           onKeyDown={(event) => {

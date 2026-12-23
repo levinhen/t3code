@@ -151,7 +151,7 @@ it("expands a member's run into its timeline", async () => {
   );
   await userEvent.click(screen.getByRole("button", { name: "Show this run" }));
   await expect
-    .element(screen.getByText("Only you see this run; other members see only room messages."))
+    .element(screen.getByText("Only you see this run; other members see only what is posted here."))
     .toBeVisible();
 });
 

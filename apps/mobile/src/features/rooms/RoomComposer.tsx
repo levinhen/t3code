@@ -115,7 +115,7 @@ export function RoomComposer(props: {
           <Text className="min-w-0 flex-1 text-xs text-warning-foreground">
             {props.state.pauseReason === "budget"
               ? gt`Members used this round's wakes. Continue, or send a message to start a new round.`
-              : gt`The room is paused. Continue, or send a message to start a new round.`}
+              : gt`The discussion is paused. Continue, or send a message to start a new round.`}
           </Text>
           {props.disabled ? null : (
             <Button
@@ -232,14 +232,14 @@ export function RoomComposer(props: {
         </View>
         <View className="flex-row items-end gap-1">
           <TextInput
-            accessibilityLabel={gt`Message the room`}
+            accessibilityLabel={gt`Message the members`}
             multiline
             maxLength={20_000}
             editable={!props.disabled && !sending}
             placeholder={
               props.disabled
-                ? gt`This room is read-only.`
-                : gt`Message the room. Type @ to ask a member.`
+                ? gt`This notice board is read-only.`
+                : gt`Message the members. Type @ to ask one of them.`
             }
             placeholderTextColorClassName="accent-foreground-muted"
             value={draft}

@@ -482,17 +482,17 @@ export class RoomError extends Schema.TaggedError<RoomError>()("RoomError", {
   override get message(): string {
     switch (this.reason) {
       case "not-found":
-        return "Room chat is not on for this task group.";
+        return "The notice board is not on for this task group.";
       case "closed":
-        return "This room is closed.";
+        return "This task group's notice board is closed.";
       case "disabled":
-        return "Rooms are off on this server. Turn them on in Settings → Threads.";
+        return "The notice board is off on this server. Turn it on in Settings → Threads.";
       case "invalid":
         return this.problem ?? "The room request is invalid.";
       case "conflict":
         return "A message with this id was already posted with different content.";
       case "stale":
-        return "The room changed since this view loaded. Try again.";
+        return "The notice board changed since this view loaded. Try again.";
       case "not-member":
         return "That thread is not a member of this room.";
       case "unavailable":

@@ -688,10 +688,10 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "rooms-beta",
-    title: msg("Rooms"),
+    title: msg("Notice board"),
     to: "/settings/threads",
     scope: "environment",
-    searchTerms: [msg("room group chat task group agents talk to each other mention")],
+    searchTerms: [msg("room group chat rooms task group agents talk to each other mention")],
   },
   {
     id: "background-compaction-beta",

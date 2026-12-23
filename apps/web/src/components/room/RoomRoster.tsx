@@ -86,7 +86,7 @@ export function RoomRoster(props: {
   return (
     <aside
       className="hidden w-72 shrink-0 flex-col border-s bg-background lg:flex"
-      aria-label={gt`Room members`}
+      aria-label={gt`Members`}
     >
       <div className="flex h-(--workspace-header-height,3rem) items-center border-b px-3 text-sm font-medium">
         <T>Members</T>
@@ -110,7 +110,7 @@ export function RoomRoster(props: {
           <span className="font-medium text-foreground">
             <T>You</T>
           </span>{" "}
-          <T>can ask anyone; members see only what is posted to the room.</T>
+          <T>can ask anyone; members see only what is posted here.</T>
         </li>
       </ul>
       {props.canOperate ? (
@@ -241,7 +241,7 @@ function RosterRow(props: {
                 </MenuItem>
                 {status === "working" ? (
                   <MenuItem onClick={() => props.onStop(member.threadId)}>
-                    <T>Stop its room work</T>
+                    <T>Stop its reply</T>
                   </MenuItem>
                 ) : null}
                 <MenuItem
@@ -257,7 +257,7 @@ function RosterRow(props: {
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem variant="destructive" onClick={() => props.onRemove(member.threadId)}>
-                  <T>Remove from room</T>
+                  <T>Remove from task group</T>
                 </MenuItem>
               </MenuPopup>
             </Menu>

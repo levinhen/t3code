@@ -242,7 +242,7 @@ export function RoomTimeline(props: {
       ListEmptyComponent={
         <Text className="px-6 py-10 text-center text-sm text-foreground-muted">
           <T>
-            Ask the room something. Your message wakes the members you mention at its start, or
+            Ask the members something. Your message wakes the ones you mention at its start, or
             every member when it starts with no mention.
           </T>
         </Text>

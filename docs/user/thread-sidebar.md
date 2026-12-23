@@ -134,10 +134,10 @@ of the list, where you can restore or ungroup them.
 
 Each open group has a shared folder. Its agents, and the agents they delegate to, keep plans,
 reviews, and codebase notes there for one another, link what they write, and fix or delete notes
-that stop being true. While room chat is on for the group, every thread in the group also gets the
-room notice on its next turn, and members keep that notice as a compact index of responsibilities,
+that stop being true. While the group's [notice board](./notice-board.md) is on, every thread in the group also gets the
+notice on its next turn, and members keep that notice as a compact index of responsibilities,
 key files, and shared-folder notes. **Open shared folder** in the group's menu shows its files on
-the group's room page, beside the room notice and chat when room chat is on; click a note to read it
+the group's notice board page, beside the notice when the notice board is on; click a note to read it
 there. Completing or ungrouping the group deletes the folder (an undone ungroup keeps it), and a
 restored group starts with an empty one, so keep anything that must last in your repository.
 

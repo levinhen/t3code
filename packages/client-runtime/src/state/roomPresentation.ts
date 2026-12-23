@@ -106,15 +106,15 @@ export function roomSystemText(
   const name = nameOf(args.handle ?? "", args.threadId);
   switch (message.systemKind) {
     case "member-joined":
-      return resolve(msg`${{ name }} joined the room.`);
+      return resolve(msg`${{ name }} joined.`);
     case "member-left":
-      return resolve(msg`${{ name }} left the room.`);
+      return resolve(msg`${{ name }} left.`);
     case "paused":
-      return resolve(msg("You paused the room."));
+      return resolve(msg("You paused the discussion."));
     case "resumed":
-      return resolve(msg("You resumed the room."));
+      return resolve(msg("You resumed the discussion."));
     case "stopped":
-      return resolve(msg("You stopped the room's work."));
+      return resolve(msg("You stopped the discussion."));
     case "budget-reached": {
       const count = Number(args.used ?? 0);
       return resolve(
@@ -135,20 +135,20 @@ export function roomSystemText(
       );
     }
     case "closed":
-      return resolve(msg("You closed the room."));
+      return resolve(msg("You closed the notice board."));
     case "reopened":
-      return resolve(msg("You reopened the room."));
+      return resolve(msg("You reopened the notice board."));
     case "notice-changed": {
       const cleared = (args.text ?? "").length === 0;
       if (args.editor === "user") {
         return cleared
-          ? resolve(msg("You cleared the room notice."))
-          : resolve(msg("You updated the room notice."));
+          ? resolve(msg("You cleared the notice."))
+          : resolve(msg("You updated the notice."));
       }
       const editor = nameOf(args.editor ?? "", args.threadId);
       return cleared
-        ? resolve(msg`${{ name: editor }} cleared the room notice.`)
-        : resolve(msg`${{ name: editor }} updated the room notice.`);
+        ? resolve(msg`${{ name: editor }} cleared the notice.`)
+        : resolve(msg`${{ name: editor }} updated the notice.`);
     }
     case undefined:
       return message.text;
@@ -218,7 +218,7 @@ export function roomRequestStateLabel(state: RoomRequestState, resolve: M = mSou
 
 const MEMBER_STATUS_LABEL = {
   idle: msg({ context: "room member status" })`Idle`,
-  working: msg("Working for the room"),
+  working: msg("Working on a reply"),
   "working-private": msg("In a private turn"),
   queued: msg({ context: "room member status" })`Queued`,
   "needs-approval": msg("Needs approval"),

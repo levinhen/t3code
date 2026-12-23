@@ -244,7 +244,7 @@ export function RoomRunBlock(props: {
           )}
         >
           <p className="px-3 pt-2 text-xs text-muted-foreground">
-            <T>Only you see this run; other members see only room messages.</T>
+            <T>Only you see this run; other members see only what is posted here.</T>
           </p>
           <ReadOnlyThreadTimeline
             threadKey={`room-run-${entry.run.id}`}

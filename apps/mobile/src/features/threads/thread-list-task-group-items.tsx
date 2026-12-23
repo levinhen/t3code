@@ -165,7 +165,7 @@ function groupMenuActions(
   return [
     ...(group.room == null
       ? []
-      : [{ id: "room", title: gt`Open room`, image: "bubble.left.and.bubble.right" }]),
+      : [{ id: "room", title: gt`Open notice board`, image: "megaphone" }]),
     { id: "rename", title: gt`Rename task group`, image: "square.and.pencil" },
     { id: "regenerate", title: gt`Regenerate name`, image: "arrow.clockwise" },
     {

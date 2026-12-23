@@ -44,8 +44,8 @@ const systemMessage = (
 it("says who changed the room notice", () => {
   const change = (editor: string, text: string) =>
     roomSystemText(systemMessage("notice-changed", { editor, revision: "2", text }));
-  expect(change("user", "Ship Friday.")).toBe("You updated the room notice.");
-  expect(change("codex", "")).toBe("@codex cleared the room notice.");
+  expect(change("user", "Ship Friday.")).toBe("You updated the notice.");
+  expect(change("codex", "")).toBe("@codex cleared the notice.");
 });
 
 it("names members in system lines the way the room names them", () => {
@@ -55,7 +55,7 @@ it("names members in system lines the way the room names them", () => {
   const line = (kind: RoomMessage["systemKind"], args: Record<string, string>) =>
     roomSystemText(systemMessage(kind, args), undefined, nameOf);
   expect(line("member-joined", { handle: "gemini-17", threadId: "thread-lint" })).toBe(
-    "Gemini (梳理 Lint…) joined the room.",
+    "Gemini (梳理 Lint…) joined.",
   );
   expect(
     line("notice-changed", {
@@ -64,9 +64,9 @@ it("names members in system lines the way the room names them", () => {
       revision: "3",
       text: "x",
     }),
-  ).toBe("Gemini (梳理 Lint…) updated the room notice.");
+  ).toBe("Gemini (梳理 Lint…) updated the notice.");
   expect(line("member-left", { handle: "gemini-10", threadId: "thread-gone" })).toBe(
-    "@gemini-10 left the room.",
+    "@gemini-10 left.",
   );
 });
 

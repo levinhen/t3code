@@ -427,7 +427,7 @@ export function RoomComposer({
         attributes: {
           role: "textbox",
           "aria-multiline": "true",
-          "aria-label": gt`Message the room`,
+          "aria-label": gt`Message the members`,
           class: "max-h-64 min-h-17.5 overflow-y-auto px-3 py-1.5 outline-none wrap-anywhere",
         },
         handleKeyDown: (view, event) => onKeyDown(view, event),
@@ -471,7 +471,7 @@ export function RoomComposer({
               <ComposerBanner.Content>
                 {props.state.pauseReason === "budget"
                   ? gt`Members used this round's wakes. Continue, or send a message to start a new round.`
-                  : gt`The room is paused. Continue, or send a message to start a new round.`}
+                  : gt`The discussion is paused. Continue, or send a message to start a new round.`}
               </ComposerBanner.Content>
               {props.disabled ? null : (
                 <ComposerBanner.Actions>
@@ -637,8 +637,8 @@ export function RoomComposer({
             {draft.text.length === 0 ? (
               <span className="pointer-events-none absolute start-3 top-1.5 text-muted-foreground">
                 {props.disabled
-                  ? gt`This room is read-only.`
-                  : gt`Message the room. Type @ to ask a member or add a model.`}
+                  ? gt`This notice board is read-only.`
+                  : gt`Message the members. Type @ to ask one of them or add a model.`}
               </span>
             ) : null}
             <RoomMentionSpeakersContext
@@ -698,7 +698,7 @@ export function RoomComposer({
                   <T>Stop discussion</T>
                 </TooltipTrigger>
                 <TooltipPopup>
-                  <T>Stop current replies and pause the room. Private turns keep running.</T>
+                  <T>Stop current replies and pause the discussion. Private turns keep running.</T>
                 </TooltipPopup>
               </Tooltip>
             )}

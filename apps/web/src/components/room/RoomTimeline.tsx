@@ -140,7 +140,7 @@ export function RoomTimeline(props: {
         {props.entries.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             <T>
-              Ask the room something. Your message wakes the members you mention at its start, or
+              Ask the members something. Your message wakes the ones you mention at its start, or
               every member when it starts with no mention.
             </T>
           </p>

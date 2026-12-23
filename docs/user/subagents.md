@@ -21,7 +21,7 @@ On web and desktop, a thread with more than one model reads as a chat, and each 
 - **Write to a model that is still working**: The message joins its work when the model can take one without cutting off a tool, and is next in line otherwise. **Stop** on its bubble stops only that model.
 - **Follow one model**: Thread details lists the models with what each is doing and how full its context is. Click one to see only its messages and yours to it, or **Also show** to add another. A count marks new answers from models you are not showing.
 
-The main thread and its T3-owned children can send each other requests and notifications using `room_post` and read them with `room_read` (`scope: "family"`). `@main` names the main thread; `room_read` lists the other handles. This conversation is private to the thread family, separate from any task group's room. Tasks agents start with `t3_dispatch` keep their normal result delivery.
+The main thread and its T3-owned children can send each other requests and notifications using `room_post` and read them with `room_read` (`scope: "family"`). `@main` names the main thread; `room_read` lists the other handles. This conversation is private to the thread family, separate from any task group's [notice board](./notice-board.md). Tasks agents start with `t3_dispatch` keep their normal result delivery.
 
 ## Have another model review the changes
 

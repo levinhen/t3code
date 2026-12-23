@@ -243,9 +243,9 @@ export function useForkSidebarTaskGroups(input: {
                   disabled: taskGroupProjectRef(group, taskGroupMembers(groupKey)) === null,
                 },
                 ...(group.room != null
-                  ? [{ id: "room-view", label: gt`Open room chat`, icon: "message-square" }]
+                  ? [{ id: "room-view", label: gt`Open notice board`, icon: "megaphone" }]
                   : roomEnvironmentIds.includes(group.environmentId)
-                    ? [{ id: "room-open", label: gt`Turn on room chat`, icon: "message-square" }]
+                    ? [{ id: "room-open", label: gt`Turn on notice board`, icon: "megaphone" }]
                     : []),
                 ...(sharedFolder === null
                   ? []

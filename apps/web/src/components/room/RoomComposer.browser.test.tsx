@@ -91,7 +91,7 @@ const composer = (fields: Partial<Parameters<typeof RoomComposer>[0]> = {}) => (
 it("picks a member with @ as a chip, and one the message starts with asks that member", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(composer({ onSend }));
-  const input = screen.getByRole("textbox", { name: "Message the room" });
+  const input = screen.getByRole("textbox", { name: "Message the members" });
   await userEvent.click(input);
   await userEvent.keyboard("@co");
   await expect
@@ -115,7 +115,7 @@ it("picks a member with @ as a chip, and one the message starts with asks that m
 it("a member mentioned later in the message is only referred to", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(composer({ onSend }));
-  const input = screen.getByRole("textbox", { name: "Message the room" });
+  const input = screen.getByRole("textbox", { name: "Message the members" });
   await userEvent.click(input);
   await userEvent.keyboard("please review, @co{Tab}");
   await expect.element(input.getByText("GPT-6.2 high (Review the room…)")).toBeVisible();
@@ -135,7 +135,7 @@ it("a member mentioned later in the message is only referred to", async () => {
 it("finds a member by its thread title", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(composer({ onSend }));
-  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the members" }));
   await userEvent.keyboard("@群聊");
   await expect
     .element(page.getByRole("option", { name: "Opus 5.5 xh (实现群聊 Phase 2) @claude" }))
@@ -155,13 +155,13 @@ it("a handle typed out in full at the start asks that member", async () => {
   await using screen = await render(
     composer({ speakers: [member("alpha"), member("beta")], onSend }),
   );
-  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the members" }));
   await userEvent.keyboard("@beta check the banner");
   await expect.element(screen.getByRole("button", { name: "Remove beta" })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Remove beta" }));
-  await expect.element(screen.getByRole("textbox", { name: "Message the room" })).toHaveTextContent(
-    "check the banner",
-  );
+  await expect
+    .element(screen.getByRole("textbox", { name: "Message the members" }))
+    .toHaveTextContent("check the banner");
 });
 
 it("a reply asks the member it answers", async () => {
@@ -173,7 +173,7 @@ it("a reply asks the member it answers", async () => {
   await expect
     .element(screen.getByRole("button", { name: "Remove Opus 5.5 xh (实现群聊 Phase 2)" }))
     .not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the members" }));
   await userEvent.keyboard("thanks");
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(onSend).toHaveBeenCalledWith({
@@ -188,7 +188,7 @@ it("the To menu puts members at the start of the message, as mentioning one from
   const ref: { current: RoomComposerHandle | null } = { current: null };
   const onSend = vi.fn(async () => true);
   await using screen = await render(composer({ ref, onSend }));
-  const input = screen.getByRole("textbox", { name: "Message the room" });
+  const input = screen.getByRole("textbox", { name: "Message the members" });
   await userEvent.click(input);
   await userEvent.keyboard("ship it");
   await userEvent.click(screen.getByRole("button", { name: /To:/u }));
@@ -231,7 +231,7 @@ it("sends the files attached to a message", async () => {
     .parentElement!.querySelector("input[type=file]") as HTMLInputElement;
   await userEvent.upload(input, [new File(["notes"], "notes.txt", { type: "text/plain" })]);
   await expect.element(screen.getByText("notes.txt")).toBeVisible();
-  const box = screen.getByRole("textbox", { name: "Message the room" });
+  const box = screen.getByRole("textbox", { name: "Message the members" });
   await userEvent.click(box);
   await userEvent.keyboard("see the notes{Enter}");
   expect(onSend).toHaveBeenCalledWith({
@@ -263,7 +263,7 @@ it("brings in a model the room lacks, under a handle no member holds", async () 
   await using screen = await render(
     composer({ onSend, findModels: (query) => (query.length >= 2 ? [sol] : []) }),
   );
-  const input = screen.getByRole("textbox", { name: "Message the room" });
+  const input = screen.getByRole("textbox", { name: "Message the members" });
   await userEvent.click(input);
   await userEvent.keyboard("@sol");
   await expect
@@ -289,7 +289,7 @@ it("brings in a model the room lacks, under a handle no member holds", async () 
 it("drops a model whose chip the user deleted", async () => {
   const onSend = vi.fn(async () => true);
   await using screen = await render(composer({ onSend, findModels: () => [sol] }));
-  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the members" }));
   await userEvent.keyboard("@sol{Tab}{Backspace}{Backspace}never mind{Enter}");
   expect(onSend).toHaveBeenCalledWith({
     text: "never mind",
@@ -301,7 +301,7 @@ it("drops a model whose chip the user deleted", async () => {
 
 it("offers new models only where the mention would ask them", async () => {
   await using screen = await render(composer({ findModels: () => [sol] }));
-  await userEvent.click(screen.getByRole("textbox", { name: "Message the room" }));
+  await userEvent.click(screen.getByRole("textbox", { name: "Message the members" }));
   await userEvent.keyboard("see @sol");
   await expect.element(page.getByRole("option", { name: /new member/u })).not.toBeInTheDocument();
 });

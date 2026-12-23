@@ -7,7 +7,7 @@ import {
   EllipsisIcon,
   FolderIcon,
   LayersIcon,
-  MessagesSquareIcon,
+  MegaphoneIcon,
   PinIcon,
   SquarePenIcon,
   Undo2Icon,
@@ -56,7 +56,7 @@ const GROUP_DOT_LABEL = {
   working: msg({ context: "project folder status, read after its name" })`, working`,
   "room-unread": msg({
     context: "task group status, read after its name: members posted in its room chat",
-  })`, new room messages`,
+  })`, new on the notice board`,
 } as const;
 
 type GroupMenuHandler = (
@@ -315,9 +315,9 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               data-testid="sidebar-room-link"
               className="flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[status=active]:bg-sidebar-row-active data-[status=active]:font-medium"
             >
-              <MessagesSquareIcon aria-hidden className="size-3.5 shrink-0" />
+              <MegaphoneIcon aria-hidden className="size-3.5 shrink-0" />
               <span className="min-w-0 truncate">
-                <T>Room chat</T>
+                <T>Notice board</T>
               </span>
               {group.room.status === "closed" ? (
                 <span className="ms-auto shrink-0 text-xs text-sidebar-muted-foreground">

@@ -104,7 +104,7 @@ export function RoomView(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const roomsEnabled = useRoomEnvironmentIds().includes(environmentId);
   const openRoom = useOrchestrationCommand(roomEnvironment.open, { reportFailure: true });
-  const title = group?.title ?? gt`Room`;
+  const title = group?.title ?? gt`Notice board`;
 
   const room = AsyncResult.isSuccess(result) ? result.value : null;
   return (
@@ -125,16 +125,16 @@ export function RoomView(props: {
               {AsyncResult.isFailure(result) ? (
                 <Alert variant="info" className="max-w-md">
                   <AlertTitle>
-                    <T>Room chat is off for this task group</T>
+                    <T>The notice board is off for this task group</T>
                   </AlertTitle>
                   <AlertDescription>
                     {roomsEnabled ? (
                       <T>
-                        Turn it on to let its threads talk to each other and to you in one place,
-                        under a notice they all read.
+                        Turn it on to give its threads one notice they all read, and a place to talk
+                        to each other and to you.
                       </T>
                     ) : (
-                      <T>Turn on Rooms in Settings → Threads on this server first.</T>
+                      <T>Turn on Notice board in Settings → Threads on this server first.</T>
                     )}
                   </AlertDescription>
                   {roomsEnabled && canOperate ? (
@@ -147,7 +147,7 @@ export function RoomView(props: {
                           })
                         }
                       >
-                        <T>Turn on room chat</T>
+                        <T>Turn on notice board</T>
                       </Button>
                     </AlertAction>
                   ) : null}
@@ -367,7 +367,7 @@ function LoadedRoomView(props: {
       environmentId,
       input: { roomId, operationId: randomUUID(), expectedVersion: state.version, action },
     });
-    reportFailure(result, gt`The room could not be changed. Try again.`);
+    reportFailure(result, gt`The notice board could not be changed. Try again.`);
     return result._tag === "Success";
   };
   const saveNotice = async (text: string, expectedRevision: number) => {
@@ -490,12 +490,12 @@ function LoadedRoomView(props: {
                 variant="ghost"
                 onClick={() =>
                   void closeRoom({ environmentId, input: { roomId } }).then((result) =>
-                    reportFailure(result, gt`The room could not be closed. Try again.`),
+                    reportFailure(result, gt`The notice board could not be closed. Try again.`),
                   )
                 }
               >
                 <XIcon aria-hidden />
-                <T>Close room</T>
+                <T>Close notice board</T>
               </Button>
             </div>
           ) : null}
@@ -505,7 +505,7 @@ function LoadedRoomView(props: {
               variant="outline"
               onClick={() => void openRoom({ environmentId, input: { roomId } })}
             >
-              <T>Reopen room</T>
+              <T>Reopen notice board</T>
             </Button>
           ) : null}
           {folder === null ? null : (

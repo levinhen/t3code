@@ -61,12 +61,12 @@ export function RoomBudget(props: {
             {batch === null ? (
               <T>
                 After each of your messages, members may wake each other this many times. Past that
-                the room pauses until you continue it.
+                the discussion pauses until you continue it.
               </T>
             ) : (
               <T>
                 Members woke each other <Var>{batch.used}</Var> of <Var>{batch.granted}</Var> times
-                since your last message. Past that the room pauses until you continue it.
+                since your last message. Past that the discussion pauses until you continue it.
               </T>
             )}
           </p>

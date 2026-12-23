@@ -1,7 +1,7 @@
 import { EnvironmentId, TaskGroupId } from "@t3tools/contracts";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { MessagesSquareIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
+import { MegaphoneIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
 
 import { randomUUID } from "~/lib/utils";
@@ -49,14 +49,14 @@ export function useRoomPaletteItems(input: {
     items.push({
       kind: "action",
       value: "action:room-new",
-      searchTerms: ["room", "group chat", "new room", "agents talk", "team"],
-      title: gt`New room`,
-      icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
+      searchTerms: ["notice", "room", "group chat", "new room", "agents talk", "team"],
+      title: gt`New notice board`,
+      icon: <MegaphoneIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         const taskGroupId = TaskGroupId.make(randomUUID());
         const created = await createTaskGroup({
           environmentId: newRoomEnvironment,
-          input: { taskGroupId, title: gt`New room`, autoSummarizeTitle: false },
+          input: { taskGroupId, title: gt`New task group`, autoSummarizeTitle: false },
         });
         if (created._tag !== "Success") return;
         const opened = await openRoom({
@@ -72,9 +72,9 @@ export function useRoomPaletteItems(input: {
     items.push({
       kind: "action",
       value: `action:room-open:${group.environmentId}:${group.id}`,
-      searchTerms: ["room", "group chat", group.title],
-      title: gt`Open room: ${{ title: group.title }}`,
-      icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
+      searchTerms: ["notice", "room", "group chat", group.title],
+      title: gt`Open notice board: ${{ title: group.title }}`,
+      icon: <MegaphoneIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await showRoom(group.environmentId, group.id);
       },
@@ -99,7 +99,7 @@ export function useRoomPaletteItems(input: {
             kind: "action",
             value: "action:room-pause",
             searchTerms: ["room", "pause"],
-            title: gt`Pause this room`,
+            title: gt`Pause this discussion`,
             icon: <PauseIcon className={ITEM_ICON_CLASS} />,
             run: run("pause"),
           }
@@ -107,7 +107,7 @@ export function useRoomPaletteItems(input: {
             kind: "action",
             value: "action:room-resume",
             searchTerms: ["room", "continue", "resume"],
-            title: gt`Continue this room`,
+            title: gt`Continue this discussion`,
             icon: <PlayIcon className={ITEM_ICON_CLASS} />,
             run: run("resume"),
           },
@@ -115,7 +115,7 @@ export function useRoomPaletteItems(input: {
         kind: "action",
         value: "action:room-stop",
         searchTerms: ["room", "stop", "interrupt", "work"],
-        title: gt`Stop this room's work`,
+        title: gt`Stop this discussion`,
         icon: <SquareIcon className={ITEM_ICON_CLASS} />,
         run: run("stop"),
       },

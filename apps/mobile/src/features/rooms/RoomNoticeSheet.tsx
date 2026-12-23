@@ -79,8 +79,8 @@ export function RoomNoticeSheet({ route }: StaticScreenProps<RoomParams>) {
   return (
     <PullRequestSheetContent
       busy={busy}
-      title={gt`Room notice`}
-      subtitle={group?.title ?? gt`Room`}
+      title={gt`Notice`}
+      subtitle={group?.title ?? gt`Notice board`}
       footer={
         <Button
           fullWidth
@@ -96,7 +96,7 @@ export function RoomNoticeSheet({ route }: StaticScreenProps<RoomParams>) {
         multiline
         autoFocus
         editable={!busy && allowed}
-        accessibilityLabel={gt`Room notice`}
+        accessibilityLabel={gt`Notice`}
         placeholder={gt`Compact shared index: who does what, branches, key files, shared-folder notes.`}
         placeholderTextColorClassName="accent-foreground-muted"
         value={value}

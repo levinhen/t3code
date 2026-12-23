@@ -180,7 +180,7 @@ export function RoomMembersSheet({ route }: StaticScreenProps<RoomParams>) {
         >
           {room === null ? (
             <Text className="pt-6 text-center text-sm text-foreground-muted">
-              <T>Loading the room…</T>
+              <T>Loading the notice board…</T>
             </Text>
           ) : shown.length === 0 && settled.length === 0 ? (
             <Text className="pt-6 text-center text-sm text-foreground-muted">
@@ -213,7 +213,7 @@ export function RoomMembersSheet({ route }: StaticScreenProps<RoomParams>) {
             </>
           )}
           <Text className="pt-4 text-xs text-foreground-muted">
-            <T>You can ask anyone; members see only what is posted to the room.</T>
+            <T>You can ask anyone; members see only what is posted here.</T>
           </Text>
         </ScrollView>
       </ScreenContent>
@@ -260,7 +260,7 @@ function MemberRow(props: {
           member.mutedAt === null
             ? { id: "mute", title: gt`Mute in broadcasts` }
             : { id: "unmute", title: gt`Unmute` },
-          ...(status === "working" ? [{ id: "stop", title: gt`Stop its room work` }] : []),
+          ...(status === "working" ? [{ id: "stop", title: gt`Stop its reply` }] : []),
         ]
       : []),
   ];

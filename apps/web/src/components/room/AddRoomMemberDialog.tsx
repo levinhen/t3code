@@ -55,7 +55,7 @@ export function AddRoomMemberDialog(props: {
       <DialogPopup className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            <T>Add a thread to the room</T>
+            <T>Add a thread to the task group</T>
           </DialogTitle>
           <DialogDescription>
             <T>

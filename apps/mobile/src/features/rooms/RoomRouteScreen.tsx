@@ -87,7 +87,7 @@ function RoomScreen(props: {
   const roomsEnabled = settings?.roomsEnabled === true;
   const openRoom = useAtomCommand(roomEnvironment.open, { reportFailure: false });
   const [opening, setOpening] = useState(false);
-  const title = group?.title ?? gt`Room`;
+  const title = group?.title ?? gt`Notice board`;
   const goBack = () => {
     if (navigation.canGoBack()) navigation.goBack();
   };
@@ -116,18 +116,22 @@ function RoomScreen(props: {
       {AsyncResult.isFailure(result) ? (
         <EmptyState
           variant="plain"
-          title={gt`Room chat is off for this task group`}
+          title={gt`The notice board is off for this task group`}
           detail={
             roomsEnabled
-              ? gt`Turn it on to let its threads talk to each other and to you in one place, under a notice they all read.`
-              : gt`Turn on Rooms in Settings → Threads on this server first.`
+              ? gt`Turn it on to give its threads one notice they all read, and a place to talk to each other and to you.`
+              : gt`Turn on Notice board in Settings → Threads on this server first.`
           }
           {...(roomsEnabled && canOperate && !opening
-            ? { actionLabel: gt`Turn on room chat`, onAction: () => void turnOn() }
+            ? { actionLabel: gt`Turn on notice board`, onAction: () => void turnOn() }
             : {})}
         />
       ) : (
-        <EmptyState variant="plain" title={gt`Loading the room…`} detail={gt`One moment.`} />
+        <EmptyState
+          variant="plain"
+          title={gt`Loading the notice board…`}
+          detail={gt`One moment.`}
+        />
       )}
     </View>
   );
@@ -219,7 +223,7 @@ function LoadedRoom(props: {
         environmentId,
         input: { roomId, operationId: uuidv4(), expectedVersion: state.version, action },
       }),
-      gt`The room could not be changed. Try again.`,
+      gt`The notice board could not be changed. Try again.`,
     );
   const openThread = (threadId: ThreadId) =>
     navigation.dispatch(StackActions.push("Thread", { environmentId, threadId }));
@@ -314,21 +318,21 @@ function LoadedRoom(props: {
           },
           {
             id: "close",
-            title: gt`Close room`,
+            title: gt`Close notice board`,
             destructive: true,
             onPress: () =>
               void closeRoom({ environmentId, input: { roomId } }).then((closed) =>
-                report(closed, gt`The room could not be closed. Try again.`),
+                report(closed, gt`The notice board could not be closed. Try again.`),
               ),
           },
         ]
       : [
           {
             id: "reopen",
-            title: gt`Reopen room`,
+            title: gt`Reopen notice board`,
             onPress: () =>
               void openRoom({ environmentId, input: { roomId } }).then((opened) =>
-                report(opened, gt`The room could not be changed. Try again.`),
+                report(opened, gt`The notice board could not be changed. Try again.`),
               ),
           },
         ]
@@ -355,7 +359,9 @@ function LoadedRoom(props: {
           },
         ]}
         menus={
-          menuItems.length === 0 ? [] : [{ title: gt`Room`, icon: "ellipsis", items: menuItems }]
+          menuItems.length === 0
+            ? []
+            : [{ title: gt`Notice board`, icon: "ellipsis", items: menuItems }]
         }
       />
       {room.notice.text.length === 0 && error === null ? null : (
@@ -367,7 +373,7 @@ function LoadedRoom(props: {
             <View className="flex-row items-start gap-2">
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={gt`Room notice`}
+                accessibilityLabel={gt`Notice`}
                 accessibilityState={{ expanded: noticeExpanded }}
                 onPress={() => setNoticeExpanded((current) => !current)}
                 className="min-w-0 flex-1 active:opacity-60"
@@ -382,7 +388,7 @@ function LoadedRoom(props: {
               {canWrite ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={gt`Edit the room notice`}
+                  accessibilityLabel={gt`Edit the notice`}
                   hitSlop={10}
                   onPress={editNotice}
                   className="pt-0.5 active:opacity-60"
