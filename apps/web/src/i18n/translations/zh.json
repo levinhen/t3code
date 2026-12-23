@@ -3739,6 +3739,24 @@
   ],
   "2aa206bd0360e04e": [["name"], " 设置"],
   "2aa7bc5b038bc9b2": "无法完成实时转写。",
+  "9de92cc28ccaa20c": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已停止 ", ["count"], " 处编辑"]
+      }
+    ]
+  ],
+  "86941b8a64c56500": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已拒绝 ", ["count"], " 处编辑"]
+      }
+    ]
+  ],
   "2aabcddd7a2b2a6b": [
     "“",
     ["name"],

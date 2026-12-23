@@ -3937,6 +3937,26 @@
   ],
   "2aa206bd0360e04e": ["Konfiguration av ", ["name"]],
   "2aa7bc5b038bc9b2": "Kunde inte slutföra livetranskriberingen.",
+  "9de92cc28ccaa20c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Stopped ", ["count"], " edit"],
+        "other": ["Stopped ", ["count"], " edits"]
+      }
+    ]
+  ],
+  "86941b8a64c56500": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Declined ", ["count"], " edit"],
+        "other": ["Declined ", ["count"], " edits"]
+      }
+    ]
+  ],
   "2aabcddd7a2b2a6b": [
     "”",
     ["name"],

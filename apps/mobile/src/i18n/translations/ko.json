@@ -8244,6 +8244,26 @@
   "08a665e9d68c0120": "실시간 받아쓰기에 연결할 수 없습니다.",
   "e5dd1bc7e06d05c5": "마이크 오디오를 보낼 수 없습니다.",
   "2aa7bc5b038bc9b2": "실시간 받아쓰기를 마칠 수 없습니다.",
+  "9de92cc28ccaa20c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Stopped ", ["count"], " edit"],
+        "other": ["Stopped ", ["count"], " edits"]
+      }
+    ]
+  ],
+  "86941b8a64c56500": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Declined ", ["count"], " edit"],
+        "other": ["Declined ", ["count"], " edits"]
+      }
+    ]
+  ],
   "35bce3e0c031e2f9": "컨텍스트 압축 실패",
   "e6f8df86f9a695b1": "컨텍스트 압축 중지됨",
   "652d49a870f94e28": ["컨텍스트 압축됨: 토큰 ", ["before"], " → ", ["after"]],

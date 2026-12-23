@@ -8799,6 +8799,26 @@
   "08a665e9d68c0120": "Verbindung zur Live-Transkription fehlgeschlagen.",
   "e5dd1bc7e06d05c5": "Mikrofonaudio konnte nicht gesendet werden.",
   "2aa7bc5b038bc9b2": "Die Live-Transkription konnte nicht abgeschlossen werden.",
+  "9de92cc28ccaa20c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Stopped ", ["count"], " edit"],
+        "other": ["Stopped ", ["count"], " edits"]
+      }
+    ]
+  ],
+  "86941b8a64c56500": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Declined ", ["count"], " edit"],
+        "other": ["Declined ", ["count"], " edits"]
+      }
+    ]
+  ],
   "35bce3e0c031e2f9": "Komprimieren des Kontexts fehlgeschlagen",
   "e6f8df86f9a695b1": "Komprimieren des Kontexts gestoppt",
   "652d49a870f94e28": ["Kontext komprimiert: ", ["before"], " → ", ["after"], " Tokens"],

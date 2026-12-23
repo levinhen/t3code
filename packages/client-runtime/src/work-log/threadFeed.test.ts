@@ -1030,6 +1030,34 @@ describe("buildThreadFeed", () => {
     expect(summarizeToolGroup([activity.workEntry]).summary).toBe("Changed 3 files");
   });
 
+  it.each([
+    { steps: ["interrupted"], summary: "Stopped 1 edit" },
+    { steps: ["declined"], summary: "Declined 1 edit" },
+    { steps: ["failed"], summary: "Changed 1 file" },
+    { steps: ["completed", "interrupted"], summary: "Changed 1 file and stopped 1 edit" },
+    {
+      steps: ["command", "completed", "failed", "declined", "interrupted", "interrupted"],
+      summary: "Ran 1 command, changed 2 files, stopped 2 edits, and declined 1 edit",
+    },
+  ] as const)("says which edits were cut off in $steps", ({ steps, summary }) => {
+    const items = steps.map((step, index): OrchestrationV2TurnItem => {
+      if (step === "command") return command();
+      return {
+        ...base(`edit-${index}`, "2026-06-20T00:00:04.000Z", index),
+        type: "file_change",
+        fileName: `src/${index}.ts`,
+        ...(step === "declined"
+          ? { status: "cancelled", toolNonExecutionKind: "declined" }
+          : { status: step }),
+      };
+    });
+    const entries = buildThreadFeed(items.map((item, index) => projected(item, index))).flatMap(
+      (entry) =>
+        entry.type === "activity-group" ? entry.activities.map(({ workEntry }) => workEntry) : [],
+    );
+    expect(summarizeToolGroup(entries).summary).toBe(summary);
+  });
+
   it("labels a running command without command text by its status", () => {
     const item: OrchestrationV2TurnItem = {
       ...base("commandless", "2026-06-20T00:00:02.000Z", 1),

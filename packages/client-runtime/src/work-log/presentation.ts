@@ -40,6 +40,7 @@ import {
 } from "@t3tools/client-runtime/t3ToolSummary";
 import { mSource, msg, plural, part } from "gt-i18n";
 import { t3ToolSentence } from "./t3ToolSentences.ts";
+import { isUnfinishedEdit, unfinishedEditLabels } from "./forkUnfinishedEdits.ts";
 import type { M } from "gt-i18n";
 
 export type WorkLogToolLifecycleStatus = RuntimeItemStatus | "stopped" | "idle";
@@ -1016,6 +1017,7 @@ export function summarizeToolGroup(
     }
   >();
   const sources = new Map<string, ToolActivitySource>();
+  const unfinishedEdits: WorkLogPresentationEntry[] = [];
   for (const entry of entries) {
     const t3Action = resolveT3McpSummaryAction(
       workEntryToolName(entry),
@@ -1026,6 +1028,10 @@ export function summarizeToolGroup(
       continue;
     }
     const action = toolGroupAction(entry);
+    if (t3Action === null && action === "edit" && isUnfinishedEdit(entry)) {
+      unfinishedEdits.push(entry);
+      continue;
+    }
     const key = t3Action ?? action;
     const group = groups.get(key);
     if (group) group.entries.push(entry);
@@ -1051,6 +1057,7 @@ export function summarizeToolGroup(
     .slice(0, 2)
     .sort((a, b) => a.index - b.index);
   const labels = selected.map(({ label }) => label);
+  labels.push(...unfinishedEditLabels(unfinishedEdits, resolve));
   if (sources.size > 0) {
     const sourceValues = [...sources.values()];
     const sourceNames = [...new Set(sourceValues.map((source) => source.name))];
@@ -1076,7 +1083,10 @@ export function summarizeToolGroup(
       resolveT3McpToolDefinition(workEntryToolName(entry)) === null,
   ).length;
   const remainingCount =
-    entries.length - sourcedCount - selected.reduce((count, group) => count + group.count, 0);
+    entries.length -
+    sourcedCount -
+    unfinishedEdits.length -
+    selected.reduce((count, group) => count + group.count, 0);
   if (remainingCount > 0) {
     labels.push(
       resolve(
@@ -1101,7 +1111,10 @@ export function summarizeToolGroup(
       : label.charAt(0).toLowerCase() + label.slice(1),
   );
   const summary = joinClauses(sentenceLabels, resolve, locale);
-  return { summary, hasFailure: summaries.some((group) => group.failedCount > 0) };
+  const hasFailure =
+    summaries.some((group) => group.failedCount > 0) ||
+    unfinishedEdits.some(workEntryDisplayIndicatesToolFailure);
+  return { summary, hasFailure };
 }
 
 export function toolGroupSummaryKind(
