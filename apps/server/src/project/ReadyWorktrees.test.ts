@@ -96,7 +96,7 @@ const layerFor = (project: Project) =>
 
 const readyEntries = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
-  const rootDir = NodePath.join(config.providerStatusCacheDir, "ready-worktrees");
+  const rootDir = NodePath.join(config.stateDir, "ready-worktrees");
   if (!NodeFS.existsSync(rootDir)) return [];
   return NodeFS.readdirSync(rootDir).flatMap((store) =>
     NodeFS.readdirSync(NodePath.join(rootDir, store))
@@ -267,6 +267,84 @@ describe("ReadyWorktrees", () => {
         assert.strictEqual(git(thread.path, "rev-parse", "--abbrev-ref", "HEAD"), "feature");
         assert.strictEqual(read(NodePath.join(thread.path, "main.go")), "package main\n");
         assert.isTrue(NodeFS.existsSync(repo));
+      }).pipe(Effect.provide(layerFor(project)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("keeps production and dev ready worktrees isolated when sharing baseDir", () =>
+    Effect.gen(function* () {
+      const { repo, project } = yield* fixture;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const baseDir = yield* fileSystem.realPath(
+        yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-shared-base-" }),
+      );
+      const serverLayer = (options: {
+        readonly devUrl: URL | undefined;
+        readonly readyWorktrees: number;
+      }) => {
+        const configLayer = Layer.effect(
+          ServerConfig.ServerConfig,
+          Effect.gen(function* () {
+            const base = yield* ServerConfig.ServerConfig;
+            const derived = yield* ServerConfig.deriveServerPaths(baseDir, options.devUrl);
+            yield* ServerConfig.ensureServerDirectories(derived);
+            return ServerConfig.make({ ...base, baseDir, ...derived, devUrl: options.devUrl });
+          }),
+        ).pipe(Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)));
+        return Layer.effect(
+          ReadyWorktrees.ReadyWorktrees,
+          ReadyWorktrees.make(Effect.succeed([project])),
+        ).pipe(
+          Layer.provideMerge(WorktreePrewarm.layer),
+          Layer.provideMerge(GitVcsDriver.layer),
+          Layer.provideMerge(
+            ServerSettings.ServerSettingsService.layerTest({
+              readyWorktrees: options.readyWorktrees,
+            }),
+          ),
+          Layer.provideMerge(configLayer),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        );
+      };
+
+      const entry = yield* Effect.gen(function* () {
+        const ready = yield* ReadyWorktrees.ReadyWorktrees;
+        yield* ready.maintain;
+        const [created] = yield* readyEntries;
+        assert.isDefined(created);
+        return created!;
+      }).pipe(Effect.provide(serverLayer({ devUrl: undefined, readyWorktrees: 1 })));
+
+      // A dev server sharing baseDir (and caches/) with readyWorktrees: 0 must not touch userdata's pool.
+      yield* Effect.gen(function* () {
+        const ready = yield* ReadyWorktrees.ReadyWorktrees;
+        yield* ready.maintain;
+        assert.deepStrictEqual(yield* readyEntries, []);
+      }).pipe(
+        Effect.provide(
+          serverLayer({ devUrl: new URL("http://127.0.0.1:5173"), readyWorktrees: 0 }),
+        ),
+      );
+
+      assert.isTrue(NodeFS.existsSync(entry));
+      assert.strictEqual(locks(repo).get(entry), "t3-ready");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("cleans up broken ready-prefixed folders without .git on maintain", () =>
+    Effect.gen(function* () {
+      const { project } = yield* fixture;
+      yield* Effect.gen(function* () {
+        const ready = yield* ReadyWorktrees.ReadyWorktrees;
+        yield* ready.maintain;
+        const [entry] = yield* readyEntries;
+        assert.isDefined(entry);
+        const leftover = `${entry!}.removing-leftover`;
+        write(NodePath.join(leftover, "nested", "file.txt"), "stale");
+
+        yield* ready.maintain;
+        assert.isFalse(NodeFS.existsSync(leftover));
+        assert.deepStrictEqual(yield* readyEntries, [entry]);
       }).pipe(Effect.provide(layerFor(project)));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );

@@ -25,6 +25,7 @@ import type * as WorktreeSetupTracker from "./WorktreeSetupTracker.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { makeRemoveTreeOffThread } from "../vcs/removeTreeOffThread.ts";
 import { unsetInheritedRepositoryEnv } from "../vcs/VcsProcess.ts";
 
 // Part of every key, so a change to how snapshots are made or read retires all older ones.
@@ -32,7 +33,8 @@ const FORMAT = 1;
 const KEEP_SNAPSHOTS = 4;
 const COMMAND_TIMEOUT = "60 minutes";
 const MAX_LIST_BYTES = 256 * 1024 * 1024;
-const FILE_BATCH = 256;
+// Keep bulk fs work below Node's default 4 libuv threads so server I/O stays responsive.
+const FILE_CONCURRENCY = 2;
 const LINE_REPORT_MS = 1000;
 const LOCK_RETRY = "1 second";
 // In the worktree's own Git folder, which moves with it: the key of the snapshot it holds.
@@ -156,6 +158,21 @@ export const prewarmKey = (input: {
 
 const splitNul = (stdout: string) => stdout.split("\0").filter((entry) => entry.length > 0);
 
+const runWithConcurrency = async <A>(
+  items: ReadonlyArray<A>,
+  concurrency: number,
+  fn: (item: A, index: number) => Promise<void>,
+) => {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      await fn(items[index]!, index);
+    }
+  });
+  await Promise.all(workers);
+};
+
 const isAlive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -174,6 +191,7 @@ export const make = Effect.gen(function* () {
   const hostEnvironment = yield* HostProcess.Environment;
   const platform = yield* HostProcess.Platform;
   const architecture = yield* HostProcess.Architecture;
+  const removeTree = yield* makeRemoveTreeOffThread;
   const scope = yield* Effect.scope;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const rootDir = path.join(providerStatusCacheDir, "worktree-prewarm");
@@ -315,32 +333,28 @@ export const make = Effect.gen(function* () {
     const manifest = yield* readManifest(snapshot);
     if (manifest === null || manifest.format !== FORMAT) return null;
     const intact = yield* io("check the snapshot", async () => {
-      for (let start = 0; start < manifest.files.length; start += FILE_BATCH) {
-        const batch = manifest.files.slice(start, start + FILE_BATCH);
-        const stats = await Promise.all(
-          batch.map(([file]) =>
-            NodeFSP.lstat(path.join(snapshot, "files", file)).catch(() => undefined),
-          ),
-        );
-        for (const [index, stat] of stats.entries()) {
-          const [, size, mtimeMs] = batch[index]!;
-          if (!stat?.isFile() || stat.size !== size || Math.floor(stat.mtimeMs) !== mtimeMs) {
-            return false;
-          }
+      let ok = true;
+      await runWithConcurrency(manifest.files, FILE_CONCURRENCY, async ([file, size, mtimeMs]) => {
+        if (!ok) return;
+        const stat = await NodeFSP.lstat(path.join(snapshot, "files", file)).catch(() => undefined);
+        if (!stat?.isFile() || stat.size !== size || Math.floor(stat.mtimeMs) !== mtimeMs) {
+          ok = false;
         }
-      }
-      return true;
+      });
+      return ok;
     }).pipe(Effect.orElseSucceed(() => false));
     return intact ? manifest : null;
   });
 
   // Renamed first so nothing reads a half-deleted snapshot.
-  const discard = (target: string) =>
-    io("discard", async () => {
+  const discard = Effect.fn("WorktreePrewarm.discard")(
+    function* (target: string) {
       const trashed = `${target}.trash-${NodeCrypto.randomUUID()}`;
-      await NodeFSP.rename(target, trashed);
-      await NodeFSP.rm(trashed, { recursive: true, force: true });
-    }).pipe(Effect.uninterruptible, Effect.ignore);
+      yield* io("discard", () => NodeFSP.rename(target, trashed));
+      yield* removeTree(trashed);
+    },
+    (effect) => effect.pipe(Effect.uninterruptible, Effect.ignore),
+  );
 
   /** One server at a time per repository: a dev server and the app share the cache folder. */
   const withFileLock = <A, E, R>(store: string, effect: Effect.Effect<A, E, R>) => {
@@ -409,6 +423,7 @@ export const make = Effect.gen(function* () {
   const evict = Effect.fn("WorktreePrewarm.evict")(function* (store: string) {
     const snapshots = path.join(store, "snapshots");
     const now = yield* Clock.currentTimeMillis;
+    const abandoned: Array<string> = [];
     const entries = yield* io("list snapshots", async () => {
       const names = await NodeFSP.readdir(snapshots).catch(() => [] as Array<string>);
       const stats = await Promise.all(
@@ -417,9 +432,7 @@ export const make = Effect.gen(function* () {
           if (name.startsWith(".")) {
             // Left by a crash or a cancelled build: a day is longer than any build.
             const stat = await NodeFSP.stat(directory).catch(() => undefined);
-            if (stat && now - stat.mtimeMs > 24 * 60 * 60 * 1000) {
-              await NodeFSP.rm(directory, { recursive: true, force: true });
-            }
+            if (stat && now - stat.mtimeMs > 24 * 60 * 60 * 1000) abandoned.push(directory);
             return null;
           }
           const stat = await NodeFSP.stat(directory).catch(() => undefined);
@@ -427,6 +440,9 @@ export const make = Effect.gen(function* () {
         }),
       );
       return stats.flatMap((entry) => (entry === null ? [] : [entry]));
+    });
+    yield* Effect.forEach(abandoned, (directory) => removeTree(directory).pipe(Effect.ignore), {
+      discard: true,
     });
     const stale = entries
       .toSorted((left, right) => right.used - left.used)
@@ -532,32 +548,27 @@ export const make = Effect.gen(function* () {
     const staging = path.join(store, "snapshots", `.staging-${NodeCrypto.randomUUID()}`);
     yield* Effect.gen(function* () {
       const manifestFiles = yield* io("store the outputs", async () => {
-        const stored: Array<readonly [string, number, number]> = [];
-        const made = new Set<string>();
-        for (let start = 0; start < files.length; start += FILE_BATCH) {
-          const batch = files.slice(start, start + FILE_BATCH);
-          for (const file of batch) {
-            const directory = path.dirname(path.join(staging, "files", file));
-            if (!made.has(directory)) {
-              await NodeFSP.mkdir(directory, { recursive: true });
-              made.add(directory);
-            }
+        const stored = new Array<readonly [string, number, number]>(files.length);
+        const made = new Map<string, Promise<void>>();
+        const ensureDir = (directory: string) => {
+          let pendingDir = made.get(directory);
+          if (pendingDir === undefined) {
+            pendingDir = NodeFSP.mkdir(directory, { recursive: true }).then(() => undefined);
+            made.set(directory, pendingDir);
           }
-          const stats = await Promise.all(
-            batch.map(async (file) => {
-              const target = path.join(staging, "files", file);
-              await NodeFSP.copyFile(
-                path.join(template, file),
-                target,
-                NodeFS.constants.COPYFILE_EXCL | NodeFS.constants.COPYFILE_FICLONE,
-              );
-              return NodeFSP.lstat(target);
-            }),
+          return pendingDir;
+        };
+        await runWithConcurrency(files, FILE_CONCURRENCY, async (file, index) => {
+          const target = path.join(staging, "files", file);
+          await ensureDir(path.dirname(target));
+          await NodeFSP.copyFile(
+            path.join(template, file),
+            target,
+            NodeFS.constants.COPYFILE_EXCL | NodeFS.constants.COPYFILE_FICLONE,
           );
-          for (const [index, stat] of stats.entries()) {
-            stored.push([batch[index]!, stat.size, Math.floor(stat.mtimeMs)]);
-          }
-        }
+          const stat = await NodeFSP.lstat(target);
+          stored[index] = [file, stat.size, Math.floor(stat.mtimeMs)];
+        });
         return stored;
       });
       const manifest: Manifest = {
@@ -582,7 +593,7 @@ export const make = Effect.gen(function* () {
       }).pipe(Effect.uninterruptible);
     }).pipe(
       Effect.ensuring(
-        io("clean up", () => NodeFSP.rm(staging, { recursive: true, force: true })).pipe(
+        Effect.suspend(() => (NodeFS.existsSync(staging) ? removeTree(staging) : Effect.void)).pipe(
           Effect.ignore,
         ),
       ),
@@ -661,48 +672,47 @@ export const make = Effect.gen(function* () {
       const copied: Array<string> = [];
       const result = yield* io("copy the outputs", async () => {
         let present = 0;
-        const checked = new Map<string, boolean>();
+        const checked = new Map<string, Promise<boolean>>();
         // A tracked symlink could point a folder outside the worktree.
-        const inside = async (directory: string) => {
+        const inside = (directory: string) => {
           let known = checked.get(directory);
           if (known === undefined) {
-            await NodeFSP.mkdir(directory, { recursive: true });
-            const real = await NodeFSP.realpath(directory);
-            known = real === root || real.startsWith(`${root}${path.sep}`);
+            known = (async () => {
+              await NodeFSP.mkdir(directory, { recursive: true });
+              const real = await NodeFSP.realpath(directory);
+              return real === root || real.startsWith(`${root}${path.sep}`);
+            })();
             checked.set(directory, known);
           }
           return known;
         };
         const wanted = all.filter((file) => ignored.has(file));
-        for (let start = 0; start < wanted.length; start += FILE_BATCH) {
-          const batch = wanted.slice(start, start + FILE_BATCH);
-          await Promise.all(
-            batch.map(async (file) => {
-              const target = path.join(worktreePath, file);
-              if (
-                await NodeFSP.lstat(target).then(
-                  () => true,
-                  () => false,
-                )
-              ) {
-                present++;
-                return;
-              }
-              if (!(await inside(path.dirname(target)))) return;
-              await NodeFSP.copyFile(
-                path.join(snapshot, "files", file),
-                target,
-                NodeFS.constants.COPYFILE_EXCL | NodeFS.constants.COPYFILE_FICLONE,
-              );
-              copied.push(target);
-            }),
+        await runWithConcurrency(wanted, FILE_CONCURRENCY, async (file) => {
+          const target = path.join(worktreePath, file);
+          if (
+            await NodeFSP.lstat(target).then(
+              () => true,
+              () => false,
+            )
+          ) {
+            present++;
+            return;
+          }
+          if (!(await inside(path.dirname(target)))) return;
+          await NodeFSP.copyFile(
+            path.join(snapshot, "files", file),
+            target,
+            NodeFS.constants.COPYFILE_EXCL | NodeFS.constants.COPYFILE_FICLONE,
           );
-        }
+          copied.push(target);
+        });
         return { copied: copied.length, present, skipped: all.length - wanted.length };
       }).pipe(
         Effect.onError(() =>
           io("undo a partial copy", () =>
-            Promise.all(copied.map((file) => NodeFSP.rm(file, { force: true }))),
+            runWithConcurrency(copied, FILE_CONCURRENCY, (file) =>
+              NodeFSP.rm(file, { force: true }),
+            ),
           ).pipe(Effect.ignore),
         ),
       );
@@ -767,8 +777,8 @@ export const make = Effect.gen(function* () {
       // Made for an earlier HEAD: none of those outputs may outlive their sources.
       const stale = yield* listOutputs(input.worktreePath, input.script.prewarm);
       yield* io("remove stale outputs", () =>
-        Promise.all(
-          stale.map((file) => NodeFSP.rm(path.join(input.worktreePath, file), { force: true })),
+        runWithConcurrency(stale, FILE_CONCURRENCY, (file) =>
+          NodeFSP.rm(path.join(input.worktreePath, file), { force: true }),
         ),
       );
       if (input.ready)
@@ -876,8 +886,8 @@ export const make = Effect.gen(function* () {
           // Every earlier output goes, so a stub whose source was deleted does not survive.
           const stale = yield* listOutputs(input.worktreePath, script.prewarm);
           yield* io("remove stale outputs", () =>
-            Promise.all(
-              stale.map((file) => NodeFSP.rm(path.join(input.worktreePath, file), { force: true })),
+            runWithConcurrency(stale, FILE_CONCURRENCY, (file) =>
+              NodeFSP.rm(path.join(input.worktreePath, file), { force: true }),
             ),
           );
           const filled = yield* fill(snapshot, input.worktreePath);
@@ -909,16 +919,17 @@ export const make = Effect.gen(function* () {
         };
       }
       const expected = new Map(manifest.files.map(([file, size]) => [file, size]));
-      const sizes = yield* io("check the worktree", () =>
-        Promise.all(
-          [...expected.keys()].map((file) =>
-            NodeFSP.lstat(path.join(input.worktreePath, file)).then(
-              (stat) => stat.size,
-              () => -1,
-            ),
-          ),
-        ),
-      );
+      const expectedFiles = [...expected.keys()];
+      const sizes = yield* io("check the worktree", async () => {
+        const result = new Array<number>(expectedFiles.length);
+        await runWithConcurrency(expectedFiles, FILE_CONCURRENCY, async (file, index) => {
+          result[index] = await NodeFSP.lstat(path.join(input.worktreePath, file)).then(
+            (stat) => stat.size,
+            () => -1,
+          );
+        });
+        return result;
+      });
       const missing = [...expected.entries()].flatMap(([file, size], index) =>
         sizes[index] === size ? [] : [file],
       );

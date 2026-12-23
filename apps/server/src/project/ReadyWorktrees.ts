@@ -24,6 +24,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "../vcs/VcsAutomaticFetchInterval.ts";
+import { makeRemoveTreeOffThread } from "../vcs/removeTreeOffThread.ts";
 import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as WorktreePrewarm from "./WorktreePrewarm.ts";
@@ -76,7 +77,8 @@ export const make = Effect.fn("ReadyWorktrees.make")(function* (
   const fetchInterval = yield* VcsAutomaticFetchInterval;
   const config = yield* ServerConfig.ServerConfig;
   const home = yield* HostProcess.HomeDirectory;
-  const rootDir = path.join(config.providerStatusCacheDir, "ready-worktrees");
+  const removeTree = yield* makeRemoveTreeOffThread;
+  const rootDir = path.join(config.stateDir, "ready-worktrees");
   const wake = yield* Queue.sliding<void>(1);
   const requestPass = Queue.offer(wake, undefined).pipe(Effect.asVoid);
   const passes = yield* Semaphore.make(1);
@@ -190,16 +192,18 @@ export const make = Effect.fn("ReadyWorktrees.make")(function* (
   const discard = Effect.fn("ReadyWorktrees.discard")(function* (root: string, entry: string) {
     filledFor.delete(entry);
     yield* runGit("unlock", root, ["worktree", "unlock", "--", entry]);
-    yield* git
-      .removeWorktree({ cwd: root, path: entry, force: true })
-      .pipe(
-        Effect.catch((cause) =>
-          Effect.logWarning("could not remove a ready worktree", { entry, cause }),
-        ),
-      );
+    if (yield* exists(path.join(entry, ".git"))) {
+      yield* git
+        .removeWorktree({ cwd: root, path: entry, force: true })
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("could not remove a ready worktree", { entry, cause }),
+          ),
+        );
+    }
     // Never registered, or Git gave up on it: the folder still has to go.
     if (yield* exists(entry)) {
-      yield* io(() => NodeFSP.rm(entry, { recursive: true, force: true }));
+      yield* removeTree(entry).pipe(Effect.ignore);
       yield* runGit("prune", root, ["worktree", "prune"]);
     }
   });
@@ -464,7 +468,7 @@ export const make = Effect.fn("ReadyWorktrees.make")(function* (
     );
     if ((yield* listEntries(store)).length === 0) {
       ready.delete(store);
-      yield* io(() => NodeFSP.rm(store, { recursive: true, force: true }));
+      yield* removeTree(store).pipe(Effect.ignore);
     }
   });
 
