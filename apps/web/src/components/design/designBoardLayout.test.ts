@@ -52,6 +52,28 @@ describe("designBoardLayout", () => {
     );
   });
 
+  it("puts the old drafts of every screen under one line below all rounds", () => {
+    const aside: DesignStep = {
+      _tag: "SetAside",
+      variants: [
+        { round: 1, letter: "A" },
+        { round: 1, letter: "C" },
+      ],
+      aside: true,
+    };
+    const { places, old } = layoutOf([round, aside], [round], [round, aside]);
+    expect(places.map((place) => place.rounds.map(({ frames }) => frames.length))).toEqual([
+      [1],
+      [3],
+      [1],
+    ]);
+    const bottom = Math.max(...places.flatMap(({ rounds }) => rounds.map((row) => row.y)));
+    expect(old!.y).toBeGreaterThan(bottom);
+    expect(old!.rows).toHaveLength(2);
+    expect(old!.rows[1]!.y).toBeGreaterThan(old!.rows[0]!.y);
+    expect(layoutOf([round]).old).toBeNull();
+  });
+
   it("counts only pages in what shows the whole set", () => {
     expect(layoutOf([round], []).pages).toEqual(layoutOf([], []).pages);
   });

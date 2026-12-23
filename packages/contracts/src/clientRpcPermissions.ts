@@ -84,6 +84,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.designVersionsApply]: AuthFilesystemWriteScope,
   [WS_METHODS.designsCreate]: AuthOrchestrationOperateScope,
   [WS_METHODS.designsAddStep]: AuthOrchestrationOperateScope,
+  [WS_METHODS.designsSetAside]: AuthFilesystemWriteScope,
   [WS_METHODS.taskGroupCreate]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGroupUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGroupDelete]: AuthOrchestrationOperateScope,

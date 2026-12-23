@@ -166,6 +166,7 @@ export function useDesignThread(
   const canWrite = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
   const send = useSendDesignMessage();
   const addDesignStep = useAtomCommand(designEnvironment.addStep, { reportFailure: false });
+  const setDesignAside = useAtomCommand(designEnvironment.setAside, { reportFailure: false });
   const [{ sending, sentAfterRun, pageReloads }, setSend] = useAtom(
     designSendAtom(threadRef === null ? "" : threadKey(threadRef)),
   );
@@ -228,6 +229,12 @@ export function useDesignThread(
       if (!applied) return false;
       reloadPage();
       return await record({ _tag: "Pick", round, letter });
+    },
+    /** Moves variants to the old drafts, or back among the others. False when that failed. */
+    setAside: async (variants: ReadonlyArray<DesignVariantRef>, aside: boolean) => {
+      const result = await setDesignAside({ environmentId, input: { threadId, variants, aside } });
+      reportFailure(result, m(msg("Could not move these pages")), m);
+      return result._tag === "Success";
     },
     /** Asks for a round or a change. False when not sent. */
     request: (request: DesignRequest) => {

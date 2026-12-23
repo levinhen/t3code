@@ -148,7 +148,7 @@ export default function DesignHandoff(props: {
   const origin = useQuietThreadShell(originRef);
   const path = designPagePath(design);
   const { contents } = useDesignFile(thread, path);
-  const { phone } = designProgress(design.steps);
+  const { phone, aside } = designProgress(design.steps);
   const values = readHtmlTweaks(contents ?? "");
   const trail = designTrail(design.steps, m);
   return (
@@ -191,6 +191,11 @@ export default function DesignHandoff(props: {
               </span>
             ) : null}
           </dd>
+          {aside.size === 0 ? null : (
+            <dd className="text-xs text-muted-foreground">
+              <T>It is told to skip the old drafts</T>
+            </dd>
+          )}
         </div>
         {values.length === 0 ? null : (
           <div>

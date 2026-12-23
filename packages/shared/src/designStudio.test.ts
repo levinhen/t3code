@@ -68,6 +68,7 @@ describe("designProgress", () => {
       pickedAfter: 1,
       edits: 2,
       phone: false,
+      aside: new Set(),
     });
     expect(designProgress([round(1), pick, edit, round(2), pick])).toMatchObject({
       pickedAfter: 2,

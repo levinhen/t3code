@@ -1,6 +1,7 @@
 import type { Design, DesignStep } from "@t3tools/contracts";
 import {
   type DesignAsk,
+  designProgress,
   designRoundSources,
   designVariantName,
   readDesignMessage,
@@ -49,6 +50,7 @@ function stepLabel(step: LabeledStep, m: MessageResolver): string | null {
     case "Spread":
       return m(msg`Start the other screens: ${{ screens: step.screens.join(", ") }}`);
     case "HandOff":
+    case "SetAside":
       return null;
   }
 }
@@ -96,6 +98,9 @@ export const designTrail = (steps: ReadonlyArray<DesignStep>, m: MessageResolver
 export const designValues = (tweaks: ReadonlyArray<HtmlTweak>) =>
   tweaks.map(({ label, value }) => `${label} ${value}`).join(", ");
 
+const skipOldDrafts = (m: MessageResolver) =>
+  m(msg("Skip the `old/` folder beside it: those are drafts I gave up on."));
+
 /** The message that starts the implementation. It names the file in full: any checkout can read it. */
 export function designHandoffMessage(
   input: {
@@ -108,7 +113,8 @@ export function designHandoffMessage(
   m: MessageResolver,
 ): string {
   const values = designValues(readHtmlTweaks(input.contents));
-  const trail = designTrail(input.design.steps, m);
+  const { steps } = input.design;
+  const trail = designTrail(steps, m);
   return [
     m(msg`Build this design in the project: ${{ title: input.title }}`),
     [
@@ -116,6 +122,7 @@ export function designHandoffMessage(
       ...(input.phone ? [m(msg("The same file has the phone layout, in its media queries."))] : []),
       ...(values === "" ? [] : [m(msg`Values I settled on: ${{ values }}`)]),
       ...(trail === "" ? [] : [m(msg`How we got there: ${{ trail }}`)]),
+      ...(designProgress(steps).aside.size === 0 ? [] : [skipOldDrafts(m)]),
     ].join("\n"),
     m(
       msg(
@@ -136,19 +143,22 @@ export function designBoardHandoffMessage(
       readonly phone: boolean;
       readonly values: string;
       readonly trail: string;
+      /** Some of its drafts are set aside. */
+      readonly old: boolean;
     }>;
   },
   m: MessageResolver,
 ): string {
   return [
     m(msg`Build these screens in the project: ${{ title: input.title }}`),
-    ...input.screens.map(({ name, purpose, file, phone, values, trail }) =>
+    ...input.screens.map(({ name, purpose, file, phone, values, trail, old }) =>
       [
         `- **${name}**${purpose === "" ? "" : `: ${purpose}`}`,
         m(msg`Design file: \`${{ file }}\``),
         ...(phone ? [m(msg("The same file has the phone layout, in its media queries."))] : []),
         ...(values === "" ? [] : [m(msg`Values I settled on: ${{ values }}`)]),
         ...(trail === "" ? [] : [m(msg`How we got there: ${{ trail }}`)]),
+        ...(old ? [skipOldDrafts(m)] : []),
       ].join("\n  "),
     ),
     m(

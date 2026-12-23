@@ -4,20 +4,33 @@ import {
   Background,
   BackgroundVariant,
   ReactFlow,
+  type ReactFlowInstance,
   useReactFlow,
   useViewportStore,
   ViewportPortal,
 } from "@xyflow/react";
-import { useGT } from "gt-react";
-import { MinusIcon, PlusIcon } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
+import { T, useGT } from "gt-react";
+import { MinusIcon, PlusIcon, SquareDashedMousePointerIcon } from "lucide-react";
+import {
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { observeResize } from "~/lib/observeResize";
+import { cn } from "~/lib/utils";
 
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import type { Rect } from "./designCanvasLayout";
 
 const MIN_ZOOM = 0.04;
+/** Less movement than this is a click. */
+const DRAG_THRESHOLD = 4;
 /** Below this everything at once is too small to open on. */
 export const SMALLEST_OVERVIEW = 0.1;
 
@@ -28,6 +41,26 @@ export interface CanvasScreen {
 
 const NOTHING: [] = [];
 
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+const rectBetween = (a: Point, b: Point): Rect => ({
+  x: Math.min(a.x, b.x),
+  y: Math.min(a.y, b.y),
+  width: Math.abs(a.x - b.x),
+  height: Math.abs(a.y - b.y),
+});
+
+/** Dragging a box around pages, which Shift does without turning it on. */
+export interface CanvasBoxing {
+  readonly on: boolean;
+  readonly onChange: (on: boolean) => void;
+  /** The box, in the canvas's own pixels. */
+  readonly onBox: (box: Rect) => void;
+}
+
 /** A canvas the user moves around in, with what floats over it and the bar that zooms it. */
 export function CanvasStage(props: {
   readonly label: string;
@@ -36,6 +69,8 @@ export function CanvasStage(props: {
   readonly view: CanvasView;
   readonly onMoved: () => void;
   readonly onBackground: () => void;
+  /** Null while there are no pages to select. */
+  readonly boxing: CanvasBoxing | null;
   /** Null where Escape has nothing to leave. */
   readonly onEscape: (() => void) | null;
   /** Of the pages' own size, so it says nothing while there are none. */
@@ -46,6 +81,27 @@ export function CanvasStage(props: {
   readonly overlay: ReactNode;
   readonly children: ReactNode;
 }) {
+  const { boxing } = props;
+  const flowRef = useRef<Pick<ReactFlowInstance, "screenToFlowPosition"> | null>(null);
+  /** Where the pointer went down to draw a box, and whether it moved far enough for one. */
+  const dragRef = useRef<{ readonly from: Point; readonly drawing: boolean } | null>(null);
+  /** In window pixels. */
+  const [box, setBox] = useState<{ readonly rect: Rect; readonly origin: Point } | null>(null);
+  const endBox = (event: PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (drag === null) return;
+    // Left for the click that follows, which would otherwise select what the box ended on.
+    dragRef.current = drag.drawing ? drag : null;
+    setBox(null);
+    const flow = flowRef.current;
+    if (!drag.drawing || flow === null || event.type !== "pointerup") return;
+    boxing?.onBox(
+      rectBetween(
+        flow.screenToFlowPosition(drag.from),
+        flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+      ),
+    );
+  };
   return (
     <section
       ref={(element) => {
@@ -59,7 +115,43 @@ export function CanvasStage(props: {
         });
       }}
       aria-label={props.label}
-      className="relative min-h-0 min-w-0 flex-1 bg-muted/40"
+      className={cn(
+        "relative min-h-0 min-w-0 flex-1 bg-muted/40",
+        boxing?.on && "cursor-crosshair touch-none select-none",
+      )}
+      onPointerDownCapture={(event) => {
+        dragRef.current = null;
+        if (
+          boxing === null ||
+          !(boxing.on || event.shiftKey) ||
+          event.button !== 0 ||
+          !(event.target instanceof Element && event.target.closest(".react-flow__renderer"))
+        )
+          return;
+        // Keeps the canvas library from moving the canvas instead.
+        event.preventDefault();
+        event.stopPropagation();
+        dragRef.current = { from: { x: event.clientX, y: event.clientY }, drawing: false };
+      }}
+      onPointerMove={(event) => {
+        const drag = dragRef.current;
+        if (drag === null || event.buttons === 0) return;
+        const rect = rectBetween(drag.from, { x: event.clientX, y: event.clientY });
+        if (!drag.drawing) {
+          if (Math.max(rect.width, rect.height) < DRAG_THRESHOLD) return;
+          dragRef.current = { ...drag, drawing: true };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
+        setBox({ rect, origin: event.currentTarget.getBoundingClientRect() });
+      }}
+      onPointerUp={endBox}
+      onPointerCancel={endBox}
+      onClickCapture={(event) => {
+        if (dragRef.current?.drawing !== true) return;
+        dragRef.current = null;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || props.onEscape === null) return;
         event.stopPropagation();
@@ -71,6 +163,7 @@ export function CanvasStage(props: {
         edges={NOTHING}
         minZoom={MIN_ZOOM}
         maxZoom={2}
+        panOnDrag={boxing?.on !== true}
         panOnScroll
         panOnScrollSpeed={1}
         zoomOnDoubleClick={false}
@@ -86,6 +179,9 @@ export function CanvasStage(props: {
         onMoveStart={(event) => {
           if (event !== null && props.view !== null) props.onMoved();
         }}
+        onInit={(flow) => {
+          flowRef.current = flow;
+        }}
         onPaneClick={props.onBackground}
       >
         <CanvasDots />
@@ -94,10 +190,22 @@ export function CanvasStage(props: {
           <ConstantSizes>{props.children}</ConstantSizes>
         </ViewportPortal>
         {props.overlay}
-        <CanvasBar onZoom={props.onMoved} percent={props.percent}>
+        <CanvasBar onZoom={props.onMoved} percent={props.percent} boxing={boxing}>
           {props.bar}
         </CanvasBar>
       </ReactFlow>
+      {box === null ? null : (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute z-5 rounded-xs border border-primary bg-primary/10"
+          style={{
+            left: box.rect.x - box.origin.x,
+            top: box.rect.y - box.origin.y,
+            width: box.rect.width,
+            height: box.rect.height,
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -153,8 +261,10 @@ function CanvasBar(props: {
   readonly onZoom: () => void;
   /** Of the pages' own size, so it says nothing while there are none. */
   readonly percent: boolean;
+  readonly boxing: CanvasBoxing | null;
   readonly children: ReactNode;
 }) {
+  const { boxing } = props;
   const gt = useGT();
   const flow = useReactFlow();
   const zoom = Math.round(useViewportStore(zoomOf) * 100);
@@ -185,6 +295,28 @@ function CanvasBar(props: {
       >
         <PlusIcon />
       </Button>
+      {boxing === null ? null : (
+        <>
+          <CanvasBarDivider />
+          <SharedTooltipTrigger
+            label={<T>Drag a box around pages to select them. Shift-drag does it at any time.</T>}
+            render={
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-pressed={boxing.on}
+                data-pressed={boxing.on || undefined}
+                onClick={() => boxing.onChange(!boxing.on)}
+              />
+            }
+          >
+            <SquareDashedMousePointerIcon />
+            <T context="button: dragging on the canvas then draws a box that selects pages">
+              Box select
+            </T>
+          </SharedTooltipTrigger>
+        </>
+      )}
       {props.children}
     </div>
   );

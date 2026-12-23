@@ -86,5 +86,10 @@ export function createDesignEnvironmentAtoms<R, E>(
       tag: WS_METHODS.designsAddStep,
       concurrency: threadConcurrency,
     }),
+    setAside: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:commands:designs:set-aside",
+      tag: WS_METHODS.designsSetAside,
+      concurrency: threadConcurrency,
+    }),
   };
 }

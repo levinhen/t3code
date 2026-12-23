@@ -29,11 +29,13 @@ export default function DesignBoardHandoff(props: {
   const screens = board.screens.map((screen, index) => {
     const steps = designs[index]?.steps ?? [];
     const text = contents[index] ?? null;
+    const { phone, aside } = designProgress(steps);
     return {
       screen,
       path: paths[index]!,
       made: text !== null,
-      phone: designProgress(steps).phone,
+      phone,
+      old: aside.size > 0,
       values: designValues(readHtmlTweaks(text ?? "")),
       trail: designTrail(steps, m),
     };
@@ -52,13 +54,14 @@ export default function DesignBoardHandoff(props: {
           : designBoardHandoffMessage(
               {
                 title: board.title,
-                screens: made.map(({ screen, path, phone, values, trail }) => ({
+                screens: made.map(({ screen, path, phone, old, values, trail }) => ({
                   name: screen.name,
                   purpose: screen.purpose,
                   file: resolveWorkspaceFilePath(path, cwd),
                   phone,
                   values,
                   trail,
+                  old,
                 })),
               },
               m,
@@ -69,7 +72,7 @@ export default function DesignBoardHandoff(props: {
       onClose={props.onClose}
     >
       <ul className="flex flex-col gap-3 text-sm">
-        {screens.map(({ screen, path, made, phone, values }) => (
+        {screens.map(({ screen, path, made, phone, old, values }) => (
           <li key={screen.folder}>
             <p className="font-medium" dir={textDirection(screen.name)}>
               {screen.name}
@@ -84,6 +87,12 @@ export default function DesignBoardHandoff(props: {
                   </>
                 ) : null}
                 {values === "" ? null : <> · {values}</>}
+                {old ? (
+                  <>
+                    {" · "}
+                    <T>It is told to skip the old drafts</T>
+                  </>
+                ) : null}
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">

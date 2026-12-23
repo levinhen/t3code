@@ -260,6 +260,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.designsDrafts]: "orchestration",
   [WS_METHODS.designsCreate]: "orchestration",
   [WS_METHODS.designsAddStep]: "orchestration",
+  [WS_METHODS.designsSetAside]: "orchestration",
   [WS_METHODS.projectsEnsureScratch]: "orchestration",
   [WS_METHODS.projectsEnsureNotes]: "workspace",
   [WS_METHODS.projectsCreateNew]: "orchestration",

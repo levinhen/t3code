@@ -7,16 +7,23 @@ import {
   DesignError,
   DesignScreen,
   DesignStep,
+  type DesignVariantRef,
   ThreadId,
   type DesignAddStepInput,
   type DesignCreateInput,
+  type DesignSetAsideInput,
   type DesignsSnapshot,
 } from "@t3tools/contracts";
 import {
+  DESIGN_OLD_FOLDER,
   designFolderName,
   designLead,
+  designProgress,
   designScreenTask,
   designUnaskedRound,
+  designVariantFile,
+  designVariantName,
+  designVariantsInUse,
   readDesignVariantFile,
 } from "@t3tools/shared/designStudio";
 import * as Context from "effect/Context";
@@ -117,8 +124,14 @@ export class Designs extends Context.Service<
     readonly create: (input: DesignCreateInput) => Effect.Effect<Design, DesignError>;
     readonly addStep: (input: DesignAddStepInput) => Effect.Effect<Design, DesignError>;
     /**
+     * Moves variants' files into the design's `old/` folder, or back. Agents read the folder and
+     * not the canvas, so only the move keeps drafts the user gave up on out of their context.
+     */
+    readonly setAside: (input: DesignSetAsideInput) => Effect.Effect<Design, DesignError>;
+    /**
      * Records the rounds in a thread's design folder that nobody asked for on the canvas. Without
-     * them the canvas shows no such page, and the next round it asks for overwrites them.
+     * them the canvas shows no such page, and the next round it asks for overwrites them. A page
+     * set aside that an agent wrote again is back on the canvas for the same reasons.
      */
     readonly recordUnaskedRounds: (threadId: ThreadId) => Effect.Effect<void, DesignError>;
     /** Opens the board of the thread that organizes it, or replaces its list of screens. */
@@ -265,8 +278,8 @@ const make = Effect.gen(function* () {
     Effect.tap(() => PubSub.publish(changes, undefined)),
   );
 
-  /** Rounds without a step that were written since the design began; a folder can be older. */
-  const unrecordedRounds = Effect.fn("Designs.unrecordedRounds")(function* (design: Design) {
+  /** The design's folder on disk; null while its thread has no workspace. */
+  const folderOf = Effect.fn("Designs.folderOf")(function* (design: Design) {
     const [thread] = yield* sql<{ readonly cwd: string | null }>`
       SELECT COALESCE(
         json_extract(thread.payload_json, '$.worktreePath'), project.workspace_root
@@ -275,21 +288,67 @@ const make = Effect.gen(function* () {
       LEFT JOIN projection_projects project ON project.project_id = thread.project_id
       WHERE thread.thread_id = ${design.threadId}
     `;
-    if (thread === undefined || thread.cwd === null) return [];
-    const folder = path.join(thread.cwd, design.folder);
+    if (thread === undefined || thread.cwd === null) return null;
+    return path.join(thread.cwd, design.folder);
+  });
+
+  const setAside = Effect.fn("Designs.setAside")(
+    function* ({ threadId, variants, aside }: DesignSetAsideInput) {
+      const design = yield* readDesign(threadId);
+      if (design === null) return yield* new DesignError({ reason: "missing" });
+      const inUse = designVariantsInUse(design.steps);
+      if (
+        variants.some((variant) => inUse.has(designVariantName(variant))) &&
+        (yield* isWorking(threadId))
+      )
+        return yield* new DesignError({ reason: "in-use" });
+      const folder = yield* folderOf(design);
+      if (folder === null) return yield* new DesignError({ reason: "missing" });
+      const old = path.join(folder, DESIGN_OLD_FOLDER);
+      if (aside) yield* fileSystem.makeDirectory(old, { recursive: true });
+      yield* Effect.forEach(
+        variants,
+        (variant) => {
+          const file = designVariantFile(variant);
+          const [from, to] = aside ? [folder, old] : [old, folder];
+          return fileSystem.rename(path.join(from, file), path.join(to, file)).pipe(
+            // The agent never wrote it, or an earlier try moved it before another file failed.
+            Effect.catchIf(
+              (error) => error.reason._tag === "NotFound",
+              () => Effect.void,
+            ),
+          );
+        },
+        { discard: true },
+      );
+      return yield* addStep({ threadId, step: { _tag: "SetAside", variants, aside } });
+    },
+    Effect.mapError((error) => (error._tag === "DesignError" ? error : unavailable(error))),
+  );
+
+  /** What an agent wrote without a step: whole rounds, and pages the user had set aside. */
+  const unrecordedPages = Effect.fn("Designs.unrecordedPages")(function* (design: Design) {
+    const folder = yield* folderOf(design);
+    if (folder === null) return { rounds: [], again: [] };
     const files = yield* fileSystem
       .readDirectory(folder)
       .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+    // A folder can be older than its design.
     const began = Date.parse(design.createdAt);
+    const { aside } = designProgress(design.steps);
     const found = new Set<number>();
+    const again: Array<DesignVariantRef> = [];
     for (const file of files) {
-      const round = readDesignVariantFile(file)?.round;
-      if (round === undefined || found.has(round) || hasRound(design, round)) continue;
+      const variant = readDesignVariantFile(file);
+      if (variant === null) continue;
+      if (aside.has(designVariantName(variant))) again.push(variant);
+      const { round } = variant;
+      if (found.has(round) || hasRound(design, round)) continue;
       const info = yield* Effect.option(fileSystem.stat(path.join(folder, file)));
       const written = Option.flatMap(info, ({ mtime }) => mtime);
       if (Option.isSome(written) && written.value.getTime() >= began) found.add(round);
     }
-    return [...found].toSorted((a, b) => a - b);
+    return { rounds: [...found].toSorted((a, b) => a - b), again };
   });
 
   /** What the user wrote to start the thread's latest run; null when an agent started it. */
@@ -312,15 +371,18 @@ const make = Effect.gen(function* () {
   )(function* (threadId) {
     const design = yield* readDesign(threadId);
     if (design === null) return;
-    const rounds = yield* unrecordedRounds(design);
-    if (rounds.length === 0) return;
-    const words = yield* latestWords(threadId);
+    const { rounds, again } = yield* unrecordedPages(design);
+    if (rounds.length === 0 && again.length === 0) return;
+    const words = rounds.length === 0 ? null : yield* latestWords(threadId);
     yield* sql.withTransaction(
       Effect.gen(function* () {
         const current = yield* readDesign(threadId);
         if (current === null) return;
-        const steps = [
+        const steps: ReadonlyArray<DesignStep> = [
           ...current.steps,
+          ...(again.length === 0
+            ? []
+            : [{ _tag: "SetAside" as const, variants: again, aside: false }]),
           ...rounds
             .filter((round) => !hasRound(current, round))
             // An earlier one came from other words.
@@ -455,6 +517,7 @@ const make = Effect.gen(function* () {
     subscribe,
     create,
     addStep,
+    setAside,
     recordUnaskedRounds,
     setScreens,
     prepareScreen,

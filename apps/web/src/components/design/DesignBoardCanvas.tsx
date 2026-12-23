@@ -23,7 +23,16 @@ import {
 } from "./designBoardLayout";
 import { DesignBoardScreen } from "./DesignBoardScreen";
 import { DesignBoardStatus } from "./DesignBoardStatus";
-import { boundsOf, PAGE_ID, readVariantName, viewOf } from "./designCanvasLayout";
+import {
+  boundsOf,
+  oldLineRect,
+  PAGE_ID,
+  readVariantName,
+  toolbarRect,
+  variantsIn,
+  viewOf,
+} from "./designCanvasLayout";
+import { DesignOldDrafts } from "./DesignOldDrafts";
 import { DesignToolbar } from "./DesignToolbar";
 import type { DesignSelection } from "./useDesignSelection";
 import type { DesignAgentState, DesignThread } from "./useDesignThread";
@@ -36,7 +45,7 @@ interface Spot {
 
 /** What the camera keeps in view: null once the user moved it themselves. */
 type Shot =
-  | { readonly on: "opening" | "all" | "pages" | "newest" }
+  | { readonly on: "opening" | "all" | "pages" | "newest" | "old" }
   | ({ readonly on: "row" | "frame" } & Spot)
   | null;
 
@@ -56,8 +65,8 @@ export default function DesignBoardCanvas(props: {
   /** The screen the user works on; null before they selected one. */
   readonly thread: DesignThread | null;
   readonly selection: DesignSelection;
-  /** Selects a page of a screen the user did not work on yet. */
-  readonly onMoveTo: (design: Design, id: string) => void;
+  /** Selects pages of a screen the user did not work on yet. */
+  readonly onMoveTo: (design: Design, ids: ReadonlyArray<string>) => void;
   readonly canOperate: boolean;
   readonly onSpread: () => void;
   readonly onShowConversation: () => void;
@@ -66,8 +75,9 @@ export default function DesignBoardCanvas(props: {
   const { environmentId } = organizer;
   const gt = useGT();
   const layout = designBoardLayout(board.screens, props.designs);
-  const { places } = layout;
+  const { places, old } = layout;
   const [screen, setScreen] = useState<CanvasScreen | null>(null);
+  const [oldShown, setOldShown] = useState(false);
 
   // What puts something new on the canvas also takes the camera there; other changes leave it.
   const arrivals: Arrivals = Object.fromEntries(
@@ -88,7 +98,8 @@ export default function DesignBoardCanvas(props: {
     setPlace({ arrivals, shot, entered, ...next });
   const lead = places.find((one) => one.screen.name === board.lead);
   const choosing = designLead(board, lead?.design ?? null) !== null;
-  const view = screen === null ? null : viewFor({ shot, screen, layout, arrived, choosing });
+  const view =
+    screen === null ? null : viewFor({ shot, screen, layout, oldShown, arrived, choosing });
 
   const current =
     thread === null
@@ -109,24 +120,37 @@ export default function DesignBoardCanvas(props: {
     selection.setPicking(false);
     go({ shot: next, entered: null });
   };
-  const select = ({ design }: ScreenPlace, id: string) => {
+  /** `here` is for the screen the user works on; on another one the pages are a new selection. */
+  const select = (
+    { design }: ScreenPlace,
+    ids: ReadonlyArray<string>,
+    here: (ids: ReadonlyArray<string>) => void,
+  ) => {
     if (design === null) return;
-    if (design.threadId === thread?.design.threadId) selection.toggle(id);
+    if (design.threadId === thread?.design.threadId) here(ids);
     else {
-      props.onMoveTo(design, id);
+      props.onMoveTo(design, ids);
       if (entered !== null) leave(shot);
     }
   };
   const enter = ({ design, screen: { folder } }: ScreenPlace, id: string) => {
     if (design === null) return;
-    props.onMoveTo(design, readVariantName(id) === null ? PAGE_ID : id);
+    selection.setBoxing(false);
+    props.onMoveTo(design, [readVariantName(id) === null ? PAGE_ID : id]);
     go({ shot: { on: "frame", folder, id }, entered: { folder, id } });
   };
   const enteredId =
     current !== undefined && entered?.folder === current.screen.folder ? entered.id : null;
-  const toolbarId = enteredId ?? selection.selected.at(-1);
   const toolbarFrame =
-    current === undefined ? undefined : framesOf(current).find(({ id }) => id === toolbarId);
+    current === undefined
+      ? null
+      : toolbarRect(framesOf(current, oldShown), selection.selected, enteredId);
+  const showOld = (shown: boolean) => {
+    setOldShown(shown);
+    selection.clear();
+    leave({ on: shown ? "old" : "all" });
+  };
+  const withoutRounds = places.every(({ rounds }) => rounds.length === 0) && old === null;
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
@@ -145,7 +169,31 @@ export default function DesignBoardCanvas(props: {
             view={view}
             onMoved={() => go({ shot: null })}
             onBackground={() => (entered === null ? selection.clear() : leave(null))}
-            onEscape={entered === null ? null : () => leave({ on: "row", ...entered })}
+            boxing={
+              withoutRounds
+                ? null
+                : {
+                    on: selection.boxing,
+                    onChange: (on) => {
+                      if (on && entered !== null) leave(null);
+                      selection.setBoxing(on);
+                    },
+                    onBox: (box) => {
+                      // Pages are worked on one screen at a time.
+                      for (const one of places) {
+                        const ids = variantsIn(box, [...one.rounds, ...(oldShown ? one.old : [])]);
+                        if (ids.length > 0) return select(one, ids, selection.add);
+                      }
+                    },
+                  }
+            }
+            onEscape={
+              entered !== null
+                ? () => leave({ on: "row", ...entered })
+                : selection.boxing
+                  ? () => selection.setBoxing(false)
+                  : null
+            }
             percent
             bar={
               <>
@@ -153,7 +201,7 @@ export default function DesignBoardCanvas(props: {
                 <Button size="xs" variant="ghost" onClick={() => leave({ on: "pages" })}>
                   <T context="button: brings every screen of the set into view">All screens</T>
                 </Button>
-                {places.every(({ rounds }) => rounds.length === 0) ? null : (
+                {withoutRounds ? null : (
                   <Button size="xs" variant="ghost" onClick={() => leave({ on: "all" })}>
                     <T context="button: fits every page of the design on the canvas">See all</T>
                   </Button>
@@ -174,7 +222,7 @@ export default function DesignBoardCanvas(props: {
                 />
                 {thread === null ||
                 current === undefined ||
-                toolbarFrame === undefined ||
+                toolbarFrame === null ||
                 screen === null ? null : (
                   <DesignToolbar
                     thread={thread}
@@ -193,6 +241,10 @@ export default function DesignBoardCanvas(props: {
                         entered: null,
                       });
                     }}
+                    onSetAside={(aside) => {
+                      if (aside) setOldShown(false);
+                      leave({ on: "all" });
+                    }}
                   />
                 )}
               </>
@@ -203,16 +255,19 @@ export default function DesignBoardCanvas(props: {
                 key={one.screen.folder}
                 organizer={organizer}
                 place={one}
+                oldShown={oldShown}
                 selection={
                   one === current
                     ? { selected: selection.selected, pageSelected: selection.pageSelected, picker }
                     : null
                 }
                 entered={entered?.folder === one.screen.folder ? entered.id : null}
-                onSelect={(id) => select(one, id)}
+                onSelect={(id) => select(one, [id], () => selection.toggle(id))}
+                onSelectRound={(ids) => select(one, ids, selection.toggleAll)}
                 onEnter={(id) => enter(one, id)}
               />
             ))}
+            {old === null ? null : <DesignOldDrafts old={old} shown={oldShown} onShow={showOld} />}
           </CanvasStage>
         </HtmlTweaks>
       </div>
@@ -220,31 +275,36 @@ export default function DesignBoardCanvas(props: {
   );
 }
 
-const framesOf = ({ page, phone, rounds }: ScreenPlace) => [
+const framesOf = ({ page, phone, rounds, old }: ScreenPlace, oldShown: boolean) => [
   page,
   ...(phone === null ? [] : [phone]),
-  ...rounds.flatMap(({ frames }) => frames),
+  ...[...rounds, ...(oldShown ? old : [])].flatMap(({ frames }) => frames),
 ];
 
 function viewFor(input: {
   readonly shot: Shot;
   readonly screen: CanvasScreen;
   readonly layout: BoardLayout;
+  readonly oldShown: boolean;
   /** Screens with something new since the user last moved the camera. */
   readonly arrived: ReadonlyArray<ScreenPlace>;
   /** The look of the set is still being chosen, from a round below the screens. */
   readonly choosing: boolean;
 }): CanvasView {
-  const { shot, screen, layout, arrived, choosing } = input;
+  const { shot, screen, layout, oldShown, arrived, choosing } = input;
+  const { old } = layout;
   if (shot === null) return null;
   const pages = viewOf(layout.pages, screen);
+  const oldRects = old === null ? [] : [oldLineRect(old), ...(oldShown ? old.rows : [])];
   switch (shot.on) {
     case "pages":
       return pages;
+    case "old":
+      return old === null ? pages : viewOf(boundsOf(oldRects), screen);
     case "all":
     case "opening": {
       const all = viewOf(
-        boundsOf([layout.pages, ...layout.places.flatMap(({ rounds }) => rounds)]),
+        boundsOf([layout.pages, ...layout.places.flatMap(({ rounds }) => rounds), ...oldRects]),
         screen,
       );
       // Once the look is chosen, the rounds it came from are history.
@@ -260,9 +320,11 @@ function viewFor(input: {
     case "frame": {
       const place = layout.places.find((one) => one.screen.folder === shot.folder);
       if (place === undefined) return pages;
-      const row = place.rounds.find(({ frames }) => frames.some(({ id }) => id === shot.id));
+      const row = [...place.rounds, ...place.old].find(({ frames }) =>
+        frames.some(({ id }) => id === shot.id),
+      );
       if (shot.on === "row") return row === undefined ? pages : viewOf(row, screen);
-      const frame = framesOf(place).find(({ id }) => id === shot.id);
+      const frame = framesOf(place, oldShown).find(({ id }) => id === shot.id);
       return viewOf(frame ?? place.page, screen);
     }
   }

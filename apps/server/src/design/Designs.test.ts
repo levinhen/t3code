@@ -34,6 +34,32 @@ const layer = Designs.layer.pipe(
   Layer.provideMerge(NodeServices.layer),
 );
 
+const AT = "2026-12-23T00:00:00.000Z";
+
+/** The rows a thread has in a project whose folder is `root`. */
+const addThread = Effect.fn("addThread")(function* (threadId: ThreadId, root: string) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`INSERT INTO projection_projects ${sql.insert({
+    project_id: "project",
+    title: "Project",
+    workspace_root: root,
+    scripts_json: "[]",
+    created_at: AT,
+    updated_at: AT,
+  })}`;
+  yield* sql`INSERT INTO orchestration_v2_projection_threads ${sql.insert({
+    thread_id: threadId,
+    project_id: "project",
+    title: "Thread",
+    default_provider: "claudeAgent",
+    runtime_mode: "full-access",
+    interaction_mode: "default",
+    created_at: AT,
+    updated_at: AT,
+    payload_json: JSON.stringify({ worktreePath: null }),
+  })}`;
+});
+
 const input = (thread: string, name = "pricing-page") => ({
   threadId: ThreadId.make(thread),
   name,
@@ -109,33 +135,14 @@ it.effect("keeps the pages of a round the user asked for in the conversation", (
     const fileSystem = yield* FileSystem.FileSystem;
     const root = yield* fileSystem.makeTempDirectoryScoped();
     const threadId = ThreadId.make("one");
-    const at = "2026-12-23T00:00:00.000Z";
-    yield* sql`INSERT INTO projection_projects ${sql.insert({
-      project_id: "project",
-      title: "Project",
-      workspace_root: root,
-      scripts_json: "[]",
-      created_at: at,
-      updated_at: at,
-    })}`;
-    yield* sql`INSERT INTO orchestration_v2_projection_threads ${sql.insert({
-      thread_id: threadId,
-      project_id: "project",
-      title: "Thread",
-      default_provider: "claudeAgent",
-      runtime_mode: "full-access",
-      interaction_mode: "default",
-      created_at: at,
-      updated_at: at,
-      payload_json: JSON.stringify({ worktreePath: null }),
-    })}`;
+    yield* addThread(threadId, root);
     yield* sql`INSERT INTO orchestration_v2_projection_runs ${sql.insert({
       run_id: "run",
       thread_id: threadId,
       ordinal: 1,
       status: "running",
       provider: "claudeAgent",
-      requested_at: at,
+      requested_at: AT,
       payload_json: JSON.stringify({ userMessageId: "message" }),
     })}`;
     yield* sql`INSERT INTO orchestration_v2_projection_messages ${sql.insert({
@@ -143,12 +150,12 @@ it.effect("keeps the pages of a round the user asked for in the conversation", (
       thread_id: threadId,
       role: "user",
       streaming: 0,
-      created_at: at,
-      updated_at: at,
+      created_at: AT,
+      updated_at: AT,
       payload_json: JSON.stringify({ text: "Much simpler, please", createdBy: "user" }),
     })}`;
 
-    yield* TestClock.setTime(Date.parse(at));
+    yield* TestClock.setTime(Date.parse(AT));
     const { folder } = yield* designs.create(input("one"));
     yield* designs.addStep({
       threadId,
@@ -178,6 +185,67 @@ it.effect("keeps the pages of a round the user asked for in the conversation", (
     ]);
     const next = designRequest(design!, { type: "round", from: "fresh" });
     expect(next.step).toMatchObject({ round: 3 });
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("moves drafts out of the folder and back, but none a working agent reads", () =>
+  Effect.gen(function* () {
+    const designs = yield* Designs.Designs;
+    const sql = yield* SqlClient.SqlClient;
+    const addRun = yield* runsTable;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const root = yield* fileSystem.makeTempDirectoryScoped();
+    const threadId = ThreadId.make("one");
+    yield* addThread(threadId, root);
+    const { folder } = yield* designs.create(input("one"));
+    for (const step of [
+      { _tag: "Round", round: 1, from: "brief", letters: [], words: "" },
+      { _tag: "Round", round: 2, from: "fresh", letters: [], words: "" },
+      {
+        _tag: "Round",
+        round: 3,
+        from: "near",
+        letters: [],
+        sources: [{ round: 2, letter: "B" }],
+        words: "",
+      },
+    ] satisfies ReadonlyArray<DesignStep>)
+      yield* designs.addStep({ threadId, step });
+    yield* fileSystem.makeDirectory(`${root}/${folder}`, { recursive: true });
+    const write = (file: string) =>
+      fileSystem.writeFileString(`${root}/${folder}/${file}`, `<p>${file}</p>`);
+    yield* Effect.forEach(["round-1.a.html", "round-1.b.html", "round-2.b.html"], write);
+    const files = fileSystem
+      .readDirectory(`${root}/${folder}`, { recursive: true })
+      .pipe(Effect.map((names) => names.filter((name) => name.endsWith(".html")).toSorted()));
+    const move = (aside: boolean, ...variants: ReadonlyArray<readonly [number, string]>) =>
+      designs.setAside({
+        threadId,
+        variants: variants.map(([round, letter]) => ({ round, letter })),
+        aside,
+      });
+
+    yield* addRun("one", "running");
+    // `1C` was never written, and gives up its place all the same.
+    const moved = yield* move(true, [1, "A"], [1, "B"], [1, "C"]);
+    expect(yield* files).toEqual(["old/round-1.a.html", "old/round-1.b.html", "round-2.b.html"]);
+    expect(designRequest(moved, { type: "round", from: "fresh" }).step).toMatchObject({ round: 4 });
+    const busy = yield* move(true, [2, "B"]).pipe(Effect.flip);
+    expect(busy.reason).toBe("in-use");
+    yield* sql`UPDATE orchestration_v2_projection_runs SET status = 'completed'`;
+    yield* move(true, [2, "B"]);
+    yield* move(false, [1, "A"]);
+    expect(yield* files).toEqual(["old/round-1.b.html", "old/round-2.b.html", "round-1.a.html"]);
+
+    // An agent told to change an old draft writes it where drafts belong.
+    yield* write("round-1.b.html");
+    yield* designs.recordUnaskedRounds(threadId);
+    const snapshot = Option.getOrThrow(yield* designs.subscribe().pipe(Stream.runHead));
+    expect(snapshot.designs[0]?.steps.at(-1)).toEqual({
+      _tag: "SetAside",
+      variants: [{ round: 1, letter: "B" }],
+      aside: false,
+    });
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 

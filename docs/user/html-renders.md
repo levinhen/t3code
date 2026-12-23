@@ -23,6 +23,8 @@ Drag or scroll to move around the canvas, and pinch or hold Cmd/Ctrl while scrol
 
 What you type in the conversation is about what you selected, which shows above the message box: with a page selected, it changes that page; with two selected, it mixes them. With nothing selected, it is an ordinary message; new pages the agent makes from it become the next round. Words you have typed but not sent go along when you press a button on the canvas.
 
+Put drafts you gave up on away, so that other agents that read the design do not take them in. Click a round's name to select the whole round, or choose **Box select** and drag a box around pages, then **Move to old drafts**. They leave the canvas for one line at the bottom and their files move to an `old/` folder beside the design. Click the line to look at them; select one and choose **Put back** to return it. The page you are refining stays, and the agent that builds the design is told to skip `old/`.
+
 With Claude, a page appears on the canvas while it is being written, and a change shows as the agent types it. Other agents' pages appear when each file is saved.
 
 Buttons that ask for new pages or changes run an agent turn. Going on with a page, moving sliders, and going back to an earlier version do not.

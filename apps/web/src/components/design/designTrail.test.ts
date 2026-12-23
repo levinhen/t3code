@@ -106,6 +106,7 @@ describe("designBoardHandoffMessage", () => {
             phone: true,
             values: "Corner radius 20px",
             trail: "Three directions → Chose 1B",
+            old: true,
           },
           {
             name: "List",
@@ -114,6 +115,7 @@ describe("designBoardHandoffMessage", () => {
             phone: false,
             values: "",
             trail: "",
+            old: false,
           },
         ],
       },
@@ -127,6 +129,7 @@ describe("designBoardHandoffMessage", () => {
         The same file has the phone layout, in its media queries.
         Values I settled on: Corner radius 20px
         How we got there: Three directions → Chose 1B
+        Skip the \`old/\` folder beside it: those are drafts I gave up on.
 
       - **List**
         Design file: \`/work/app/design/shop/list/design.html\`
@@ -164,6 +167,30 @@ describe("designHandoffMessage", () => {
       { ...input, design: { steps: [] }, contents: "<p>Pricing</p>", phone: false },
       english,
     );
-    expect(message).not.toMatch(/phone layout|Values I settled on|How we got there/);
+    expect(message).not.toMatch(/phone layout|Values I settled on|How we got there|old\//);
+  });
+
+  it("tells the builder to pass by what is set aside now", () => {
+    const messageAfter = (...moves: ReadonlyArray<boolean>) =>
+      designHandoffMessage(
+        {
+          ...input,
+          design: {
+            steps: [
+              ...steps,
+              ...moves.map((aside): DesignStep => ({
+                _tag: "SetAside",
+                variants: [{ round: 1, letter: "A" }],
+                aside,
+              })),
+            ],
+          },
+          contents: "",
+          phone: false,
+        },
+        english,
+      );
+    expect(messageAfter(true)).toContain("Skip the `old/` folder");
+    expect(messageAfter(true, false)).not.toContain("old/");
   });
 });

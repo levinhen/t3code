@@ -544,6 +544,7 @@
   "0559468628fb94ad": "Open larger",
   "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "0565bff67ab2c485": "with the phone layout",
+  "cb588ddd57f64ec5": "It is told to skip the old drafts",
   "00014e62367e6f40": "Has no page yet, so it stays out",
   "05687ad16a38bd2d": "пул-реквест слияние squash rebase последний выбранный",
   "0571a101175a0207": [
@@ -713,6 +714,17 @@
   "077259073ec2e2e7": "Запланированных задач пока нет",
   "0785d19a6f4077ec": "Оранжевый",
   "0786c01baeae7292": "How you got here",
+  "8afd0119eb730fe0": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "1 page",
+        "other": [["count"], " pages"]
+      }
+    ]
+  ],
+  "d56f2fdb9a2913f8": "Old drafts",
   "078a838cc1bfe7d2": ["По умолчанию (", ["mode"], ")"],
   "07907e17fcc4625b": "Всего прочитано",
   "07937f191225f79b": [
@@ -8878,6 +8890,8 @@
     ]
   ],
   "54749e4dbf685fcb": "Переподключение…",
+  "dfe589a1578947fd": "Drag a box around pages to select them. Shift-drag does it at any time.",
+  "dcf8d9b42634301c": "Box select",
   "bf42fd9a50803c5f": "Brief",
   "547d15c444d601ac": "Скрипт сохранён, но это подключение больше не может менять сочетания клавиш.",
   "547f96861c267f10": "Прочитан файл",
@@ -14058,6 +14072,7 @@
   "3274a98be07ca6aa": "Make this screen",
   "97264896c597b9f5": ["Start the other screens: ", ["screens"]],
   "643be86b5be78f1c": "Finish the last step",
+  "3985472a0b9f4588": "Skip the `old/` folder beside it: those are drafts I gave up on.",
   "84c6b409bae93f31": "Add service",
   "84c79b5ed7054100": "Сообщение в очереди не обновлено",
   "84c900d1ae72adc6": "Сохранить",
@@ -18228,6 +18243,7 @@
   "acddde18cffaf642": "Переместить в группу",
   "acde508d4b005bc8": "Загрузка мобильных клиентов",
   "ace052b5f82784e0": "Could not save this step",
+  "bc5210ef1275af9d": "Could not move these pages",
   "aceef99b454c3fd2": "Запускать в",
   "acf04563f65f2f57": ["Яркость ", ["value"], "%"],
   "acfb227822f3b73b": "Это сочетание уже настроено.",
@@ -18726,6 +18742,26 @@
   "b1452506ac0b94fd": "Добавьте t3code в mcp_servers в ~/.hermes/config.yaml с URL и auth: oauth.",
   "b14b71f795f83bf5": ["Mix ", ["first"], " and ", ["second"]],
   "2d78babf31df6d19": ["Start over from ", ["letter"]],
+  "cc9a3262cca4b965": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Put back",
+        "other": ["Put ", ["count"], " pages back"]
+      }
+    ]
+  ],
+  "7108dd8ba2e8d893": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Move to old drafts",
+        "other": ["Move ", ["count"], " pages to old drafts"]
+      }
+    ]
+  ],
   "bde315320d1955ce": "Go on with this",
   "236217c1638dfac3": "Three more like it",
   "b14f3ea04823081f": "только что",
@@ -22392,6 +22428,7 @@
       }
     ]
   ],
+  "95831d5d0230b3a2": "Select the whole round",
   "8bd6bbd2554edfbb": "Page",
   "d2a1bf41151c3ed6": "Вставьте код",
   "d2a72df6448d8909": [

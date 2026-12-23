@@ -1,7 +1,13 @@
 import type { DesignStep } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { boundsOf, designCanvasLayout, readVariantName, viewOf } from "./designCanvasLayout";
+import {
+  boundsOf,
+  designCanvasLayout,
+  readVariantName,
+  variantsIn,
+  viewOf,
+} from "./designCanvasLayout";
 
 const round = (
   number: number,
@@ -17,6 +23,11 @@ const round = (
 });
 const pick = (name: string): DesignStep => ({ _tag: "Pick", ...readVariantName(name)! });
 const phone: DesignStep = { _tag: "Edit", change: "phone", words: "" };
+const setAside = (...variants: ReadonlyArray<string>): DesignStep => ({
+  _tag: "SetAside",
+  variants: variants.map((name) => readVariantName(name)!),
+  aside: true,
+});
 
 const layout = (...steps: DesignStep[]) => designCanvasLayout({ folder: "design/pricing", steps });
 const names = (...steps: DesignStep[]) =>
@@ -70,6 +81,39 @@ describe("designCanvasLayout", () => {
       "design/pricing/round-1.c.html",
       "design/pricing/design.html",
     ]);
+  });
+
+  it("moves what is set aside below everything else, and closes the gap a whole round leaves", () => {
+    const { rows, old } = layout(
+      round(1, "brief"),
+      round(2, "near", "1B"),
+      setAside("1A", "1B", "1C", "2C"),
+    );
+    expect(rows.map(({ y, frames }) => [y, frames.map(({ id }) => id)])).toEqual([
+      [0, ["2A", "2B"]],
+    ]);
+    expect(old!.rows.map(({ frames }) => frames.map(({ id, path }) => [id, path]))).toEqual([
+      [
+        ["1A", "design/pricing/old/round-1.a.html"],
+        ["1B", "design/pricing/old/round-1.b.html"],
+        ["1C", "design/pricing/old/round-1.c.html"],
+      ],
+      [["2C", "design/pricing/old/round-2.c.html"]],
+    ]);
+    expect(old!.y).toBeGreaterThan(rows[0]!.height);
+    expect(old!.rows[0]!.y).toBeGreaterThan(old!.y);
+    // A page keeps its letter's column, so it is found where it was.
+    expect(old!.rows[1]!.x).toBe(old!.rows[0]!.frames[2]!.x);
+  });
+
+  it("selects with a box the drafts it touches, never the final page", () => {
+    const { rows } = layout(round(1, "brief"), pick("1B"));
+    const all = boundsOf(rows);
+    expect(variantsIn(all, rows)).toEqual(["1A", "1B", "1C"]);
+    const [first, second] = rows[0]!.frames;
+    const corner = { x: first!.x + first!.width - 1, y: 10, width: second!.x + 2, height: 5 };
+    expect(variantsIn({ ...corner, width: second!.x + 1 - corner.x }, rows)).toEqual(["1A", "1B"]);
+    expect(variantsIn({ ...corner, y: -50 }, rows)).toEqual([]);
   });
 });
 

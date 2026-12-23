@@ -14,12 +14,16 @@ import {
   briefWidth,
   type CanvasLayout,
   designCanvasLayout,
+  oldLineRect,
   PAGE_ID,
   readVariantName,
   type Rect,
+  toolbarRect,
+  variantsIn,
   viewOf,
 } from "./designCanvasLayout";
 import { DesignFrame } from "./DesignFrame";
+import { DesignOldDrafts } from "./DesignOldDrafts";
 import { DesignRounds, useMissingVariants, usePageNote } from "./DesignRounds";
 import { DesignStatus } from "./DesignStatus";
 import { DesignToolbar } from "./DesignToolbar";
@@ -28,7 +32,7 @@ import { useDesignFile, type DesignThread } from "./useDesignThread";
 
 /** What the camera keeps in view: null once the user moved it themselves. */
 type Shot =
-  | { readonly on: "opening" | "all" | "newest" }
+  | { readonly on: "opening" | "all" | "newest" | "old" }
   | { readonly on: "row" | "frame"; readonly id: string }
   | null;
 
@@ -47,6 +51,7 @@ export default function DesignCanvas(props: {
   const layout = designCanvasLayout(design);
   const [screen, setScreen] = useState<CanvasScreen | null>(null);
   const [briefHeight, setBriefHeight] = useState<number | null>(null);
+  const [oldShown, setOldShown] = useState(false);
 
   // What puts something new on the canvas also takes the camera there; other changes leave it.
   const arrivals = design.steps.filter(
@@ -66,15 +71,18 @@ export default function DesignCanvas(props: {
   const go = (next: { readonly shot?: Shot; readonly entered?: string | null }) =>
     setPlace({ arrivals: arrivals.length, shot, entered, ...next });
 
-  const { rows, lines } = layout;
-  const frames = rows.flatMap((row) => row.frames);
+  const { rows, lines, old } = layout;
+  const shownRows = [...rows, ...(oldShown && old !== null ? old.rows : [])];
+  const frames = shownRows.flatMap((row) => row.frames);
   const pageRow = rows.find((row) => row.round === null);
-  const alone = rows.length === 0;
+  const alone = rows.length === 0 && old === null;
   const width = screen === null ? null : briefWidth(alone, screen.width);
   const brief = width === null || briefHeight === null ? null : briefRect(width, briefHeight);
   const newest = arrivals.at(-1)?._tag === "Edit" ? (pageRow ?? rows.at(-1)) : rows.at(-1);
   const view =
-    screen === null || brief === null ? null : viewFor({ shot, screen, layout, brief, newest });
+    screen === null || brief === null
+      ? null
+      : viewFor({ shot, screen, layout, shownRows, brief, newest });
 
   const missing = useMissingVariants(thread);
   const pagePath = designPagePath(design);
@@ -99,8 +107,12 @@ export default function DesignCanvas(props: {
     go({ shot: { on: "frame", id: PAGE_ID }, entered: null });
   };
   const pageNote = usePageNote(design.steps);
-  const last = selection.selected.at(-1);
-  const toolbarFrame = frames.find(({ id }) => id === (entered ?? last));
+  const toolbarFrame = toolbarRect(frames, selection.selected, entered);
+  const showOld = (shown: boolean) => {
+    setOldShown(shown);
+    selection.clear();
+    leave({ on: shown ? "old" : "all" });
+  };
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
@@ -123,7 +135,28 @@ export default function DesignCanvas(props: {
             view={view}
             onMoved={() => go({ shot: null })}
             onBackground={() => (entered === null ? selection.clear() : leave(null))}
-            onEscape={entered === null ? null : () => leave({ on: "row", id: entered })}
+            boxing={
+              alone
+                ? null
+                : {
+                    on: selection.boxing,
+                    onChange: (on) => {
+                      if (on && entered !== null) leave(null);
+                      selection.setBoxing(on);
+                    },
+                    onBox: (box) => {
+                      const ids = variantsIn(box, shownRows);
+                      if (ids.length > 0) selection.add(ids);
+                    },
+                  }
+            }
+            onEscape={
+              entered !== null
+                ? () => leave({ on: "row", id: entered })
+                : selection.boxing
+                  ? () => selection.setBoxing(false)
+                  : null
+            }
             percent={!alone}
             bar={
               <>
@@ -163,7 +196,7 @@ export default function DesignCanvas(props: {
                   }
                   onShowConversation={props.onShowConversation}
                 />
-                {toolbarFrame === undefined || screen === null ? null : (
+                {toolbarFrame === null || screen === null ? null : (
                   <DesignToolbar
                     thread={thread}
                     selection={selection}
@@ -173,6 +206,10 @@ export default function DesignCanvas(props: {
                     onEnter={() => enter(toolbarFrame.id)}
                     onLeave={() => leave({ on: "row", id: toolbarFrame.id })}
                     onShowPage={showPage}
+                    onSetAside={(aside) => {
+                      if (aside) setOldShown(false);
+                      leave({ on: "all" });
+                    }}
                   />
                 )}
               </>
@@ -226,8 +263,25 @@ export default function DesignCanvas(props: {
               selected={selection.selected}
               entered={entered}
               onSelect={selection.toggle}
+              onSelectRound={selection.toggleAll}
               onEnter={enter}
             />
+            {old === null ? null : (
+              <>
+                <DesignOldDrafts old={old} shown={oldShown} onShow={showOld} />
+                {oldShown ? (
+                  <DesignRounds
+                    thread={thread}
+                    rows={old.rows}
+                    selected={selection.selected}
+                    entered={entered}
+                    onSelect={selection.toggle}
+                    onSelectRound={selection.toggleAll}
+                    onEnter={enter}
+                  />
+                ) : null}
+              </>
+            )}
           </CanvasStage>
         </HtmlTweaks>
       </div>
@@ -242,27 +296,35 @@ function viewFor(input: {
   readonly shot: Shot;
   readonly screen: CanvasScreen;
   readonly layout: CanvasLayout;
+  /** With the old drafts while they are open. */
+  readonly shownRows: CanvasLayout["rows"];
   readonly brief: Rect;
   readonly newest: Rect | undefined;
 }) {
-  const { shot, screen, layout, brief, newest } = input;
+  const { shot, screen, layout, shownRows, brief, newest } = input;
+  const { old } = layout;
   if (shot === null) return null;
   // Alone, the brief is read rather than looked over.
-  if (newest === undefined)
+  if (newest === undefined && old === null)
     return viewOf(brief, screen, { min: 1 / BRIEF_SCALE, max: 1 / BRIEF_SCALE });
-  const all = viewOf(boundsOf([brief, ...layout.rows]), screen);
+  const oldLine = old === null ? [] : [oldLineRect(old)];
+  const everything = boundsOf([brief, ...shownRows, ...oldLine]);
+  const latest = newest ?? everything;
+  const all = viewOf(everything, screen);
   switch (shot.on) {
     case "all":
       return all;
+    case "old":
+      return old === null ? all : viewOf(boundsOf([...oldLine, ...old.rows]), screen);
     case "opening":
-      return all.zoom < SMALLEST_OVERVIEW ? viewOf(newest, screen) : all;
+      return all.zoom < SMALLEST_OVERVIEW ? viewOf(latest, screen) : all;
     case "newest":
-      return viewOf(newest, screen);
+      return viewOf(latest, screen);
     case "row":
     case "frame": {
-      const row = layout.rows.find(({ frames }) => frames.some(({ id }) => id === shot.id));
+      const row = shownRows.find(({ frames }) => frames.some(({ id }) => id === shot.id));
       const rect = shot.on === "row" ? row : row?.frames.find(({ id }) => id === shot.id);
-      return viewOf(rect ?? newest, screen);
+      return viewOf(rect ?? latest, screen);
     }
   }
 }

@@ -49,8 +49,23 @@ export const designQuestionsPath = (design: Pick<Design, "folder">) =>
   `${design.folder}/questions.json`;
 
 export const DESIGN_LETTERS = ["A", "B", "C"] as const;
-export const designVariantPath = (design: Pick<Design, "folder">, round: number, letter: string) =>
-  `${design.folder}/round-${round}.${letter.toLowerCase()}.html`;
+export const designVariantFile = ({ round, letter }: DesignVariantRef) =>
+  `round-${round}.${letter.toLowerCase()}.html`;
+/** In a design's folder: the variants the user set aside, where other agents pass them by. */
+export const DESIGN_OLD_FOLDER = "old";
+/** Where a variant's file is now. */
+export const designVariantPath = (
+  design: Pick<Design, "folder" | "steps">,
+  round: number,
+  letter: string,
+) =>
+  [
+    design.folder,
+    ...(designProgress(design.steps).aside.has(designVariantName({ round, letter }))
+      ? [DESIGN_OLD_FOLDER]
+      : []),
+    designVariantFile({ round, letter }),
+  ].join("/");
 
 /** The variant a file in a design's folder holds; null for any other file. */
 export function readDesignVariantFile(name: string): DesignVariantRef | null {
@@ -104,6 +119,8 @@ export interface DesignProgress {
   readonly edits: number;
   /** The page has had its phone layout since that pick. */
   readonly phone: boolean;
+  /** Names of the variants the user set aside. */
+  readonly aside: ReadonlySet<string>;
 }
 
 export function designProgress(steps: ReadonlyArray<DesignStep>): DesignProgress {
@@ -112,6 +129,7 @@ export function designProgress(steps: ReadonlyArray<DesignStep>): DesignProgress
   let pickedAfter = 0;
   let edits = 0;
   let phone = false;
+  const aside = new Set<string>();
   for (const step of steps) {
     switch (step._tag) {
       case "Round":
@@ -129,9 +147,28 @@ export function designProgress(steps: ReadonlyArray<DesignStep>): DesignProgress
         break;
       case "HandOff":
         break;
+      case "SetAside":
+        for (const variant of step.variants) {
+          if (step.aside) aside.add(designVariantName(variant));
+          else aside.delete(designVariantName(variant));
+        }
+        break;
     }
   }
-  return { rounds, picked, pickedAfter, edits, phone };
+  return { rounds, picked, pickedAfter, edits, phone, aside };
+}
+
+/** Names of the variants a working agent reads or writes: the newest round and what it came from. */
+export function designVariantsInUse(steps: ReadonlyArray<DesignStep>): ReadonlySet<string> {
+  const newest = steps.findLast((step) => step._tag === "Round");
+  return new Set(
+    newest === undefined
+      ? []
+      : [
+          ...DESIGN_LETTERS.map((letter) => ({ round: newest.round, letter })),
+          ...designRoundSources(newest),
+        ].map(designVariantName),
+  );
 }
 
 /** What a button or the user's own words ask for. */
@@ -194,7 +231,7 @@ Leave out what my brief or the project already answers. ${LANGUAGE} ${DONE}`;
 }
 
 function roundTask(
-  design: Pick<Design, "folder">,
+  design: Pick<Design, "folder" | "steps">,
   { from, variants = [], answers = [] }: Extract<DesignRequest, { type: "round" }>,
 ): string {
   const sources = variants.map(
@@ -336,7 +373,7 @@ export function designScreenTask(input: {
     ...(screen.threadId === null
       ? []
       : [
-          "An earlier thread worked on this screen. Read what it left in that folder and build on it.",
+          `An earlier thread worked on this screen. Read what it left in that folder and build on it.${designProgress(input.steps).aside.size === 0 ? "" : ` Skip \`${DESIGN_OLD_FOLDER}/\`: I gave up on those drafts.`}`,
         ]),
   ];
   if (!led && lead?.name === screen.name) {

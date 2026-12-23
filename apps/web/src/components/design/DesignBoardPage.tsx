@@ -118,9 +118,9 @@ function LoadedBoardPage(props: {
             cwd={cwd}
             thread={thread}
             selection={selection}
-            onMoveTo={(design, id) => {
+            onMoveTo={(design, ids) => {
               setCurrentId(design.threadId);
-              selection.selectIn(design, [id]);
+              selection.selectIn(design, ids);
             }}
             canOperate={canOperate}
             onSpread={() => void spread()}

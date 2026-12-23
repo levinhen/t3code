@@ -643,6 +643,7 @@ import {
   DesignDraftEvent,
   DesignDraftsInput,
   DesignError,
+  DesignSetAsideInput,
   DesignsSnapshot,
 } from "./designs.ts";
 
@@ -659,6 +660,7 @@ export const WS_METHODS = {
   designsDrafts: "designs.drafts",
   designsCreate: "designs.create",
   designsAddStep: "designs.addStep",
+  designsSetAside: "designs.setAside",
   projectsMutate: "projects.mutate",
   taskGroupCreate: "taskGroup.create",
   taskGroupUpdate: "taskGroup.update",
@@ -2173,6 +2175,12 @@ const WsDesignsAddStepRpc = Rpc.make(WS_METHODS.designsAddStep, {
   error: DesignRpcError,
 });
 
+const WsDesignsSetAsideRpc = Rpc.make(WS_METHODS.designsSetAside, {
+  payload: DesignSetAsideInput,
+  success: Design,
+  error: DesignRpcError,
+});
+
 const WsTaskGroupCreateRpc = Rpc.make(WS_METHODS.taskGroupCreate, {
   payload: TaskGroupCreateInput,
   success: TaskGroupResult,
@@ -3503,6 +3511,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignsDraftsRpc,
   WsDesignsCreateRpc,
   WsDesignsAddStepRpc,
+  WsDesignsSetAsideRpc,
   WsProjectsMutateRpc,
   WsTaskGroupCreateRpc,
   WsTaskGroupUpdateRpc,

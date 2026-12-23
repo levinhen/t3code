@@ -14,6 +14,9 @@ export const PAGE = { width: 1280, height: 860 };
 export const PHONE = { width: 390, height: 860 };
 export const COLUMN_GAP = 110;
 export const ROW_GAP = 760;
+/** From the last row down to the line of old drafts, and from there to the first of them. */
+export const OLD_GAP = 460;
+export const OLD_LINE_GAP = 860;
 const columnX = (column: number) => Math.max(0, column) * (PAGE.width + COLUMN_GAP);
 const CANVAS_WIDTH = PAGE.width * 3 + COLUMN_GAP * 2;
 /** Screen pixels kept free around what is shown, for the names above it and the bars over it. */
@@ -51,8 +54,16 @@ export interface CanvasRow extends Rect {
   readonly frames: ReadonlyArray<CanvasFrame>;
 }
 
+/** Drafts the user set aside: a line under everything else, with their pages below it. */
+export interface OldDrafts {
+  readonly y: number;
+  readonly rows: ReadonlyArray<CanvasRow>;
+}
+
 export interface CanvasLayout {
   readonly rows: ReadonlyArray<CanvasRow>;
+  /** Null while nothing is set aside. */
+  readonly old: OldDrafts | null;
   /** From the page a row started from down to the names above that row, in one line or two. */
   readonly lines: ReadonlyArray<{
     readonly x: number;
@@ -68,27 +79,88 @@ export function readVariantName(id: string): DesignVariantRef | null {
   return match === null ? null : { round: Number(match[1]), letter: match[2]! };
 }
 
-/** The three pages of one round, side by side from the left edge. */
-export const roundFrames = (
-  design: Pick<Design, "folder">,
+type RoundStep = NonNullable<CanvasRow["round"]>;
+type DesignFiles = Pick<Design, "folder" | "steps">;
+
+/** The pages of one round, each in its letter's column: those in use, or those set aside. */
+export function roundFrames(
+  design: DesignFiles,
   round: number,
-): ReadonlyArray<Omit<CanvasFrame, "y">> =>
-  DESIGN_LETTERS.map((letter, column) => ({
-    id: designVariantName({ round, letter }),
-    kind: "variant",
-    path: designVariantPath(design, round, letter),
-    x: columnX(column),
-    ...PAGE,
-  }));
+  old = false,
+): ReadonlyArray<Omit<CanvasFrame, "y">> {
+  const { aside } = designProgress(design.steps);
+  return DESIGN_LETTERS.flatMap((letter, column) => {
+    const id = designVariantName({ round, letter });
+    return aside.has(id) === old
+      ? [
+          {
+            id,
+            kind: "variant" as const,
+            path: designVariantPath(design, round, letter),
+            x: columnX(column),
+            ...PAGE,
+          },
+        ]
+      : [];
+  });
+}
+
+/** The rows of a design's old drafts, the first of them at `y`. */
+export function oldRows(design: DesignFiles, y: number): ReadonlyArray<CanvasRow> {
+  const rows: Array<CanvasRow> = [];
+  for (let number = 1; number <= designProgress(design.steps).rounds; number += 1) {
+    const round = roundStep(design.steps, number);
+    const rowY = y + rows.length * (PAGE.height + ROW_GAP);
+    const frames = roundFrames(design, number, true).map((frame) => ({ ...frame, y: rowY }));
+    if (round !== null && frames.length > 0) rows.push({ round, frames, ...boundsOf(frames) });
+  }
+  return rows;
+}
+
+/** The line itself, for the camera: it keeps its size on screen, so it has no height here. */
+export const oldLineRect = ({ y }: OldDrafts): Rect => ({
+  x: 0,
+  y,
+  width: CANVAS_WIDTH,
+  height: 0,
+});
+
+/** Ids of the variants a box drawn on the canvas touches. */
+export const variantsIn = (
+  box: Rect,
+  rows: ReadonlyArray<Pick<CanvasRow, "frames">>,
+): ReadonlyArray<string> =>
+  rows
+    .flatMap(({ frames }) => frames)
+    .filter(
+      (frame) =>
+        frame.kind === "variant" &&
+        frame.x < box.x + box.width &&
+        box.x < frame.x + frame.width &&
+        frame.y < box.y + box.height &&
+        box.y < frame.y + frame.height,
+    )
+    .map(({ id }) => id);
+
+/** What the toolbar is under: the page the pointer goes into, the one selected last, or a pile. */
+export function toolbarRect(
+  frames: ReadonlyArray<CanvasFrame>,
+  selected: ReadonlyArray<string>,
+  entered: string | null,
+): (Rect & { readonly id: string }) | null {
+  const last = frames.find(({ id }) => id === (entered ?? selected.at(-1)));
+  if (last === undefined) return null;
+  return entered === null && selected.length > 2
+    ? { id: last.id, ...boundsOf(frames.filter(({ id }) => selected.includes(id))) }
+    : last;
+}
 
 /** The step that asked for a round; null when it was never recorded. */
 export const roundStep = (steps: ReadonlyArray<DesignStep>, number: number) =>
-  steps.findLast(
-    (step): step is NonNullable<CanvasRow["round"]> =>
-      step._tag === "Round" && step.round === number,
-  ) ?? null;
+  steps.findLast((step): step is RoundStep => step._tag === "Round" && step.round === number) ??
+  null;
 
-export function designCanvasLayout(design: Pick<Design, "folder" | "steps">): CanvasLayout {
+export function designCanvasLayout(design: DesignFiles): CanvasLayout {
   const { rounds, picked, pickedAfter, phone } = designProgress(design.steps);
   const rows: Array<CanvasRow> = [];
   const lines: Array<CanvasLayout["lines"][number]> = [];
@@ -139,16 +211,20 @@ export function designCanvasLayout(design: Pick<Design, "folder" | "steps">): Ca
   };
   for (let number = 1; number <= rounds; number += 1) {
     const round = roundStep(design.steps, number);
-    if (round !== null) {
+    const frames = roundFrames(design, number);
+    if (round !== null && frames.length > 0) {
       addRow(
         round,
-        roundFrames(design, number),
+        frames,
         round.from === "page" ? [PAGE_ID] : designRoundSources(round).map(designVariantName),
       );
     }
     if (number === pickedAfter) addPage();
   }
-  return { rows, lines };
+  const last = rows.at(-1);
+  const oldY = last === undefined ? 0 : last.y + last.height + OLD_GAP;
+  const old = oldRows(design, oldY + OLD_LINE_GAP);
+  return { rows, lines, old: old.length === 0 ? null : { y: oldY, rows: old } };
 }
 
 export const briefRect = (width: number, height: number): Rect => ({

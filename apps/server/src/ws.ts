@@ -4799,6 +4799,7 @@ const layerWsRpc = (
           [WS_METHODS.designsDrafts]: ({ threadId }) => designDrafts.subscribe(threadId),
           [WS_METHODS.designsCreate]: designs.create,
           [WS_METHODS.designsAddStep]: designs.addStep,
+          [WS_METHODS.designsSetAside]: designs.setAside,
           [WS_METHODS.taskGroupCreate]: (input) =>
             taskGroupService
               .create(input)

@@ -3,10 +3,17 @@ import {
   type DesignRequest,
   designProgress,
   designVariantName,
+  designVariantsInUse,
 } from "@t3tools/shared/designStudio";
 import { useViewport } from "@xyflow/react";
-import { T, useGT } from "gt-react";
-import { LogOutIcon, Maximize2Icon, MousePointerClickIcon } from "lucide-react";
+import { part, plural, T, useGT } from "gt-react";
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  LogOutIcon,
+  Maximize2Icon,
+  MousePointerClickIcon,
+} from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../ui/button";
@@ -16,7 +23,7 @@ import type { Rect } from "./designCanvasLayout";
 import { canAskDesign, type DesignSelection } from "./useDesignSelection";
 import type { DesignThread } from "./useDesignThread";
 
-/** What can be done with the selected pages, under the one selected last. */
+/** What can be done with the selected pages, under them. */
 export function DesignToolbar(props: {
   readonly thread: DesignThread;
   readonly selection: DesignSelection;
@@ -26,13 +33,16 @@ export function DesignToolbar(props: {
   readonly onEnter: () => void;
   readonly onLeave: () => void;
   readonly onShowPage: () => void;
+  /** The selected drafts moved: to the old ones, or back. */
+  readonly onSetAside: (aside: boolean) => void;
 }) {
   const { thread, selection, frame, screen, entered } = props;
   const { variants, parts } = selection;
-  const { phone } = designProgress(thread.design.steps);
+  const { phone, aside } = designProgress(thread.design.steps);
   const gt = useGT();
   const { x, y, zoom } = useViewport();
   const [picking, setPicking] = useState(false);
+  const [moving, setMoving] = useState(false);
   const left = frame.x * zoom + x;
   const top = frame.y * zoom + y;
   const right = left + frame.width * zoom;
@@ -48,6 +58,19 @@ export function DesignToolbar(props: {
     setPicking(false);
   };
   const cannotMakePage = !thread.canWrite || !canAsk || picking;
+
+  const current = variants.filter((variant) => !aside.has(designVariantName(variant)));
+  const puttingBack = current.length === 0;
+  const moved = puttingBack ? variants : current;
+  const inUse = designVariantsInUse(thread.design.steps);
+  const setAside = async () => {
+    setMoving(true);
+    const done = await thread.setAside(moved, !puttingBack);
+    setMoving(false);
+    if (!done) return;
+    selection.setBoxing(false);
+    props.onSetAside(!puttingBack);
+  };
   return (
     <div
       className="absolute top-0 left-0 z-5 flex w-max max-w-[calc(100%-1rem)] flex-wrap items-center gap-0.5 rounded-lg border bg-popover p-1 shadow-md"
@@ -56,7 +79,7 @@ export function DesignToolbar(props: {
         transform: `translate(clamp(8px, ${(left + right) / 2}px - 50%, ${screen.width - 8}px - 100%), clamp(8px, ${bottom + 8}px, ${screen.height - 52}px - 100%))`,
       }}
     >
-      {second !== undefined ? (
+      {selection.many ? null : second !== undefined ? (
         <Button
           size="sm"
           disabled={!canAsk}
@@ -162,6 +185,33 @@ export function DesignToolbar(props: {
             </Button>
           )}
         </>
+      )}
+      {moved.length === 0 ? null : (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={
+            !thread.canWrite ||
+            moving ||
+            ((thread.agent.type === "working" || thread.agent.type === "asking") &&
+              moved.some((variant) => inUse.has(designVariantName(variant))))
+          }
+          onClick={() => void setAside()}
+        >
+          {moving ? <Spinner /> : puttingBack ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+          {puttingBack
+            ? gt`${plural(
+                { count: moved.length },
+                { "=1": "Put back", other: part`Put ${{ count: moved.length }} pages back` },
+              )}`
+            : gt`${plural(
+                { count: moved.length },
+                {
+                  "=1": "Move to old drafts",
+                  other: part`Move ${{ count: moved.length }} pages to old drafts`,
+                },
+              )}`}
+        </Button>
       )}
     </div>
   );

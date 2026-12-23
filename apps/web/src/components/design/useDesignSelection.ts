@@ -38,13 +38,15 @@ export function useDesignSelection(thread: DesignThread | null) {
   const steps = thread?.design.steps ?? NO_STEPS;
   const screen = thread?.screen ?? null;
   const { rounds, picked, edits } = designProgress(steps);
-  /** Holds until the next step, which decides again: a round selects nothing, all else the page. */
+  /** Holds until the next step, which decides again: what moves drafts selects nothing, all else the page. */
   const [chosen, setChosen] = useState<{
     readonly threadId: ThreadId;
     readonly steps: number;
     readonly ids: ReadonlyArray<string>;
   }>();
   const [picking, setPicking] = useState(false);
+  /** Dragging draws a box around pages rather than moving the canvas, and every click adds one. */
+  const [boxing, setBoxing] = useState(false);
   const [parts, setParts] = useState<ReadonlyArray<HtmlPick>>([]);
   /** Closed for the parts selected so far; they stay selected for the user's words. */
   const [controlsClosed, setControlsClosed] = useState(false);
@@ -57,7 +59,9 @@ export function useDesignSelection(thread: DesignThread | null) {
       : chosen?.threadId === thread.design.threadId && chosen.steps === steps.length
         ? chosen.ids
         : // A board's screen has its page from the start.
-          (picked !== null || screen !== null) && steps.at(-1)?._tag !== "Round"
+          (picked !== null || screen !== null) &&
+            steps.at(-1)?._tag !== "Round" &&
+            steps.at(-1)?._tag !== "SetAside"
           ? [PAGE_ID]
           : NOTHING;
   const pageSelected = selected.includes(PAGE_ID);
@@ -65,6 +69,8 @@ export function useDesignSelection(thread: DesignThread | null) {
     .flatMap((id) => readVariantName(id) ?? [])
     .toSorted((a, b) => a.round - b.round || a.letter.localeCompare(b.letter));
   const [first, second] = variants;
+  /** Too many for an agent's request; they can only be set aside or put back. */
+  const many = variants.length > 2;
   /** The page came from this variant, so words about it are about the page. */
   const isPageSource = (variant: DesignVariantRef) =>
     picked?.round === variant.round && picked.letter === variant.letter;
@@ -104,7 +110,7 @@ export function useDesignSelection(thread: DesignThread | null) {
           })),
           onClear: parts.length === 0 ? clear : clearParts,
         }
-      : first === undefined
+      : first === undefined || many
         ? null
         : second !== undefined
           ? {
@@ -199,16 +205,29 @@ export function useDesignSelection(thread: DesignThread | null) {
     /** Of another screen of the board, which becomes the one the user works on. */
     selectIn,
     selectPage: () => select([PAGE_ID]),
-    /** Up to two variants, or the page alone. */
-    toggle: (id: string) =>
-      select(
-        selected.includes(id)
-          ? selected.filter((other) => other !== id)
-          : id === PAGE_ID
-            ? [PAGE_ID]
-            : [...selected.filter((other) => other !== PAGE_ID), id].slice(-2),
-      ),
-    selectOnly: (id: string) => select([id]),
+    many,
+    /** Up to two variants, the most that can be mixed, or the page alone; any number once there are more. */
+    toggle: (id: string) => {
+      const others = selected.filter((other) => other !== id && other !== PAGE_ID);
+      if (selected.includes(id)) select(others);
+      else if (id === PAGE_ID) select([PAGE_ID]);
+      else select(boxing || many ? [...others, id] : [...others, id].slice(-2));
+    },
+    selectOnly: (id: string) => {
+      setBoxing(false);
+      select([id]);
+    },
+    /** A round's pages as one. */
+    toggleAll: (ids: ReadonlyArray<string>) => {
+      const others = selected.filter((other) => other !== PAGE_ID && !ids.includes(other));
+      if (ids.every((id) => selected.includes(id))) select(others);
+      else select(boxing || many ? [...others, ...ids] : ids);
+    },
+    /** What a box was drawn around joins what is selected. */
+    add: (ids: ReadonlyArray<string>) =>
+      select([...new Set([...selected.filter((other) => other !== PAGE_ID), ...ids])]),
+    boxing,
+    setBoxing,
     picking: picking && canAsk && pageSelected,
     setPicking,
     parts,

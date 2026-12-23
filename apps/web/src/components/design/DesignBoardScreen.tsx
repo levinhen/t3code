@@ -32,10 +32,12 @@ export interface ScreenSelection {
 interface ScreenProps {
   readonly organizer: EnvironmentThreadShell;
   readonly place: ScreenPlace;
+  readonly oldShown: boolean;
   readonly selection: ScreenSelection | null;
   /** The page of this screen that the pointer goes into. */
   readonly entered: string | null;
   readonly onSelect: (id: string) => void;
+  readonly onSelectRound: (ids: ReadonlyArray<string>) => void;
   readonly onEnter: (id: string) => void;
 }
 
@@ -77,7 +79,7 @@ function EmptyScreen({ place }: ScreenProps) {
 
 function MadeScreen(props: ScreenProps & { readonly thread: DesignThread }) {
   const { thread, place, selection, entered, onSelect, onEnter } = props;
-  const { page, phone, rounds, screen } = place;
+  const { page, phone, rounds, old, screen } = place;
   const gt = useGT();
   const { picked, rounds: asked } = designProgress(thread.design.steps);
   const file = useDesignFile(thread, page.path);
@@ -121,14 +123,18 @@ function MadeScreen(props: ScreenProps & { readonly thread: DesignThread }) {
           {phone === null ? null : frame(phone)}
         </HtmlTweakValuesContext>
       </HtmlPickContext>
-      <DesignRounds
-        thread={thread}
-        rows={rounds}
-        selected={selection?.selected ?? NOTHING}
-        entered={entered}
-        onSelect={onSelect}
-        onEnter={onEnter}
-      />
+      {[rounds, ...(props.oldShown ? [old] : [])].map((rows) => (
+        <DesignRounds
+          key={rows === old ? "old" : "rounds"}
+          thread={thread}
+          rows={rows}
+          selected={selection?.selected ?? NOTHING}
+          entered={entered}
+          onSelect={onSelect}
+          onSelectRound={props.onSelectRound}
+          onEnter={onEnter}
+        />
+      ))}
     </>
   );
 }

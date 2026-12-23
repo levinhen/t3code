@@ -46,6 +46,11 @@ export const DesignStep = Schema.Union([
     words: DesignWords,
   }),
   Schema.TaggedStruct("HandOff", {}),
+  /** Moved variants into the folder's `old/`, or back out of it. */
+  Schema.TaggedStruct("SetAside", {
+    variants: Schema.Array(DesignVariantRef),
+    aside: Schema.Boolean,
+  }),
 ]);
 export type DesignStep = typeof DesignStep.Type;
 
@@ -111,6 +116,14 @@ export type DesignCreateInput = typeof DesignCreateInput.Type;
 export const DesignAddStepInput = Schema.Struct({ threadId: ThreadId, step: DesignStep });
 export type DesignAddStepInput = typeof DesignAddStepInput.Type;
 
+/** Moves variants' files into the design folder's `old/`, or back when `aside` is false. */
+export const DesignSetAsideInput = Schema.Struct({
+  threadId: ThreadId,
+  variants: Schema.Array(DesignVariantRef).check(Schema.isMinLength(1), Schema.isMaxLength(300)),
+  aside: Schema.Boolean,
+});
+export type DesignSetAsideInput = typeof DesignSetAsideInput.Type;
+
 export const DesignDraftsInput = Schema.Struct({ threadId: ThreadId });
 export type DesignDraftsInput = typeof DesignDraftsInput.Type;
 
@@ -136,12 +149,17 @@ export const DesignDraftEvent = Schema.Union([
 export type DesignDraftEvent = typeof DesignDraftEvent.Type;
 
 export class DesignError extends Schema.TaggedError<DesignError>()("DesignError", {
-  reason: Schema.Literals(["missing", "unavailable"]),
+  reason: Schema.Literals(["missing", "unavailable", "in-use"]),
   cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
-    return this.reason === "missing"
-      ? "This thread has no design page."
-      : "Design pages are unavailable.";
+    switch (this.reason) {
+      case "missing":
+        return "This thread has no design page.";
+      case "in-use":
+        return "The agent is still working with these pages.";
+      case "unavailable":
+        return "Design pages are unavailable.";
+    }
   }
 }

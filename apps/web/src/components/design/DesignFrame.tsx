@@ -188,7 +188,7 @@ function FrameSurface(
 
 /** What something on the canvas is, above it and readable at every zoom. */
 export function CanvasLabel(props: {
-  readonly name: string;
+  readonly name: ReactNode;
   readonly text: string;
   /** In place of the text. */
   readonly children?: ReactNode;
