@@ -13595,9 +13595,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               dispatched: context.promptDispatched,
               released: context.foregroundIdle,
               continueInFlight: turnInput.continueInFlight === true,
-              ...(turnInput.awaitedCommands === undefined
-                ? {}
-                : { onJoined: adoptAwaitedCommands(context, turnInput.awaitedCommands) }),
+              onJoined: adoptAwaitedCommands(context, turnInput.awaitedCommands ?? []).pipe(
+                // The joined agent reports no launch again, and an open prompt may wait on its
+                // subagents in silence. Forked: the prompt is sent under permits callbacks take.
+                Effect.andThen(
+                  runtimeCallbackPermit
+                    .withPermit(reconcileOutlivingSubagents(context, { allowIdle: false }))
+                    .pipe(Effect.forkIn(sessionScope)),
+                ),
+                Effect.asVoid,
+              ),
             };
             context.promptSentAt = yield* Clock.currentTimeMillis;
             if (promptInactivityTimeoutMillis !== undefined) {

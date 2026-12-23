@@ -4168,6 +4168,53 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
       Effect.provide(layerSession),
     );
   });
+
+  // An open prompt waits on its subagents in silence, which the inactivity watchdog reads as a hang.
+  it.effect("keeps the subagents of a turn a hot swap kept running", () => {
+    const keeper: ProcessKeeper.ProcessKeeperShape = {
+      spawner: (input) => input.fallback,
+      continueInFlightPrompt: () => Effect.succeed(true),
+    };
+    return Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("t3-agy-join-");
+      yield* profile.seedSubagent("child-1", { toolCallId: "call_child" });
+      const finish = yield* Deferred.make<void>();
+      const agy = yield* openAgyHarness({
+        profileDirectory: profile.dir,
+        initialNativeThreadId: SESSION_ID,
+        runtime: {
+          onPrompt: (_payload, promptOptions) =>
+            (promptOptions?.onJoined ?? Effect.void).pipe(
+              Effect.andThen(Deferred.await(finish)),
+              Effect.as(END_TURN),
+            ),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("Continue where you left off.", {
+        createdBy: "agent",
+        creationSource: "server",
+        restartContinuationOfRunId: RunId.make("run:cut-short"),
+        continueInFlight: true,
+      });
+      yield* agy.harness.awaitEventOf(
+        "subagent.updated",
+        (event) =>
+          event.subagent.nativeTaskRef?.nativeId === "call_child" &&
+          event.subagent.status === "running",
+        "the running subagent",
+      );
+      yield* TestClock.adjust("16 minutes");
+      assert.equal(yield* Queue.take(agy.inactivityChecks), "rearm");
+      yield* profile.writeJson(SESSION_ID, "messages", "report.json", { sender: "child-1" });
+      yield* Deferred.succeed(finish, undefined);
+      yield* TestClock.adjust("3 seconds");
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.equal(agy.harness.subagents().at(-1)?.status, "idle");
+    }).pipe(
+      Effect.provideService(ProcessKeeper.ProcessKeeper, keeper),
+      Effect.provide(layerSession),
+    );
+  });
 });
 
 describe("AntigravityAdapter forwarded child tool calls", () => {
