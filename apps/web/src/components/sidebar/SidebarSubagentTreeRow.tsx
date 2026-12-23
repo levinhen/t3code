@@ -105,7 +105,7 @@ const MAX_INDENTED_DEPTH = 3;
 /** Half a title character, so a line runs under the middle of the first one. */
 const HALF_CHARACTER_REM = 0.4375;
 /** From one line to the next, which starts under this row's own title. */
-const LINE_STEP_REM = 2.625;
+const LINE_STEP_REM = 3;
 
 export interface SidebarSubagentTreeRowProps {
   readonly thread: SidebarThreadSummary;
@@ -312,12 +312,12 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
                 acpRegistryIconUrl={providerEntry.acpRegistryIconUrl}
                 showBadge={false}
                 size="compact"
-                iconClassName={cn("size-3", !isWorking && "opacity-75")}
+                iconClassName={cn("size-4.5", !isWorking && "opacity-75")}
               />
             ) : isSideChat ? (
-              <MessagesSquareIcon aria-hidden className="size-3 text-muted-foreground" />
+              <MessagesSquareIcon aria-hidden className="size-4.5 text-muted-foreground" />
             ) : (
-              <BotIcon aria-hidden className="size-3 text-muted-foreground" />
+              <BotIcon aria-hidden className="size-4.5 text-muted-foreground" />
             )}
           </span>
           <span

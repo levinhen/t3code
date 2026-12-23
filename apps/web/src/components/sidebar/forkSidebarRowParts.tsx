@@ -13,6 +13,7 @@ import { sidebarNestId } from "../Sidebar.drag";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import type { SidebarProviderEntry } from "./SidebarThreadRow";
 import {
+  MODEL_FACE_REM,
   MODEL_STACK_STEP_REM,
   sidebarModelStack,
   sidebarModelStackWidthRem,
@@ -116,11 +117,11 @@ export function ForkSidebarQuickDeleteButton(props: {
   );
 }
 
-/** The round face a model's 0.75rem logo sits on; an account's tab hangs out of its right side. */
+/** The round face a model's 1.125rem logo sits on; an account's tab hangs out of its right side. */
 export const MODEL_FACE_CLASS_NAME =
-  "flex size-4.5 shrink-0 items-center rounded-full bg-sidebar-foreground/6 ps-0.75 ring-1 ring-inset ring-sidebar-foreground/15";
+  "flex size-6 shrink-0 items-center rounded-full bg-sidebar-foreground/6 ps-0.75 ring-1 ring-inset ring-sidebar-foreground/15";
 // Faces are see-through, so the next one cuts its outline out of the one it covers.
-const COVERED_FACE_MASK = `radial-gradient(circle at ${MODEL_STACK_STEP_REM + 0.5625}rem 50%, transparent 0.625rem, black 0.65625rem)`;
+const COVERED_FACE_MASK = `radial-gradient(circle at ${MODEL_STACK_STEP_REM + MODEL_FACE_REM / 2}rem 50%, transparent ${MODEL_FACE_REM / 2 + 0.0625}rem, black ${MODEL_FACE_REM / 2 + 0.09375}rem)`;
 
 /**
  * The models of a thread before its title, on one line from left to right: its own, then the
@@ -147,7 +148,7 @@ export function ForkSidebarModelStack(props: {
       {entries.map((entry, index) => (
         <span
           key={entry.instanceId}
-          className={cn("absolute -top-px", MODEL_FACE_CLASS_NAME)}
+          className={cn("absolute -top-1", MODEL_FACE_CLASS_NAME)}
           style={{
             left: `${index * MODEL_STACK_STEP_REM}rem`,
             ...(index < entries.length - 1 ? { maskImage: COVERED_FACE_MASK } : {}),
@@ -165,7 +166,7 @@ export function ForkSidebarModelStack(props: {
               shouldShowInstanceBadge(entry, props.providerEntryByInstanceId.values())
             }
             size="compact"
-            iconClassName={cn("size-3", !props.isWorking && "opacity-75")}
+            iconClassName={cn("size-4.5", !props.isWorking && "opacity-75")}
           />
         </span>
       ))}

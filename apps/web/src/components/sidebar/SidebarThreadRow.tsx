@@ -2093,8 +2093,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   : inFolder &&
                       (shows("agents")
                         ? props.inTaskGroup
-                          ? "ps-8"
-                          : "ps-10.5"
+                          ? "ps-10"
+                          : "ps-12.5"
                         : !props.inTaskGroup && "ps-9"),
               )}
               onClick={handleClick}
@@ -2125,7 +2125,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     "-me-1 flex h-6 shrink-0 items-center",
                     // Out of the row's inset, so the line under the title starts where it does.
                     inFolder
-                      ? "-ms-5.5"
+                      ? "-ms-7.5"
                       : !props.isActive && `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
                   )}
                 >

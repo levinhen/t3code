@@ -108,9 +108,9 @@ export function sidebarMemberInstanceIds<T extends SidebarTreeThread>(
 
 const MODEL_STACK_LIMIT = 3;
 /** The round face around each icon of a stack. */
-const MODEL_FACE_REM = 1.125;
+export const MODEL_FACE_REM = 1.5;
 /** How far right each face of a stack starts from the one before it, which it partly covers. */
-export const MODEL_STACK_STEP_REM = 0.75;
+export const MODEL_STACK_STEP_REM = 1;
 
 /** The providers a thread's row shows, left to right: its own, the user's others, earlier ones. */
 export function sidebarModelStack<Entry>(
