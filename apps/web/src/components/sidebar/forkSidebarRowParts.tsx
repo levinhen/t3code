@@ -1,15 +1,18 @@
 import { useDroppable } from "@dnd-kit/core";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ProviderInstanceId, ScopedThreadRef } from "@t3tools/contracts";
 import { n, part, plural, T, useGT } from "gt-react";
 import { ChevronRightIcon, CircleAlertIcon, Trash2Icon } from "lucide-react";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
+import { shouldShowInstanceBadge } from "../../providerInstances";
 import type { SidebarThreadSummary } from "../../types";
+import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { sidebarNestId } from "../Sidebar.drag";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import type { SidebarSubtreeFold } from "./subagentTree";
+import type { SidebarProviderEntry } from "./SidebarThreadRow";
+import { sidebarModelStack, type SidebarSubtreeFold } from "./subagentTree";
 import { sidebarJoinId } from "./taskGroups.logic";
 
 /**
@@ -105,6 +108,94 @@ export function ForkSidebarQuickDeleteButton(props: {
     >
       <Trash2Icon className={props.iconClassName ?? "size-3"} />
     </SharedTooltipTrigger>
+  );
+}
+
+/** Where the icons of a stack sit in its 16px slot, front first, in px. */
+const MODEL_STACK_BOXES = [
+  [{ x: 1, y: 1, size: 14 }],
+  [
+    { x: -1, y: 4, size: 12 },
+    { x: 7, y: 0, size: 10 },
+  ],
+  [
+    { x: -1, y: 5, size: 11 },
+    { x: 6, y: 6, size: 10 },
+    { x: 4, y: -1, size: 10 },
+  ],
+] as const;
+
+const rem = (px: number) => `${px / 16}rem`;
+
+/**
+ * The models of a thread before its title: its own, or a stack of them in the same slot, so every
+ * title keeps its place. The slot stays when nothing is known about the provider.
+ */
+export function ForkSidebarModelStack(props: {
+  readonly thread: SidebarThreadSummary;
+  readonly memberInstanceIds: ReadonlyArray<ProviderInstanceId> | undefined;
+  /** Hops while the thread works. */
+  readonly isWorking: boolean;
+  readonly providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
+}) {
+  const entries = sidebarModelStack(props.thread, props.memberInstanceIds).flatMap(
+    (instanceId) => props.providerEntryByInstanceId.get(instanceId) ?? [],
+  );
+  const boxes = MODEL_STACK_BOXES[entries.length - 1] ?? [];
+  return (
+    <span
+      aria-hidden
+      data-model-stack={entries.length}
+      className="pointer-events-none relative inline-flex size-4 shrink-0"
+    >
+      {entries.map((entry, index) => {
+        const box = boxes[index]!;
+        // Every icon in front cuts its round outline out of this one, so logos never touch.
+        const mask = boxes
+          .slice(0, index)
+          .map((front) => {
+            const center = (axis: "x" | "y") => rem(front[axis] - box[axis] + front.size / 2);
+            const radius = front.size / 2 + 1;
+            return `radial-gradient(circle at ${center("x")} ${center("y")}, transparent ${rem(radius)}, black ${rem(radius + 0.5)})`;
+          })
+          .join(", ");
+        return (
+          <span
+            key={entry.instanceId}
+            style={
+              {
+                left: rem(box.x),
+                top: rem(box.y),
+                zIndex: boxes.length - index,
+                ...(mask === "" ? {} : { maskImage: mask, maskComposite: "intersect" }),
+                "--model-icon-size": rem(box.size),
+              } as CSSProperties
+            }
+            className={cn(
+              "absolute inline-flex",
+              index === 0 && props.isWorking && "motion-safe:animate-provider-hop",
+            )}
+          >
+            <ProviderInstanceIcon
+              driverKind={entry.driverKind}
+              displayName={entry.displayName}
+              accentColor={entry.accentColor}
+              acpRegistryAgentId={entry.acpRegistryAgentId}
+              acpRegistryIconUrl={entry.acpRegistryIconUrl}
+              showBadge={
+                index === 0 &&
+                shouldShowInstanceBadge(entry, props.providerEntryByInstanceId.values())
+              }
+              size="compact"
+              iconClassName={cn(
+                "size-(--model-icon-size)",
+                props.isWorking ? "opacity-100" : "opacity-75",
+              )}
+            />
+          </span>
+        );
+      })}
+    </span>
   );
 }
 

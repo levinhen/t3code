@@ -1734,6 +1734,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
     ) =>
       makeTestThreadShell({
         id: ThreadId.make(id),
+        createdBy: parent === null || id === "idle-claude" ? "user" : "agent",
         projectId: ProjectId.make("project"),
         providerInstanceId: ProviderInstanceId.make(providerInstanceId),
         status: activityRunStatus ?? "completed",
@@ -1833,6 +1834,13 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
         providerInstanceIds: [
           ProviderInstanceId.make("codex"),
           ProviderInstanceId.make("claudeAgent"),
+        ],
+        // Only the one the user started belongs to the parent's chat.
+        members: [
+          {
+            threadId: ThreadId.make("idle-claude"),
+            providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+          },
         ],
       },
     ]);

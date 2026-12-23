@@ -11,6 +11,8 @@ import {
   buildSidebarChildThreadsByParent,
   collectVisibleSidebarDescendants,
   canNestSidebarThread,
+  sidebarMemberInstanceIds,
+  sidebarModelStack,
   summarizeSidebarSubtree,
 } from "./subagentTree";
 
@@ -311,6 +313,52 @@ describe("sidebar subagent tree", () => {
     expect(partly.fold.summary).toMatchObject({ totalCount: 2, failedCount: 1, doneCount: 1 });
     expect(partly.rows.map((row) => row.threadKey)).toEqual([childKey]);
     expect(partly.familyKeys).toEqual([rootKey]);
+  });
+
+  it("stacks the models the user brought in, loaded or not, but no agent's subagents", () => {
+    const cursor = ProviderInstanceId.make("cursor");
+    const antigravity = ProviderInstanceId.make("antigravity");
+    const root = makeThread({ id: ThreadId.make("root"), providerInstanceId: codex });
+    const rootKey = scopedThreadKey(scopeThreadRef(localEnv, root.id));
+    const child = (id: string, instanceId: ProviderInstanceId, createdBy: "user" | "agent") => {
+      const thread = makeThread({
+        id: ThreadId.make(id),
+        providerInstanceId: instanceId,
+        lineage: {
+          rootThreadId: root.id,
+          parentThreadId: root.id,
+          relationshipToParent: "subagent",
+        },
+      });
+      return { ...thread, source: { ...thread.source, createdBy } };
+    };
+    const children = buildSidebarChildThreadsByParent(
+      [root, child("asked", claude, "user"), child("dispatched", cursor, "agent")],
+      NONE,
+    );
+    expect(sidebarMemberInstanceIds(rootKey, children, NO_IDLE)).toEqual([claude]);
+    const idle = new Map([
+      [
+        rootKey,
+        {
+          threadKeys: [],
+          failedThreadKeys: NONE,
+          providerInstanceIds: [antigravity, cursor],
+          memberInstanceIds: [antigravity],
+        },
+      ],
+    ]);
+    const members = sidebarMemberInstanceIds(rootKey, children, idle);
+    expect(members).toEqual([antigravity, claude]);
+
+    // Its own model stays in front, and what no longer fits is dropped from the back.
+    expect(sidebarModelStack({ ...root, providerInstanceHistory: [cursor, codex] })).toEqual([
+      codex,
+      cursor,
+    ]);
+    expect(
+      sidebarModelStack({ ...root, providerInstanceHistory: [cursor, codex] }, members),
+    ).toEqual([codex, antigravity, claude]);
   });
 
   it("counts each state apart and peeks the running and waiting ones in tree order", () => {

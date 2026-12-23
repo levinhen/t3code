@@ -6,6 +6,9 @@ import {
   type IdleSubagentChildren,
 } from "@t3tools/client-runtime/state/threads";
 
+import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { SidebarRowItemId } from "@t3tools/shared/sidebarRowLayout";
+
 import type { SidebarThreadSummary } from "../../types";
 import type { SidebarRowLayout } from "./sidebarRowLayout";
 
@@ -29,7 +32,9 @@ export type SidebarTreeThread = Pick<
   | "remoteWorking"
 > & {
   readonly pendingBackgroundTasks?: SidebarThreadSummary["pendingBackgroundTasks"] | undefined;
-  readonly source?: Pick<SidebarThreadSummary["source"], "pendingRuntimeRequest"> | undefined;
+  readonly source?:
+    | Pick<SidebarThreadSummary["source"], "pendingRuntimeRequest" | "createdBy">
+    | undefined;
 };
 
 export interface SidebarSubtreeSummary {
@@ -83,6 +88,36 @@ const NO_IDLE_CHILDREN: ReadonlyMap<string, IdleSubagentChildren> = new Map();
 
 const treeThreadKey = (thread: Pick<SidebarTreeThread, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+
+const NO_MEMBERS: ReadonlyArray<ProviderInstanceId> = [];
+
+/** The providers the user brought into a thread by mentioning their models in its chat. */
+export function sidebarMemberInstanceIds<T extends SidebarTreeThread>(
+  rootKey: string,
+  childrenByParent: ReadonlyMap<string, readonly T[]>,
+  idleChildren: ReadonlyMap<string, IdleSubagentChildren>,
+): ReadonlyArray<ProviderInstanceId> {
+  const loaded = (childrenByParent.get(rootKey) ?? []).filter(
+    (child) =>
+      child.source?.createdBy === "user" && child.lineage.relationshipToParent === "subagent",
+  );
+  const idle = idleChildren.get(rootKey)?.memberInstanceIds ?? NO_MEMBERS;
+  if (loaded.length === 0) return idle;
+  return [...new Set([...idle, ...loaded.map((child) => child.modelSelection.instanceId)])];
+}
+
+const MODEL_STACK_LIMIT = 3;
+
+/** The providers a thread's row shows, front first: its own, the user's others, earlier ones. */
+export function sidebarModelStack(
+  thread: Pick<SidebarThreadSummary, "modelSelection" | "runtime" | "providerInstanceHistory">,
+  memberInstanceIds: ReadonlyArray<ProviderInstanceId> = NO_MEMBERS,
+): ReadonlyArray<ProviderInstanceId> {
+  const own = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+  return [
+    ...new Set([own, ...memberInstanceIds, ...thread.providerInstanceHistory.toReversed()]),
+  ].slice(0, MODEL_STACK_LIMIT);
+}
 
 /** Where a thread counts in its parent's summary. */
 type SidebarSubtreeState = "running" | "attention" | "failed" | "done";
@@ -319,6 +354,9 @@ function withLines<T extends SidebarTreeThread>(
     .toReversed();
 }
 
+/** A 1rem icon before the title and the gap after it. */
+const LEAD_ICON_REM = 1.375;
+
 /**
  * Where a row's title starts, in rem from the row's edge: the line to its nested threads hangs
  * from the title's first character.
@@ -330,22 +368,24 @@ export function sidebarRowTitleInsetRem(input: {
 }) {
   const { variant, layout } = input;
   const padding = 0.625;
+  const hides = (id: SidebarRowItemId) => layout.hidden.some((token) => token.id === id);
+  const modelLeads = !hides("agents");
   switch (variant) {
     case "folder":
     case "folder-multiline":
-      return input.inTaskGroup ? padding : 2.25;
+      if (input.inTaskGroup) return modelLeads ? padding + LEAD_ICON_REM : padding;
+      return modelLeads ? 1.25 + LEAD_ICON_REM : 2.25;
     case "outline":
-    case "slim": {
-      const start = variant === "outline" ? 2 : padding;
-      const showsIcon = !layout.hidden.some((token) => token.id === "projectIcon");
-      return showsIcon ? start + 1.625 : start;
-    }
+      return hides("projectIcon") ? 2 : 3.625;
+    case "slim":
+      if (!hides("projectIcon")) return padding + 1.625;
+      return modelLeads ? padding + LEAD_ICON_REM : padding;
     case "card": {
       const titleLine = [layout.top, layout.middle, layout.bottom].find((line) =>
         line.some((token) => token.id === "title"),
       );
-      const iconLeads = titleLine?.[0]?.id === "projectIcon" && titleLine[1]?.id === "title";
-      return iconLeads ? padding + 1.375 : padding;
+      const lead = titleLine?.[1]?.id === "title" ? titleLine[0]?.id : undefined;
+      return lead === "projectIcon" || lead === "agents" ? padding + LEAD_ICON_REM : padding;
     }
   }
 }

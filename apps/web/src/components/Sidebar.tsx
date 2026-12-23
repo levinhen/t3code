@@ -336,7 +336,11 @@ import { useForkSidebarQuickDelete } from "./sidebar/forkSidebarQuickDelete";
 import { DraggableThreadRow } from "./sidebar/forkDraggableThreadRow";
 import { forkLabeledEnvironments } from "./sidebar/forkSidebarEnvironmentLabels";
 import { SidebarSubagentTreeRow, SidebarThreadFamilyMount } from "./sidebar/SidebarSubagentTreeRow";
-import { collectVisibleSidebarDescendants, sidebarRowTitleInsetRem } from "./sidebar/subagentTree";
+import {
+  collectVisibleSidebarDescendants,
+  sidebarMemberInstanceIds,
+  sidebarRowTitleInsetRem,
+} from "./sidebar/subagentTree";
 import {
   draftTerminalLabel,
   SidebarDraftBlock,
@@ -4752,6 +4756,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onUnpin={attemptUnpin}
                           onAcknowledgeWoke={acknowledgeWoke}
                           onFileDropThreads={handleFileDrop}
+                          memberInstanceIds={sidebarMemberInstanceIds(
+                            threadKey,
+                            childThreadsByParent,
+                            idleSubagents,
+                          )}
                           subtreeFold={subtree.fold}
                           onToggleSubtree={toggleThreadSubtree}
                         />,
@@ -4961,7 +4970,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   onClick={() =>
                                     toggleProjectFolderShowAll(folder.group.projectKey)
                                   }
-                                  className={REVEAL_ROW_CLASS_NAME}
+                                  className={cn(REVEAL_ROW_CLASS_NAME, "gap-1.5 ps-5")}
                                 >
                                   <ChevronDownIcon
                                     aria-hidden

@@ -30,6 +30,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { DEFAULT_STORED_SIDEBAR_ROW_LAYOUT } from "@t3tools/shared/sidebarRowLayout";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -1676,6 +1677,82 @@ function overflowingParts(card: HTMLElement) {
       : [];
   });
 }
+
+describe("sidebar row title", () => {
+  const NO_MODELS = {
+    ...DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
+    middle: ["title"],
+    hidden: ["branch:wide", "agents"],
+  };
+  // The tree computes the title's place instead of measuring it, so every row kind has to agree.
+  it.each([
+    { name: "card", settings: {}, icon: true },
+    { name: "card without models", settings: { sidebarRowLayout: NO_MODELS }, icon: false },
+    { name: "folder row", settings: { boringSidebarEnabled: true }, icon: true },
+    {
+      name: "two-line folder row",
+      settings: { boringSidebarEnabled: true, boringSidebarMultilineRows: true },
+      icon: true,
+    },
+    {
+      name: "folder row without models",
+      settings: { boringSidebarEnabled: true, sidebarRowLayout: NO_MODELS },
+      icon: false,
+    },
+  ])("$name: follows the model icon and starts the line to nested threads", async (row) => {
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, ...row.settings });
+    const web = project("web");
+    const root = makeThreadFixture({
+      environmentId: web.environmentId,
+      projectId: web.id,
+      id: ThreadId.make("lead-root"),
+      title: "Lead parent",
+    });
+    const child = makeThreadFixture({
+      environmentId: web.environmentId,
+      projectId: web.id,
+      id: ThreadId.make("lead-child"),
+      title: "Lead child",
+      hasPendingApprovals: true,
+      lineage: { parentThreadId: root.id, rootThreadId: root.id, relationshipToParent: "subagent" },
+    });
+    vi.mocked(useProjects).mockReturnValue([web]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([root, child]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: scopeProjectRef(web.environmentId, web.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+    await expect.element(screen.getByText("Lead child")).toBeVisible();
+    const title = screen.getByText("Lead parent").element().getBoundingClientRect();
+    const line = screen.container
+      .querySelector("[data-subagent-tree-item] > span[aria-hidden]")!
+      .getBoundingClientRect();
+    expect(line.left - title.left).toBeCloseTo(7, 0);
+    const icon = screen.container.querySelector("[data-model-stack]")?.getBoundingClientRect();
+    expect(icon ? Math.round(title.left - icon.right) : null).toBe(row.icon ? 6 : null);
+  });
+});
 
 describe("sidebar thread card layout", () => {
   const states = ["plain", "long", "linked", "working", "pinned"] as const;

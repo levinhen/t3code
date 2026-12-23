@@ -202,12 +202,13 @@ it.effect("the shell index names subagent providers and still scans its expressi
     });
     const { statements, tracer } = traceSqlStatements();
     const index = yield* store.listActiveShellIndex().pipe(Effect.withTracer(tracer));
-    // A subagent the snapshot leaves out still names its provider and whether it failed.
+    // A subagent the snapshot leaves out still names its provider, who started it, and whether it
+    // failed.
     assert.sameDeepMembers(
-      index.map((row) => [row.id, row.providerInstanceId, row.latestRunFailed]),
+      index.map((row) => [row.id, row.providerInstanceId, row.startedByUser, row.latestRunFailed]),
       [
-        [parentId, undefined, undefined],
-        [childId, claude, true],
+        [parentId, undefined, undefined, undefined],
+        [childId, claude, true, true],
       ],
     );
     yield* assertShellIndexCoversShells();
@@ -291,6 +292,12 @@ const assertShellIndexCoversShells = Effect.fnUntraced(function* () {
     index.map((row) => row.providerInstanceId),
     shells.map((shell) =>
       shell.lineage.relationshipToParent === "subagent" ? shell.providerInstanceId : undefined,
+    ),
+  );
+  assert.deepEqual(
+    index.map((row) => row.startedByUser === true),
+    shells.map(
+      (shell) => shell.lineage.relationshipToParent === "subagent" && shell.createdBy === "user",
     ),
   );
   assert.deepEqual(

@@ -798,6 +798,8 @@ export interface ActiveShellIndexEntry extends Pick<
 > {
   /** Read for subagents only, which a shell snapshot can leave out and still name by provider. */
   readonly providerInstanceId?: ProviderInstanceId;
+  /** Read for subagents only: the user started it by mentioning its model in the parent's chat. */
+  readonly startedByUser?: boolean;
   /** Read for subagents only, so a left-out one still counts as failed. */
   readonly latestRunFailed?: boolean;
   /** False only when no run, request, work item, or watch can make the shell live. */
@@ -14053,6 +14055,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readonly pin_order_key: string | null;
         readonly snoozed_until: string | null;
         readonly provider_instance_id: string | null;
+        readonly started_by_user: number | null;
         readonly latest_run_failed: number | null;
         readonly sidebar_parent_kind: string | null;
         readonly sidebar_parent_id: string | null;
@@ -14100,6 +14103,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           CASE WHEN ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
             THEN json_extract(t.payload_json, '$.providerInstanceId')
           END AS provider_instance_id,
+          CASE WHEN ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
+            THEN json_extract(t.payload_json, '$.createdBy') = 'user'
+          END AS started_by_user,
           -- The run the shell presents, so a left-out subagent fails exactly when its shell would.
           CASE WHEN ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
             THEN (
@@ -14132,6 +14138,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         ...(row.provider_instance_id === null
           ? {}
           : { providerInstanceId: ProviderInstanceId.make(row.provider_instance_id) }),
+        ...(row.started_by_user === 1 ? { startedByUser: true } : {}),
         ...(row.latest_run_failed === 1 ? { latestRunFailed: true } : {}),
         taskGroupId: row.task_group_id === null ? null : TaskGroupId.make(row.task_group_id),
         sidebarParent:

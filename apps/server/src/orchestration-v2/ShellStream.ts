@@ -220,9 +220,10 @@ type ShellTrimRow = Pick<
   OrchestrationV2ThreadShell,
   "id" | "projectId" | "lineage" | "settledOverride" | "settledAt" | "sidebarParent" | "taskGroupId"
 > &
-  Partial<Pick<OrchestrationV2ThreadShell, "status">> & {
+  Partial<Pick<OrchestrationV2ThreadShell, "status" | "createdBy">> & {
     readonly hasRemoteTasks?: boolean;
     readonly providerInstanceId?: ProviderInstanceId;
+    readonly startedByUser?: boolean;
     readonly latestRunFailed?: boolean;
   };
 
@@ -236,6 +237,7 @@ interface ShellTrimFacts {
     Pick<ShellTrimRow, "id" | "providerInstanceId"> & {
       readonly parentThreadId: ThreadId;
       readonly failed: boolean;
+      readonly startedByUser: boolean;
     }
   >;
   /** Only the store's index knows these; shells alone leave it empty. */
@@ -289,6 +291,7 @@ function shellTrimFacts(rows: ReadonlyArray<ShellTrimRow>): ShellTrimFacts {
           parentThreadId: row.lineage.parentThreadId,
           // A full shell carries its status; the store's index only says whether it failed.
           failed: row.status === "failed" || row.latestRunFailed === true,
+          startedByUser: row.createdBy === "user" || row.startedByUser === true,
           ...(row.providerInstanceId === undefined
             ? {}
             : { providerInstanceId: row.providerInstanceId }),
@@ -482,19 +485,29 @@ function omittedIdleSubagents(
       readonly threadIds: Array<ThreadId>;
       readonly failedThreadIds: Array<ThreadId>;
       readonly providerInstanceIds: Set<ProviderInstanceId>;
+      readonly members: Array<{
+        readonly threadId: ThreadId;
+        readonly providerInstanceId: ProviderInstanceId;
+      }>;
     }
   >();
   for (const subagent of facts.subagents) {
     if (keptIds.has(subagent.id)) continue;
     let entry = byParent.get(subagent.parentThreadId);
     if (entry === undefined) {
-      entry = { threadIds: [], failedThreadIds: [], providerInstanceIds: new Set() };
+      entry = { threadIds: [], failedThreadIds: [], providerInstanceIds: new Set(), members: [] };
       byParent.set(subagent.parentThreadId, entry);
     }
     entry.threadIds.push(subagent.id);
     if (subagent.failed) entry.failedThreadIds.push(subagent.id);
     if (subagent.providerInstanceId !== undefined) {
       entry.providerInstanceIds.add(subagent.providerInstanceId);
+      if (subagent.startedByUser) {
+        entry.members.push({
+          threadId: subagent.id,
+          providerInstanceId: subagent.providerInstanceId,
+        });
+      }
     }
   }
   return Array.from(byParent, ([parentThreadId, entry]) => ({
@@ -502,6 +515,7 @@ function omittedIdleSubagents(
     threadIds: entry.threadIds,
     ...(entry.failedThreadIds.length === 0 ? {} : { failedThreadIds: entry.failedThreadIds }),
     providerInstanceIds: [...entry.providerInstanceIds],
+    ...(entry.members.length === 0 ? {} : { members: entry.members }),
   }));
 }
 

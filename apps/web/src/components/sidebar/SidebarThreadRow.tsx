@@ -38,6 +38,7 @@ import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ProjectIconColor,
+  type ProviderInstanceId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 
@@ -157,6 +158,7 @@ import { SIDEBAR_DRAG_Y_PROPERTY } from "../Sidebar.drag";
 import { SidebarRowDropCard } from "./SidebarRowDropCard";
 import {
   ForkSidebarInsertLine,
+  ForkSidebarModelStack,
   ForkSidebarQuickDeleteButton,
   ForkSidebarSubtreeToggle,
   useForkCoveredRowBag,
@@ -1002,6 +1004,8 @@ type SidebarThreadRowProps = {
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
   subtreeFold?: SidebarSubtreeFold | undefined;
+  /** The providers the user brought into the thread by mentioning their models. */
+  memberInstanceIds?: ReadonlyArray<ProviderInstanceId> | undefined;
   onToggleSubtree?: ((threadKey: string, currentlyExpanded: boolean) => void) | undefined;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
   preview?: boolean | undefined;
@@ -1690,8 +1694,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <MiddleTruncate value={checkoutThread.branch} showTitle={false} />
   ) : null;
   const providerIcon = (
-    <SidebarProviderStack
+    <ForkSidebarModelStack
       thread={thread}
+      memberInstanceIds={props.memberInstanceIds}
       isWorking={status === "preparing" || status === "working"}
       providerEntryByInstanceId={props.providerEntryByInstanceId}
     />
@@ -1792,17 +1797,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "issues":
         return issueBadge;
       case "agents":
-        return (
-          <span className="inline-flex shrink-0 items-center gap-2">
-            {variant === "card" ? subtreeToggle : null}
-            <span
-              aria-hidden
-              className="pointer-events-none inline-flex shrink-0 items-center gap-1"
-            >
-              {providerIcon}
-            </span>
-          </span>
-        );
+        return providerIcon;
       case "spacer":
         return (
           <span
@@ -1829,7 +1824,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {!shows("agents") ? subtreeToggle : null}
+            {subtreeToggle}
           </>
         );
     }
@@ -1870,6 +1865,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         token.id !== "projectName" &&
         token.id !== "title" &&
         token.id !== "time" &&
+        (token.id !== "agents" || variant === "outline") &&
         !endsOutline(token),
     );
   const middleLine = inFolderVariant
@@ -2094,8 +2090,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
-                // Lines titles up with the folder name, past its chevron and icon.
-                outline ? "ps-3" : inFolder && !props.inTaskGroup && "ps-9",
+                // The model icon sits in this inset, one step past the folder's own icon.
+                outline
+                  ? "ps-3"
+                  : inFolder &&
+                      (shows("agents")
+                        ? props.inTaskGroup
+                          ? "ps-8"
+                          : "ps-10.5"
+                        : !props.inTaskGroup && "ps-9"),
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2118,7 +2121,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 : "contents"
             }
           >
-            {inFolder || !shows("projectIcon") ? null : (
+            {outline ? null : inFolder || !shows("projectIcon") ? (
+              shows("agents") ? (
+                <span
+                  className={cn(
+                    "-me-1 flex h-6 shrink-0 items-center",
+                    // Out of the row's inset, so the line under the title starts where it does.
+                    inFolder
+                      ? "-ms-5.5"
+                      : !props.isActive && `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
+                  )}
+                >
+                  {providerIcon}
+                </span>
+              ) : null
+            ) : (
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",

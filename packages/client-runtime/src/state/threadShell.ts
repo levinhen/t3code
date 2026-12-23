@@ -564,6 +564,8 @@ export interface IdleSubagentChildren {
   /** Those of `threadKeys` whose latest run failed. */
   readonly failedThreadKeys: ReadonlySet<string>;
   readonly providerInstanceIds: ReadonlyArray<ProviderInstanceId>;
+  /** The providers of those the user started, by mentioning another model in the parent's chat. */
+  readonly memberInstanceIds?: ReadonlyArray<ProviderInstanceId>;
 }
 
 const threadShellIndexes = new WeakMap<
@@ -1438,6 +1440,10 @@ export function createEnvironmentThreadShellAtoms(input: {
             ),
           ),
           providerInstanceIds: entry.providerInstanceIds,
+          // A removed child leaves `threadIds` before the next snapshot drops it here.
+          memberInstanceIds: (entry.members ?? []).flatMap((member) =>
+            entry.threadIds.includes(member.threadId) ? [member.providerInstanceId] : [],
+          ),
         });
       }
     }

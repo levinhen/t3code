@@ -3110,6 +3110,10 @@ export const OrchestrationV2IdleSubagents = Schema.Struct({
   failedThreadIds: Schema.optionalKey(Schema.Array(ThreadId)),
   /** The distinct providers of `threadIds`, so a client can show them without reading the rows. */
   providerInstanceIds: Schema.Array(ProviderInstanceId),
+  /** Those of `threadIds` the user started, by mentioning another model in the parent's chat. */
+  members: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ threadId: ThreadId, providerInstanceId: ProviderInstanceId })),
+  ),
 });
 export type OrchestrationV2IdleSubagents = typeof OrchestrationV2IdleSubagents.Type;
 
