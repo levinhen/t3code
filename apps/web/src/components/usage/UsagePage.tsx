@@ -10,7 +10,14 @@ import {
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { CircleAlertIcon, ChevronDownIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  ChartColumnIcon,
+  ChartSplineIcon,
+  CircleAlertIcon,
+  ChevronDownIcon,
+  InfoIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
@@ -96,6 +103,7 @@ import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
+import { UsageProjects } from "./UsageProjects";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
@@ -122,6 +130,7 @@ import {
 import {
   readUsagePagePreferences,
   saveUsagePagePreferences,
+  type UsageChartType,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
 
@@ -216,6 +225,7 @@ export function UsagePage() {
     ),
   }));
   const metric = preferences.metric;
+  const chartType = preferences.chartType ?? "bar";
   const showingLimits = metric === "limits";
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
@@ -590,6 +600,9 @@ export function UsagePage() {
                 hours={hours}
                 showingKept={showingKept}
                 metric={metric === "tokens" ? "tokens" : "cost"}
+                chartType={chartType}
+                onChartTypeChange={(next) => updatePreferences({ chartType: next })}
+                shownEnvironments={shown.environments}
                 selectedEnvironments={selectedEnvironments}
                 hiddenProviders={hiddenProviders}
                 refreshingUsage={refreshingUsage}
@@ -605,6 +618,7 @@ export function UsagePage() {
           models={merged.models}
           environments={shown?.environments ?? selectedEnvironments}
           metric={metric === "tokens" ? "tokens" : "cost"}
+          chartType={chartType}
           chartWindow={{
             days,
             hours,
@@ -638,6 +652,9 @@ function UsageOverview({
   hours,
   showingKept,
   metric,
+  chartType,
+  onChartTypeChange,
+  shownEnvironments,
   selectedEnvironments,
   hiddenProviders,
   refreshingUsage,
@@ -651,6 +668,10 @@ function UsageOverview({
   readonly hours: readonly string[];
   readonly showingKept: boolean;
   readonly metric: "tokens" | "cost";
+  readonly chartType: UsageChartType;
+  readonly onChartTypeChange: (chartType: UsageChartType) => void;
+  /** The answers `merged` adds up, which a window switch keeps until the new ones arrive. */
+  readonly shownEnvironments: readonly EnvironmentUsageStatus[];
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly refreshingUsage: boolean;
@@ -834,15 +855,33 @@ function UsageOverview({
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">
-          <h2 className="text-sm font-medium text-foreground">
-            {shownHourly
-              ? metric === "tokens"
-                ? gt`Hourly processed tokens`
-                : gt`Hourly cost`
-              : metric === "tokens"
-                ? gt`Daily processed tokens`
-                : gt`Daily cost`}
-          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-medium text-foreground">
+              {shownHourly
+                ? metric === "tokens"
+                  ? gt`Hourly processed tokens`
+                  : gt`Hourly cost`
+                : metric === "tokens"
+                  ? gt`Daily processed tokens`
+                  : gt`Daily cost`}
+            </h2>
+            <ToggleGroup
+              aria-label={gt`Chart type`}
+              variant="segmented"
+              value={[chartType]}
+              onValueChange={(next) => {
+                const value = next[0];
+                if (value === "bar" || value === "line") onChartTypeChange(value);
+              }}
+            >
+              <Toggle value="bar" aria-label={gt`Bar chart`} title={gt`Bar chart`}>
+                <ChartColumnIcon aria-hidden className="size-3.5" />
+              </Toggle>
+              <Toggle value="line" aria-label={gt`Line chart`} title={gt`Line chart`}>
+                <ChartSplineIcon aria-hidden className="size-3.5" />
+              </Toggle>
+            </ToggleGroup>
+          </div>
           <UsageProviderChart
             providers={activeProviders}
             loadingProviders={chartLoadingProviders}
@@ -851,6 +890,7 @@ function UsageOverview({
             hours={hours}
             hourly={merged.hourly}
             metric={metric}
+            chartType={chartType}
             referenceTime={shownWindow.untilTime}
             resolution={shownHourly ? "hour" : "day"}
             timeZone={shownWindow.timeZone}
@@ -858,6 +898,14 @@ function UsageOverview({
           />
         </div>
       </section>
+
+      <UsageProjects
+        environments={shownEnvironments}
+        hiddenProviders={hiddenProviders}
+        metric={metric}
+        merged={merged}
+        className={figureClass(loadingPartial)}
+      />
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-medium text-foreground">

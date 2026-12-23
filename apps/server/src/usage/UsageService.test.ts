@@ -46,6 +46,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as CodexUsageHistory from "./CodexUsageHistory.ts";
+import * as ThreadUsage from "./ThreadUsage.ts";
 import * as TurnUsageHistory from "./TurnUsageHistory.ts";
 import * as CursorAccountReader from "@t3tools/provider-cursor/server/CursorAccountReader";
 import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsageAccounts";
@@ -253,7 +254,7 @@ const layerService = (input: {
     ),
     Layer.provideMerge(ProviderHostLive.layer),
     Layer.provideMerge(
-      Layer.mergeAll(CodexUsageHistory.layer, TurnUsageHistory.layer).pipe(
+      Layer.mergeAll(CodexUsageHistory.layer, TurnUsageHistory.layer, ThreadUsage.layer).pipe(
         Layer.provideMerge(Sqlite.layerMemory),
       ),
     ),
@@ -4010,6 +4011,16 @@ describe("UsageService", () => {
           assert.isUndefined(changed.notModified);
           assert.isAbove(changed.buckets.length, 0);
           assert.strictEqual(totalOutputTokens(changed), 20);
+
+          const split = yield* service.readSummary({ ...WINDOW, includeThreads: true });
+          assert.deepStrictEqual(split.byThread, { threads: [], projects: [] });
+          const splitUnchanged = yield* service.readSummary({
+            ...WINDOW,
+            includeThreads: true,
+            ...(split.revision === undefined ? {} : { ifRevision: split.revision }),
+          });
+          assert.strictEqual(splitUnchanged.notModified, true);
+          assert.isUndefined(splitUnchanged.byThread);
         }).pipe(
           Effect.scoped,
           Effect.provide(layerService({ prefix: "usage-service-revision-test", home, settings })),

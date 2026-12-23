@@ -535,6 +535,10 @@
       "types": "./src/state/usage.ts",
       "default": "./src/state/usage.ts"
     },
+    "./state/usage-by-thread": {
+      "types": "./src/state/usageByThread.ts",
+      "default": "./src/state/usageByThread.ts"
+    },
     "./state/usage-selection": {
       "types": "./src/state/usageSelection.ts",
       "default": "./src/state/usageSelection.ts"

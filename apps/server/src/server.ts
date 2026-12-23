@@ -272,6 +272,7 @@ import * as UsageService from "./usage/UsageService.ts";
 import * as UsageRhythm from "./usage/UsageRhythm.ts";
 import * as FrequentModels from "./usage/FrequentModels.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
+import * as ThreadUsage from "./usage/ThreadUsage.ts";
 import * as TurnUsageHistory from "./usage/TurnUsageHistory.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
@@ -379,6 +380,7 @@ const layerUsage = UsageService.layer.pipe(
       MuseUsageHome.layer,
       CodexUsageHistory.layer,
       TurnUsageHistory.layer,
+      ThreadUsage.layer,
       CursorUsageAccounts.layer.pipe(Layer.provide(CursorAccountReader.layer)),
     ).pipe(Layer.provide(ProviderHostLive.layer.pipe(Layer.provide(ServerSecretStore.layer)))),
   ),

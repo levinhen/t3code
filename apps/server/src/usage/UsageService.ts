@@ -47,6 +47,7 @@ import type {
   TranscriptUsageFormat,
   UsageRecord,
 } from "@t3tools/provider-core/server/usage";
+import * as ThreadUsage from "./ThreadUsage.ts";
 import * as TurnUsageHistory from "./TurnUsageHistory.ts";
 import { grokUsageFormat } from "./grokTranscriptUsage.ts";
 import {
@@ -370,6 +371,7 @@ export const make = Effect.gen(function* () {
     });
   const hostname = yield* HostProcess.Hostname;
   const turnUsageHistory = yield* TurnUsageHistory.TurnUsageHistory;
+  const threadUsage = yield* ThreadUsage.ThreadUsage;
   const readerContext = yield* Effect.context<BuiltInUsageReadersEnv>();
 
   const fileCache: ScanCache = new Map();
@@ -1170,6 +1172,7 @@ export const make = Effect.gen(function* () {
       input.resolution ?? "day",
       input.modelFilter ?? null,
       persistedSummarySettings(settings),
+      ...(input.includeThreads === true ? ["threads"] : []),
     ]);
 
   const rememberPersistedSummary = (
@@ -1850,6 +1853,7 @@ export const make = Effect.gen(function* () {
       settings,
       ratesVer,
       cacheVer,
+      input.includeThreads === true,
     ]);
 
   const rememberSummary = (key: string, summary: UsageSummary, scannedAtMs: number) => {
@@ -2575,7 +2579,19 @@ export const make = Effect.gen(function* () {
     const pendingAccessRequests = yield* accessRequests(settings).pipe(
       Effect.provideContext(readerContext),
     );
-    const revision = computeUsageSummaryRevision(input, aggregated.buckets);
+    const byThread =
+      input.includeThreads === true
+        ? yield* threadUsage.read({
+            sessions: aggregated.sessions,
+            antigravityDirs: scannedDirs.flatMap(({ provider, dir }) =>
+              provider === "antigravity" ? [dir] : [],
+            ),
+          })
+        : undefined;
+    const revision = computeUsageSummaryRevision(
+      input,
+      byThread === undefined ? aggregated.buckets : [aggregated.buckets, byThread],
+    );
 
     const summary = {
       contractVersion: USAGE_CONTRACT_VERSION,
@@ -2585,6 +2601,7 @@ export const make = Effect.gen(function* () {
       untilDay: input.untilDay,
       buckets: aggregated.buckets,
       turns,
+      ...(byThread === undefined ? {} : { byThread }),
       sources,
       pricing: summaryPricing,
       scanDurationMs: Math.max(0, finishedAtMs - startedAtMs),
@@ -2654,6 +2671,7 @@ export const make = Effect.gen(function* () {
       provisional,
       input.modelFilter ?? null,
       !provisional ? (input.maxStaleMs ?? 0) : 0,
+      input.includeThreads === true,
     ]);
 
   const readSummary = Effect.fn("UsageService.readSummary")(function* (
@@ -2693,7 +2711,8 @@ export const make = Effect.gen(function* () {
       summary.revision !== undefined &&
       ifRevision === summary.revision
     ) {
-      return { ...summary, buckets: [], notModified: true } satisfies UsageSummary;
+      const { byThread: _byThread, ...unchanged } = summary;
+      return { ...unchanged, buckets: [], notModified: true } satisfies UsageSummary;
     }
     return summary;
   });
@@ -2703,7 +2722,7 @@ export const make = Effect.gen(function* () {
 
 const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
-function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown): string {
+function computeUsageSummaryRevision(input: UsageSummaryInput, payload: unknown): string {
   return NodeCrypto.createHash("sha256")
     .update(
       encodeRevisionPayload([
@@ -2715,7 +2734,7 @@ function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown)
         input.sinceTime ?? null,
         input.untilTime ?? null,
         input.modelFilter ?? null,
-        buckets,
+        payload,
       ]),
     )
     .digest("base64url");

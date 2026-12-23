@@ -4,10 +4,15 @@ import * as Schema from "effect/Schema";
 import { getLocalStorageItem, setLocalStorageItem } from "../../hooks/useLocalStorage";
 
 const STORAGE_KEY = "t3code:usage-page-preferences:v1";
+const UsageChartType = Schema.Literals(["bar", "line"]);
+export type UsageChartType = typeof UsageChartType.Type;
+
 const UsagePagePreferencesSchema = Schema.Struct({
   metric: Schema.Literals(["cost", "tokens", "limits"]),
   windowDays: Schema.Literals([1, 7, 30, 90]),
   hiddenProviders: Schema.optional(Schema.Array(UsageProviderKind)),
+  /** Bars when absent. */
+  chartType: Schema.optional(UsageChartType),
 });
 export type UsagePagePreferences = typeof UsagePagePreferencesSchema.Type;
 

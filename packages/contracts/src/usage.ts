@@ -1,9 +1,12 @@
 import * as Schema from "effect/Schema";
 
 import {
+  EnvironmentId,
   ForwardCompatibleArray,
   NonBlankString,
   NonNegativeInt,
+  ProjectId,
+  ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
@@ -93,6 +96,38 @@ export const UsageTurnTotals = Schema.Struct({
 });
 export type UsageTurnTotals = typeof UsageTurnTotals.Type;
 
+/** One provider's share of a thread's own usage, without its child threads. */
+export const UsageThreadShare = Schema.Struct({
+  provider: UsageProviderKind,
+  totalTokens: NonNegativeInt,
+  costUsd: Schema.Number,
+  /** Tokens without a known rate, which `costUsd` leaves out. */
+  unpricedTokens: Schema.optional(NonNegativeInt),
+});
+export type UsageThreadShare = typeof UsageThreadShare.Type;
+
+export const UsageThread = Schema.Struct({
+  threadId: ThreadId,
+  projectId: ProjectId,
+  title: Schema.String,
+  /** The thread the sidebar nests it under: spawned, side chat, delegated or moved there by hand. */
+  parentThreadId: Schema.optional(ThreadId),
+  /** The parent's environment when another thread delegated this one; it may be another machine. */
+  parentEnvironmentId: Schema.optional(EnvironmentId),
+  deleted: Schema.optional(Schema.Literal(true)),
+  /** Empty for a parent listed only because a child used tokens in the window. */
+  usage: ForwardCompatibleArray(UsageThreadShare),
+});
+export type UsageThread = typeof UsageThread.Type;
+
+/** Usage of the sessions T3 threads ran. Sessions from outside T3 appear only in the buckets. */
+export const UsageByThread = Schema.Struct({
+  threads: ForwardCompatibleArray(UsageThread),
+  /** Titles for the threads' projects, including deleted ones clients no longer list. */
+  projects: ForwardCompatibleArray(Schema.Struct({ projectId: ProjectId, title: Schema.String })),
+});
+export type UsageByThread = typeof UsageByThread.Type;
+
 export const UsageSourceFingerprint = Schema.Struct({
   hostId: TrimmedNonEmptyString,
   provider: UsageProviderKind,
@@ -168,7 +203,9 @@ export const UsageSummaryInput = Schema.Struct({
   /** Reuse a completed scan covering this window when it finished within this many milliseconds. */
   maxStaleMs: Schema.optional(NonNegativeInt),
   modelFilter: Schema.optional(UsageModelFilter),
-  /** Revision from a previous summary; when matched, the server omits `buckets` and sets `notModified`. */
+  /** Also return `byThread`. */
+  includeThreads: Schema.optional(Schema.Boolean),
+  /** Revision from a previous summary; when matched, the server omits `buckets` and `byThread` and sets `notModified`. */
   ifRevision: Schema.optional(TrimmedNonEmptyString),
 });
 export type UsageSummaryInput = typeof UsageSummaryInput.Type;
@@ -192,6 +229,8 @@ export const UsageSummary = Schema.Struct({
   buckets: ForwardCompatibleArray(UsageBucket),
   /** Absent from servers that predate per-turn totals. */
   turns: Schema.optional(ForwardCompatibleArray(UsageTurnTotals)),
+  /** Present when the input asked for it. Absent from servers that predate it. */
+  byThread: Schema.optional(UsageByThread),
   sources: ForwardCompatibleArray(UsageSource),
   pricing: UsagePricing,
   scanDurationMs: NonNegativeInt,
@@ -199,9 +238,9 @@ export const UsageSummary = Schema.Struct({
   modelFilter: Schema.optional(UsageModelFilter),
   /** Absent from servers that read every provider without asking. */
   accessRequests: Schema.optional(ForwardCompatibleArray(UsageAccessRequest)),
-  /** Content digest of this summary's bucket payload for conditional `ifRevision` re-reads. */
+  /** Content digest of this summary's bucket and thread payload for conditional `ifRevision` re-reads. */
   revision: Schema.optional(TrimmedNonEmptyString),
-  /** True when `ifRevision` matched `revision`; `buckets` is empty and the caller reuses cached buckets. */
+  /** True when `ifRevision` matched `revision`; the caller reuses its cached `buckets` and `byThread`. */
   notModified: Schema.optional(Schema.Literal(true)),
 });
 export type UsageSummary = typeof UsageSummary.Type;

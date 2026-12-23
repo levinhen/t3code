@@ -12,6 +12,8 @@ import {
 } from "@t3tools/shared/usageFormat";
 import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
 import { cn } from "~/lib/utils";
+import { UsageProviderBars } from "./UsageProviderBars";
+import type { UsageChartType } from "./usagePagePreferences";
 import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
 import { observeResize } from "~/lib/observeResize";
 
@@ -31,6 +33,7 @@ interface UsageProviderChartProps {
   readonly hours: readonly string[];
   readonly hourly: readonly HourlyTotals[];
   readonly metric: UsageChartMetric;
+  readonly chartType: UsageChartType;
   readonly referenceTime: string | undefined;
   readonly resolution: "day" | "hour";
   readonly timeZone: string;
@@ -183,10 +186,14 @@ function chartScale(
   columns: readonly DayColumn[],
   loadingProviders: ReadonlySet<UsageProviderKind>,
   minStep: number,
+  chartType: UsageChartType,
 ) {
   // Layered series each start at zero; summing peaks would waste plot height.
   const peak = columns.reduce(
-    (max, column) => column.bands.reduce((inner, band) => Math.max(inner, band.value), max),
+    (max, column) =>
+      chartType === "bar"
+        ? Math.max(max, column.total)
+        : column.bands.reduce((inner, band) => Math.max(inner, band.value), max),
     0,
   );
   return peak === 0 && loadingProviders.size > 0
@@ -204,10 +211,11 @@ function buildChart(
   metric: UsageChartMetric,
   providers: readonly UsageProviderKind[],
   loadingProviders: ReadonlySet<UsageProviderKind>,
+  chartType: UsageChartType,
 ) {
   const columns = buildPeriodColumns(periods, byPeriod, metric);
   // Labels show whole tokens or whole cents, so finer steps would repeat a label.
-  const scale = chartScale(columns, loadingProviders, metric === "tokens" ? 1 : 0.01);
+  const scale = chartScale(columns, loadingProviders, metric === "tokens" ? 1 : 0.01, chartType);
   const stepX = periods.length < 2 ? 0 : VIEW_WIDTH / (periods.length - 1);
   const paths = providers.map((provider) => {
     const slot = PROVIDER_ORDER.indexOf(provider);
@@ -300,6 +308,7 @@ function UsageChartPlot({
   loadingProviders,
   format,
   formatTooltipPeriod,
+  bars,
   children,
 }: {
   readonly periods: readonly string[];
@@ -309,6 +318,8 @@ function UsageChartPlot({
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
   readonly format: (value: number) => string;
   readonly formatTooltipPeriod: (period: string) => string;
+  /** Bars over the plot, each centered in an equal band. Without them, periods are points on a line. */
+  readonly bars: React.ReactNode;
   readonly children: React.ReactNode;
 }) {
   // The pointer's x as a fraction of the plot, so a period change re-derives the hovered bucket.
@@ -319,7 +330,12 @@ function UsageChartPlot({
   const hoverIndex =
     hoverFraction === null || periods.length === 0
       ? null
-      : Math.min(periods.length - 1, Math.round(hoverFraction * (periods.length - 1)));
+      : Math.min(
+          periods.length - 1,
+          bars === null
+            ? Math.round(hoverFraction * (periods.length - 1))
+            : Math.floor(hoverFraction * periods.length),
+        );
 
   const positionTooltip = () => {
     const plot = plotRef.current;
@@ -389,7 +405,15 @@ function UsageChartPlot({
         aria-hidden
       >
         {children}
-        {hoverIndex === null ? null : (
+        {hoverIndex === null ? null : bars !== null ? (
+          <rect
+            x={(hoverIndex * VIEW_WIDTH) / periods.length}
+            y={PLOT_TOP}
+            width={VIEW_WIDTH / periods.length}
+            height={VIEW_HEIGHT - PLOT_TOP}
+            className="fill-foreground/6"
+          />
+        ) : (
           <line
             x1={hoverIndex * stepX}
             x2={hoverIndex * stepX}
@@ -402,6 +426,7 @@ function UsageChartPlot({
           />
         )}
       </svg>
+      {bars}
 
       {hoverIndex === null || hoveredPeriod === undefined ? null : (
         <UsageChartTooltip
@@ -425,6 +450,7 @@ export function UsageProviderChart({
   hours,
   hourly,
   metric,
+  chartType,
   referenceTime,
   resolution,
   timeZone,
@@ -444,6 +470,7 @@ export function UsageProviderChart({
     metric,
     providers,
     loadingProviders,
+    chartType,
   );
 
   const toY = (value: number) => valueToY(value, scale.max);
@@ -485,6 +512,18 @@ export function UsageProviderChart({
           loadingProviders={loadingProviders}
           format={format}
           formatTooltipPeriod={formatTooltipPeriod}
+          bars={
+            chartType === "bar" ? (
+              <UsageProviderBars
+                periods={periods}
+                columns={columns}
+                stackOrder={paths.map(({ provider }) => provider)}
+                loadingProviders={loadingProviders}
+                max={scale.max}
+                plotShare={(VIEW_HEIGHT - PLOT_TOP) / VIEW_HEIGHT}
+              />
+            ) : null
+          }
         >
           {scale.ticks.map((tick) => {
             const y = toY(tick);
@@ -503,7 +542,7 @@ export function UsageProviderChart({
             );
           })}
 
-          {paths.map(({ provider, loading, area }) => (
+          {(chartType === "line" ? paths : []).map(({ provider, loading, area }) => (
             <path
               key={provider}
               d={area}
@@ -512,7 +551,7 @@ export function UsageProviderChart({
               fillOpacity={0.12}
             />
           ))}
-          {paths.map(({ provider, loading, line }) => (
+          {(chartType === "line" ? paths : []).map(({ provider, loading, line }) => (
             <path
               key={provider}
               d={line}

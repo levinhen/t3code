@@ -222,11 +222,20 @@ describe("UsageAggregator", () => {
       record({ model: "other" }),
       record({ sessionId: "s3" }),
     ];
-    const { buckets } = preAggregateFileRecords(rows, { rates, timeZone: "UTC" });
-    expect(buckets.map((b) => [b.model, b.records, b.sessionIds])).toEqual([
-      ["claude-fable-5", 3, ["session-a", "s2", "s3"]],
-      ["other", 1, ["session-a"]],
+    const options = { timeZone: "UTC", rates, sinceDay: "2026-08-01", untilDay: "2026-08-31" };
+    const cached = new UsageAggregator(options);
+    for (const entry of preAggregateFileRecords(rows, options).buckets) {
+      cached.addPreAggregated(entry);
+    }
+    const { buckets, sessions } = cached.finish();
+    expect(buckets.map((b) => [b.model, b.records, b.sessions])).toEqual([
+      ["claude-fable-5", 3, 3],
+      ["other", 1, 1],
     ]);
+    // Each session's usage stays apart, so it can be credited to its thread.
+    const direct = aggregate(rows).sessions;
+    expect(direct.map((s) => s.sessionId)).toEqual(["session-a", "s2", "s3"]);
+    expect(new Set(sessions)).toEqual(new Set(direct));
   });
 });
 

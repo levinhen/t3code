@@ -124,6 +124,7 @@ export function useUsage(
     resolution: input.resolution,
     sinceTime: input.sinceTime,
     untilTime: input.untilTime,
+    includeThreads: true,
   });
   const atom = usageByWindowAtom(windowKey);
   const marked = useAtomValue(atom);
@@ -166,7 +167,10 @@ export function useUsage(
             readEnvironmentScope(environment.environmentId, AuthDiagnosticsReadScope),
         )
         .map(({ environmentId }) => environmentId),
-      input: nextInput ?? (JSON.parse(windowKey) as UsageSummaryInput),
+      input: {
+        ...(nextInput ?? (JSON.parse(windowKey) as UsageSummaryInput)),
+        includeThreads: true,
+      },
     });
 
   const answeredCount = selectedEnvironments.filter(

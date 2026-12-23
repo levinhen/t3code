@@ -4639,6 +4639,26 @@
       "v": "v"
     }
   ],
+  "66b5c4ef727d4f8e": "Other usage details",
+  "557302853a6fc25b": ["Show all ", ["count"]],
+  "c3f232dde5df8094": "Show all projects",
+  "3933f40049cfcfb1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " child thread"],
+        "other": [["formatted"], " child threads"]
+      }
+    ]
+  ],
+  "3a16e63273d7d383": "Projects",
+  "85dc55552955ad74": "Other usage",
+  "970b442db210c99a": "Not tied to a thread, such as sessions started in a terminal.",
+  "7de6cc7b1fe0d9e6": "Threads",
+  "b242cfc3599cbea2": "Thread, with its child threads",
+  "79749f0ffda414ca": "This thread itself",
+  "d6c8fad26b565faa": "Deleted",
   "30a5cf136d6077d4": "Zone de saisie : diminuer l’effort",
   "30a8d66b59ba19f7": "Bas",
   "30a9390efc0600cb": "Impossible de joindre l’environnement.",
@@ -7301,6 +7321,9 @@
   "49c88c3463114ac9": "Jeton d’accès Expo",
   "49d1fea9aeb4b81f": "Dossier local",
   "49d64133cd934a93": "Coût par jour",
+  "267628a40892a577": "Chart type",
+  "0e0e4ff7bcb6f72f": "Bar chart",
+  "9c8ca94450893b87": "Line chart",
   "49d72a5eca22ec17": "Reset default effort for every model",
   "49db3568f5951da3": "Dictionnaire du projet",
   "49ded0dd78951482": "Téléchargement réservé à un administrateur",

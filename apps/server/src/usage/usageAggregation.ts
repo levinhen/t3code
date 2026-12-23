@@ -11,6 +11,7 @@ import type {
 } from "@t3tools/contracts";
 
 import { EMPTY_TOTALS, type UsageRecord } from "@t3tools/provider-core/server/usage";
+import { SessionUsageTotals, usageTotalTokens, type SessionUsage } from "./sessionUsage.ts";
 import { lookupRate, priceUsageWithCacheSavings, type RateTable } from "./usagePricing.ts";
 
 // en-CA gives ISO-ordered parts in the requested zone; Date getters are host-local.
@@ -265,6 +266,7 @@ export interface PreAggregatedDayBucket {
   readonly unpricedRecords: number;
   readonly unpricedTokens: number;
   readonly providerReportedRecords: number;
+  /** At most one: a file's sessions get their own buckets, so each one's usage can be told apart. */
   readonly sessionIds: readonly string[];
 }
 
@@ -294,6 +296,7 @@ export function preAggregateFileRecords(
       readonly day: UsageDay;
       readonly provider: UsageRecord["provider"];
       readonly model: string;
+      readonly sessionId: string;
       readonly bucket: MutableBucket;
     }
   >();
@@ -322,15 +325,17 @@ export function preAggregateFileRecords(
       entry === undefined ||
       entry.day !== day ||
       entry.provider !== record.provider ||
-      entry.model !== record.model
+      entry.model !== record.model ||
+      entry.sessionId !== record.sessionId
     ) {
-      const key = `${day}\u0000${record.provider}\u0000${record.model}`;
+      const key = `${day}\u0000${record.provider}\u0000${record.model}\u0000${record.sessionId}`;
       entry = buckets.get(key);
       if (entry === undefined) {
         entry = {
           day: day as UsageDay,
           provider: record.provider,
           model: record.model,
+          sessionId: record.sessionId,
           bucket: {
             totals: { ...EMPTY_TOTALS },
             costUsd: 0,
@@ -387,7 +392,7 @@ function accumulateRecord(
   record: UsageRecord,
   rates: RateTable,
   priceOverrides?: RateTable,
-): void {
+): ReturnType<typeof priceUsageWithCacheSavings> {
   const priced = priceUsageWithCacheSavings(rates, record, priceOverrides);
 
   const totals = bucket.totals;
@@ -427,10 +432,12 @@ function accumulateRecord(
       record.totals.outputTokens;
   }
   if (priced.costSource === "providerReported") bucket.providerReportedRecords += 1;
+  return priced;
 }
 
 export interface AggregateResult {
   readonly buckets: readonly UsageBucket[];
+  readonly sessions: readonly SessionUsage[];
   readonly duplicatesDropped: number;
   readonly outOfWindow: number;
 }
@@ -519,6 +526,7 @@ interface Contribution {
 export class UsageAggregator {
   readonly #buckets = new Map<string, MutableBucket>();
   readonly #seen = new Map<string, Contribution>();
+  readonly #sessions = new SessionUsageTotals();
   readonly #toDay: (timestampMs: number) => string | null;
   readonly #hourlyWindow: { readonly sinceTimeMs: number; readonly untilTimeMs: number } | null;
   readonly #options: AggregateOptions;
@@ -616,7 +624,10 @@ export class UsageAggregator {
     bucket.unpricedRecords += entry.unpricedRecords;
     bucket.unpricedTokens += entry.unpricedTokens;
     bucket.providerReportedRecords += entry.providerReportedRecords;
-    for (const sessionId of entry.sessionIds) bucket.sessions.add(sessionId);
+    for (const sessionId of entry.sessionIds) {
+      bucket.sessions.add(sessionId);
+      this.#sessions.add(entry.provider, sessionId, entry);
+    }
     return true;
   }
 
@@ -646,7 +657,17 @@ export class UsageAggregator {
   }
 
   #accumulate(bucket: MutableBucket, record: UsageRecord): void {
-    accumulateRecord(bucket, record, this.#options.rates, this.#options.priceOverrides);
+    const { costUsd, costSource } = accumulateRecord(
+      bucket,
+      record,
+      this.#options.rates,
+      this.#options.priceOverrides,
+    );
+    this.#sessions.add(record.provider, record.sessionId, {
+      totals: record.totals,
+      costUsd,
+      unpricedTokens: costSource === "unpriced" ? usageTotalTokens(record.totals) : 0,
+    });
   }
 
   // Aliases use the target's rate. Only an unpriced target goes through the provider's own rate naming.
@@ -765,6 +786,7 @@ export class UsageAggregator {
 
     return {
       buckets,
+      sessions: this.#sessions.values(),
       duplicatesDropped: this.#duplicatesDropped,
       outOfWindow: this.#outOfWindow,
     };

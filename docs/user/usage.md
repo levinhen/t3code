@@ -9,6 +9,12 @@ Track token usage, cache hit rates, estimated API-equivalent costs, and pooled s
 
 Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigravity, Pi, Muse Code, and Cursor from your selected environments. Estimates reflect API-equivalent rates (not your subscription bill); **Premium** shows Fast/Ultrafast surcharge, and **Other** shows unsplit provider-reported costs.
 
+On web and desktop, switch the chart between bars and lines with the buttons beside its title. **Projects** and **Threads** below it show where the usage went:
+
+- A thread's figure includes its child threads (subagents, side chats, delegated threads, and threads nested under it). Select its child thread count to see how much each one used, or its title to open it.
+- Select a project to list only its threads. Select it again, or the project name beside **Threads**, to show every project.
+- **Other usage** is what no thread accounts for, such as sessions you started in a terminal.
+
 Each model's cache hit rate, average cost or tokens per turn, and output speed appear under **Breakdown** on wider web and desktop windows (and under **By model** on mobile). Select a model under **Breakdown** to inspect its trend, cost per million tokens, and T3 turn count. Per-turn figures cover main-agent calls run in T3 for providers that report turn usage and model (currently Claude Code, Codex, and OpenCode), and speed measures output tokens per second across the whole turn run (including tool calls and waits). On wider web and desktop windows, the thread title also shows the last finished turn's cache hit rate, tokens, and speed (hover for input/output split).
 
 - **Cache savings** compare the price of cached input with the full input price. A provider can report the total charge even when those rates are missing. Usage then shows **Unavailable** for savings. A partial amount covers only the cached input with known rates.

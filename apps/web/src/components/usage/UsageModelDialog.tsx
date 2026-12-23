@@ -25,6 +25,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
+import type { UsageChartType } from "./usagePagePreferences";
 import { UsageProviderChart, type UsageChartMetric } from "./UsageProviderChart";
 import { UsageShareBar } from "./UsageShareBar";
 import { costTypeSegments, speedCostSegments, tokenTypeSegments } from "./usageBreakdown";
@@ -43,6 +44,7 @@ export function UsageModelDialog({
   model,
   environments,
   metric,
+  chartType,
   chartWindow,
   onSetPrice,
   onClose,
@@ -50,6 +52,7 @@ export function UsageModelDialog({
   readonly model: ModelTotals;
   readonly environments: readonly EnvironmentUsageStatus[];
   readonly metric: UsageChartMetric;
+  readonly chartType: UsageChartType;
   readonly chartWindow: UsageChartWindow;
   readonly onSetPrice: () => void;
   readonly onClose: () => void;
@@ -75,9 +78,7 @@ export function UsageModelDialog({
     hitRate === null
       ? null
       : { label: gt`Cache hit`, value: formatPercent(hitRate, undefined, locale) },
-    model.turns === 0
-      ? null
-      : { label: gt`Turns in T3`, value: formatCount(model.turns, locale) },
+    model.turns === 0 ? null : { label: gt`Turns in T3`, value: formatCount(model.turns, locale) },
     turnTokens === null
       ? null
       : { label: gt`Tokens per turn`, value: formatTokens(turnTokens, locale) },
@@ -133,6 +134,7 @@ export function UsageModelDialog({
               hours={chartWindow.hours}
               hourly={usage.hourly}
               metric={costUnknown ? "tokens" : metric}
+              chartType={chartType}
               referenceTime={chartWindow.referenceTime}
               resolution={chartWindow.resolution}
               timeZone={chartWindow.timeZone}
