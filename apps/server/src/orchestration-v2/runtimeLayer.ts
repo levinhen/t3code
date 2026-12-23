@@ -9,6 +9,7 @@ import * as RoomStore from "../room/RoomStore.ts";
 import * as RoomThreads from "../room/RoomThreads.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as Layer from "effect/Layer";
+import * as CheckoutEdits from "../git/CheckoutEdits.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as OrchestrationCommandReceipts from "../persistence/OrchestrationCommandReceipts.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
@@ -40,6 +41,7 @@ import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
+import * as CheckoutEditsRecorder from "./CheckoutEditsRecorder.ts";
 import * as ClaudeMemoryIndex from "./ClaudeMemoryIndex.ts";
 import * as CommandPolicy from "./CommandPolicy.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
@@ -195,9 +197,12 @@ const layerContextHandoffServiceProvided = ContextHandoffService.layer.pipe(
   Layer.provide(IdAllocator.layer),
 );
 
+const layerCheckoutEdits = CheckoutEdits.layer.pipe(Layer.provide(GitVcsDriver.layer));
+
 const layerProviderSessionManagerProvided = ProviderSessionManager.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
+      layerCheckoutEdits,
       layerEventSink,
       IdAllocator.layer,
       layerProviderEventIngestorProvided,
@@ -530,6 +535,7 @@ export const layerProduction = Layer.mergeAll(
   ProjectNotes.layer.pipe(Layer.provide(ProjectStore.layer)),
   LocalBehaviorLog.layer,
   NextStepOffers.layer,
+  CheckoutEditsRecorder.layer.pipe(Layer.provide(layerOrchestratorProvided)),
   Backlog.layer.pipe(Layer.provide(ProjectStore.layer)),
   Designs.layer,
   AgentLibrary.layer,
@@ -557,6 +563,7 @@ export const layerProduction = Layer.mergeAll(
   EffectOutbox.layerPruneWorker.pipe(Layer.provide(EffectOutbox.layer)),
 ).pipe(
   Layer.provide(ResourceCleanupService.layer.pipe(Layer.provide(layerScheduledTaskProvided))),
+  Layer.provideMerge(layerCheckoutEdits),
   Layer.provideMerge(layerLeaves),
   Layer.provideMerge(layerProjectService),
   Layer.provide(Scheduler.layer),

@@ -29,6 +29,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
 
+import * as CheckoutEdits from "../git/CheckoutEdits.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -87,6 +88,7 @@ const make = Effect.gen(function* () {
   const setupScriptRunner = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
   const taskFolders = yield* TaskFolders.TaskFolders;
+  const checkoutEdits = yield* CheckoutEdits.CheckoutEdits;
   // The administrator's limit, fixed for the server's life as it is where turns start.
   const maxRuntimeMode = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
 
@@ -283,7 +285,18 @@ const make = Effect.gen(function* () {
       );
     }
 
-    const startFromOrigin = input.startFromOrigin ?? settings.newWorktreesStartFromOrigin;
+    // The thread's uncommitted edits move with it, unless the agent asked for another base.
+    const edits =
+      taskPlan === null && input.baseRef === undefined && input.startFromOrigin !== true
+        ? yield* checkoutEdits.planCarry({
+            threadId: scope.thread.threadId,
+            checkout: projectCwd,
+          })
+        : null;
+    const carriesEdits = edits !== null && edits.files.length > 0;
+    // They apply to the commit they were made on, which origin may not have.
+    const startFromOrigin =
+      !carriesEdits && (input.startFromOrigin ?? settings.newWorktreesStartFromOrigin);
     const remote =
       input.baseRef === undefined && projectIsRepository && localStatus.hasPrimaryRemote
         ? yield* defaultRemoteBase(projectCwd).pipe(
@@ -296,12 +309,13 @@ const make = Effect.gen(function* () {
     // A folder containing repositories starts each one from its own default branch.
     let baseRef =
       input.baseRef ??
+      (carriesEdits ? (localStatus.refName ?? "HEAD") : undefined) ??
       (startFromOrigin ? remote?.branchName : undefined) ??
       localDefault ??
       localStatus.refName ??
       "HEAD";
 
-    let worktreeBaseRef = baseRef;
+    let worktreeBaseRef = carriesEdits ? edits.commit : baseRef;
     let baseRefName = baseRef;
     let startedFromOrigin = false;
     // Set when a repository the project only contains could not get its worktree.
@@ -418,6 +432,16 @@ const make = Effect.gen(function* () {
                 }),
         ).pipe(withRepositoryHooksNow, Effect.ignoreCause({ log: true }));
 
+        const carried =
+          edits === null
+            ? []
+            : yield* checkoutEdits.copyInto(edits, worktreePath).pipe(
+                asOperationFailed("Unable to bring your uncommitted edits along"),
+                Effect.onError(() => removeCreatedWorktree),
+              );
+        const editsNote =
+          edits === null ? undefined : CheckoutEdits.describeCarry(edits, worktreePath);
+
         const recheckAndBind = Effect.gen(function* () {
           // A concurrent UI binding may have landed during git work; do not orphan a second worktree.
           const recheck = yield* loadThread(scope);
@@ -441,7 +465,13 @@ const make = Effect.gen(function* () {
               // Binding detaches the session and ends the caller; a later send could lose the race.
               ...(resumeRunId === null
                 ? {}
-                : { continuation: { messageId: ids.continuationMessageId, resumeRunId } }),
+                : {
+                    continuation: {
+                      messageId: ids.continuationMessageId,
+                      resumeRunId,
+                      ...(editsNote === undefined ? {} : { note: editsNote }),
+                    },
+                  }),
             })
             .pipe(
               Effect.catchCause((cause) => {
@@ -468,6 +498,14 @@ const make = Effect.gen(function* () {
         );
 
         const bound = yield* recheckAndBind;
+        if (edits !== null) {
+          yield* checkoutEdits.release({
+            threadId: scope.thread.threadId,
+            plan: edits,
+            carried,
+            worktreePath,
+          });
+        }
         const continuationRun = bound.storedEvents.find(
           ({ event }) =>
             event.type === "run.created" &&
@@ -534,7 +572,9 @@ const make = Effect.gen(function* () {
             setupPermission === "agent-below-full-access"
               ? " Project setup scripts do not run for a handoff from a thread below Full access."
               : ""
-          }${leftOutDetail === undefined ? "" : ` ${leftOutDetail}`}`,
+          }${leftOutDetail === undefined ? "" : ` ${leftOutDetail}`}${
+            editsNote === undefined ? "" : ` ${editsNote}`
+          }`,
         };
         return result;
       }),
@@ -635,4 +675,5 @@ export const layer: Layer.Layer<
   | ProjectSetupScriptRunner.ProjectSetupScriptRunner
   | VcsStatusBroadcaster.VcsStatusBroadcaster
   | TaskFolders.TaskFolders
+  | CheckoutEdits.CheckoutEdits
 > = Layer.effect(WorktreeMcpService, make);

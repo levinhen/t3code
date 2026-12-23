@@ -67,6 +67,22 @@ export const EMPTY_MCP_PROVIDER_SESSION_TOOLS: McpProviderSessionTools = {
   fingerprint: "",
 };
 
+/** A tool call about to change files, checked for edits that belong to another thread. */
+export interface FileWriteAttempt {
+  readonly cwd: string;
+  /** Files the tool names itself. */
+  readonly files?: ReadonlyArray<string>;
+  readonly command?: string;
+  /** A subagent inside the provider made the call, so it cannot move the thread. */
+  readonly inSubagent?: boolean;
+}
+
+/** `refuse` stops the call with its text; `note` lets it run and tells the agent. */
+export type FileWriteVerdict =
+  | { readonly type: "allow" }
+  | { readonly type: "refuse"; readonly message: string }
+  | { readonly type: "note"; readonly message: string };
+
 export interface McpProviderSessionConfig {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -81,6 +97,8 @@ export interface McpProviderSessionConfig {
   readonly agentDeviceEnvironment?: Readonly<Record<string, string>>;
   /** True while a delegated task this thread started will wake it with its result. */
   readonly hasPendingWake?: Effect.Effect<boolean>;
+  /** Asked before a tool changes files, by adapters whose provider can hold a call back. */
+  readonly beforeFileWrite?: (attempt: FileWriteAttempt) => Effect.Effect<FileWriteVerdict>;
   /** Recheck gateway routes before deciding whether a live process can serve this turn. */
   readonly refreshGatewayTools?: (
     thread: OrchestrationV2AppThread,

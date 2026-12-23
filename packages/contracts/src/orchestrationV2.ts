@@ -3928,7 +3928,12 @@ export const OrchestrationV2Command = Schema.Union([
     continuation: Schema.optional(
       Schema.Union([
         Schema.Struct({ messageId: MessageId, text: Schema.String }),
-        Schema.Struct({ messageId: MessageId, resumeRunId: RunId }),
+        Schema.Struct({
+          messageId: MessageId,
+          resumeRunId: RunId,
+          /** Read by the agent after the handoff text, such as which edits moved with it. */
+          note: Schema.optional(Schema.String),
+        }),
       ]),
     ),
     /** Reject unless no message or run has landed on this thread. */

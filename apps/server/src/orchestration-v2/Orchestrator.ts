@@ -1022,7 +1022,9 @@ function metadataUpdateContinuation(
     ...("text" in continuation
       ? { text: continuation.text, creationSource: "mcp" as const }
       : {
-          text: "Handoff succeeded. You're in the new worktree. If work remains, continue here. Otherwise, confirm the move and stop.",
+          text: `Handoff succeeded. You're in the new worktree. If work remains, continue here. Otherwise, confirm the move and stop.${
+            continuation.note === undefined ? "" : `\n\n${continuation.note}`
+          }`,
           creationSource: "server" as const,
           senderThreadId: command.threadId,
           notification: {

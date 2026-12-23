@@ -49,6 +49,7 @@ import {
   detachClaudeCompactionTask,
   isUnusedClaudeCompaction,
 } from "./claudePreparedCompaction.ts";
+import { claudeWriteCheck } from "./claudeWriteCheck.ts";
 
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
@@ -76,6 +77,7 @@ import {
   getSubagentMessages,
   type GetSubagentMessagesOptions,
   type HookCallback,
+  type HookCallbackMatcher,
   type McpServerStatus as ClaudeMcpServerStatus,
   query,
   resolveSettings as resolveClaudeSettings,
@@ -3019,6 +3021,7 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  readonly writeCheck?: HookCallbackMatcher;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
@@ -3198,7 +3201,10 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions ||
+    browserInstructions ||
+    input.onStop !== undefined ||
+    input.writeCheck !== undefined
       ? {
           hooks: {
             ...(deviceInstructions || browserInstructions
@@ -3220,6 +3226,8 @@ export function makeClaudeQueryOptions(input: {
                 }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
+            // Last: the SDK numbers callbacks in order, and a running CLI keeps its numbers.
+            ...(input.writeCheck === undefined ? {} : { PreToolUse: [input.writeCheck] }),
           },
         }
       : {}),
@@ -15960,6 +15968,19 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 return pendingWake !== undefined && (yield* pendingWake) ? { continue: false } : {};
               }),
             );
+          const writeCheck = claudeWriteCheck((attempt) =>
+            runPromise(
+              mcpSessions
+                .read(turnInput.threadId)
+                .pipe(
+                  Effect.flatMap(
+                    (session) =>
+                      session?.beforeFileWrite?.(attempt) ??
+                      Effect.succeed({ type: "allow" } as const),
+                  ),
+                ),
+            ),
+          );
           const mcpOverrides = claudeMcpQueryOverrides({
             mcpSession,
             readOnlySandbox:
@@ -16296,6 +16317,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             onUserDialog,
             onElicitation,
             onStop,
+            writeCheck,
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),

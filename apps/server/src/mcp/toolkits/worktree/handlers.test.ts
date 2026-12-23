@@ -29,6 +29,7 @@ import * as Stream from "effect/Stream";
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as BackgroundPolicy from "../../../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../../../background/HostPowerMonitor.ts";
+import * as CheckoutEdits from "../../../git/CheckoutEdits.ts";
 import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
 import { CodexProviderCapabilities } from "../../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
@@ -73,6 +74,8 @@ type HandoffServices =
   | ThreadManagementService.ThreadManagementService
   | WorktreeMcpService.WorktreeMcpService
   | TaskFolders.TaskFolders
+  | CheckoutEdits.CheckoutEdits
+  | GitVcsDriver.GitVcsDriver
   | FileSystem.FileSystem;
 
 /**
@@ -82,6 +85,7 @@ type HandoffServices =
 const handoffFrom = <A, E>(
   modes: Modes,
   test: (context: {
+    readonly project: string;
     readonly handoff: Effect.Effect<
       WorktreeMcpHandoffResult & { readonly message?: string },
       never,
@@ -203,6 +207,7 @@ const handoffFrom = <A, E>(
     Layer.provide(layerWithSetupRecorder),
   );
   const layerWorktree = WorktreeMcpService.layer.pipe(
+    Layer.provideMerge(CheckoutEdits.layer),
     Layer.provideMerge(layerVcsStatusBroadcaster),
     Layer.provideMerge(layerWithSetupRecorder),
     Layer.provideMerge(Layer.succeed(McpInvocationContext.McpInvocationContext, scope)),
@@ -325,6 +330,7 @@ const handoffFrom = <A, E>(
       Effect.provide(McpToolAccess.HandlersLayer.layer(WorktreeHandlers.layer)),
     );
     return yield* test({
+      project,
       handoff: toolkit.handle("t3_worktree_handoff", {}).pipe(
         Stream.unwrap,
         Stream.runCollect,
@@ -468,4 +474,33 @@ it.live(
       undefined,
       { plainFolderRepositories: 9 },
     ),
+);
+
+it.live("t3_worktree_handoff takes along the uncommitted files only this thread changed", () =>
+  handoffFrom(fullAccess, ({ project, handoff }) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const checkoutEdits = yield* CheckoutEdits.CheckoutEdits;
+      const git = yield* GitVcsDriver.GitVcsDriver;
+      const status = (cwd: string) =>
+        git
+          .execute({ operation: "handoff-test", cwd, args: ["status", "--porcelain"] })
+          .pipe(Effect.map((result) => result.stdout.trimEnd()));
+      yield* fileSystem.writeFileString(`${project}/user.md`, "by hand\n");
+      yield* checkoutEdits.beforeWrite({ threadId, cwd: project, files: ["README.md"] });
+      yield* fileSystem.writeFileString(`${project}/README.md`, "changed\n");
+
+      const result = yield* handoff;
+
+      assert.strictEqual(yield* status(project), "?? user.md");
+      assert.strictEqual(yield* status(result.worktreePath), " M README.md");
+      assert.strictEqual(
+        yield* fileSystem.readFileString(`${result.worktreePath}/README.md`),
+        "changed\n",
+      );
+      assert.strictEqual(result.baseRef, "main");
+      assert.include(result.note, "moved along");
+      assert.include(result.note, "`README.md`");
+    }),
+  ),
 );

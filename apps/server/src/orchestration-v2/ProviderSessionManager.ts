@@ -96,6 +96,7 @@ import {
 } from "@t3tools/provider-core/server/subagentProjection";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as McpProviderFilter from "../agentLibrary/providerMcpServers.ts";
+import * as CheckoutEdits from "../git/CheckoutEdits.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
@@ -545,6 +546,7 @@ export const layerWithOptions = (
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
       const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
+      const checkoutEdits = yield* Effect.serviceOption(CheckoutEdits.CheckoutEdits);
       const withEnvironmentReferences = Effect.fn(
         "ProviderSessionManagerV2.withEnvironmentReferences",
       )(function* (threadId: ThreadId, tools: McpProviderSessionTools) {
@@ -1022,6 +1024,12 @@ export const layerWithOptions = (
                 );
                 return delegatedTaskWillWake({ thread, runs, subagents });
               }).pipe(Effect.orElseSucceed(() => false)),
+              ...(Option.isSome(checkoutEdits)
+                ? {
+                    beforeFileWrite: (attempt) =>
+                      checkoutEdits.value.beforeWrite({ ...attempt, threadId }),
+                  }
+                : {}),
             });
             reserveMcpCredential(threadId, credential.config.providerSessionId);
             return { mcpCredentialId: credential.config.providerSessionId, issued: true };

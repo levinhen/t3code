@@ -8671,6 +8671,62 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("asks T3 Code before a file tool or Bash writes, and passes its answer on", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      const attempts: Array<unknown> = [];
+      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+        ...makeMcpSession(h.threadId),
+        beforeFileWrite: (attempt) => {
+          attempts.push(attempt);
+          return Effect.succeed(
+            attempt.command === undefined
+              ? { type: "refuse", message: "Not yours." }
+              : attempt.command === "ls"
+                ? { type: "allow" }
+                : { type: "note", message: "Careful." },
+          );
+        },
+      });
+      yield* h.startTurn("Edit the file.");
+      const [matcher] = h.claude.latestOptions()?.hooks?.PreToolUse ?? [];
+      const ask = (tool_name: string, tool_input: unknown, agent_id?: string) =>
+        Effect.promise((signal) =>
+          matcher!.hooks[0]!(
+            {
+              hook_event_name: "PreToolUse",
+              session_id: NATIVE_SESSION,
+              transcript_path: "/tmp/transcript.jsonl",
+              cwd: "/repo",
+              tool_name,
+              tool_input,
+              tool_use_id: "toolu_1",
+              ...(agent_id === undefined ? {} : { agent_id }),
+            },
+            "toolu_1",
+            { signal },
+          ),
+        );
+      assert.match("Edit", new RegExp(`^(?:${matcher?.matcher})$`));
+      assert.deepEqual(yield* ask("Edit", { file_path: "/repo/a.ts" }), {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: "Not yours.",
+        },
+      });
+      assert.deepEqual(yield* ask("Bash", { command: "rm a.ts" }, "agent-1"), {
+        hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "Careful." },
+      });
+      assert.deepEqual(yield* ask("Bash", { command: "ls" }), {});
+      assert.deepEqual(attempts, [
+        { cwd: "/repo", files: ["/repo/a.ts"], inSubagent: false },
+        { cwd: "/repo", command: "rm a.ts", inSubagent: true },
+        { cwd: "/repo", command: "ls", inSubagent: false },
+      ]);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect.each([
     { change: "shutdown", rescheduled: false, firedAfter: "60 seconds" },
     { change: "shutdown", rescheduled: true, firedAfter: "60 seconds" },

@@ -33,6 +33,7 @@ import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as CheckoutEdits from "../git/CheckoutEdits.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import { ClaudeProviderCapabilities } from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
@@ -359,6 +360,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
   );
 
   const layer = WorktreeMcpService.layer.pipe(
+    Layer.provide(CheckoutEdits.layer.pipe(Layer.provide(GitVcsDriver.layer))),
     Layer.provide(layerSeed),
     Layer.provide(layerWrappedThreads),
     Layer.provide(layerWrappedGit),

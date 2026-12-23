@@ -27,7 +27,7 @@ const WorktreeToolFailure = Schema.Union([WorktreeMcpFailure, OrchestratorMcpFai
 
 const WorktreeHandoffTool = Tool.make("t3_worktree_handoff", {
   description:
-    "Move THIS thread to a new git worktree and resume automatically with the conversation preserved. Call last with {} for independent work. T3 picks a new branch and runs project setup by default. For unpublished commits pass their local baseRef and startFromOrigin:false. Fails if already in a worktree. The worktree stays after thread deletion. For a separate agent use `t3_dispatch`.",
+    "Move THIS thread to a new git worktree and resume automatically with the conversation preserved. Call last with {} for independent work. T3 picks a new branch and runs project setup by default. Uncommitted files only this thread changed move along, onto the current commit. For unpublished commits pass their local baseRef and startFromOrigin:false. Fails if already in a worktree. The worktree stays after thread deletion. For a separate agent use `t3_dispatch`.",
   parameters: WorktreeMcpHandoffInput,
   success: WorktreeMcpHandoffResult,
   failure: WorktreeToolFailure,
