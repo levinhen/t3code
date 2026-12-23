@@ -19,6 +19,7 @@ import ForkDesignVersions from "./ForkMigrations/014_DesignVersions.ts";
 import ForkDesigns from "./ForkMigrations/015_Designs.ts";
 import ForkCheckoutEdits from "./ForkMigrations/016_CheckoutEdits.ts";
 import ForkDesignBoards from "./ForkMigrations/017_DesignBoards.ts";
+import ForkUsageLimitSamples from "./ForkMigrations/018_UsageLimitSamples.ts";
 
 // The migrator skips every id up to the highest recorded, so fork ids in effect_sql_migrations
 // would swallow upstream's next migrations. Fork schema runs after upstream's, in its own ledger,
@@ -44,6 +45,7 @@ const forkMigrationEntries = [
   [15, "Designs", ForkDesigns],
   [16, "CheckoutEdits", ForkCheckoutEdits],
   [17, "DesignBoards", ForkDesignBoards],
+  [18, "UsageLimitSamples", ForkUsageLimitSamples],
 ] as const;
 const forkHead = Math.max(...forkMigrationEntries.map(([id]) => id));
 

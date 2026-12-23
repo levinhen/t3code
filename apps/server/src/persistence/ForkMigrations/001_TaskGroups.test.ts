@@ -23,6 +23,7 @@ const FORK_HISTORY = [
   { migration_id: 15, name: "Designs" },
   { migration_id: 16, name: "CheckoutEdits" },
   { migration_id: 17, name: "DesignBoards" },
+  { migration_id: 18, name: "UsageLimitSamples" },
 ];
 
 // indexDefinitions also asks for the event indexes the fork drops, so one left behind fails this.
