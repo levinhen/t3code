@@ -329,6 +329,7 @@ import { useForkSidebarTaskGroups } from "./sidebar/forkSidebarTaskGroups";
 import {
   forkSidebarTaskGroupRegion,
   sharedSnoozedUntil,
+  taskGroupToggleKey,
 } from "./sidebar/forkSidebarTaskGroupRegion";
 import { useForkSidebarDrop, useForkSidebarThreadMaps } from "./sidebar/forkSidebarDrop";
 import { useForkSidebarQuickDelete } from "./sidebar/forkSidebarQuickDelete";
@@ -2865,7 +2866,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       .join("\n") ?? "",
     [...taskGroupBlocks, ...snoozedTaskGroupBlocks]
       .map((block) =>
-        [...block.visibleOpenThreads, ...block.visibleSettledThreads].map(threadShellKey).join(","),
+        [
+          taskGroupToggleKey(block),
+          ...[...block.visibleOpenThreads, ...block.visibleSettledThreads].map(threadShellKey),
+        ].join(","),
       )
       .join("\n"),
     childThreadsByParent.size,
@@ -5003,6 +5007,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                       groupKey: dragState.groupDropTarget,
                                       activeKey: dragState.activeKey,
                                     },
+                              canDropOn:
+                                isContextDrag || dragState === null
+                                  ? null
+                                  : (groupKey) =>
+                                      forkDrop.canJoinTaskGroup(dragState.activeKey, groupKey),
                               ui: taskGroupUi,
                               onContextMenu: openTaskGroupMenu,
                             }),

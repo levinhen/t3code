@@ -61,6 +61,8 @@ export function forkSidebarTaskGroupRegion(input: {
   readonly projectLabel: (projectKey: `${EnvironmentId}:${ProjectId}`) => string;
   /** The group the dragged thread is over, unless the drag only carries context. */
   readonly dropTarget: { readonly groupKey: string; readonly activeKey: string } | null;
+  /** Whether a group can take the dragged thread; null while none is dragged. */
+  readonly canDropOn: ((groupKey: string) => boolean) | null;
   readonly ui: ReturnType<typeof useForkSidebarTaskGroups>;
   readonly onContextMenu: ReturnType<typeof useForkSidebarTaskGroups>["openContextMenu"];
 }): ReactNode {
@@ -74,7 +76,12 @@ export function forkSidebarTaskGroupRegion(input: {
     ),
   );
   return (
-    <SidebarTaskGroupRegion key={marker} marker={marker}>
+    <SidebarTaskGroupRegion
+      key={marker}
+      marker={marker}
+      toggleKey={blocks.map(taskGroupToggleKey).join("\n")}
+      dragging={input.canDropOn !== null}
+    >
       {blocks.map((block) => {
         const rowId = sidebarTaskGroupRowId(block.key);
         const groupOperable = readEnvironmentScope(
@@ -160,6 +167,7 @@ export function forkSidebarTaskGroupRegion(input: {
                     dropTarget.activeKey,
                 )
             }
+            acceptsDrag={input.canDropOn?.(block.key) === true}
             isRenaming={ui.renamingKey === block.key}
             isRegenerating={ui.regeneratingKeys.has(block.key)}
             settledCount={block.settledThreads.length}
@@ -180,6 +188,13 @@ export function forkSidebarTaskGroupRegion(input: {
     </SidebarTaskGroupRegion>
   );
 }
+
+/** Changes when a group or its Settled fold opens or closes. */
+export const taskGroupToggleKey = (block: {
+  readonly key: string;
+  readonly collapsed: boolean;
+  readonly settledExpanded: boolean;
+}) => `${block.key}:${block.collapsed}:${block.settledExpanded}`;
 
 /** The wake time every member shares, or null when they wake apart. */
 export function sharedSnoozedUntil(threads: readonly EnvironmentThreadShell[]): string | null {

@@ -34,6 +34,7 @@ import { RefreshIcon } from "../ui/refresh-icon";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { sidebarTaskGroupActions } from "./forkSidebarRowCover";
+import { useTaskGroupToggleMotion } from "./forkTaskGroupToggleMotion";
 import { SortableSidebarMarker } from "./SidebarListMarkers";
 import { SnoozeWakeLabel } from "./SidebarThreadRow";
 import { sidebarTaskGroupDropId, sidebarTaskGroupRowId } from "./taskGroups.logic";
@@ -69,15 +70,19 @@ type GroupMenuHandler = (
 /** One sortable row holding a section's task groups, so the drag projection measures them as one. */
 export function SidebarTaskGroupRegion(props: {
   readonly marker: "task-groups" | "snoozed-task-groups";
+  /** Which groups and Settled folds are open. */
+  readonly toggleKey: string;
+  readonly dragging: boolean;
   readonly children: ReactNode;
 }) {
+  const attachToggleMotion = useTaskGroupToggleMotion(props.toggleKey, props.dragging);
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
       className="relative mx-0.5 mb-1"
     >
-      <ul role="presentation" className="flex flex-col gap-1.5">
+      <ul ref={attachToggleMotion} role="presentation" className="flex flex-col gap-1.5">
         {props.children}
       </ul>
     </SortableSidebarMarker>
@@ -101,6 +106,8 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
   readonly canStartThread: boolean;
   /** A dragged thread from outside the group is over it. */
   readonly isDropTarget: boolean;
+  /** A thread that could join the group is being dragged. */
+  readonly acceptsDrag: boolean;
   readonly isRenaming: boolean;
   readonly isRegenerating: boolean;
   readonly settledCount: number;
@@ -147,8 +154,12 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
   const { isDropTarget } = props;
   const hasMembers = props.memberRows.length > 0;
   const showSettledFold = !collapsed && props.settledCount > 0;
+  const showRoom = !collapsed && group.room != null;
+  // A group with no thread to show says where a dragged one can go, without taking any room.
+  const showDropHint = props.acceptsDrag && !hasMembers && props.hiddenThreads.length === 0;
   const { attachMembers, attachSettled } = useTaskGroupListMotion(
     `${rowKeys(props.memberRows)}|${rowKeys(props.settledRows)}|${showSettledFold}`,
+    `${collapsed}|${props.settledExpanded}`,
   );
   const openContextMenu = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -162,7 +173,10 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
       data-task-group={groupKey}
       className={cn(
         "group/task-group relative list-none rounded-lg transition-colors motion-reduce:transition-none",
-        isDropTarget && "bg-primary/6 ring-1 ring-inset ring-primary/45",
+        isDropTarget
+          ? "bg-primary/6 ring-1 ring-inset ring-primary/45"
+          : showDropHint &&
+              "outline-1 -outline-offset-1 outline-dashed outline-sidebar-foreground/25",
       )}
     >
       <div data-task-group-header="" className="relative">
@@ -297,17 +311,22 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
           </span>
         )}
       </div>
-      {!collapsed || hasMembers ? (
+      {hasMembers || showRoom || showSettledFold ? (
         <div className="relative ms-3 ps-2">
           <span
             aria-hidden
-            className={cn("absolute inset-y-1 left-0 w-0.5 rounded-full opacity-70", colors.accent)}
+            data-task-group-piece="bar"
+            className={cn(
+              "absolute inset-y-1 left-0 w-0.5 origin-top rounded-full opacity-70",
+              colors.accent,
+            )}
           />
-          {group.room != null && !collapsed ? (
+          {showRoom && group.room != null ? (
             <Link
               to="/room/$environmentId/$taskGroupId"
               params={{ environmentId: group.environmentId, taskGroupId: group.id }}
               data-testid="sidebar-room-link"
+              data-task-group-piece="room"
               className="flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[status=active]:bg-sidebar-row-active data-[status=active]:font-medium"
             >
               <MegaphoneIcon aria-hidden className="size-3.5 shrink-0" />
@@ -328,18 +347,19 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               ) : null}
             </Link>
           ) : null}
-          {!hasMembers && !collapsed ? (
-            <div className="flex h-9 items-center rounded-md border border-dashed border-sidebar-foreground/20 px-2.5 text-xs text-sidebar-muted-foreground">
-              <T>Drag threads here</T>
-            </div>
-          ) : null}
           {hasMembers || showSettledFold ? (
-            <ul ref={attachMembers} role="presentation" className="relative flex flex-col gap-px">
+            <ul
+              ref={attachMembers}
+              data-task-group-rows=""
+              role="presentation"
+              className="relative flex flex-col gap-px"
+            >
               {props.memberRows}
               {/* Inside the list, so the fold waits with the rows while a removed row exits. */}
               {showSettledFold ? (
-                <li className={cn("list-none", !hasMembers && "mt-px")}>
+                <li data-task-group-settled="" className={cn("list-none", !hasMembers && "mt-px")}>
                   <CollapsibleSectionHeader
+                    data-task-group-piece="settled"
                     data-sidebar-row={`${rowId}:settled`}
                     data-sidebar-parent={rowId}
                     onClick={() => props.onToggleSettled(groupKey, props.settledExpanded)}
@@ -356,6 +376,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
                   {props.settledRows.length > 0 ? (
                     <ul
                       ref={attachSettled}
+                      data-task-group-rows=""
                       role="presentation"
                       className="relative flex flex-col gap-px"
                     >
@@ -381,7 +402,10 @@ export function SidebarTaskGroupFolderHeader(props: {
 }) {
   const gt = useGT();
   return (
-    <li className="group/task-folder relative list-none">
+    <li
+      data-task-group-piece={`folder:${props.label}`}
+      className="group/task-folder relative list-none"
+    >
       <div className="flex h-7 items-center gap-1.5 px-2 text-xs text-sidebar-muted-foreground">
         <FolderIcon aria-hidden className="size-3.5 shrink-0" />
         <span dir="auto" className="min-w-0 flex-1 truncate font-medium">
