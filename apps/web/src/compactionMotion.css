@@ -1,0 +1,58 @@
+/* Context compaction: lines of the conversation pack into one block while it runs, and a band
+   shrinks from the context before to what was kept when it ends. */
+[data-compaction-line] {
+  animation: compaction-press 2.6s calc(var(--compaction-index) * 45ms) infinite backwards;
+  animation-play-state: var(--visible-animation-state, paused);
+}
+
+[data-compaction-squeeze] {
+  animation: compaction-squeeze 1.5s both;
+}
+
+@keyframes compaction-press {
+  0% {
+    opacity: 0;
+    transform: translateX(6px) scaleY(var(--compaction-line));
+    animation-timing-function: steps(3);
+  }
+  10%,
+  28% {
+    opacity: 0.6;
+    transform: scaleY(var(--compaction-line));
+    animation-timing-function: steps(3);
+  }
+  37% {
+    transform: translateX(calc(var(--compaction-index) * -0.7px)) scaleY(var(--compaction-line));
+    animation-timing-function: steps(5);
+  }
+  48% {
+    transform: translateX(calc(var(--compaction-index) * -3.4px)) scaleY(0.95);
+    animation-timing-function: steps(3);
+  }
+  55%,
+  84% {
+    opacity: 1;
+    transform: translateX(calc(var(--compaction-index) * -4px));
+    animation-timing-function: steps(3);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(var(--compaction-index) * -4px));
+  }
+}
+
+@keyframes compaction-squeeze {
+  0%,
+  12% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.7, 0, 0.2, 1);
+  }
+  68% {
+    opacity: 1;
+    transform: translateX(calc((var(--compaction-kept) - 1) * 100%));
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc((var(--compaction-kept) - 1) * 100%));
+  }
+}

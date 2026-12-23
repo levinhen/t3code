@@ -269,7 +269,7 @@ type RowRole =
   | { readonly speaker: null };
 
 function rowRole(row: MessagesTimelineRow, members: ThreadMembers): RowRole {
-  if (row.kind === "worktree-setup" || row.kind === "context-compaction") return { speaker: null };
+  if (row.kind === "worktree-setup") return { speaker: null };
   if (row.kind === "message" && row.message.role !== "assistant") return { speaker: null };
   if (row.kind === "event" && row.projectedItem.item.type === "subagent") {
     const { item } = row.projectedItem;
@@ -290,6 +290,7 @@ export function rowRunId(row: MessagesTimelineRow): RunId | null {
   switch (row.kind) {
     case "turn-fold":
     case "attempt-fold":
+    case "context-compaction":
       return row.runId;
     case "message":
     case "assistant-meta":

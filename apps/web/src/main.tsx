@@ -5,6 +5,7 @@ import ReactDOM from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./index.css";
 import "./threadChat.css";
+import "./compactionMotion.css";
 import "./composerBottomCut.css";
 import "./sidebarFooterFit.css";
 import "./sidebarRowHover.css";

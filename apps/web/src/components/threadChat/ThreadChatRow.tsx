@@ -106,7 +106,8 @@ export function ThreadChatRow(props: {
             // A turn's rows share one edge; a bubble of one row can hug its text.
             !(start && end) && "w-full",
             start && "rounded-t-(--thread-chat-radius) pt-2.5",
-            !start && "-mt-px pt-px",
+            // Stretched, since a last row shorter than the avatar would leave a gap above it.
+            !start && "-mt-px self-stretch pt-px",
             end && "rounded-ee-(--thread-chat-radius) pb-1 shadow-xs/5",
             end && (bubble.faced ? "rounded-es-md" : "rounded-es-(--thread-chat-radius)"),
           )}
@@ -122,6 +123,9 @@ export function ThreadChatRow(props: {
           {props.children}
           {end && replied ? (
             <ThreadChatTime at={row.message.updatedAt} className="absolute end-3.5 bottom-3" />
+          ) : null}
+          {end && row.kind === "context-compaction" && !row.active ? (
+            <ThreadChatTime at={row.createdAt} className="pb-1" />
           ) : null}
         </div>
       )}

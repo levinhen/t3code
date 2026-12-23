@@ -145,6 +145,7 @@ import {
 import { threadLinkOrigins } from "./MarkdownThreadLink";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
+import { CompactionPress, CompactionSqueeze } from "./CompactionMotion";
 import {
   WorkGroupSection,
   WorkingTimelineRow,
@@ -2334,6 +2335,7 @@ function ContextCompactionTimelineRow({
   row: Extract<TimelineRow, { kind: "context-compaction" }>;
 }) {
   const gt = useGT();
+  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
   const label =
     row.title && row.compacted
       ? row.tokenCounts
@@ -2391,15 +2393,23 @@ function ContextCompactionTimelineRow({
     <div
       role="separator"
       aria-label={row.failure ? `${label}: ${row.failure}` : label}
-      className="py-1"
+      className="flex gap-2 py-1"
     >
       <div
         ref={row.active ? observeVisibleAnimation : undefined}
-        className="relative w-fit max-w-full overflow-hidden"
+        className="relative w-fit max-w-full min-w-0 overflow-hidden rounded-md"
       >
+        {row.ended ? (
+          <CompactionSqueeze
+            environmentId={activeThreadEnvironmentId}
+            endedAtMs={row.ended.atMs}
+            kept={row.ended.kept}
+          />
+        ) : null}
         {renderRow(false)}
         {row.active ? <ActivityShimmerOverlay>{renderRow(true)}</ActivityShimmerOverlay> : null}
       </div>
+      {row.active ? <CompactionPress /> : null}
     </div>
   );
 }

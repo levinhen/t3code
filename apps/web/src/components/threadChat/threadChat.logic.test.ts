@@ -135,6 +135,7 @@ const row = {
 const rows = [
   row.user("ask-all", "model:agy/neon model:claude/opus compare"),
   row.assistant("host-1"),
+  { kind: "context-compaction", id: "compacted" } as MessagesTimelineRow,
   row.assistant("host-2"),
   row.answer("neon-answer", "neon-1"),
   row.answer("neon-again", "neon-2"),
@@ -158,6 +159,7 @@ describe("chat rows", () => {
     );
     expect(shapes).toEqual([
       ["host-1", HOST_MEMBER, "start named"],
+      ["compacted", HOST_MEMBER, ""],
       ["host-2", HOST_MEMBER, "end faced"],
       ["neon-answer", "agy/neon", "start end named"],
       ["neon-again", "agy/neon", "start end faced"],
@@ -171,7 +173,14 @@ describe("chat rows", () => {
       filterChatRows(rows, members, new Set(keys)).map(({ id }) => id);
     expect(shown("agy/neon")).toEqual(["ask-all", "neon-answer", "neon-again"]);
     expect(shown("codex/sol")).toEqual(["ask-sol", "sol-answer"]);
-    expect(shown(HOST_MEMBER)).toEqual(["ask-all", "host-1", "host-2", "dispatched", "ask-host"]);
+    expect(shown(HOST_MEMBER)).toEqual([
+      "ask-all",
+      "host-1",
+      "compacted",
+      "host-2",
+      "dispatched",
+      "ask-host",
+    ]);
   });
 
   it("reads a message to a model that never joined as one for the thread's own agent", () => {

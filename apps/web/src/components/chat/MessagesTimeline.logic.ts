@@ -686,6 +686,9 @@ type MessagesTimelineRowContent =
       kind: "context-compaction";
       id: string;
       createdAt: string;
+      runId: RunId | null;
+      /** When it finished, and the share of the context it kept. */
+      ended?: { readonly atMs: number; readonly kept: number };
       label: string;
       tokenCounts: ReturnType<typeof contextCompactionTokenCounts>;
       active: boolean;
@@ -1111,6 +1114,14 @@ function timelineEntryEnd(entry: TimelineEntry): string {
     return entry.createdAt;
   }
   return maxIsoTimestamp(entry.createdAt, DateTime.formatIso(item.completedAt)) ?? entry.createdAt;
+}
+
+function compactionKeptShare(item: {
+  readonly beforeTokenCount?: number | undefined;
+  readonly afterTokenCount?: number | undefined;
+}): number {
+  const { beforeTokenCount: before, afterTokenCount: after } = item;
+  return before && after !== undefined ? Math.min(1, after / before) : 0;
 }
 
 function timelineEntryIsCompaction(entry: TimelineEntry): boolean {
@@ -2559,7 +2570,16 @@ export function deriveMessagesTimelineRows(
         ...(compacted ? { compacted: true } : {}),
         ...(failed ? { failed: true } : {}),
         ...(failure ? { failure } : {}),
+        ...(compacted && compaction.completedAt !== null
+          ? {
+              ended: {
+                atMs: DateTime.toEpochMillis(compaction.completedAt),
+                kept: compactionKeptShare(compaction),
+              },
+            }
+          : {}),
         createdAt: timelineEntry.createdAt,
+        runId: compactionRunId ?? null,
         label:
           active && reason ? resolve(IDLE_COMPACTING_LABELS[reason]) : timelineEntry.entry.label,
         tokenCounts:
@@ -2860,6 +2880,7 @@ export function deriveMessagesTimelineRows(
           id: `compaction:${compactionRunId}`,
           historyEndOrdinal: timelineEntryHistoryOrdinal(timelineEntry),
           createdAt: timelineEntry.createdAt,
+          runId: compactionRunId,
           label: pending
             ? reason
               ? resolve(IDLE_COMPACTING_LABELS[reason])
@@ -3441,6 +3462,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.createdAt === bc.createdAt &&
         a.label === bc.label &&
         a.active === bc.active &&
+        a.ended?.atMs === bc.ended?.atMs &&
         a.title === bc.title &&
         a.failed === bc.failed &&
         a.failure === bc.failure
