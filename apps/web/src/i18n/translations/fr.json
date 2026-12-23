@@ -8379,6 +8379,8 @@
   "53bacacd1fa6358a": "Connectez-vous à Antigravity dans les paramètres des fournisseurs avant d’envoyer.",
   "53bd5713144c647c": "Branche de base",
   "53cd8b9d07dbb7f3": "Reset double Esc stop to default",
+  "79398cbec752f1e3": "Press ⌘ and ⇧ together and let go to open the next thread that needs you. Pressing another key with them doesn't count.",
+  "1349b252fb0093d7": "Reset Command+Shift for next thread to default",
   "53d1365efb943e75": "Partagez un fil avec un invité qui le suit en direct dans un navigateur et envoie des messages que vous approuvez. Connectez-vous à T3 Connect pour utiliser les liens invités.",
   "53d25c6a8148e181": "Impossible de supprimer t3",
   "53d6f3510e1d2505": "Importez vos projets",
@@ -9585,6 +9587,8 @@
     " plus récente."
   ],
   "60e9593967955ec1": "escape esc twice double press stop interrupt cancel turn",
+  "523cc5a3d777bcb1": "Command+Shift for next thread",
+  "7cb9643ee89950f1": "tap command shift next thread needs you waiting status",
   "60edca873aeab5aa": "Ces bases de données occupent encore l’espace libéré par le nettoyage de l’historique. Lancez la commande sur chaque machine pour le récupérer. Elle redémarre le service en arrière-plan. Quittez d’abord l’app de bureau si elle héberge l’environnement.",
   "60ee21cddc4b38d4": [
     [

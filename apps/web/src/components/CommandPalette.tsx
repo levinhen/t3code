@@ -124,6 +124,7 @@ import { configuredHostedAppUrl } from "../hostedPairing";
 import { copyActiveReference, resolveActiveReferenceCopyTarget } from "../lib/copyThreadReference";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
 import { goToNextNeedsYou } from "../shortcuts/nextNeedsYouCommand";
+import { useNextNeedsYouShortcutLabel } from "../shortcuts/nextNeedsYouTap";
 import {
   queueWorkspaceFocusFromPalette,
   restoreWorkspaceFocusFromPalette,
@@ -670,6 +671,7 @@ function OpenCommandPaletteDialog(props: {
       )
     : null;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const nextNeedsYouShortcutLabel = useNextNeedsYouShortcutLabel();
   const activeThreadHasSubagents = useThreadHasSubagents(
     activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
   );
@@ -2196,6 +2198,7 @@ function OpenCommandPaletteDialog(props: {
     title: gt`Go to the next thread that needs you`,
     icon: <BellDotIcon className={ITEM_ICON_CLASS} />,
     shortcutCommand: "thread.nextNeedsYou",
+    shortcutLabel: nextNeedsYouShortcutLabel,
     run: async () => {
       goToNextNeedsYou(router, messages);
     },

@@ -8284,6 +8284,8 @@
   "53bacacd1fa6358a": "Sign in to Antigravity in provider settings before sending.",
   "53bd5713144c647c": "Base branch",
   "53cd8b9d07dbb7f3": "Reset double Esc stop to default",
+  "79398cbec752f1e3": "Press ⌘ and ⇧ together and let go to open the next thread that needs you. Pressing another key with them doesn't count.",
+  "1349b252fb0093d7": "Reset Command+Shift for next thread to default",
   "53d1365efb943e75": "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.",
   "53d25c6a8148e181": "Could not remove t3",
   "53d6f3510e1d2505": "Bring in your projects",
@@ -9455,6 +9457,8 @@
     " release."
   ],
   "60e9593967955ec1": "escape esc twice double press stop interrupt cancel turn",
+  "523cc5a3d777bcb1": "Command+Shift for next thread",
+  "7cb9643ee89950f1": "tap command shift next thread needs you waiting status",
   "60edca873aeab5aa": "These databases still hold space freed by history cleanup. Run the command on each machine to reclaim it. It restarts the background service. Quit the desktop app first if it hosts the environment.",
   "60ee21cddc4b38d4": [
     [

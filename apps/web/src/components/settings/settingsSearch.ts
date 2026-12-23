@@ -1316,6 +1316,13 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/keybindings",
     searchTerms: [msg("escape esc twice double press stop interrupt cancel turn")],
   },
+  {
+    id: "next-needs-you-tap",
+    title: msg("Command+Shift for next thread"),
+    to: "/settings/keybindings",
+    searchTerms: [msg("tap command shift next thread needs you waiting status")],
+    macOnly: true,
+  },
   ...KEYBINDING_SEARCH_ITEMS,
   {
     id: "snap-shot-enabled",

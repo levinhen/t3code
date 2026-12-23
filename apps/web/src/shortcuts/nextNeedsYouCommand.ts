@@ -10,6 +10,7 @@ import { recordBehavior } from "../state/behaviorLog";
 import { statusBoardAtom } from "../state/statusBoard";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
 import { registerCommands } from "./dispatcher";
+import { startNextNeedsYouTap } from "./nextNeedsYouTap";
 
 // Outlives each jump, so the walk doesn't return to a thread it opened that still waits.
 let round = startNeedsYouRound();
@@ -48,7 +49,7 @@ export function goToNextNeedsYou(router: AnyRouter, m: M = mSource): void {
 }
 
 export function installNextNeedsYouCommand(router: AnyRouter, m: M = mSource): () => void {
-  return registerCommands(
+  const stopCommand = registerCommands(
     {
       "thread.nextNeedsYou": (event) => {
         event.preventDefault();
@@ -58,4 +59,9 @@ export function installNextNeedsYouCommand(router: AnyRouter, m: M = mSource): (
     },
     { when: () => !isCommandPaletteOpen() },
   );
+  const stopTap = startNextNeedsYouTap();
+  return () => {
+    stopTap();
+    stopCommand();
+  };
 }

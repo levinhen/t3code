@@ -18,6 +18,7 @@ import {
   registerCommands,
   runMainWindowCommand,
 } from "../shortcuts/dispatcher";
+import { startNextNeedsYouTap } from "../shortcuts/nextNeedsYouTap";
 import { useQuietThreadShell } from "../state/entities";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { environmentThreadShells, useEnvironmentThread } from "../state/threads";
@@ -111,6 +112,7 @@ function startPopoutWindow(view: Window): () => void {
       { view, capture: true },
     ),
     registerOpenFavoriteEditorCommand(view),
+    startNextNeedsYouTap(view, () => void window.desktopBridge?.revealWindow()),
   ];
   return () => {
     for (const stop of stops) stop();

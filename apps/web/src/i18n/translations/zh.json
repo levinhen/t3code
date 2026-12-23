@@ -7830,6 +7830,8 @@
   "53bacacd1fa6358a": "发送前请先在提供方设置中登录 Antigravity。",
   "53bd5713144c647c": "基础分支",
   "53cd8b9d07dbb7f3": "将双击 Esc 停止恢复为默认值",
+  "79398cbec752f1e3": "同时按下 ⌘ 和 ⇧ 再松开，打开下一个需要你处理的对话。同时按了其他键则不算。",
+  "1349b252fb0093d7": "将“按 Command+Shift 到下一件”恢复为默认值",
   "53d1365efb943e75": "与访客共享会话，访客可在浏览器中实时查看，并发送需要你批准的消息。登录 T3 Connect 后即可使用访客链接。",
   "53d25c6a8148e181": "无法移除 t3",
   "53d6f3510e1d2505": "导入你的项目",
@@ -8924,6 +8926,8 @@
     " 版本。"
   ],
   "60e9593967955ec1": "escape esc twice double press stop interrupt cancel turn 双击 两下 停止 中断 取消 轮次",
+  "523cc5a3d777bcb1": "按 Command+Shift 到下一件",
+  "7cb9643ee89950f1": "tap command shift next thread needs you waiting status 快捷键 下一件 下一个 对话 需要你 等待 状态",
   "60edca873aeab5aa": "这些数据库仍占用历史清理后腾出的空间。在各机器上运行此命令即可回收。命令会重启后台服务。如果此环境由桌面应用托管，请先退出桌面应用。",
   "60ee21cddc4b38d4": [
     [

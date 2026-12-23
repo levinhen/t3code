@@ -8366,6 +8366,8 @@
   "53bacacd1fa6358a": "Melde dich in den Anbietereinstellungen bei Antigravity an, bevor du sendest.",
   "53bd5713144c647c": "Basis-Branch",
   "53cd8b9d07dbb7f3": "Reset double Esc stop to default",
+  "79398cbec752f1e3": "Press ⌘ and ⇧ together and let go to open the next thread that needs you. Pressing another key with them doesn't count.",
+  "1349b252fb0093d7": "Reset Command+Shift for next thread to default",
   "53d1365efb943e75": "Teile einen Thread mit einem Gast, der ihn live im Browser verfolgt und Nachrichten sendet, die du genehmigst. Melde dich bei T3 Connect an, um Gastlinks zu nutzen.",
   "53d25c6a8148e181": "t3 konnte nicht entfernt werden",
   "53d6f3510e1d2505": "Bring deine Projekte mit",
@@ -9553,6 +9555,8 @@
     "-Version."
   ],
   "60e9593967955ec1": "escape esc twice double press stop interrupt cancel turn",
+  "523cc5a3d777bcb1": "Command+Shift for next thread",
+  "7cb9643ee89950f1": "tap command shift next thread needs you waiting status",
   "60edca873aeab5aa": "Diese Datenbanken belegen noch Speicher, der durch die Verlaufsbereinigung frei wurde. Führe den Befehl auf jedem Rechner aus, um ihn zurückzugewinnen. Dabei wird der Hintergrunddienst neu gestartet. Beende zuerst die Desktop-App, falls sie die Umgebung hostet.",
   "60ee21cddc4b38d4": [
     [

@@ -14,9 +14,12 @@ export function KeyGestureSettings() {
   const swapEnabled = useScopedSettings((settings) => settings.defaultModelSwapEnabled);
   const stopEnabled = useScopedSettings((settings) => settings.doubleEscapeStopEnabled);
   const updateSettings = useUpdateScopedSettings();
-  const modifierLabel = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
+  const nextTapEnabled = useScopedSettings((settings) => settings.nextNeedsYouTapEnabled);
+  const isMac = isMacPlatform(navigator.platform);
+  const modifierLabel = isMac ? "⌘" : "Ctrl";
   const swapSetting = setting("default-model-swap");
   const stopSetting = setting("double-escape-stop");
+  const nextTapSetting = setting("next-needs-you-tap");
   return (
     <SettingsSection title={gt`Key gestures`} hideTitle>
       <SettingsRow
@@ -71,6 +74,34 @@ export function KeyGestureSettings() {
           />
         }
       />
+      {isMac ? (
+        <SettingsRow
+          {...nextTapSetting}
+          devicePreference
+          description={gt`Press ⌘ and ⇧ together and let go to open the next thread that needs you. Pressing another key with them doesn't count.`}
+          resetAction={
+            nextTapEnabled !== DEFAULT_UNIFIED_SETTINGS.nextNeedsYouTapEnabled ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset Command+Shift for next thread to default`}
+                onClick={() =>
+                  updateSettings({
+                    nextNeedsYouTapEnabled: DEFAULT_UNIFIED_SETTINGS.nextNeedsYouTapEnabled,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={nextTapEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ nextNeedsYouTapEnabled: Boolean(checked) })
+              }
+              aria-label={nextTapSetting.title}
+            />
+          }
+        />
+      ) : null}
     </SettingsSection>
   );
 }

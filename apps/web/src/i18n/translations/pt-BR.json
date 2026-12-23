@@ -8334,6 +8334,8 @@
   "53bacacd1fa6358a": "Entre no Antigravity nas configurações de provedores antes de enviar.",
   "53bd5713144c647c": "Branch base",
   "53cd8b9d07dbb7f3": "Reset double Esc stop to default",
+  "79398cbec752f1e3": "Press ⌘ and ⇧ together and let go to open the next thread that needs you. Pressing another key with them doesn't count.",
+  "1349b252fb0093d7": "Reset Command+Shift for next thread to default",
   "53d1365efb943e75": "Compartilhe uma thread com um convidado que a acompanha ao vivo no navegador e envia mensagens que você aprova. Entre no T3 Connect para usar links de convidado.",
   "53d25c6a8148e181": "Não foi possível remover o t3",
   "53d6f3510e1d2505": "Traga seus projetos",
@@ -9536,6 +9538,8 @@
     "."
   ],
   "60e9593967955ec1": "escape esc twice double press stop interrupt cancel turn",
+  "523cc5a3d777bcb1": "Command+Shift for next thread",
+  "7cb9643ee89950f1": "tap command shift next thread needs you waiting status",
   "60edca873aeab5aa": "Estes bancos de dados ainda retêm o espaço liberado pela limpeza do histórico. Execute o comando em cada máquina para recuperá-lo. Isso reinicia o serviço em segundo plano. Feche o app desktop antes se ele hospedar o ambiente.",
   "60ee21cddc4b38d4": [
     [

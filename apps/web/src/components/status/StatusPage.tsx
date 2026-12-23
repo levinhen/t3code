@@ -57,20 +57,19 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { useThreadActionMenu } from "../../hooks/useThreadActionMenu";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import type { MessageResolver } from "../../i18n/messages";
-import { shortcutLabelForCommand } from "../../keybindings";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useBacklogItems } from "../../state/backlog";
 import { withCardActivity } from "../../state/behaviorLog";
 import { useProjects, useQuietThreadShells } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
-import { primaryServerKeybindingsAtom } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
 import { useStatusBoard } from "../../state/statusBoard";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { goToFirstNeedsYou } from "../../shortcuts/nextNeedsYouCommand";
+import { useNextNeedsYouShortcutLabel } from "../../shortcuts/nextNeedsYouTap";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { SidebarThreadSummary } from "../../types";
@@ -179,7 +178,6 @@ export function StatusPage(props: {
   });
   const projects = useProjects();
   const providerEntries = useAtomValue(sidebarProviderEntriesAtom);
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const nowMinute = useNowMinute();
   const { settleThread } = useThreadActions();
   const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
@@ -343,7 +341,7 @@ export function StatusPage(props: {
     ...(shownBacklog.due.length > 0 ? [`${remindersTitle} ${shownBacklog.due.length}`] : []),
     ...(counts.working > 0 ? [`${columnTitle.working} ${counts.working}`] : []),
   ].join(" · ");
-  const nextShortcut = shortcutLabelForCommand(keybindings, "thread.nextNeedsYou");
+  const nextShortcut = useNextNeedsYouShortcutLabel();
 
   // New items go under the picked project, else the one the user worked in last.
   const latestThread = threads.reduce<SidebarThreadSummary | null>(

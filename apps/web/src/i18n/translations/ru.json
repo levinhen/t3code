@@ -8740,6 +8740,8 @@
   "53bacacd1fa6358a": "Перед отправкой войдите в Antigravity в настройках провайдеров.",
   "53bd5713144c647c": "Базовая ветка",
   "53cd8b9d07dbb7f3": "Reset double Esc stop to default",
+  "79398cbec752f1e3": "Press ⌘ and ⇧ together and let go to open the next thread that needs you. Pressing another key with them doesn't count.",
+  "1349b252fb0093d7": "Reset Command+Shift for next thread to default",
   "53d1365efb943e75": "Поделитесь тредом с гостем: он смотрит его в браузере в реальном времени и отправляет сообщения, которые вы одобряете. Войдите в T3 Connect, чтобы использовать гостевые ссылки.",
   "53d25c6a8148e181": "Не удалось удалить t3",
   "53d6f3510e1d2505": "Перенесите свои проекты",
@@ -9986,6 +9988,8 @@
     "."
   ],
   "60e9593967955ec1": "escape esc twice double press stop interrupt cancel turn",
+  "523cc5a3d777bcb1": "Command+Shift for next thread",
+  "7cb9643ee89950f1": "tap command shift next thread needs you waiting status",
   "60edca873aeab5aa": "В этих базах данных ещё занято место, освобождённое очисткой истории. Чтобы вернуть его, выполните команду на каждой машине. Она перезапускает фоновую службу. Если окружение размещено в десктопном приложении, сначала закройте его.",
   "60ee21cddc4b38d4": [
     [

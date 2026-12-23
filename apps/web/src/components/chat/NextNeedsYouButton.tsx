@@ -11,10 +11,9 @@ import { useGT, useMessages } from "gt-react";
 import { ArrowRightIcon, CheckIcon } from "lucide-react";
 
 import { useThreadActions } from "../../hooks/useThreadActions";
-import { shortcutLabelForCommand } from "../../keybindings";
 import { goToNextNeedsYou } from "../../shortcuts/nextNeedsYouCommand";
+import { useNextNeedsYouShortcutLabel } from "../../shortcuts/nextNeedsYouTap";
 import { useThreadShell } from "../../state/entities";
-import { primaryServerKeybindingsAtom } from "../../state/server";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import { nextNeedsYouOthersCountAtom } from "../../state/statusBoard";
 import { Button } from "../ui/button";
@@ -26,9 +25,8 @@ function useNextNeedsYou(currentThreadKey: string | null) {
   const gt = useGT();
   const m = useMessages();
   const router = useRouter();
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const count = useAtomValue(nextNeedsYouOthersCountAtom(currentThreadKey));
-  const shortcut = shortcutLabelForCommand(keybindings, "thread.nextNeedsYou");
+  const shortcut = useNextNeedsYouShortcutLabel();
   return {
     count,
     tooltip: `${gt`Go to the next thread that needs you`}${shortcut ? ` (${shortcut})` : ""}`,
