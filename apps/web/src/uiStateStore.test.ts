@@ -172,6 +172,23 @@ describe("uiStateStore persistence", () => {
     });
   });
 
+  it("remembers collapsed sidebar subtrees and task groups across a reload", async () => {
+    const tab = Object.assign(new EventTarget(), { localStorage: localStorageStub });
+    vi.stubGlobal("window", tab);
+    vi.resetModules();
+    const beforeReload = await import("./uiStateStore");
+    beforeReload.useUiStateStore.getState().setThreadSubtreeExpanded("local", false);
+    persistState(makeUiState({ threadSubtreeExpandedById: { local: true, other: false } }));
+    tab.dispatchEvent(new Event("beforeunload"));
+
+    vi.resetModules();
+    const afterReload = await import("./uiStateStore");
+    expect(afterReload.useUiStateStore.getState().threadSubtreeExpandedById).toEqual({
+      local: false,
+      other: false,
+    });
+  });
+
   it("persists raw UI preferences including thread visit markers", () => {
     const state = makeUiState({
       sidebarExcludedEnvironmentIds: [EnvironmentId.make("studio")],

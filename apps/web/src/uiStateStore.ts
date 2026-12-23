@@ -418,6 +418,10 @@ const debouncedPersistState = new Debouncer(
         ...latest.projectExpandedById,
         ...pendingPreferences.projectExpandedById,
       },
+      threadSubtreeExpandedById: {
+        ...latest.threadSubtreeExpandedById,
+        ...pendingPreferences.threadSubtreeExpandedById,
+      },
     };
     if (persistState(merged)) {
       pendingPreferences = {};
@@ -442,7 +446,13 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
       return next;
     }),
   setThreadSubtreeExpanded: (threadKey, expanded) =>
-    set((state) => setThreadSubtreeExpanded(state, threadKey, expanded)),
+    set((state) => {
+      const next = setThreadSubtreeExpanded(state, threadKey, expanded);
+      if (next !== state) {
+        (pendingPreferences.threadSubtreeExpandedById ??= {})[threadKey] = expanded;
+      }
+      return next;
+    }),
   setDefaultAdvertisedEndpointKey: (key) =>
     set((state) => setDefaultAdvertisedEndpointKey(state, key)),
   setSidebarProjectScopeKeys: (projectKeys) =>
