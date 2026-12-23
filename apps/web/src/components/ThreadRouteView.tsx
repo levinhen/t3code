@@ -16,6 +16,7 @@ import ChatView from "./ChatView";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
+import { DesignBoardPage } from "./design/DesignBoardPage";
 import { DesignPage } from "./design/DesignPage";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
@@ -269,13 +270,13 @@ export function ThreadRouteView({
       </>
     );
   } else if (design !== null && serverThreadShell !== null) {
-    view = (
-      <DesignPage
-        key={scopedThreadKey(target.threadRef)}
-        threadRef={target.threadRef}
-        design={design}
-      />
-    );
+    const key = scopedThreadKey(target.threadRef);
+    view =
+      design.type === "board" ? (
+        <DesignBoardPage key={key} threadRef={target.threadRef} board={design.board} />
+      ) : (
+        <DesignPage key={key} threadRef={target.threadRef} design={design.design} />
+      );
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
     view = (
       <ChatView

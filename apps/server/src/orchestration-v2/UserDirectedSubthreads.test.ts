@@ -675,3 +675,77 @@ it.effect("a member that cannot take the message yet answers it on a card of its
     );
   }).pipe(Effect.provide(layerTest)),
 );
+
+it.effect("only a chip that directs sends the message to a child an agent started", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const thread = yield* openThread("thread:agent-started");
+    yield* thread.send("Design two screens");
+    const [hostRun] = (yield* thread.read).runs;
+    yield* startTurn(hostRun!);
+    yield* orchestrator.dispatch({
+      type: "delegated_task.request",
+      commandId: CommandId.make("delegate-screen"),
+      parentThreadId: thread.threadId,
+      parentRunId: hostRun!.id,
+      parentNodeId: hostRun!.rootNodeId!,
+      task: "Make the sign-in screen",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      completionWake: "always",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    const [childThreadId] = yield* thread.members;
+    yield* thread.answerLatest(childThreadId!, "Done");
+    const sendChip = (text: string, directs: boolean) =>
+      orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`chip-${directs}`),
+        threadId: thread.threadId,
+        messageId: MessageId.make(`chip-message-${directs}`),
+        text: `[Sign in](t3-context://v1/thread/thread_screen) ${text}`,
+        context: {
+          version: 1,
+          records: [
+            {
+              version: 1,
+              kind: "thread",
+              contextId: ComposerContextId.make("thread_screen"),
+              label: "Sign in",
+              environmentId: EnvironmentId.make("environment:local"),
+              threadId: childThreadId!,
+              title: "Sign in",
+              ...(directs ? { directs } : {}),
+            },
+          ],
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+    const askedOf = (threadId: ThreadId) =>
+      orchestrator
+        .getThreadProjection(threadId)
+        .pipe(
+          Effect.map(({ messages }) =>
+            messages.flatMap(({ role, text }) => (role === "user" ? [text] : [])),
+          ),
+        );
+
+    yield* sendChip("Larger button", true);
+    assert.deepEqual(yield* askedOf(childThreadId!), ["Make the sign-in screen", "Larger button"]);
+    let parent = yield* thread.read;
+    assert.lengthOf(parent.runs, 1);
+    const card = parent.subagents.find((task) => task.createdBy === "user");
+    assert.equal(card?.childThreadId, childThreadId);
+    assert.isNull(card?.runId);
+
+    yield* sendChip("How is it going?", false);
+    parent = yield* thread.read;
+    assert.lengthOf(parent.runs, 2);
+    assert.lengthOf(yield* askedOf(childThreadId!), 2);
+  }).pipe(Effect.provide(layerTest)),
+);

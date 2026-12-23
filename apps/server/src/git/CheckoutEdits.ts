@@ -353,10 +353,14 @@ const make = Effect.gen(function* () {
     });
   });
 
-  /** On the design page the app writes the pages for the user, so nobody is recorded for that. */
+  /**
+   * On the design page the app writes the pages for the user, so nobody is recorded for that. The
+   * screens of a set are its subs' designs, all in the set's folder.
+   */
   const designFolderOf = Effect.fnUntraced(function* (head: string) {
     const [design] = yield* sql<{ readonly folder: string }>`
       SELECT folder FROM fork_designs WHERE thread_id = ${head}
+      UNION ALL SELECT folder FROM fork_design_boards WHERE thread_id = ${head}
     `;
     if (design === undefined) return null;
     const thread = yield* readThread(head);

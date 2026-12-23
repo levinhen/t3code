@@ -13,8 +13,8 @@ import { StreamedStrings } from "./streamedStrings.ts";
 
 /** Fast enough to read as typing, slow enough that a page is redrawn a few times a second. */
 const SEND_INTERVAL = "80 millis";
-/** The pages `/design` makes: `design/<name>/<page>.html`. */
-const DESIGN_PAGE = /^design\/[^/]+\/[^/]+\.html$/i;
+/** `design/<name>/<page>.html`, with one more folder for a screen of a set. */
+const DESIGN_PAGE = /^design\/(?:[^/]+\/){1,2}[^/]+\.html$/i;
 
 type DraftStart = Extract<DesignDraftEvent, { readonly _tag: "Start" }>;
 

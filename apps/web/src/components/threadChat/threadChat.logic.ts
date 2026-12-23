@@ -29,6 +29,8 @@ export interface ThreadMember extends ModelRef {
   readonly threadIds: ReadonlyArray<ThreadId>;
   /** The one a plain `@` continues; null when every one is archived, and for the own agent. */
   readonly currentThreadId: ThreadId | null;
+  /** The screen it makes on the thread's design board, which it goes by instead of its model. */
+  readonly screen?: string;
 }
 
 /** Everyone in a thread the user talks to more than one model in. */
@@ -112,6 +114,8 @@ export function deriveThreadMembers(
   thread: { readonly id: ThreadId; readonly modelSelection: ModelRef },
   children: ReadonlyArray<ChildShell>,
   tasks: ReadonlyArray<MemberTask>,
+  /** Names of the screens on the thread's design board, by the thread that makes each. */
+  screens: ReadonlyMap<ThreadId, string> = new Map(),
 ): ThreadMembers | null {
   const found = new Map<ThreadId, { model: ModelRef; at: number; open: boolean }>();
   // A shell can load after the thread, so the thread's own record of the child stands in for it.
@@ -146,12 +150,18 @@ export function deriveThreadMembers(
   const keyByThread = new Map<ThreadId, ThreadMemberKey>();
   const byKey = new Map<
     ThreadMemberKey,
-    { model: ModelRef; threadIds: ThreadId[]; currentThreadId: ThreadId | null }
+    {
+      model: ModelRef;
+      threadIds: ThreadId[];
+      currentThreadId: ThreadId | null;
+      screen: string | undefined;
+    }
   >();
   for (const [threadId, { model, open }] of [...found].sort(([, a], [, b]) => a.at - b.at)) {
-    const key = memberKeyOf(model);
+    const screen = screens.get(threadId);
+    const key = screen === undefined ? memberKeyOf(model) : `screen/${threadId}`;
     keyByThread.set(threadId, key);
-    const member = byKey.get(key) ?? { model, threadIds: [], currentThreadId: null };
+    const member = byKey.get(key) ?? { model, threadIds: [], currentThreadId: null, screen };
     member.threadIds.push(threadId);
     if (open) member.currentThreadId = threadId;
     byKey.set(key, member);
@@ -166,6 +176,7 @@ export function deriveThreadMembers(
         model: member.model.model,
         threadIds: member.threadIds,
         currentThreadId: member.currentThreadId,
+        ...(member.screen === undefined ? {} : { screen: member.screen }),
       })),
     ],
     keyByThread,
@@ -204,6 +215,7 @@ export function sameThreadMembers(a: ThreadMembers | null, b: ThreadMembers | nu
         member.instanceId === other.instanceId &&
         member.model === other.model &&
         member.currentThreadId === other.currentThreadId &&
+        member.screen === other.screen &&
         member.threadIds.join() === other.threadIds.join()
       );
     })

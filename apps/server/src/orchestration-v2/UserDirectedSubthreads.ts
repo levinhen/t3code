@@ -64,24 +64,31 @@ const modelKey = (selection: { readonly instanceId: string; readonly model: stri
 const hostSelection = (command: MessageCommand, thread: OrchestrationV2AppThread) =>
   command.modelSelection ?? thread.modelSelection;
 
+interface ThreadChip {
+  readonly threadId: ThreadId;
+  /** Sends the message to that child even when an agent started it. */
+  readonly directs: boolean;
+}
+
 /** Thread chips the composer attached, by chip id. */
-export function threadChipIds(
+export function threadChips(
   command: Pick<MessageCommand, "context">,
-): ReadonlyMap<string, ThreadId> {
-  const ids = new Map<string, ThreadId>();
+): ReadonlyMap<string, ThreadChip> {
+  const chips = new Map<string, ThreadChip>();
   for (const record of command.context?.records ?? []) {
     if (typeof record !== "object" || record === null) continue;
-    const { kind, contextId, threadId } = record as Record<string, unknown>;
+    const { kind, contextId, threadId, directs } = record as Record<string, unknown>;
     if (kind === "thread" && typeof contextId === "string" && typeof threadId === "string")
-      ids.set(contextId, ThreadId.make(threadId));
+      chips.set(contextId, { threadId: ThreadId.make(threadId), directs: directs === true });
   }
-  return ids;
+  return chips;
 }
 
 /**
  * Who a message's leading chips address: the thread's own agent by its model's name, the latest
  * open child the user started for a model that way, a child a thread chip names, or a new child
- * for a model with none yet or one asked for as new. Null when no chip leads the message.
+ * for a model with none yet or one asked for as new. A child an agent started is addressed only by
+ * a chip that `directs`. Null when no chip leads the message.
  */
 export const resolveUserDirectedSubthreads = Effect.fn("UserDirectedSubthreads.resolve")(function* <
   E,
@@ -96,10 +103,10 @@ export const resolveUserDirectedSubthreads = Effect.fn("UserDirectedSubthreads.r
   },
 ) {
   if (!mayDirectSubthreads(command, thread)) return null;
-  const chips = threadChipIds(command);
+  const chips = threadChips(command);
   const leading = leadingComposerAddressees(command.text, (contextId) => chips.has(contextId));
   if (leading.targets.length === 0) return null;
-  const readMember = (threadId: ThreadId) =>
+  const readMember = (threadId: ThreadId, agentStarted = false) =>
     threads
       .getThreadShell(threadId)
       .pipe(
@@ -107,7 +114,7 @@ export const resolveUserDirectedSubthreads = Effect.fn("UserDirectedSubthreads.r
           child !== null &&
           child.deletedAt === null &&
           child.archivedAt === null &&
-          child.createdBy === "user" &&
+          (child.createdBy === "user" || agentStarted) &&
           child.lineage.relationshipToParent === "subagent" &&
           child.lineage.parentThreadId === thread.id
             ? child
@@ -119,7 +126,8 @@ export const resolveUserDirectedSubthreads = Effect.fn("UserDirectedSubthreads.r
   const continued = new Set<string>();
   for (const target of leading.targets) {
     if (target.kind === "thread") {
-      const child = yield* readMember(chips.get(target.contextId)!);
+      const chip = chips.get(target.contextId)!;
+      const child = yield* readMember(chip.threadId, chip.directs);
       if (child !== null) members.set(chipKey(target.contextId), child);
     } else if (!target.mention.fresh && modelKey(target.mention) !== host) {
       continued.add(modelKey(target.mention));

@@ -1,10 +1,12 @@
 import {
+  type DesignStep,
   type NodeId,
   type OrchestratorMcpDelegateTaskInput,
   type OrchestratorMcpDelegateTaskResult,
   OrchestratorMcpFailure,
   type OrchestrationTaskGroupShell,
   TaskGroupId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
@@ -56,6 +58,24 @@ export interface DispatchPorts<RS, RM> {
   readonly continueSub: (
     params: ContinueParams,
   ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, DispatchPortFailure, RS>;
+  /** The caller's design canvas, for a sub that makes one of its screens. */
+  readonly screens:
+    | {
+        readonly prepare: (input: {
+          readonly screen: string;
+          readonly task: string;
+        }) => Effect.Effect<
+          { readonly task: string; readonly step: DesignStep | null },
+          DispatchPortFailure,
+          RS
+        >;
+        readonly start: (input: {
+          readonly screen: string;
+          readonly childThreadId: ThreadId;
+          readonly step: DesignStep | null;
+        }) => Effect.Effect<void, DispatchPortFailure, RS>;
+      }
+    | undefined;
   readonly taskGroups:
     | {
         readonly get: (
@@ -75,6 +95,7 @@ const SUB_FIELDS = [
   "task",
   "taskId",
   "replace",
+  "screen",
   "target",
   "role",
   "isolation",
@@ -97,6 +118,7 @@ const MAIN_FIELDS = [
 /** What a new sub is started with; a sub given more work keeps its own. */
 const NEW_SUB_FIELDS = [
   "title",
+  "screen",
   "target",
   "role",
   "isolation",
@@ -173,6 +195,12 @@ export function itemProblem(item: DispatchItem, remote: boolean): string | undef
     }
     if (item.replace === true)
       return `\`replace\` needs \`taskId\`, the sub whose turn it stops. ${NOTHING_STARTED}`;
+    if (isSet(item.screen)) {
+      if (remote)
+        return `The canvas shows files of this environment, so a sub in a linked one cannot make \`screen\`. ${NOTHING_STARTED}`;
+      if (isSet(item.isolation))
+        return `All screens of a canvas are made in this checkout; omit \`isolation\`. ${NOTHING_STARTED}`;
+    }
     return item.report !== undefined && remote
       ? `\`report\` is not available for a sub in a linked environment; put what you need back in \`task\`. ${NOTHING_STARTED}`
       : undefined;
@@ -199,6 +227,27 @@ const newGroupId = Effect.fn("t3_dispatch.newGroupId")(function* (
   );
 });
 
+/** The canvas adds its rules to the brief, then learns which thread makes the screen. */
+const startScreen = Effect.fn("t3_dispatch.startScreen")(function* <RS, RM>(
+  ports: DispatchPorts<RS, RM>,
+  { screen, task }: { readonly screen: string; readonly task: string },
+  start: (
+    task: string,
+  ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, DispatchPortFailure, RS>,
+) {
+  const canvas = ports.screens;
+  if (canvas === undefined)
+    return yield* new OrchestratorMcpFailure({
+      code: "orchestration_error",
+      message: `Design canvases are unavailable here. ${NOTHING_STARTED}`,
+    });
+  const prepared = yield* canvas.prepare({ screen, task });
+  const result = yield* start(prepared.task);
+  if (result.childThreadId !== null)
+    yield* canvas.start({ screen, childThreadId: result.childThreadId, step: prepared.step });
+  return result;
+});
+
 /**
  * Starts each item as `delegate_task` (sub) or `t3_thread_launch` (main) would, in order of the
  * results. A refused or failed item starts nothing and does not stop the others; nothing that
@@ -218,6 +267,14 @@ export const runDispatch = Effect.fn("t3_dispatch.run")(function* <RS, RM>(
       ) !== undefined,
     ),
   );
+
+  const screens = new Set<string>();
+  for (const [index, { screen }] of input.tasks.entries()) {
+    if (!isSet(screen) || problems[index] !== undefined) continue;
+    if (screens.has(screen!))
+      problems[index] = `Another item of this call makes “${screen}” already. ${NOTHING_STARTED}`;
+    screens.add(screen!);
+  }
 
   // Groups first, one per distinct choice, so items sharing a new title share its group.
   const groups = new Map<string, TaskGroupId | DispatchItemError>();
@@ -300,14 +357,18 @@ export const runDispatch = Effect.fn("t3_dispatch.run")(function* <RS, RM>(
           Effect.map((result): DispatchSubResult => ({ kind: "sub", ...result })),
           Effect.catch((error) => Effect.succeed(failureOf("sub", error))),
         );
-      return yield* isolated(
+      const { screen, ...subFields } = pick(item, SUB_FIELDS);
+      const start = (brief: string) =>
         ports.sub({
-          ...pick(item, SUB_FIELDS),
+          ...subFields,
           ...pick(item, ["title", "runtimeMode", "interactionMode"]),
-          task,
+          ...(isSet(screen) && item.title === undefined ? { title: screen } : {}),
+          task: brief,
           wakeGroup: item.wakeGroup ?? DEFAULT_WAKE_GROUP,
           ...key,
-        }),
+        });
+      return yield* isolated(
+        isSet(screen) ? startScreen(ports, { screen: screen!, task }, start) : start(task),
       ).pipe(
         Effect.map((result): DispatchSubResult => ({ kind: "sub", ...result })),
         Effect.catch((error) => Effect.succeed(failureOf("sub", error))),

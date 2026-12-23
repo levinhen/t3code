@@ -1,10 +1,12 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { designPagePath, designProgress } from "@t3tools/shared/designStudio";
 import { readHtmlTweaks } from "@t3tools/shared/htmlTweaks";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
@@ -34,59 +36,52 @@ function addToDraft(target: ComposerThreadTarget, message: string) {
   drafts.setPrompt(target, prompt === "" ? message : `${prompt}\n\n${message}`);
 }
 
-/** What the thread that builds the page gets, and which thread that is. It waits there unsent. */
-export default function DesignHandoff(props: {
-  readonly thread: DesignThread;
+/**
+ * What goes to the thread that builds a design, and which thread that is. It waits there unsent.
+ * `children` lists what the message says.
+ */
+export function HandoffDialog(props: {
+  /** The thread that has the design, whose checkout and group a new thread shares. */
+  readonly shell: EnvironmentThreadShell;
+  /** An existing thread that could build it instead of a new one. */
+  readonly other: { readonly ref: ScopedThreadRef; readonly label: ReactNode } | null;
+  /** Null while there is nothing to hand off. */
+  readonly message: string | null;
+  readonly disabled: boolean;
+  readonly onHandOff: () => void;
   readonly onClose: () => void;
+  readonly children: ReactNode;
 }) {
-  const { thread } = props;
-  const { design, shell, cwd } = thread;
-  const { environmentId } = thread.threadRef;
+  const { shell, other, message } = props;
   const gt = useGT();
-  const m = useMessages();
   const navigate = useNavigate();
   const newThread = useNewThreadHandler();
-  const originRef =
-    design.originThreadId === null ? null : scopeThreadRef(environmentId, design.originThreadId);
-  const origin = useQuietThreadShell(originRef);
   const [to, setTo] = useState<"new" | "origin">("new");
   const [opening, setOpening] = useState(false);
-  const path = designPagePath(design);
-  const file = useDesignFile(thread, path);
-  const { phone } = designProgress(design.steps);
-  const contents = file.contents ?? "";
-  const values = readHtmlTweaks(contents);
-  const trail = designTrail(design.steps, m);
-  const handOff = async () => {
-    const message = designHandoffMessage(
-      {
-        design,
-        title: shell.title,
-        file: resolveWorkspaceFilePath(path, cwd),
-        contents,
-        phone,
-      },
-      m,
-    );
+  const handOff = async (text: string) => {
     setOpening(true);
     // First, since opening the other thread takes this page away.
-    void thread.record({ _tag: "HandOff" });
-    recordBehavior("design.handed_off", { thread: thread.threadRef, data: { to } });
-    if (to === "origin" && originRef !== null) {
-      addToDraft(originRef, message);
+    props.onHandOff();
+    recordBehavior("design.handed_off", {
+      thread: scopeThreadRef(shell.environmentId, shell.id),
+      data: { to },
+    });
+    if (to === "origin" && other !== null) {
+      addToDraft(other.ref, text);
       await navigate({
         to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(originRef),
+        params: buildThreadRouteParams(other.ref),
       });
+      props.onClose();
     } else {
       // Without a worktree of its own the new thread follows the project's defaults.
-      const created = await newThread(scopeProjectRef(environmentId, shell.projectId), {
+      const created = await newThread(scopeProjectRef(shell.environmentId, shell.projectId), {
         ...(shell.worktreePath === null
           ? {}
           : { worktreePath: shell.worktreePath, branch: shell.branch, envMode: "worktree" }),
         ...(shell.taskGroupId ? { taskGroupId: shell.taskGroupId } : {}),
       });
-      if (created) addToDraft(created.draftId, message);
+      if (created) addToDraft(created.draftId, text);
     }
     setOpening(false);
   };
@@ -106,50 +101,8 @@ export default function DesignHandoff(props: {
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
-          <dl className="flex flex-col gap-3 text-sm">
-            <div>
-              <dt className="text-xs text-muted-foreground">
-                <T>Design file</T>
-              </dt>
-              <dd className="font-mono text-xs wrap-anywhere">
-                {path}
-                {phone ? (
-                  <span className="font-sans text-muted-foreground">
-                    {" "}
-                    <T>with the phone layout</T>
-                  </span>
-                ) : null}
-              </dd>
-            </div>
-            {values.length === 0 ? null : (
-              <div>
-                <dt className="text-xs text-muted-foreground">
-                  <T>Values you settled on</T>
-                </dt>
-                <dd>
-                  <ul>
-                    {values.map(({ name, label, value }) => (
-                      <li key={name} className="flex gap-2">
-                        <span className="min-w-0 flex-1 truncate">{label}</span>
-                        <span className="tabular-nums">{value}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </dd>
-              </div>
-            )}
-            {trail === "" ? null : (
-              <div>
-                <dt className="text-xs text-muted-foreground">
-                  <T>How you got here</T>
-                </dt>
-                <dd className="wrap-anywhere" dir={textDirection(trail)}>
-                  {trail}
-                </dd>
-              </div>
-            )}
-          </dl>
-          {origin === null ? null : (
+          {props.children}
+          {other === null ? null : (
             <ToggleGroup
               aria-label={gt`Hand it off to`}
               value={[to]}
@@ -160,9 +113,7 @@ export default function DesignHandoff(props: {
               <Toggle value="new">
                 <T>New thread</T>
               </Toggle>
-              <Toggle value="origin">
-                <T>The thread it came from</T>
-              </Toggle>
+              <Toggle value="origin">{other.label}</Toggle>
             </ToggleGroup>
           )}
         </DialogPanel>
@@ -171,13 +122,104 @@ export default function DesignHandoff(props: {
             <T>Change it some more</T>
           </Button>
           <Button
-            disabled={file.contents === null || opening || !thread.canOperate}
-            onClick={() => void handOff()}
+            disabled={message === null || opening || props.disabled}
+            onClick={() => message !== null && void handOff(message)}
           >
             <T>Start building</T>
           </Button>
         </DialogFooter>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+/** Hands off a design of one page. */
+export default function DesignHandoff(props: {
+  readonly thread: DesignThread;
+  readonly onClose: () => void;
+}) {
+  const { thread } = props;
+  const { design, shell, cwd } = thread;
+  const m = useMessages();
+  const originRef =
+    design.originThreadId === null
+      ? null
+      : scopeThreadRef(thread.threadRef.environmentId, design.originThreadId);
+  const origin = useQuietThreadShell(originRef);
+  const path = designPagePath(design);
+  const { contents } = useDesignFile(thread, path);
+  const { phone } = designProgress(design.steps);
+  const values = readHtmlTweaks(contents ?? "");
+  const trail = designTrail(design.steps, m);
+  return (
+    <HandoffDialog
+      shell={shell}
+      other={
+        originRef === null || origin === null
+          ? null
+          : { ref: originRef, label: <T>The thread it came from</T> }
+      }
+      message={
+        contents === null
+          ? null
+          : designHandoffMessage(
+              {
+                design,
+                title: shell.title,
+                file: resolveWorkspaceFilePath(path, cwd),
+                contents,
+                phone,
+              },
+              m,
+            )
+      }
+      disabled={!thread.canOperate}
+      onHandOff={() => void thread.record({ _tag: "HandOff" })}
+      onClose={props.onClose}
+    >
+      <dl className="flex flex-col gap-3 text-sm">
+        <div>
+          <dt className="text-xs text-muted-foreground">
+            <T>Design file</T>
+          </dt>
+          <dd className="font-mono text-xs wrap-anywhere">
+            {path}
+            {phone ? (
+              <span className="font-sans text-muted-foreground">
+                {" "}
+                <T>with the phone layout</T>
+              </span>
+            ) : null}
+          </dd>
+        </div>
+        {values.length === 0 ? null : (
+          <div>
+            <dt className="text-xs text-muted-foreground">
+              <T>Values you settled on</T>
+            </dt>
+            <dd>
+              <ul>
+                {values.map(({ name, label, value }) => (
+                  <li key={name} className="flex gap-2">
+                    <span className="min-w-0 flex-1 truncate">{label}</span>
+                    <span className="tabular-nums">{value}</span>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        )}
+        {trail === "" ? null : (
+          <div>
+            <dt className="text-xs text-muted-foreground">
+              <T>How you got here</T>
+            </dt>
+            <dd className="wrap-anywhere" dir={textDirection(trail)}>
+              {trail}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </HandoffDialog>
   );
 }

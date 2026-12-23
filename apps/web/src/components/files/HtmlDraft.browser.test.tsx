@@ -14,11 +14,12 @@ import { render } from "../../../test/render";
 import { FileDocument } from "./BrowserDocumentFrame";
 import { HtmlDraftContext } from "./htmlDraftContext";
 
-const update = (id: string, draft: HtmlDraft): HtmlDraftUpdate => ({
+const update = (id: string, draft: HtmlDraft, stays = true): HtmlDraftUpdate => ({
   id,
   base: htmlDraftBase(draft),
   html: htmlDraftPage(draft) ?? "",
   done: draft.done,
+  stays,
 });
 
 /** The preview of a page, without the sandbox that would hide its contents from the test. */
@@ -77,6 +78,31 @@ describe("the open page", () => {
     await vi.waitFor(() => expect(page.body().innerHTML).toBe("<h1>New</h1>"));
     expect(page.body().className).toBe("new");
     expect(getComputedStyle(page.body().querySelector("h1")!).color).toBe("rgb(1, 2, 3)");
+  });
+
+  it("does not run a script that is still being written", async () => {
+    using page = await openPage("<title>Page</title><p>Old</p>");
+    const text = "<title>Page</title><body><p>New</p><script>document.title = 'ran'; ";
+    page.show(update("write", { edit: null, text, done: false }));
+    await vi.waitFor(() => expect(page.body().querySelector("p")?.textContent).toBe("New"));
+    expect(page.body().ownerDocument.title).toBe("Page");
+  });
+
+  it.each([
+    { stays: true, where: "at the change" },
+    { stays: false, where: "back where it was" },
+  ])("is $where once an edit further down is written", async ({ stays }) => {
+    const before = "<p>Text</p>".repeat(60);
+    using page = await openPage(`${before}<footer>Old</footer>`);
+    const edit = { before, replaced: "<footer>Old</footer>", after: "" };
+    const text = "<footer>New footer</footer>";
+    const scrolled = () => page.body().ownerDocument.defaultView!.scrollY;
+    page.show(update("footer", { edit, text: "<footer>New", done: false }, stays));
+    await vi.waitFor(() => expect(scrolled()).toBeGreaterThan(200));
+    page.show(update("footer", { edit, text, done: true }, stays));
+    await vi.waitFor(() => expect(page.body().textContent).toContain("New footer"));
+    if (stays) expect(scrolled()).toBeGreaterThan(200);
+    else expect(scrolled()).toBe(0);
   });
 
   it("leaves alone a finished edit that it already has", async () => {

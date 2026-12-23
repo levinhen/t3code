@@ -183,12 +183,13 @@ export function recallComposerMessage(
   attachmentChips: ReadonlyMap<string, string> = new Map(),
 ): Pick<ComposerPromptHistoryEntry, "prompt" | "mentions"> {
   const records = message.context?.records ?? [];
+  const design = readDesignMessage(message.text);
   const threadRecords = records.filter(isThreadContextRecord);
   const environmentRecords = records.filter(isEnvironmentContextRecord);
   const prompt = restoreTrailingTokenSpace(
     replaceComposerContextReferences(
       recallableComposerPrompt(
-        readDesignMessage(message.text)?.words ?? message.text,
+        design === null ? message.text : `${design.to} ${design.words}`.trimStart(),
         new Set([
           ...[...threadRecords, ...environmentRecords].map((record) => record.contextId),
           ...attachmentChips.keys(),

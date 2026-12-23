@@ -542,8 +542,8 @@ export function useComposerSend(input: ComposerSendInput) {
     // What the user pressed send on; uploads below can take a while, and a redirect must not
     // decline approvals for a draft that changed meanwhile.
     let promptAtSend = detachedOverride ? detachedOverride.prompt : promptRef.current;
-    const prepareDesignTurn =
-      directAnnotation || detachedOverride ? null : (designComposer?.beginTurn() ?? null);
+    const designSubmission =
+      directAnnotation || detachedOverride ? null : (designComposer?.begin(promptAtSend) ?? null);
     const isCurrentRouteThread = () => currentRouteThreadKeyRef.current === routeThreadKey;
     const fork =
       !queuedRunEdit.isEditing &&
@@ -1183,9 +1183,13 @@ export function useComposerSend(input: ComposerSendInput) {
       environmentContexts: composerEnvironmentContextsSnapshot,
       messageText: messageTextForSend,
     } = sendSnapshot;
-    const sendsToSubthreads =
+    const addressed =
       isServerThread &&
       addressesSubthreads(activeThread, messageTextForSend, composerThreadContextsSnapshot);
+    // Whoever the user named themselves gets their words as they are.
+    const designStep = addressed ? null : designSubmission;
+    const designScreen = designStep?.to ?? null;
+    const sendsToSubthreads = designScreen === null ? addressed : "only";
     let projectIsGitRepo = knownIsGitRepo;
     if (
       knownIsGitRepo === undefined &&
@@ -1302,12 +1306,12 @@ export function useComposerSend(input: ComposerSendInput) {
       }
     }
     let designTurn: DesignTurn | null = null;
-    if (prepareDesignTurn !== null && !sendsToSubthreads && !shouldQueueBehindActiveRun) {
+    if (designStep !== null && (designScreen !== null || !shouldQueueBehindActiveRun)) {
       const draftBeforeDesign = useComposerDraftStore
         .getState()
         .getComposerDraft(composerDraftTarget);
       sendInFlightRef.current = true;
-      designTurn = await prepareDesignTurn(messageTextForSend).finally(() => {
+      designTurn = await designStep.prepare(messageTextForSend).finally(() => {
         sendInFlightRef.current = false;
       });
       if (designTurn === null) return;
@@ -1324,6 +1328,10 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
     }
+    const outgoingThreadContexts =
+      designScreen === null
+        ? composerThreadContextsSnapshot
+        : [...composerThreadContextsSnapshot, designScreen];
     // Records bind attachments by the id each side knows: the local id for the optimistic
     // row, the upload id (or local id on the data-URL path) on the wire; the server
     // rebinds them to the persisted id.
@@ -1332,7 +1340,7 @@ export function useComposerSend(input: ComposerSendInput) {
         terminalContexts: composerTerminalContextsSnapshot,
         reviewComments: composerReviewCommentsSnapshot,
         previewAnnotations: composerPreviewAnnotationsSnapshot,
-        threadContexts: composerThreadContextsSnapshot,
+        threadContexts: outgoingThreadContexts,
         environmentContexts: composerEnvironmentContextsSnapshot,
         replyTo,
         attachments: composerAttachmentsSnapshot.map((attachment, index) => ({
@@ -1346,7 +1354,7 @@ export function useComposerSend(input: ComposerSendInput) {
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
     const outgoingMessageText = sendsToSubthreads
-      ? messageTextForSend.trim()
+      ? (designTurn?.text ?? messageTextForSend).trim()
       : formatOutgoingPrompt({
           provider: ctxSelectedProvider,
           model: ctxSelectedModel,
@@ -1708,7 +1716,7 @@ export function useComposerSend(input: ComposerSendInput) {
       revealRecipients(
         scopeThreadRef(environmentId, threadIdForSend),
         outgoingMessageText,
-        composerThreadContextsSnapshot,
+        outgoingThreadContexts,
       );
     setThreadError(threadIdForSend, null);
     if (expiredTerminalContextCount > 0) {

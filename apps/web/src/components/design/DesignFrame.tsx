@@ -21,6 +21,10 @@ interface DesignFrameProps {
   readonly name: string;
   /** Beside the name; a variant's own title when left out. */
   readonly note?: string | null;
+  /** What its agent is doing or needs, in place of the note. */
+  readonly status?: ReactNode;
+  /** Why there is no page and nobody is making it. */
+  readonly empty?: ReactNode;
   readonly selected: boolean;
   /** The page itself takes the pointer. */
   readonly entered: boolean;
@@ -75,12 +79,12 @@ function pageTitle(html: string): string {
     : new DOMParser().parseFromString(element, "text/html").title.replace(/\s+/g, " ").trim();
 }
 
-function draftUpdate(draft: DesignPageDraft | null): HtmlDraftUpdate | null {
+function draftUpdate(draft: DesignPageDraft | null, stays: boolean): HtmlDraftUpdate | null {
   if (draft === null || draft.state === "stopped") return null;
   const done = draft.state === "written";
   const content = { edit: draft.edit, text: draft.text, done };
   const html = htmlDraftPage(content);
-  return html === null ? null : { id: draft.id, base: htmlDraftBase(content), html, done };
+  return html === null ? null : { id: draft.id, base: htmlDraftBase(content), html, done, stays };
 }
 
 function LoadedFrame(props: DesignFrameProps) {
@@ -90,7 +94,8 @@ function LoadedFrame(props: DesignFrameProps) {
     designEnvironment.threadDraftsAtom(thread.threadRef),
     (drafts) => drafts[frame.path] ?? null,
   );
-  const update = draftUpdate(draft);
+  // The user sees what changed on the page they are working on; the others stay where they were.
+  const update = draftUpdate(draft, props.selected);
   const title =
     note === undefined
       ? pageTitle(contents ?? (draft?.edit === null ? draft.text : ""))
@@ -115,6 +120,8 @@ function LoadedFrame(props: DesignFrameProps) {
               <Spinner size="sm" />
               <T>Writing its styles</T>
             </>
+          ) : props.empty ? (
+            props.empty
           ) : loading || thread.agent.type === "working" ? (
             <Spinner size="md" />
           ) : (
@@ -127,10 +134,10 @@ function LoadedFrame(props: DesignFrameProps) {
 }
 
 /** Reads the same at every zoom. */
-function FrameMessage({ children }: { readonly children: ReactNode }) {
+export function FrameMessage({ children }: { readonly children: ReactNode }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center">
-      <div className="flex scale-(--canvas-inverse) items-center gap-2 text-xs whitespace-nowrap text-muted-foreground">
+      <div className="flex w-[calc(80%/var(--canvas-inverse))] shrink-0 scale-(--canvas-inverse) items-center justify-center gap-2 text-center text-xs text-pretty text-muted-foreground">
         {children}
       </div>
     </div>
@@ -149,7 +156,9 @@ function FrameSurface(
   const gt = useGT();
   return (
     <>
-      <CanvasLabel name={name} text={title} />
+      <CanvasLabel name={name} text={title}>
+        {props.status}
+      </CanvasLabel>
       <div
         data-selected={selected || undefined}
         className={cn(
@@ -181,6 +190,8 @@ function FrameSurface(
 export function CanvasLabel(props: {
   readonly name: string;
   readonly text: string;
+  /** In place of the text. */
+  readonly children?: ReactNode;
   /** Above the names of the pages in its row. */
   readonly raised?: boolean;
 }) {
@@ -188,14 +199,16 @@ export function CanvasLabel(props: {
   return (
     <div
       className={cn(
-        "absolute bottom-full left-0 flex max-w-[calc(100%/var(--canvas-inverse))] origin-bottom-left scale-(--canvas-inverse) gap-1.5 text-xs whitespace-nowrap",
+        "absolute bottom-full left-0 flex items-center max-w-[calc(100%/var(--canvas-inverse))] origin-bottom-left scale-(--canvas-inverse) gap-1.5 text-xs whitespace-nowrap",
         raised ? "pb-7" : "pb-1.5",
       )}
     >
       <span className="shrink-0 font-semibold">{name}</span>
-      <span className="min-w-0 truncate text-muted-foreground" dir={textDirection(text)}>
-        {text}
-      </span>
+      {props.children ?? (
+        <span className="min-w-0 truncate text-muted-foreground" dir={textDirection(text)}>
+          {text}
+        </span>
+      )}
     </div>
   );
 }

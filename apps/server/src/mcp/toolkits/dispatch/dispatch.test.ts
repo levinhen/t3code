@@ -51,7 +51,14 @@ const group = (id: string, archivedAt: string | null = null): OrchestrationTaskG
 });
 
 /** Fake ports that record what each item ran with, and the task group a main item launched in. */
-const fakes = (options: { readonly failMain?: string; readonly groups?: boolean } = {}) => {
+const fakes = (
+  options: {
+    readonly failMain?: string;
+    readonly groups?: boolean;
+    readonly screens?: { readonly refused?: string };
+  } = {},
+) => {
+  const boundScreens: Array<readonly [string, ThreadId]> = [];
   const subs: Array<SubParams> = [];
   const continued: Array<ContinueParams> = [];
   const started = (n: number, prefix: string) => ({
@@ -107,6 +114,21 @@ const fakes = (options: { readonly failMain?: string; readonly groups?: boolean 
           status: null,
         };
       }),
+    screens:
+      options.screens === undefined
+        ? undefined
+        : {
+            prepare: ({ screen, task }) =>
+              screen === options.screens!.refused
+                ? Effect.fail(
+                    new OrchestratorMcpFailure({ code: "invalid_request", message: "Not yet." }),
+                  )
+                : Effect.succeed({ task: `${task} [canvas rules]`, step: null }),
+            start: ({ screen, childThreadId }) =>
+              Effect.sync(() => {
+                boundScreens.push([screen, childThreadId]);
+              }),
+          },
     taskGroups:
       options.groups === false
         ? undefined
@@ -119,7 +141,7 @@ const fakes = (options: { readonly failMain?: string; readonly groups?: boolean 
               }),
           },
   };
-  return { ports, subs, continued, mains, created };
+  return { ports, subs, continued, mains, created, boundScreens };
 };
 
 const run = (input: DispatchInput, ports: DispatchPorts<never, never>) =>
@@ -478,6 +500,60 @@ describe("t3_dispatch", () => {
       );
       expect(errorOf(results[0]!)?.message).toContain("omit it with `environmentId`");
       expect(mains.map((launch) => launch.params.title)).toEqual(["Remote plain", "Local"]);
+    }),
+  );
+
+  it.effect("starts a screen's sub with the canvas rules and tells the canvas which thread", () =>
+    Effect.gen(function* () {
+      const { ports, subs, boundScreens } = fakes({ screens: { refused: "Settings" } });
+      const { results } = yield* run(
+        {
+          tasks: [
+            { kind: "sub", task: "Email and password.", screen: "Sign in" },
+            { kind: "sub", task: "Switches.", screen: "Settings" },
+            { kind: "sub", task: "Again.", screen: "Sign in" },
+            { kind: "sub", task: "Check the copy." },
+          ],
+        },
+        ports,
+      );
+      expect(subs.map(({ task, title }) => [title, task])).toEqual([
+        ["Sign in", "Email and password. [canvas rules]"],
+        [undefined, "Check the copy."],
+      ]);
+      expect(boundScreens).toEqual([["Sign in", "child-1"]]);
+      expect(errorOf(results[1]!)?.message).toContain("Not yet.");
+      expect(errorOf(results[2]!)?.message).toContain("Another item of this call");
+    }),
+  );
+
+  it.effect("keeps a screen's sub in the checkout the canvas shows", () =>
+    Effect.gen(function* () {
+      const { ports, subs } = fakes({ screens: {} });
+      const screen = "Sign in";
+      const { results } = yield* run(
+        {
+          tasks: [
+            { kind: "sub", task: "x", screen, isolation: "worktree" },
+            {
+              kind: "sub",
+              task: "x",
+              screen,
+              target: { environmentId: EnvironmentId.make("environment-vps") },
+            },
+            { kind: "sub", task: "x", screen, taskId: NodeId.make("task-9") },
+            main("Thread", { screen }),
+          ],
+        },
+        ports,
+      );
+      expect(subs).toEqual([]);
+      expect(results.map((result) => errorOf(result)?.message)).toEqual([
+        expect.stringContaining("omit `isolation`"),
+        expect.stringContaining("linked one cannot make `screen`"),
+        expect.stringContaining("`screen` starts a new sub"),
+        expect.stringContaining("`screen` is for kind 'sub'"),
+      ]);
     }),
   );
 });

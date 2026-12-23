@@ -8,6 +8,8 @@ const parse = (html) => new DOMParser().parseFromString(html, "text/html");
 let draft = { id: undefined, page: null };
 let touched = null;
 let following = true;
+/** Where the page was before the draft moved it; a new page is read from its top. */
+let start = 0;
 
 function insert(parent, node, before) {
   // A parsed copy's scripts never run; the saved page's do, when it loads.
@@ -80,13 +82,14 @@ if (host !== window) {
 
   window.addEventListener("message", ({ source, data }) => {
     if (source !== host || data?.jsonrpc !== "2.0" || data.method !== HTML_DRAFT_METHOD) return;
-    const { id, base, html, done } = data.params ?? {};
+    const { id, base, html, done, stays } = data.params ?? {};
     if (typeof id !== "string" || typeof html !== "string") return;
     if (draft.id !== id) {
       // A finished draft that this page never showed is already part of it.
       if (done) return;
       draft = { id, page: parse(base ?? "") };
       following = true;
+      start = base === null ? 0 : scrollY;
       if (base === null) {
         document.head.replaceChildren();
         document.body.replaceChildren();
@@ -99,7 +102,8 @@ if (host !== window) {
     patch(document.documentElement, draft.page.documentElement, next.documentElement);
     draft.page = next;
     if (!done) follow();
-    // A new page is read from its top, and the saved page takes over this position.
-    else if (base === null && following) scrollTo({ left: 0, top: 0, behavior: "instant" });
+    // The saved page takes over this position.
+    else if (following && (base === null || !stays))
+      scrollTo({ left: 0, top: start, behavior: "instant" });
   });
 }

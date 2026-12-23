@@ -334,6 +334,26 @@ describe("CheckoutEdits.beforeWrite", () => {
     }).pipe(Effect.provide(layerTest), Effect.scoped),
   );
 
+  it.effect("counts every screen of a set as the thread's that organizes it", () =>
+    Effect.gen(function* () {
+      const { ask, put, run } = yield* sharedCheckout;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO fork_design_boards ${sql.insert({
+        thread_id: bob,
+        title: "Shop",
+        folder: "design/shop",
+        screens: "[]",
+        lead: null,
+        created_at: "2026-12-01T00:00:00.000Z",
+      })}`;
+      yield* put("design/shop/sign-in/design.html", "picked on the design page\n");
+      yield* run("add", "-A");
+
+      assert.deepEqual(yield* ask(bob, "design/shop/sign-in/design.html"), { type: "allow" });
+      assert.strictEqual((yield* ask(alice, "design/shop/sign-in/design.html")).type, "refuse");
+    }).pipe(Effect.provide(layerTest), Effect.scoped),
+  );
+
   it.effect("only notes the overlap where the thread cannot move", () =>
     Effect.gen(function* () {
       const { edit, ask, thread, send, repo, put } = yield* sharedCheckout;

@@ -23,7 +23,7 @@ import {
   type ThreadMemberKey,
 } from "./threadChat.logic";
 
-/** A member as the thread shows it: its model's name and logo, and a color of its own. */
+/** A member as the thread shows it: its model's name or its screen's, and a color of its own. */
 export interface ThreadSpeaker extends AvatarSpeaker {
   readonly name: string;
   readonly tone: number;
@@ -39,7 +39,7 @@ const speakerOf = (
   presentation: ModelMentionPresentation | null,
   tone: number,
 ): ThreadSpeaker => {
-  const name = presentation?.label ?? member.model;
+  const name = member.screen ?? presentation?.label ?? member.model;
   return {
     member,
     name,

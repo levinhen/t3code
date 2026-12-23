@@ -5,7 +5,12 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { MessageResolver } from "~/i18n/messages";
 
-import { designHandoffMessage, designMessageText, designTrail } from "./designTrail";
+import {
+  designBoardHandoffMessage,
+  designHandoffMessage,
+  designMessageText,
+  designTrail,
+} from "./designTrail";
 
 const english = ((message) => mSource(message)) as MessageResolver;
 
@@ -52,7 +57,7 @@ describe("designMessageText", () => {
         ],
         words: "the colors of C",
       }),
-    ).toEqual({ about: "Mixed 1A and 1C", words: "the colors of C" });
+    ).toEqual({ to: "", about: "Mixed 1A and 1C", words: "the colors of C" });
     expect(
       shown({
         type: "edit",
@@ -60,8 +65,9 @@ describe("designMessageText", () => {
         parts: [{ selector: "main > button", tag: "<button>", text: "Buy" }],
         words: "make it green",
       }),
-    ).toEqual({ about: "Buy", words: "make it green" });
+    ).toEqual({ to: "", about: "Buy", words: "make it green" });
     expect(shown({ type: "edit", change: "words", words: "wider" })).toEqual({
+      to: "",
       about: "",
       words: "wider",
     });
@@ -69,10 +75,64 @@ describe("designMessageText", () => {
 
   it("names a retry and leaves ordinary messages alone", () => {
     expect(designMessageText(designRetryMessage(["a.html"]), english)).toEqual({
+      to: "",
       about: "Finish the last step",
       words: "",
     });
     expect(designMessageText("Why is the header so tall?", english)).toBeNull();
+  });
+
+  it("keeps the chip of the screen a message went to", () => {
+    const chip = "[Sign in](t3-context://v1/thread/thread_sub)";
+    const { message } = designRequest(design, { type: "edit", change: "words", words: "wider" });
+    expect(designMessageText(`${chip} ${message}`, english)).toEqual({
+      to: chip,
+      about: "",
+      words: "wider",
+    });
+  });
+});
+
+describe("designBoardHandoffMessage", () => {
+  it("lists every screen with its file and what was settled for it", () => {
+    const message = designBoardHandoffMessage(
+      {
+        title: "Shop",
+        screens: [
+          {
+            name: "Sign in",
+            purpose: "Enter with a mail address",
+            file: "/work/app/design/shop/sign-in/design.html",
+            phone: true,
+            values: "Corner radius 20px",
+            trail: "Three directions → Chose 1B",
+          },
+          {
+            name: "List",
+            purpose: "",
+            file: "/work/app/design/shop/list/design.html",
+            phone: false,
+            values: "",
+            trail: "",
+          },
+        ],
+      },
+      english,
+    );
+    expect(message).toMatchInlineSnapshot(`
+      "Build these screens in the project: Shop
+
+      - **Sign in**: Enter with a mail address
+        Design file: \`/work/app/design/shop/sign-in/design.html\`
+        The same file has the phone layout, in its media queries.
+        Values I settled on: Corner radius 20px
+        How we got there: Three directions → Chose 1B
+
+      - **List**
+        Design file: \`/work/app/design/shop/list/design.html\`
+
+      Read all design files first and build what they share once. Use the project's own components and style variables rather than copying their CSS."
+    `);
   });
 });
 

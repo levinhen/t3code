@@ -1,4 +1,9 @@
-import { WS_METHODS, type Design, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  WS_METHODS,
+  type Design,
+  type DesignBoard,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom } from "effect/reactivity";
 
@@ -27,6 +32,19 @@ export function createDesignEnvironmentAtoms<R, E>(
         : null;
     }).pipe(Atom.withLabel(`environment-data:thread-design:${key}`));
   });
+  const board = Atom.family((key: string) => {
+    const { environmentId, threadId } = parseThreadKey(key);
+    return Atom.make((get): DesignBoard | null => {
+      const result = get(designs({ environmentId, input: {} }));
+      return AsyncResult.isSuccess(result)
+        ? (result.value.boards?.find(
+            (board) =>
+              board.threadId === threadId ||
+              board.screens.some((screen) => screen.threadId === threadId),
+          ) ?? null)
+        : null;
+    }).pipe(Atom.withLabel(`environment-data:design-board:${key}`));
+  });
   // An older server fails this one too; its pages then show once they are saved.
   const drafts = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
     label: "environment-data:design-drafts",
@@ -54,6 +72,8 @@ export function createDesignEnvironmentAtoms<R, E>(
   return {
     /** The design a thread makes, or null for any other thread. */
     threadDesignAtom: (ref: ScopedThreadRef) => threadDesign(threadKey(ref)),
+    /** The board a thread organizes, or makes one screen of; null for any other thread. */
+    boardAtom: (ref: ScopedThreadRef) => board(threadKey(ref)),
     /** What the agent is writing into the design's pages, before it saves them. */
     threadDraftsAtom: (ref: ScopedThreadRef) => threadDrafts(threadKey(ref)),
     create: createEnvironmentRpcCommand(runtime, {

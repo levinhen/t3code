@@ -5,6 +5,10 @@ import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./bas
 /** The thread holds the full words; a step only names them. */
 export const DESIGN_STEP_WORDS_MAX_CHARS = 200;
 export const DESIGN_NAME_MAX_CHARS = 40;
+export const DESIGN_SCREEN_NAME_MAX_CHARS = 40;
+export const DESIGN_SCREEN_PURPOSE_MAX_CHARS = 300;
+/** Each one is a live page on the canvas. */
+export const DESIGN_SCREENS_MAX = 12;
 
 const DesignLetter = Schema.String.check(Schema.isPattern(/^[A-Z]$/));
 const DesignWords = Schema.String.check(Schema.isMaxLength(DESIGN_STEP_WORDS_MAX_CHARS));
@@ -52,8 +56,39 @@ export const Design = Schema.Struct({
 });
 export type Design = typeof Design.Type;
 
+const DesignScreenName = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(DESIGN_SCREEN_NAME_MAX_CHARS),
+);
+
+/** One screen of a board. Its sub makes it as an ordinary design in `folder`. */
+export const DesignScreen = Schema.Struct({
+  name: DesignScreenName,
+  purpose: Schema.String.check(Schema.isMaxLength(DESIGN_SCREEN_PURPOSE_MAX_CHARS)),
+  /** In the thread's workspace, such as `design/reading-app/login`. */
+  folder: TrimmedNonEmptyString,
+  /** The sub that makes it; null until one was started. */
+  threadId: Schema.NullOr(ThreadId),
+});
+export type DesignScreen = typeof DesignScreen.Type;
+
+/** Screens designed together on the canvas of the thread that organizes them. */
+export const DesignBoard = Schema.Struct({
+  threadId: ThreadId,
+  title: TrimmedNonEmptyString,
+  /** Holds the folders of its screens. */
+  folder: TrimmedNonEmptyString,
+  screens: Schema.Array(DesignScreen),
+  /** The screen whose look the others follow once the user chose it; null when it is given. */
+  lead: Schema.NullOr(DesignScreenName),
+  createdAt: IsoDateTime,
+});
+export type DesignBoard = typeof DesignBoard.Type;
+
 /** The latest designs, newest first. */
-export const DesignsSnapshot = Schema.Struct({ designs: Schema.Array(Design) });
+export const DesignsSnapshot = Schema.Struct({
+  designs: Schema.Array(Design),
+  boards: Schema.optionalKey(Schema.Array(DesignBoard)),
+});
 export type DesignsSnapshot = typeof DesignsSnapshot.Type;
 
 export const DesignCreateInput = Schema.Struct({

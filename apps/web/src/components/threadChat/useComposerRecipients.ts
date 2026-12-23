@@ -52,10 +52,14 @@ export function useComposerRecipients(
   const host = speakers?.get(HOST_MEMBER);
   if (threadRef === null || members === null || speakers === null || host === undefined)
     return null;
+  // A screen of a design is picked on the canvas or by its chip, so it alone needs no picker.
+  if (members.list.every(({ key, screen }) => key === HOST_MEMBER || screen !== undefined))
+    return null;
   const hostModel = memberKeyOf(host.member);
   // The host's own model by name is the host, so another conversation with it has only its chip.
   const others = [...speakers.values()].filter(
-    ({ member }) => member.key !== HOST_MEMBER && member.key !== hostModel,
+    ({ member }) =>
+      member.key !== HOST_MEMBER && member.key !== hostModel && member.screen === undefined,
   );
   const names = memberNames([...others, host]);
   const chips = new Map(threadContexts.map((record) => [record.contextId, record.threadId]));

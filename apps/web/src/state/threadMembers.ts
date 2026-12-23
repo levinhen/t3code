@@ -31,6 +31,7 @@ import {
 } from "../components/threadChat/threadChat.logic";
 import { draftRecipients } from "../components/threadChat/recipients";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { designScreenNamesAtom } from "./designs";
 import { environmentThreadDetails, environmentThreadShells } from "./threads";
 
 export const threadMembersAtom = Atom.family((key: string) => {
@@ -43,6 +44,7 @@ export const threadMembersAtom = Atom.family((key: string) => {
       projection.thread,
       get(environmentThreadShells.environmentThreadsAtom(ref.environmentId)),
       projection.subagents,
+      get(designScreenNamesAtom(key)),
     );
     if (!sameThreadMembers(previous, next)) previous = next;
     return previous;

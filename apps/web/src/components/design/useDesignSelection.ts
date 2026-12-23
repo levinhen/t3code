@@ -1,4 +1,4 @@
-import type { DesignVariantRef } from "@t3tools/contracts";
+import type { Design, DesignStep, DesignVariantRef, ThreadId } from "@t3tools/contracts";
 import {
   type DesignRequest,
   designProgress,
@@ -14,7 +14,7 @@ import { useComposerHandleContext } from "~/composerHandleContext";
 import { useStableCallback } from "~/hooks/useStableCallback";
 
 import { PAGE_ID, readVariantName } from "./designCanvasLayout";
-import type { DesignComposer, DesignTarget } from "./designComposer";
+import type { DesignComposer, DesignSubmission, DesignTarget } from "./designComposer";
 import type { DesignThread } from "./useDesignThread";
 
 export type DesignSelection = ReturnType<typeof useDesignSelection>;
@@ -23,18 +23,27 @@ export type DesignSelection = ReturnType<typeof useDesignSelection>;
 export const canAskDesign = ({ agent, canOperate }: DesignThread) =>
   canOperate && (agent.type === "idle" || agent.type === "failed");
 
+const NO_STEPS: ReadonlyArray<DesignStep> = [];
+const NOTHING: ReadonlyArray<string> = [];
+
 /**
  * What the user selected on the canvas. Their words in the conversation and the canvas's buttons
  * are both about it, and a button takes along what is written in the composer. With nothing
- * selected, words are a plain message.
+ * selected, words are a plain message. On a board `thread` is the screen the user works on, or
+ * null for none.
  */
-export function useDesignSelection(thread: DesignThread) {
+export function useDesignSelection(thread: DesignThread | null) {
   const gt = useGT();
   const composerRef = useComposerHandleContext();
-  const { steps } = thread.design;
+  const steps = thread?.design.steps ?? NO_STEPS;
+  const screen = thread?.screen ?? null;
   const { rounds, picked, edits } = designProgress(steps);
   /** Holds until the next step, which decides again: a round selects nothing, all else the page. */
-  const [chosen, setChosen] = useState<{ steps: number; ids: ReadonlyArray<string> }>();
+  const [chosen, setChosen] = useState<{
+    readonly threadId: ThreadId;
+    readonly steps: number;
+    readonly ids: ReadonlyArray<string>;
+  }>();
   const [picking, setPicking] = useState(false);
   const [parts, setParts] = useState<ReadonlyArray<HtmlPick>>([]);
   /** Closed for the parts selected so far; they stay selected for the user's words. */
@@ -43,11 +52,14 @@ export function useDesignSelection(thread: DesignThread) {
   const pressedRef = useRef<DesignRequest | null>(null);
 
   const selected =
-    chosen?.steps === steps.length
-      ? chosen.ids
-      : picked !== null && steps.at(-1)?._tag !== "Round"
-        ? [PAGE_ID]
-        : [];
+    thread === null
+      ? NOTHING
+      : chosen?.threadId === thread.design.threadId && chosen.steps === steps.length
+        ? chosen.ids
+        : // A board's screen has its page from the start.
+          (picked !== null || screen !== null) && steps.at(-1)?._tag !== "Round"
+          ? [PAGE_ID]
+          : NOTHING;
   const pageSelected = selected.includes(PAGE_ID);
   const variants = selected
     .flatMap((id) => readVariantName(id) ?? [])
@@ -61,9 +73,12 @@ export function useDesignSelection(thread: DesignThread) {
     setParts([]);
     setPicking(false);
   };
+  const selectIn = (design: Design, ids: ReadonlyArray<string>) => {
+    if (design.threadId !== thread?.design.threadId || !ids.includes(PAGE_ID)) clearParts();
+    setChosen({ threadId: design.threadId, steps: design.steps.length, ids });
+  };
   const select = (ids: ReadonlyArray<string>) => {
-    if (!ids.includes(PAGE_ID)) clearParts();
-    setChosen({ steps: steps.length, ids });
+    if (thread !== null) selectIn(thread.design, ids);
   };
   const togglePart = (part: HtmlPick) =>
     setParts((current) => {
@@ -71,11 +86,13 @@ export function useDesignSelection(thread: DesignThread) {
       return others.length < current.length ? others : [...current, part];
     });
 
-  const canAsk = canAskDesign(thread);
+  const canAsk = thread !== null && canAskDesign(thread);
   const clear = () => select([]);
   const changesPage = gt`Sending changes the page`;
   const target: DesignTarget | null = !canAsk
-    ? null
+    ? screen === null || selected.length === 0 || !thread?.canOperate
+      ? null
+      : { request: null, label: gt`Sending goes to the agent at work on it`, onClear: clear }
     : pageSelected
       ? {
           request: { type: "edit", change: "words", parts },
@@ -95,7 +112,7 @@ export function useDesignSelection(thread: DesignThread) {
               label: gt`Sending mixes ${{ first: designVariantName(first) }} and ${{ second: designVariantName(second) }}`,
               onClear: clear,
             }
-          : thread.canWrite
+          : thread?.canWrite
             ? {
                 request: { type: "edit", change: "words" },
                 label: isPageSource(first)
@@ -106,7 +123,7 @@ export function useDesignSelection(thread: DesignThread) {
             : null;
   const placeholder = !canAsk
     ? null
-    : rounds === 0
+    : rounds === 0 && screen === null
       ? gt`Anything else it should know`
       : target === null
         ? null
@@ -118,37 +135,56 @@ export function useDesignSelection(thread: DesignThread) {
               ? gt`Say how to mix ${{ first: designVariantName(first) }} and ${{ second: designVariantName(second) }}`
               : gt`Say what to change in ${{ letter: designVariantName(first) }}`;
 
-  const beginTurn = useStableCallback((): ReturnType<DesignComposer["beginTurn"]> => {
+  const begin = useStableCallback((draft: string): DesignSubmission | null => {
     const pressed = pressedRef.current;
     const request = pressed ?? target?.request ?? null;
-    if (request === null) return null;
+    if (thread === null || (pressed === null && target === null)) return null;
+    // A command is for the thread the composer belongs to.
+    if (screen !== null && draft.trimStart().startsWith("/")) return null;
     // Words about a variant are the first change to it, so it becomes the page before they go out.
     const variant =
       pressed === null &&
-      request.type === "edit" &&
+      request?.type === "edit" &&
       !pageSelected &&
       first !== undefined &&
       !isPageSource(first)
         ? first
         : null;
-    return async (words) => {
-      const plain =
-        pressed === null &&
-        // A command, only attachments, or a step's own message sent once more.
-        (words.trim() === "" || words.trimStart().startsWith("/") || readDesignMessage(words));
-      if (plain) return { text: words, onSent: () => {} };
-      if (variant !== null && !(await thread.pick(variant))) return null;
-      const turn = thread.turn({ ...request, words });
-      return {
-        text: turn.text,
-        onSent: () => {
-          turn.onSent();
-          clearParts();
-        },
-      };
+    return {
+      to: thread.to,
+      prepare: async (words) => {
+        const plain =
+          request === null ||
+          (pressed === null &&
+            // A command, only attachments, or a step's own message sent once more.
+            (words.trim() === "" ||
+              words.trimStart().startsWith("/") ||
+              readDesignMessage(words) !== null));
+        if (plain) return { text: thread.address(words), onSent: () => {} };
+        if (variant !== null && !(await thread.pick(variant))) return null;
+        const turn = thread.turn({ ...request, words });
+        return {
+          text: turn.text,
+          onSent: () => {
+            turn.onSent();
+            clearParts();
+          },
+        };
+      },
     };
   });
-  const composer: DesignComposer = { target, placeholder, beginTurn };
+  const composer: DesignComposer = {
+    // The composer sits beside every screen, so it also says which one this is about.
+    target:
+      target === null || screen === null
+        ? target
+        : {
+            ...target,
+            label: [screen.name, ...(target.label === null ? [] : [target.label])].join(" · "),
+          },
+    placeholder,
+    begin,
+  };
 
   return {
     composer,
@@ -160,6 +196,8 @@ export function useDesignSelection(thread: DesignThread) {
     startsOver: first !== undefined && isPageSource(first) && edits > 0,
     isPageSource,
     clear,
+    /** Of another screen of the board, which becomes the one the user works on. */
+    selectIn,
     selectPage: () => select([PAGE_ID]),
     /** Up to two variants, or the page alone. */
     toggle: (id: string) =>
@@ -186,7 +224,8 @@ export function useDesignSelection(thread: DesignThread) {
     },
     /** Asks for a step the way the canvas's buttons do. */
     ask: async (request: DesignRequest) => {
-      const draft = useComposerDraftStore.getState().getComposerDraft(thread.threadRef);
+      if (thread === null) return;
+      const draft = useComposerDraftStore.getState().getComposerDraft(thread.hostRef);
       const handle = composerRef?.current;
       if (
         handle &&

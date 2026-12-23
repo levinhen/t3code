@@ -11,13 +11,14 @@ import {
   collectComposerModelMentions,
   leadingComposerAddressees,
 } from "@t3tools/shared/composerModelMentions";
+import { designMessageGist } from "@t3tools/shared/designStudio";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { threadChipIds } from "./UserDirectedSubthreads.ts";
+import { threadChips } from "./UserDirectedSubthreads.ts";
 
 export const THREAD_CHANNEL_CONTEXT_KEY = "thread_channel";
 
@@ -89,8 +90,8 @@ function alsoAddressed(
   members: ReadonlyMap<ThreadId | null, string>,
 ): ReadonlyArray<string> {
   if (message === undefined) return [];
-  const chips = threadChipIds(message);
-  const memberModel = (contextId: string) => members.get(chips.get(contextId) ?? null);
+  const chips = threadChips(message);
+  const memberModel = (contextId: string) => members.get(chips.get(contextId)?.threadId ?? null);
   return leadingComposerAddressees(
     message.text,
     (contextId) => memberModel(contextId) !== undefined,
@@ -271,7 +272,13 @@ export const layer: Layer.Layer<
       const entries: Array<ChannelEntry> = [
         ...channel.items.flatMap((item) =>
           item.type === "user_message" && item.directSubthreads === true
-            ? [{ at: item.startedAt ?? item.updatedAt, speaker: "User", text: item.text }]
+            ? [
+                {
+                  at: item.startedAt ?? item.updatedAt,
+                  speaker: "User",
+                  text: designMessageGist(item.text),
+                },
+              ]
             : [],
         ),
         ...memberAnswers(channel.items, channel.models, null),

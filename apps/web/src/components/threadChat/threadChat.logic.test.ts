@@ -108,6 +108,26 @@ describe("deriveThreadMembers", () => {
       currentThreadId: "neon-1",
     });
   });
+
+  it("keeps the screens of a design apart although one model makes them all", () => {
+    const screens = new Map([
+      [ThreadId.make("sign-in"), "Sign in"],
+      [ThreadId.make("list"), "List"],
+    ]);
+    const makers = deriveThreadMembers(
+      thread,
+      [child("sign-in", host, 1, { createdBy: "agent" }), child("neon-1", neon, 1)],
+      [task("sign-in", host), task("list", host)],
+      screens,
+    )!;
+    expect(makers.list.map(({ screen, currentThreadId }) => [screen, currentThreadId])).toEqual([
+      [undefined, null],
+      ["Sign in", "sign-in"],
+      ["List", "list"],
+      [undefined, "neon-1"],
+    ]);
+    expect(new Set(makers.list.map(({ key }) => key)).size).toBe(4);
+  });
 });
 
 const row = {

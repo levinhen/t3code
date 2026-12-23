@@ -10,10 +10,10 @@ import {
 
 // The canvas is laid out in the pages' own pixels. The first round sits at 0, each later row below
 // it, and the brief above it, growing upward, so nothing moves when the brief changes size.
-const PAGE = { width: 1280, height: 860 };
-const PHONE = { width: 390, height: 860 };
-const COLUMN_GAP = 110;
-const ROW_GAP = 760;
+export const PAGE = { width: 1280, height: 860 };
+export const PHONE = { width: 390, height: 860 };
+export const COLUMN_GAP = 110;
+export const ROW_GAP = 760;
 const columnX = (column: number) => Math.max(0, column) * (PAGE.width + COLUMN_GAP);
 const CANVAS_WIDTH = PAGE.width * 3 + COLUMN_GAP * 2;
 /** Screen pixels kept free around what is shown, for the names above it and the bars over it. */
@@ -36,7 +36,7 @@ export interface Rect {
 
 /** What the user selects on the canvas: a variant by its name, or the final page. */
 export const PAGE_ID = "page";
-const PHONE_ID = "phone";
+export const PHONE_ID = "phone";
 
 export interface CanvasFrame extends Rect {
   /** A variant's name, `page` or `phone`. */
@@ -67,6 +67,26 @@ export function readVariantName(id: string): DesignVariantRef | null {
   const match = /^(\d+)([A-Z])$/.exec(id);
   return match === null ? null : { round: Number(match[1]), letter: match[2]! };
 }
+
+/** The three pages of one round, side by side from the left edge. */
+export const roundFrames = (
+  design: Pick<Design, "folder">,
+  round: number,
+): ReadonlyArray<Omit<CanvasFrame, "y">> =>
+  DESIGN_LETTERS.map((letter, column) => ({
+    id: designVariantName({ round, letter }),
+    kind: "variant",
+    path: designVariantPath(design, round, letter),
+    x: columnX(column),
+    ...PAGE,
+  }));
+
+/** The step that asked for a round; null when it was never recorded. */
+export const roundStep = (steps: ReadonlyArray<DesignStep>, number: number) =>
+  steps.findLast(
+    (step): step is NonNullable<CanvasRow["round"]> =>
+      step._tag === "Round" && step.round === number,
+  ) ?? null;
 
 export function designCanvasLayout(design: Pick<Design, "folder" | "steps">): CanvasLayout {
   const { rounds, picked, pickedAfter, phone } = designProgress(design.steps);
@@ -118,18 +138,11 @@ export function designCanvasLayout(design: Pick<Design, "folder" | "steps">): Ca
     );
   };
   for (let number = 1; number <= rounds; number += 1) {
-    const round =
-      design.steps.findLast((step) => step._tag === "Round" && step.round === number) ?? null;
-    if (round?._tag === "Round") {
+    const round = roundStep(design.steps, number);
+    if (round !== null) {
       addRow(
         round,
-        DESIGN_LETTERS.map((letter, column) => ({
-          id: designVariantName({ round: number, letter }),
-          kind: "variant",
-          path: designVariantPath(design, number, letter),
-          x: columnX(column),
-          ...PAGE,
-        })),
+        roundFrames(design, number),
         round.from === "page" ? [PAGE_ID] : designRoundSources(round).map(designVariantName),
       );
     }

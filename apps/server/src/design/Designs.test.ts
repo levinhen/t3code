@@ -1,13 +1,29 @@
 import { expect, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
+import { type DesignStep, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Designs from "./Designs.ts";
+
+const runsTable = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  return (thread: string, status: string) =>
+    sql`INSERT INTO orchestration_v2_projection_runs ${sql.insert({
+      run_id: `run-${thread}`,
+      thread_id: thread,
+      ordinal: 1,
+      status,
+      provider: "claudeAgent",
+      requested_at: "2026-12-23T00:00:00.000Z",
+      payload_json: "{}",
+    })}`;
+});
 
 const layer = Designs.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
 
@@ -76,5 +92,143 @@ it.effect("keeps steps in order and refuses one for a thread without a design", 
       .addStep({ threadId: ThreadId.make("other"), step: { _tag: "HandOff" } })
       .pipe(Effect.flip);
     expect(error.reason).toBe("missing");
+  }).pipe(Effect.provide(layer)),
+);
+
+const organizer = ThreadId.make("organizer");
+const screens = [
+  { name: "登录", purpose: "Sign in" },
+  { name: "列表", purpose: "Browse articles" },
+];
+
+it.effect("holds the other screens back until the user chose the look of the lead", () =>
+  Effect.gen(function* () {
+    const designs = yield* Designs.Designs;
+    const first = yield* designs.setScreens({
+      threadId: organizer,
+      title: "Reading app",
+      screens,
+      lead: "列表",
+    });
+    expect(first.awaiting?.name).toBe("列表");
+    expect(first.board.screens.map(({ folder }) => folder)).toEqual([
+      "design/reading-app/登录",
+      "design/reading-app/列表",
+    ]);
+
+    const early = yield* designs
+      .prepareScreen({ threadId: organizer, screen: "登录", task: "Email and password." })
+      .pipe(Effect.flip);
+    expect(early.message).toContain("the user has not chosen");
+
+    const lead = yield* designs.prepareScreen({
+      threadId: organizer,
+      screen: "列表",
+      task: "A list of saved articles.",
+    });
+    expect(lead.step).toMatchObject({ _tag: "Round", round: 1 });
+    expect(lead.task).toContain("`design/reading-app/列表/round-1.c.html`");
+    const listThread = ThreadId.make("list-sub");
+    yield* designs.startScreen({
+      threadId: organizer,
+      screen: "列表",
+      childThreadId: listThread,
+      step: lead.step,
+    });
+    yield* designs.addStep({
+      threadId: listThread,
+      step: { _tag: "Pick", round: 1, letter: "B" },
+    });
+
+    const follower = yield* designs.prepareScreen({
+      threadId: organizer,
+      screen: "登录",
+      task: "Email and password.",
+    });
+    expect(follower.step).toBeNull();
+    expect(follower.task).toContain("Email and password.");
+    expect(follower.task).toContain("the set in `design/reading-app/列表/design.html`");
+    expect(follower.task).toContain("write `design/reading-app/登录/design.html`");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("keeps a screen's sub when the list changes, and hands its steps to the next sub", () =>
+  Effect.gen(function* () {
+    const designs = yield* Designs.Designs;
+    const addRun = yield* runsTable;
+    yield* designs.setScreens({ threadId: organizer, title: "Reading app", screens, lead: "列表" });
+    const start = (childThreadId: ThreadId, step: DesignStep | null) =>
+      designs.startScreen({ threadId: organizer, screen: "列表", childThreadId, step });
+    const round = { _tag: "Round", round: 1, from: "brief", letters: [], words: "" } as const;
+    const firstSub = ThreadId.make("first-sub");
+    yield* start(firstSub, round);
+    // A call repeated after a lost reply reports the same sub again.
+    yield* start(firstSub, round);
+
+    yield* addRun("first-sub", "running");
+    const busy = yield* designs
+      .prepareScreen({ threadId: organizer, screen: "列表", task: "Again." })
+      .pipe(Effect.flip);
+    expect(busy.message).toContain("still working");
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE orchestration_v2_projection_runs SET status = 'failed'`;
+    const again = yield* designs.prepareScreen({
+      threadId: organizer,
+      screen: "列表",
+      task: "Again.",
+    });
+    expect(again.task).toContain("An earlier thread worked on this screen.");
+    expect(again.step).toMatchObject({ _tag: "Round", round: 2 });
+    yield* start(ThreadId.make("second-sub"), again.step);
+
+    const changed = yield* designs.setScreens({
+      threadId: organizer,
+      title: "Reading app",
+      screens: [{ name: "设置", purpose: "" }, screens[1]!],
+      lead: null,
+    });
+    expect(changed.awaiting).toBeNull();
+    expect(changed.board.screens.map(({ name, threadId }) => [name, threadId])).toEqual([
+      ["设置", null],
+      ["列表", "second-sub"],
+    ]);
+    const snapshot = yield* designs.subscribe().pipe(Stream.runHead);
+    expect(Option.getOrThrow(snapshot)).toMatchObject({
+      boards: [{ threadId: "organizer", folder: "design/reading-app" }],
+      designs: [
+        {
+          threadId: "second-sub",
+          originThreadId: "organizer",
+          folder: "design/reading-app/列表",
+          steps: [{ round: 1 }, { round: 2 }],
+        },
+      ],
+    });
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("refuses a canvas in a thread that makes one page, and names it cannot tell apart", () =>
+  Effect.gen(function* () {
+    const designs = yield* Designs.Designs;
+    yield* designs.create(input("one"));
+    const set = (threadId: ThreadId, names: ReadonlyArray<string>, lead: string | null) =>
+      designs
+        .setScreens({
+          threadId,
+          title: "App",
+          screens: names.map((name) => ({ name, purpose: "" })),
+          lead,
+        })
+        .pipe(
+          Effect.flip,
+          Effect.map(({ message }) => message),
+        );
+    expect(yield* set(ThreadId.make("one"), ["A", "B"], null)).toContain("another conversation");
+    expect(yield* set(organizer, ["A", "A"], null)).toContain("its own name");
+    expect(yield* set(organizer, ["A", "B"], "C")).toContain("one of the screens");
+    const missing = yield* designs
+      .prepareScreen({ threadId: organizer, screen: "A", task: "x" })
+      .pipe(Effect.flip);
+    expect(missing.message).toContain("t3_design_screens");
   }).pipe(Effect.provide(layer)),
 );

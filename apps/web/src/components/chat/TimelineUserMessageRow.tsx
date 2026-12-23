@@ -697,7 +697,9 @@ function UserTimelineRow({
   const presentation = resolveUserMessagePresentation(row.message);
   const design = designMessageText(row.message.text, m);
   const userMessage =
-    design === null ? presentation : { ...presentation, text: design.words || design.about };
+    design === null
+      ? presentation
+      : { ...presentation, text: `${design.to} ${design.words || design.about}`.trimStart() };
   const ownerAuthor =
     use(OwnerMessageAuthorContext) ?? gt({ context: "author of the user's own message" })`You`;
   const author = userMessage.attribution === "t3code" ? "T3 Code" : ownerAuthor;

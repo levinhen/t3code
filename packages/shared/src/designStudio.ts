@@ -4,13 +4,18 @@ import {
   DESIGN_NAME_MAX_CHARS,
   DESIGN_STEP_WORDS_MAX_CHARS,
   type Design,
+  type DesignBoard,
+  type DesignScreen,
   type DesignStep,
   type DesignVariantRef,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { replaceComposerContextReferences } from "./composerContextReferences.ts";
+import {
+  collectComposerContextReferences,
+  replaceComposerContextReferences,
+} from "./composerContextReferences.ts";
 import { type HtmlPick, htmlPickName } from "./htmlPick.ts";
 import { trimMessageText } from "./model.ts";
 
@@ -149,8 +154,15 @@ const LANGUAGE = "Write everything I read in the language of my brief.";
 /** Only what goes through a file tool can show while the agent writes it (see DesignDrafts). */
 const LIVE =
   "Write with your file tools, not with shell commands: the page shows me your text as you write it.";
+const SPREAD =
+  "I see the pages on the canvas, so do not render or link them. Reply in one short line.";
 const DONE =
   "I already see the files, so do not open, render or link them. Reply with one short line.";
+
+const WHOLE_PAGE =
+  "one complete, self-contained page with real copy that looks right from 390 px to 1440 px wide";
+const CONTROLS =
+  "On the 3 to 6 `:root` variables that matter most, add a comment that gives me a control: `--radius: 12px; /* tweak: Corner radius [0..24] */`, `[0.8..1.4 step 0.05]`, `[row | column]`, or no brackets for a hex color. The page's CSS must use each of them, so that moving the control shows.";
 
 /** The design thread's first message. It must not start with a slash: that is a provider command. */
 export function designBriefMessage(input: {
@@ -256,7 +268,7 @@ export function designRequest(
       ...selected,
       roundTask(design, request),
       ...(words === "" ? [] : ["What I wrote above holds for all three."]),
-      `Write ${list(files)}. Each is one complete, self-contained page with real copy that looks right from 390 px to 1440 px wide. Its \`<title>\` says in 2 to 6 words what sets it apart; I see it as the caption. On the 3 to 6 \`:root\` variables that matter most, add a comment that gives me a control: \`--radius: 12px; /* tweak: Corner radius [0..24] */\`, \`[0.8..1.4 step 0.05]\`, \`[row | column]\`, or no brackets for a hex color. The page's CSS must use each of them, so that moving the control shows. ${LANGUAGE} That includes the names of the controls. ${LIVE} ${DONE}`,
+      `Write ${list(files)}. Each is ${WHOLE_PAGE}. Its \`<title>\` says in 2 to 6 words what sets it apart; I see it as the caption. ${CONTROLS} ${LANGUAGE} That includes the names of the controls. ${LIVE} ${DONE}`,
     ].join("\n\n"),
     step: {
       _tag: "Round",
@@ -281,6 +293,86 @@ export function designRequest(
 export const designRetryMessage = (paths: ReadonlyArray<string>) =>
   `I do not see ${list(paths.map((path) => `\`${path}\``))} yet. Finish the last step. ${LIVE} ${DONE}`;
 
+/** The screen the others wait for: null once the user chose its look, or when the look is given. */
+export const designLead = (
+  board: Pick<DesignBoard, "lead" | "screens">,
+  lead: Pick<Design, "steps"> | null,
+): DesignScreen | null =>
+  lead !== null && designProgress(lead.steps).picked !== null
+    ? null
+    : (board.screens.find((screen) => screen.name === board.lead) ?? null);
+
+const quote = (name: string) => `“${name}”`;
+
+/**
+ * The whole task of a screen's sub: what its organizer wrote and how the canvas works. The lead
+ * makes three directions, recorded as `step`; any other screen makes its page at once.
+ */
+export function designScreenTask(input: {
+  readonly board: DesignBoard;
+  readonly screen: DesignScreen;
+  /** What an earlier sub for the screen did. */
+  readonly steps: ReadonlyArray<DesignStep>;
+  /** The lead's look is chosen. */
+  readonly led: boolean;
+  readonly task: string;
+}): { readonly task: string; readonly step: DesignStep | null } {
+  const { board, screen, led } = input;
+  const lead = board.screens.find(({ name }) => name === board.lead);
+  const intro = [
+    input.task.trim(),
+    RULE,
+    `This thread makes one screen with me, the user: ${quote(screen.name)} of ${quote(board.title)}. I watch \`${screen.folder}/\` on a canvas next to the other screens, and what I press or write there reaches you directly. Write only in that folder.`,
+    `All screens of the set. Name them like this in navigation, with \`href="#"\`, and leave each to its own thread:\n${board.screens
+      .map(({ name, purpose }) => `- ${name}${purpose === "" ? "" : `: ${purpose}`}`)
+      .join("\n")}`,
+    ...(screen.threadId === null
+      ? []
+      : [
+          "An earlier thread worked on this screen. Read what it left in that folder and build on it.",
+        ]),
+  ];
+  if (!led && lead?.name === screen.name) {
+    const { message, step } = designRequest(
+      { folder: screen.folder, steps: input.steps },
+      { type: "round", from: "brief" },
+    );
+    return {
+      task: [
+        ...intro,
+        "This screen sets the look of the whole set. Look at how this project looks and talks (pages, styles, copy) first.",
+        message,
+      ].join("\n\n"),
+      step,
+    };
+  }
+  return {
+    task: [
+      ...intro,
+      ...(lead === undefined
+        ? ["My brief above says how the set looks. Keep to it exactly, so the screens match."]
+        : lead.name === screen.name
+          ? []
+          : [
+              `I chose the look of the set in \`${designPagePath(lead)}\`. Read it first and follow it: take over its \`:root\` variables, type, spacing, components, navigation and tone, and design only what this screen needs of its own.`,
+            ]),
+      `Make this screen: write \`${designPagePath(screen)}\`, ${WHOLE_PAGE}. ${CONTROLS} ${LANGUAGE} That includes the names of the controls. ${LIVE} ${DONE}`,
+    ].join("\n\n"),
+    step: null,
+  };
+}
+
+/** Tells the organizer to start the screens without a sub: the look is chosen, or was given. */
+export function designSpreadMessage(board: DesignBoard): string {
+  const lead = board.screens.find(({ name }) => name === board.lead);
+  const waiting = board.screens.filter(({ threadId }) => threadId === null);
+  const look =
+    lead === undefined
+      ? "Start the other screens now"
+      : `I chose the look on ${quote(lead.name)}: \`${designPagePath(lead)}\`. Start the other screens in it now`;
+  return `${look}, one sub each, all in one \`t3_dispatch\` call with \`screen\`:\n${waiting.map(({ name }) => `- ${name}`).join("\n")}\n\nWhen all have finished, read the pages and compare their navigation, shared copy and components. Send each sub whose screen differs the fix with \`taskId\`. ${SPREAD}`;
+}
+
 /** What a step asks for, without the round it makes or the words that came with it. */
 export type DesignAsk =
   | {
@@ -288,11 +380,18 @@ export type DesignAsk =
       readonly from: Extract<DesignStep, { _tag: "Round" }>["from"];
       readonly sources: ReadonlyArray<DesignVariantRef>;
     }
-  | Pick<Extract<DesignStep, { _tag: "Edit" }>, "_tag" | "change">;
+  | Pick<Extract<DesignStep, { _tag: "Edit" }>, "_tag" | "change">
+  /** One page for a screen of a board, from its organizer. */
+  | { readonly _tag: "Screen" }
+  | { readonly _tag: "Spread"; readonly screens: ReadonlyArray<string> };
 
 function readAsk(task: string): DesignAsk | null {
   for (const change of ["phone", "bolder", "calmer", "words"] as const) {
     if (task.includes(`: ${EDITS[change]}.`)) return { _tag: "Edit", change };
+  }
+  if (task.includes("\n\nMake this screen: write ")) return { _tag: "Screen" };
+  if (/^(?:I chose the look on .*\. )?Start the other screens (?:in it )?now, /.test(task)) {
+    return { _tag: "Spread", screens: [...task.matchAll(/^- (.*)$/gm)].map(([, name]) => name!) };
   }
   const sources = (opening: string) =>
     [
@@ -320,7 +419,9 @@ function readAsk(task: string): DesignAsk | null {
  * Takes a message the design page sent apart again, so the conversation shows what the user said
  * and chose instead of the instructions around it. Null for any other message.
  */
-export function readDesignMessage(text: string): {
+export function readDesignMessage(message: string): {
+  /** The chip of the screen it went to, as written; empty for a message to the thread itself. */
+  readonly to: string;
   readonly words: string;
   /** Null for the brief itself and for a retry. */
   readonly ask: DesignAsk | null;
@@ -329,11 +430,16 @@ export function readDesignMessage(text: string): {
   /** The questions they answered, as a Markdown list; empty for none. */
   readonly answers: string;
 } | null {
-  if (!text.trimEnd().endsWith(DONE)) return null;
+  const end = message.trimEnd();
+  if (!end.endsWith(DONE) && !end.endsWith(SPREAD)) return null;
+  const [chip] = collectComposerContextReferences(message);
+  const to = chip?.start === 0 && chip.kind === "thread" ? chip.source : "";
+  const text = message.slice(to.length).trimStart();
   const rule = `\n\n${RULE}\n\n`;
   const at = text.lastIndexOf(rule);
   const task = at === -1 ? text : text.slice(at + rule.length);
   return {
+    to,
     words: at === -1 ? "" : text.slice(0, at),
     ask: readAsk(task),
     parts: [...task.matchAll(/^- `([^`]*)`(?: “(.*)”)? at `/gm)].map(
@@ -341,4 +447,26 @@ export function readDesignMessage(text: string): {
     ),
     answers: /^My answers:\n((?:- .*(?:\n|$))+)/m.exec(task)?.[1]!.trimEnd() ?? "",
   };
+}
+
+/** The same for an agent that only follows along: without the rules for the one who makes it. */
+export function designMessageGist(text: string): string {
+  const message = readDesignMessage(text);
+  if (message === null) return text;
+  const { to, words, parts, ask } = message;
+  const asked =
+    ask === null
+      ? ""
+      : ask._tag === "Edit"
+        ? ask.change === "words"
+          ? ""
+          : `Change the page: ${EDITS[ask.change]}.`
+        : ask._tag === "Round"
+          ? ["Make three new directions", list(ask.sources.map(designVariantName))]
+              .filter((part) => part !== "")
+              .join(" from ") + "."
+          : "";
+  return [to, words, parts.length === 0 ? "" : `(about ${parts.join(", ")})`, asked]
+    .filter((part) => part !== "")
+    .join(" ");
 }

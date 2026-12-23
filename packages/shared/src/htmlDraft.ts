@@ -21,6 +21,8 @@ export interface HtmlDraftUpdate {
   readonly base: string | null;
   readonly html: string;
   readonly done: boolean;
+  /** A changed page keeps showing the change once it is written, instead of going back. */
+  readonly stays: boolean;
 }
 
 export const htmlDraftMessage = (update: HtmlDraftUpdate) => ({
@@ -61,6 +63,12 @@ function codeAt(html: string): "style" | "script" | null {
     : last[2]?.toLowerCase() === "style"
       ? "style"
       : "script";
+}
+
+/** A page as far as it was written. The browser would run a script whose end is not there yet. */
+function writtenPage(text: string): string {
+  const html = withoutCutTag(text);
+  return codeAt(html) === "script" ? `${html}</script>` : html;
 }
 
 /** The new CSS up to where every brace it opened is closed again. */
@@ -107,7 +115,7 @@ function overReplaced(text: string, replaced: string): string {
 export function htmlDraftPage({ edit, text, done }: HtmlDraft): string | null {
   if (edit === null) {
     if (done) return text;
-    return VISIBLE_START.test(text) ? withoutCutTag(text) : null;
+    return VISIBLE_START.test(text) ? writtenPage(text) : null;
   }
   const { before, replaced, after } = edit;
   if (done) return before + text + after;

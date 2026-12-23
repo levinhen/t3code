@@ -29,6 +29,17 @@ Buttons that ask for new pages or changes run an agent turn. Going on with a pag
 
 The design's thread is a normal thread in the sidebar. Open it any time to continue where you left off. The thread list is hidden while you are on a design page and comes back when you leave; what is waiting for you still shows at the bottom left. The arrows next to the title open the full conversation, and **Design page** brings you back. In a narrow window, a button at the top right switches between the canvas and the conversation. The files are in a `design/` folder in the project; a design started from a new worktree's draft goes in the project's main folder.
 
+### Design several screens together
+
+Ask an agent in any thread to design the screens and organize them, as in `Design four screens for our shop: sign in, orders, one order, and settings. You organize it.` The thread becomes a canvas with a frame for each screen, and a separate agent makes each one.
+
+1. **Choose the look**: One screen comes first, with three directions. Go on with the one you like, and change it until it is right.
+2. **Start the other screens**: They follow that look and are made at the same time, one page each. When all are done, the agent you asked compares them and evens out what does not match.
+3. **Change one**: Select a screen and write, or use its buttons. That goes to the agent that made it and leaves the others alone. With nothing selected, you talk to the agent that organizes them, for example to add a screen.
+4. **Have an agent build it**: The message covers every screen that has a page.
+
+**All screens** brings the set back into view; **See all** also shows the rounds the pages came from. Name a model to have the screens made by it; otherwise they use the same one as the thread.
+
 ### Controls and versions
 
 The same controls appear below the page when you open a design file in the file panel.

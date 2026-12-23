@@ -1,4 +1,5 @@
 import {
+  DesignScreen,
   NodeId,
   OrchestratorMcpClientRequestId,
   OrchestratorMcpDelegateTaskInput,
@@ -73,6 +74,12 @@ export const DispatchItem = Schema.Struct({
     Schema.Boolean.annotate({
       description:
         "With `taskId`: stop its current turn and do `task` instead. Default: `task` runs after its current turn.",
+    }),
+  ),
+  screen: Schema.optional(
+    DesignScreen.fields.name.annotate({
+      description:
+        "sub: the screen of your design canvas (`t3_design_screens`) this sub makes. T3 adds its file, the chosen look and the canvas rules to `task`, so say there what the screen shows, its states and real copy.",
     }),
   ),
   target: sub.target,

@@ -4854,7 +4854,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             ]);
           return true;
         }
-        const record = threadContextRecord(threadRef, title);
+        // The user names the sub itself, so it gets the message even when an agent started it.
+        const record = { ...threadContextRecord(threadRef, title), directs: true as const };
         const reference = `${formatInlineContextReference(threadContextReference(record))} `;
         if (promptRef.current.startsWith(reference)) {
           focusComposer();

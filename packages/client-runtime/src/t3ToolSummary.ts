@@ -1188,6 +1188,12 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "design-canvas": {
+      label = done
+        ? resolve(msg("Laid out the design canvas"))
+        : resolve(msg("Tried to lay out the design canvas"));
+      break;
+    }
     case "send-to-user": {
       const count = selected.length;
       label = done

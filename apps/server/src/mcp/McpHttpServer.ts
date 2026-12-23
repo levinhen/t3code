@@ -113,6 +113,8 @@ import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as OrchestratorHandlers from "./toolkits/orchestrator/handlers.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
 import * as DispatchHandlers from "./toolkits/dispatch/handlers.ts";
+import * as DesignHandlers from "./toolkits/design/handlers.ts";
+import { DesignToolkit } from "./toolkits/design/tools.ts";
 import { REPLACED_BY_DISPATCH } from "./toolkits/dispatch/retired.ts";
 import { DispatchToolkit } from "./toolkits/dispatch/tools.ts";
 import * as PreviewHandlers from "./toolkits/preview/handlers.ts";
@@ -1773,6 +1775,7 @@ const layerWorkflowToolkit = servedToolkitRegistration(WorkflowToolkit, Workflow
 export const layerMessageToolkit = servedToolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
 const layerBacklogToolkit = toolkitRegistration(BacklogToolkit, BacklogHandlers.layer);
+const layerDesignToolkit = servedToolkitRegistration(DesignToolkit, DesignHandlers.layer);
 
 /** Room tools, and a fresh tool list for clients whenever a room's membership changes. */
 const layerRoomToolkit = Layer.merge(
@@ -1928,6 +1931,7 @@ export const layerTools = Layer.mergeAll(
   layerHtmlToolkit,
   layerMessageToolkit,
   layerBacklogToolkit,
+  layerDesignToolkit,
   layerRoomToolkit,
 );
 

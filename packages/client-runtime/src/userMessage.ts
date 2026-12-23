@@ -197,11 +197,14 @@ export function resolveUserMessagePresentation(message: {
       scheduledTaskId: legacyTaskId === undefined ? undefined : ScheduledTaskId.make(legacyTaskId),
     };
   }
+  const design = readDesignMessage(message.text);
   return {
     // The agent needs words to start a turn; people sent only the attachments.
     text: isAttachmentOnlyBootstrapPrompt(message.text)
       ? ""
-      : readDesignMessage(message.text)?.words || message.text,
+      : design?.words
+        ? `${design.to} ${design.words}`.trimStart()
+        : message.text,
     attribution:
       message.createdBy !== "agent"
         ? null

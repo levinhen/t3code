@@ -44,6 +44,10 @@ function stepLabel(step: LabeledStep, m: MessageResolver): string | null {
         case "words":
           return null;
       }
+    case "Screen":
+      return m(msg("Make this screen"));
+    case "Spread":
+      return m(msg`Start the other screens: ${{ screens: step.screens.join(", ") }}`);
     case "HandOff":
       return null;
   }
@@ -61,18 +65,19 @@ export function designStepText(step: DesignStep, m: MessageResolver): string | n
 
 /**
  * What a design step's message shows in the conversation: what the user pressed and selected, and
- * what they said. Null for a message the design page did not send.
+ * what they said, with the chip of the screen it went to. Null for a message the design page did not send.
  */
 export function designMessageText(
   text: string,
   m: MessageResolver,
-): { readonly about: string; readonly words: string } | null {
+): { readonly to: string; readonly about: string; readonly words: string } | null {
   const message = readDesignMessage(text);
   if (message === null) return null;
-  const { ask, parts, answers, words } = message;
+  const { to, ask, parts, answers, words } = message;
   const label = ask === null ? null : stepLabel(ask, m);
   const about = [...(label === null ? [] : [label]), ...parts].join(" · ");
   return {
+    to,
     about: about === "" && words === "" ? m(msg("Finish the last step")) : about,
     words: [words, answers].filter((part) => part !== "").join("\n\n"),
   };
@@ -115,6 +120,40 @@ export function designHandoffMessage(
     m(
       msg(
         "Read the design file first. Use the project's own components and style variables rather than copying its CSS.",
+      ),
+    ),
+  ].join("\n\n");
+}
+
+/** The same for a set of screens, which one agent builds so that they stay one product. */
+export function designBoardHandoffMessage(
+  input: {
+    readonly title: string;
+    readonly screens: ReadonlyArray<{
+      readonly name: string;
+      readonly purpose: string;
+      readonly file: string;
+      readonly phone: boolean;
+      readonly values: string;
+      readonly trail: string;
+    }>;
+  },
+  m: MessageResolver,
+): string {
+  return [
+    m(msg`Build these screens in the project: ${{ title: input.title }}`),
+    ...input.screens.map(({ name, purpose, file, phone, values, trail }) =>
+      [
+        `- **${name}**${purpose === "" ? "" : `: ${purpose}`}`,
+        m(msg`Design file: \`${{ file }}\``),
+        ...(phone ? [m(msg("The same file has the phone layout, in its media queries."))] : []),
+        ...(values === "" ? [] : [m(msg`Values I settled on: ${{ values }}`)]),
+        ...(trail === "" ? [] : [m(msg`How we got there: ${{ trail }}`)]),
+      ].join("\n  "),
+    ),
+    m(
+      msg(
+        "Read all design files first and build what they share once. Use the project's own components and style variables rather than copying their CSS.",
       ),
     ),
   ].join("\n\n");

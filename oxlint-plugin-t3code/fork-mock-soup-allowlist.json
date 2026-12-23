@@ -4,6 +4,7 @@
   "apps/web/src/components/chat/ComposerUsageLimitsIndicator.browser.test.tsx",
   "apps/web/src/components/chat/NextStepsCard.browser.test.tsx",
   "apps/web/src/components/chat/SecretRequestCard.browser.test.tsx",
+  "apps/web/src/components/design/DesignBoardPage.browser.test.tsx",
   "apps/web/src/components/room/RoomComposer.browser.test.tsx",
   "apps/web/src/components/room/RoomMemberRequests.browser.test.tsx",
   "apps/web/src/components/room/TaskGroupFolderPane.browser.test.tsx",

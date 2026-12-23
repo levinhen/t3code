@@ -1,14 +1,18 @@
-// Designs started with `/design`: which thread makes one, its folder, and what the user did on the
-// design page. The pages themselves are files in the thread's workspace, which clients read.
+// Designs: which thread makes one, its folder, and what the user did on the design page. `/design`
+// starts one in its own thread; a board holds several screens, each a design made by a sub of the
+// thread that organizes them. The pages are files in the thread's workspace, which clients read.
 import {
   Design,
+  type DesignBoard,
   DesignError,
+  DesignScreen,
   DesignStep,
   ThreadId,
   type DesignAddStepInput,
   type DesignCreateInput,
   type DesignsSnapshot,
 } from "@t3tools/contracts";
+import { designFolderName, designLead, designScreenTask } from "@t3tools/shared/designStudio";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -29,6 +33,15 @@ interface DesignRow {
   readonly created_at: string;
 }
 
+interface BoardRow {
+  readonly thread_id: string;
+  readonly title: string;
+  readonly folder: string;
+  readonly screens: string;
+  readonly lead: string | null;
+  readonly created_at: string;
+}
+
 const StepsJson = Schema.fromJsonString(Schema.Array(DesignStep));
 const encodeSteps = Schema.encodeEffect(StepsJson);
 const decodeSteps = Schema.decodeEffect(StepsJson);
@@ -43,7 +56,46 @@ const designOf = Effect.fn("Designs.designOf")(function* (row: DesignRow) {
   } satisfies Design;
 });
 
+const ScreensJson = Schema.fromJsonString(Schema.Array(DesignScreen));
+const encodeScreens = Schema.encodeEffect(ScreensJson);
+const decodeScreens = Schema.decodeEffect(ScreensJson);
+
+const boardOf = Effect.fn("Designs.boardOf")(function* (row: BoardRow) {
+  return {
+    threadId: ThreadId.make(row.thread_id),
+    title: row.title,
+    folder: row.folder,
+    screens: yield* decodeScreens(row.screens),
+    lead: row.lead,
+    createdAt: row.created_at,
+  } satisfies DesignBoard;
+});
+
 const unavailable = (cause: unknown) => new DesignError({ reason: "unavailable", cause });
+
+/** Why the organizer cannot do that with its screens now, and what it can do. */
+export class DesignScreenRefusal extends Schema.TaggedError<DesignScreenRefusal>()(
+  "DesignScreenRefusal",
+  { problem: Schema.String },
+) {
+  override get message(): string {
+    return this.problem;
+  }
+}
+
+const isRefusal = Schema.is(DesignScreenRefusal);
+const screenError = (error: unknown) => (isRefusal(error) ? error : unavailable(error));
+
+/** Compared without case: on macOS and Windows both names are one folder. */
+function freeFolder(taken: Set<string>, base: string): string {
+  let folder = base;
+  for (let count = 2; taken.has(folder.toLowerCase()); count += 1) folder = `${base}-${count}`;
+  taken.add(folder.toLowerCase());
+  return folder;
+}
+
+const names = (screens: ReadonlyArray<Pick<DesignScreen, "name">>) =>
+  screens.map(({ name }) => `“${name}”`).join(", ");
 
 export class Designs extends Context.Service<
   Designs,
@@ -52,6 +104,36 @@ export class Designs extends Context.Service<
     readonly subscribe: () => Stream.Stream<DesignsSnapshot, DesignError>;
     readonly create: (input: DesignCreateInput) => Effect.Effect<Design, DesignError>;
     readonly addStep: (input: DesignAddStepInput) => Effect.Effect<Design, DesignError>;
+    /** Opens the board of the thread that organizes it, or replaces its list of screens. */
+    readonly setScreens: (input: {
+      readonly threadId: ThreadId;
+      readonly title: string;
+      readonly screens: ReadonlyArray<Pick<DesignScreen, "name" | "purpose">>;
+      readonly lead: string | null;
+    }) => Effect.Effect<
+      {
+        readonly board: DesignBoard;
+        /** The screen whose look the user still has to choose. */
+        readonly awaiting: DesignScreen | null;
+      },
+      DesignError | DesignScreenRefusal
+    >;
+    /** What a sub about to be started for a screen is told, and the step that asks for. */
+    readonly prepareScreen: (input: {
+      readonly threadId: ThreadId;
+      readonly screen: string;
+      readonly task: string;
+    }) => Effect.Effect<
+      { readonly task: string; readonly step: DesignStep | null },
+      DesignError | DesignScreenRefusal
+    >;
+    /** The sub that makes a screen from now on, with the steps of any sub before it. */
+    readonly startScreen: (input: {
+      readonly threadId: ThreadId;
+      readonly screen: string;
+      readonly childThreadId: ThreadId;
+      readonly step: DesignStep | null;
+    }) => Effect.Effect<void, DesignError>;
   }
 >()("t3/design/Designs") {}
 
@@ -64,7 +146,14 @@ const make = Effect.gen(function* () {
       SELECT thread_id, folder, origin_thread_id, steps, created_at FROM fork_designs
       ORDER BY created_at DESC, rowid DESC LIMIT ${MAX_LISTED}
     `;
-    return { designs: yield* Effect.forEach(rows, designOf) };
+    const boards = yield* sql<BoardRow>`
+      SELECT thread_id, title, folder, screens, lead, created_at FROM fork_design_boards
+      ORDER BY created_at DESC, rowid DESC LIMIT ${MAX_LISTED}
+    `;
+    return {
+      designs: yield* Effect.forEach(rows, designOf),
+      boards: yield* Effect.forEach(boards, boardOf),
+    };
   }, Effect.mapError(unavailable));
 
   const subscribe = () =>
@@ -79,17 +168,48 @@ const make = Effect.gen(function* () {
       }),
     );
 
+  const takenFolders = Effect.fn("Designs.takenFolders")(function* () {
+    const rows = yield* sql<{ readonly folder: string }>`
+      SELECT folder FROM fork_designs UNION ALL SELECT folder FROM fork_design_boards
+    `;
+    return new Set(rows.map(({ folder }) => folder.toLowerCase()));
+  });
+
+  const readDesign = Effect.fn("Designs.readDesign")(function* (threadId: ThreadId) {
+    const [row] = yield* sql<DesignRow>`
+      SELECT thread_id, folder, origin_thread_id, steps, created_at FROM fork_designs
+      WHERE thread_id = ${threadId}
+    `;
+    return row === undefined ? null : yield* designOf(row);
+  });
+
+  const readBoard = Effect.fn("Designs.readBoard")(function* (threadId: ThreadId) {
+    const [row] = yield* sql<BoardRow>`
+      SELECT thread_id, title, folder, screens, lead, created_at FROM fork_design_boards
+      WHERE thread_id = ${threadId}
+    `;
+    return row === undefined ? null : yield* boardOf(row);
+  });
+
+  const awaitedLead = Effect.fn("Designs.awaitedLead")(function* (board: DesignBoard) {
+    const lead = board.screens.find(({ name }) => name === board.lead);
+    if (lead === undefined) return null;
+    return designLead(board, lead.threadId === null ? null : yield* readDesign(lead.threadId));
+  });
+
+  const isWorking = (threadId: ThreadId) =>
+    sql`
+      SELECT 1 FROM orchestration_v2_projection_runs
+      WHERE thread_id = ${threadId}
+        AND status IN ('preparing', 'queued', 'starting', 'running', 'waiting')
+      LIMIT 1
+    `.pipe(Effect.map((rows) => rows.length > 0));
+
   const create = Effect.fn("Designs.create")(
     function* (input: DesignCreateInput) {
-      const rows = yield* sql<{ readonly folder: string }>`SELECT folder FROM fork_designs`;
-      // Compared without case: on macOS and Windows both names are one folder.
-      const taken = new Set(rows.map(({ folder }) => folder.toLowerCase()));
-      const base = `design/${input.name}`;
-      let folder = base;
-      for (let count = 2; taken.has(folder.toLowerCase()); count += 1) folder = `${base}-${count}`;
       const design: Design = {
         threadId: input.threadId,
-        folder,
+        folder: freeFolder(yield* takenFolders(), `design/${input.name}`),
         originThreadId: input.originThreadId,
         steps: [],
         createdAt: DateTime.formatIso(yield* DateTime.now),
@@ -109,12 +229,8 @@ const make = Effect.gen(function* () {
 
   const addStep = Effect.fn("Designs.addStep")(
     function* ({ threadId, step }: DesignAddStepInput) {
-      const [row] = yield* sql<DesignRow>`
-        SELECT thread_id, folder, origin_thread_id, steps, created_at FROM fork_designs
-        WHERE thread_id = ${threadId}
-      `;
-      if (row === undefined) return yield* new DesignError({ reason: "missing" });
-      const design = yield* designOf(row);
+      const design = yield* readDesign(threadId);
+      if (design === null) return yield* new DesignError({ reason: "missing" });
       const steps = [...design.steps, step];
       yield* sql`
         UPDATE fork_designs SET steps = ${yield* encodeSteps(steps)} WHERE thread_id = ${threadId}
@@ -130,7 +246,124 @@ const make = Effect.gen(function* () {
     Effect.tap(() => PubSub.publish(changes, undefined)),
   );
 
-  return Designs.of({ subscribe, create, addStep });
+  const setScreens: Designs["Service"]["setScreens"] = Effect.fn("Designs.setScreens")(
+    function* ({ threadId, title, screens, lead }) {
+      const listed = new Set(screens.map(({ name }) => name));
+      if (listed.size < screens.length)
+        return yield* new DesignScreenRefusal({ problem: "Give each screen its own name." });
+      if (lead !== null && !listed.has(lead))
+        return yield* new DesignScreenRefusal({
+          problem: `\`lead\` must be one of the screens: ${names(screens)}.`,
+        });
+      if ((yield* readDesign(threadId)) !== null)
+        return yield* new DesignScreenRefusal({
+          problem:
+            "This thread already has the design page of one page, so it cannot hold a canvas of several screens. Tell the user to ask for them in another conversation.",
+        });
+      const known = yield* readBoard(threadId);
+      const taken = yield* takenFolders();
+      const folder = known?.folder ?? freeFolder(taken, `design/${designFolderName(title)}`);
+      for (const screen of known?.screens ?? []) taken.add(screen.folder.toLowerCase());
+      const board: DesignBoard = {
+        threadId,
+        title,
+        folder,
+        screens: screens.map(({ name, purpose }): DesignScreen => {
+          const kept = known?.screens.find((screen) => screen.name === name);
+          return kept === undefined
+            ? {
+                name,
+                purpose,
+                folder: freeFolder(taken, `${folder}/${designFolderName(name)}`),
+                threadId: null,
+              }
+            : { ...kept, purpose };
+        }),
+        lead,
+        createdAt: known?.createdAt ?? DateTime.formatIso(yield* DateTime.now),
+      };
+      const row = {
+        title: board.title,
+        folder: board.folder,
+        screens: yield* encodeScreens(board.screens),
+        lead: board.lead,
+      };
+      yield* known === null
+        ? sql`INSERT INTO fork_design_boards ${sql.insert({
+            ...row,
+            thread_id: board.threadId,
+            created_at: board.createdAt,
+          })}`
+        : sql`UPDATE fork_design_boards SET ${sql.update(row)} WHERE thread_id = ${threadId}`;
+      return { board, awaiting: yield* awaitedLead(board) };
+    },
+    (effect) => sql.withTransaction(effect).pipe(Effect.mapError(screenError)),
+    Effect.tap(() => PubSub.publish(changes, undefined)),
+  );
+
+  const prepareScreen: Designs["Service"]["prepareScreen"] = Effect.fn("Designs.prepareScreen")(
+    function* ({ threadId, screen: name, task }) {
+      const board = yield* readBoard(threadId);
+      if (board === null)
+        return yield* new DesignScreenRefusal({
+          problem: "This thread has no design canvas. Open one with `t3_design_screens` first.",
+        });
+      const screen = board.screens.find((candidate) => candidate.name === name);
+      if (screen === undefined)
+        return yield* new DesignScreenRefusal({
+          problem: `The canvas has no screen “${name}”. It has ${names(board.screens)}.`,
+        });
+      if (screen.threadId !== null && (yield* isWorking(screen.threadId)))
+        return yield* new DesignScreenRefusal({
+          problem: `The sub of “${name}” (thread ${screen.threadId}) is still working on it. To change what it does, send it a message with its \`taskId\`.`,
+        });
+      const awaiting = yield* awaitedLead(board);
+      if (awaiting !== null && awaiting.name !== name)
+        return yield* new DesignScreenRefusal({
+          problem: `“${name}” follows the look of “${awaiting.name}”, which the user has not chosen on the canvas yet. ${awaiting.threadId === null ? `Start “${awaiting.name}” first, then wait for their choice.` : "Wait for their choice: end your turn."} If they said to go ahead without choosing, call \`t3_design_screens\` again without \`lead\`.`,
+        });
+      const earlier = screen.threadId === null ? null : yield* readDesign(screen.threadId);
+      return designScreenTask({
+        board,
+        screen,
+        steps: earlier?.steps ?? [],
+        led: awaiting === null,
+        task,
+      });
+    },
+    Effect.mapError(screenError),
+  );
+
+  const startScreen: Designs["Service"]["startScreen"] = Effect.fn("Designs.startScreen")(
+    function* ({ threadId, screen: name, childThreadId, step }) {
+      const board = yield* readBoard(threadId);
+      const screen = board?.screens.find((candidate) => candidate.name === name);
+      // A retried call finds the sub it already started.
+      if (board === null || screen === undefined || screen.threadId === childThreadId) return;
+      const earlier = screen.threadId === null ? null : yield* readDesign(screen.threadId);
+      if (screen.threadId !== null)
+        yield* sql`DELETE FROM fork_designs WHERE thread_id = ${screen.threadId}`;
+      const steps = [...(earlier?.steps ?? []), ...(step === null ? [] : [step])];
+      yield* sql`INSERT INTO fork_designs ${sql.insert({
+        thread_id: childThreadId,
+        folder: screen.folder,
+        origin_thread_id: threadId,
+        steps: yield* encodeSteps(steps),
+        created_at: DateTime.formatIso(yield* DateTime.now),
+      })}`;
+      const screens = board.screens.map((candidate) =>
+        candidate === screen ? { ...screen, threadId: childThreadId } : candidate,
+      );
+      yield* sql`
+        UPDATE fork_design_boards SET screens = ${yield* encodeScreens(screens)}
+        WHERE thread_id = ${threadId}
+      `;
+    },
+    (effect) => sql.withTransaction(effect).pipe(Effect.mapError(unavailable)),
+    Effect.tap(() => PubSub.publish(changes, undefined)),
+  );
+
+  return Designs.of({ subscribe, create, addStep, setScreens, prepareScreen, startScreen });
 });
 
 export const layer = Layer.effect(Designs, make);

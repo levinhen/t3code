@@ -29,7 +29,7 @@ const selectShellProjectId = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.projectId;
 
 export function ThreadContextChip(props: {
-  record: Pick<ThreadContextRecord, "environmentId" | "threadId" | "title">;
+  record: Pick<ThreadContextRecord, "environmentId" | "threadId" | "title" | "directs">;
   projectId?: ProjectId | null;
   copyMarkdown?: string;
   unreadable?: boolean;
@@ -53,7 +53,11 @@ export function ThreadContextChip(props: {
   const project = useProject(projectId ? scopeProjectRef(environmentId, projectId) : null);
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const iconFallbacks = useProjectIconFallbacks(project, groupingSettings);
-  const title = shellTitle || metadata?.title.trim() || props.record.title;
+  // A message sent to a thread names it the way the conversation does, not by its title.
+  const title =
+    props.record.directs === true
+      ? props.record.title
+      : shellTitle || metadata?.title.trim() || props.record.title;
   const navigate = useNavigate();
   const view = useOwnerWindow();
   return (
@@ -87,7 +91,7 @@ export function ThreadContextChip(props: {
             data-markdown-copy={props.copyMarkdown}
             className="no-underline"
           >
-            {project ? (
+            {project && props.record.directs !== true ? (
               <ProjectFavicon
                 project={project}
                 fallbackProjects={iconFallbacks}

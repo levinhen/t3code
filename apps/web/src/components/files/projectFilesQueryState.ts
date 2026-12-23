@@ -135,6 +135,26 @@ export function getProjectFileContents(
   return data?.exists === false ? undefined : data?.contents;
 }
 
+const filesContentsAtom = Atom.family((key: string) => {
+  const [environmentId, cwd, paths] = JSON.parse(key) as [EnvironmentId, string, string[]];
+  return Atom.make((get) =>
+    paths.map((path): string | null => {
+      const optimistic = get(optimisticFileAtom(environmentId, cwd, path));
+      const data =
+        optimistic?.data ??
+        Option.getOrNull(AsyncResult.value(get(getProjectFileQueryAtom(environmentId, cwd, path))));
+      return data === null || data.exists === false || data.truncated ? null : data.contents;
+    }),
+  ).pipe(Atom.withLabel("project-files-contents"));
+});
+
+/** Several files' whole texts in the paths' order; null for one that is missing or too large. */
+export const projectFilesContentsAtom = (
+  environmentId: EnvironmentId,
+  cwd: string,
+  paths: ReadonlyArray<string>,
+) => filesContentsAtom(JSON.stringify([environmentId, cwd, paths]));
+
 type UnsavedProjectFile = OptimisticProjectFile & { readonly saved: false };
 
 export function getUnsavedProjectFile(

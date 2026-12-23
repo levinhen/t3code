@@ -231,6 +231,11 @@ export const ThreadContextRecord = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
   title: ContextLabel,
+  /**
+   * Leading a message, the chip sends it to that subthread even when an agent started it. Without
+   * this only a subthread the user started is addressed that way; any other stays a reference.
+   */
+  directs: Schema.optionalKey(Schema.Boolean),
 });
 export type ThreadContextRecord = typeof ThreadContextRecord.Type;
 

@@ -35,7 +35,10 @@ const kindOf = Object.fromEntries(
   Object.entries(KIND_LETTER).map(([kind, letter]) => [letter, kind as WorkflowOutlineKind]),
 );
 const statusOf = Object.fromEntries(
-  Object.entries(STATUS_LETTER).map(([status, letter]) => [letter, status as WorkflowOutlineStatus]),
+  Object.entries(STATUS_LETTER).map(([status, letter]) => [
+    letter,
+    status as WorkflowOutlineStatus,
+  ]),
 );
 
 /**

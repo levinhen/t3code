@@ -1,13 +1,17 @@
-import type { DesignStep, ThreadId } from "@t3tools/contracts";
+import type { DesignBoard, DesignScreen, DesignStep, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   designBriefMessage,
   designFolderName,
+  designLead,
+  designMessageGist,
   designProgress,
   designRequest,
   designTitle,
   designRetryMessage,
+  designScreenTask,
+  designSpreadMessage,
   parseDesignCommand,
   readDesignMessage,
   readDesignQuestions,
@@ -216,9 +220,9 @@ describe("readDesignMessage", () => {
       { _tag: "Edit", change: "words" },
     ],
   ])("reads back what %j asked for, with and without words", (request, ask) => {
-    expect(read(request)).toEqual({ words: "", ask, parts: [], answers: "" });
+    expect(read(request)).toEqual({ to: "", words: "", ask, parts: [], answers: "" });
     const words = "Mix it up\n\n---\n\nI like the header";
-    expect(read({ ...request, words })).toEqual({ words, ask, parts: [], answers: "" });
+    expect(read({ ...request, words })).toEqual({ to: "", words, ask, parts: [], answers: "" });
   });
 
   it("names the selected parts and keeps the answers", () => {
@@ -251,5 +255,96 @@ describe("readDesignMessage", () => {
       ask: null,
     });
     expect(readDesignMessage("Make three new directions, please\n\n---\n\nthanks")).toBeNull();
+  });
+});
+
+describe("a set of screens", () => {
+  const screen = (name: string, folder: string, threadId: string | null = null): DesignScreen => ({
+    name,
+    purpose: `${name} purpose`,
+    folder: `design/app/${folder}`,
+    threadId: threadId as ThreadId | null,
+  });
+  const board: DesignBoard = {
+    threadId: "organizer" as ThreadId,
+    title: "Reading app",
+    folder: "design/app",
+    screens: [screen("Sign in", "sign-in"), screen("List", "list", "list-sub")],
+    lead: "List",
+    createdAt: "2026-12-23T00:00:00.000Z",
+  };
+  const [signIn, listScreen] = board.screens as [DesignScreen, DesignScreen];
+
+  it("waits for the lead until one of its directions is chosen", () => {
+    expect(designLead(board, null)?.name).toBe("List");
+    expect(designLead(board, { steps: [round(1)] })?.name).toBe("List");
+    expect(
+      designLead(board, { steps: [round(1), { _tag: "Pick", round: 1, letter: "A" }] }),
+    ).toBeNull();
+    expect(designLead({ ...board, lead: null }, null)).toBeNull();
+  });
+
+  it("asks the lead for three directions and any other screen for its page", () => {
+    const lead = designScreenTask({
+      board,
+      screen: { ...listScreen, threadId: null },
+      steps: [],
+      led: false,
+      task: "Saved articles.",
+    });
+    expect(lead.step).toMatchObject({ _tag: "Round", round: 1, from: "brief" });
+    expect(readDesignMessage(lead.task)).toMatchObject({
+      words: "Saved articles.",
+      ask: { _tag: "Round", from: "brief" },
+    });
+    const page = designScreenTask({ board, screen: signIn, steps: [], led: true, task: "Email." });
+    expect(page.step).toBeNull();
+    expect(page.task).toContain("the look of the set in `design/app/list/design.html`");
+    expect(readDesignMessage(page.task)).toMatchObject({
+      words: "Email.",
+      ask: { _tag: "Screen" },
+    });
+  });
+
+  it("names the screens that start once the look is chosen", () => {
+    const message = designSpreadMessage(board);
+    expect(message).toContain("`design/app/list/design.html`");
+    const given = designSpreadMessage({ ...board, lead: null });
+    expect(given).not.toContain("design.html");
+    for (const spread of [message, given]) {
+      expect(readDesignMessage(spread)).toMatchObject({
+        words: "",
+        ask: { _tag: "Spread", screens: ["Sign in"] },
+      });
+    }
+  });
+
+  it("keeps apart which screen a message went to and what the user said", () => {
+    const chip = "[Sign in](t3-context://v1/thread/thread_one)";
+    const { message } = designRequest(
+      { folder: signIn.folder, steps: [] },
+      { type: "edit", change: "words", words: "Larger button" },
+    );
+    expect(readDesignMessage(`${chip} ${message}`)).toMatchObject({
+      to: chip,
+      words: "Larger button",
+      ask: { _tag: "Edit", change: "words" },
+    });
+    expect(designMessageGist(`${chip} ${message}`)).toBe(`${chip} Larger button`);
+    const { message: mixed } = designRequest(
+      { folder: signIn.folder, steps: [] },
+      {
+        type: "round",
+        from: "mix",
+        variants: [
+          { round: 1, letter: "A" },
+          { round: 2, letter: "C" },
+        ],
+      },
+    );
+    expect(designMessageGist(`${chip} ${mixed}`)).toBe(
+      `${chip} Make three new directions from 1A and 2C.`,
+    );
+    expect(designMessageGist("Plain words")).toBe("Plain words");
   });
 });

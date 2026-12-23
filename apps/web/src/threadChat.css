@@ -134,6 +134,7 @@ html[data-theme-id] [data-thread-chat] {
 [data-thread-chat]
   [data-user-message-bubble].bg-message
   :is(:has(> [data-slot="context-chip-label"]), [data-response-card]) {
+  --context-chip-message-ink: var(--thread-chat-mine-text);
   --foreground: var(--thread-chat-mine-text);
   --contrast-foreground: var(--thread-chat-mine-text);
 }

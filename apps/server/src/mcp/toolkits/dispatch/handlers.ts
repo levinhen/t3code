@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Toolkit } from "effect/ai";
 
+import * as Designs from "../../../design/Designs.ts";
 import { subReportSchema } from "../../../orchestration-v2/ForkSubReports.ts";
 import * as TaskGroupService from "../../../orchestration-v2/TaskGroupService.ts";
 import * as TaskGroupStore from "../../../orchestration-v2/TaskGroupStore.ts";
@@ -113,6 +114,11 @@ export const layer = McpToolAccess.toLayer(
       }
       return yield* calls.task_status({ taskId: sent.taskId ?? params.taskId }, handlerContext);
     });
+    const designs = yield* Effect.serviceOption(Designs.Designs);
+    const caller = Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      return (yield* McpInvocationContext.requireThreadScope(scope, "t3_dispatch")).thread.threadId;
+    });
     const store = yield* Effect.serviceOption(TaskGroupStore.TaskGroupStore);
     const service = yield* Effect.serviceOption(TaskGroupService.TaskGroupService);
     const rooms = yield* Effect.serviceOption(RoomService.RoomService);
@@ -140,6 +146,22 @@ export const layer = McpToolAccess.toLayer(
           sub: (params) => calls.delegate_task(params, handlerContext),
           main: (params) => calls.t3_thread_launch(params, handlerContext),
           continueSub,
+          screens: Option.isNone(designs)
+            ? undefined
+            : {
+                prepare: (params) =>
+                  Effect.flatMap(caller, (threadId) =>
+                    designs.value
+                      .prepareScreen({ threadId, ...params })
+                      .pipe(
+                        Effect.catchTags({ DesignScreenRefusal: ({ message }) => refuse(message) }),
+                      ),
+                  ),
+                start: (params) =>
+                  Effect.flatMap(caller, (threadId) =>
+                    designs.value.startScreen({ threadId, ...params }),
+                  ),
+              },
           taskGroups,
         }),
       ),

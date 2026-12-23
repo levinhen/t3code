@@ -128,6 +128,19 @@ it.effect("says when the agent stopped partway", () =>
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
+it.effect("follows a screen of a set, whose folder is in the set's", () =>
+  Effect.gen(function* () {
+    const { file, call, listen, take } = yield* setUp;
+    yield* listen;
+    const path = "design/shop/sign-in/design.html";
+    yield* call(1, "Write", { file_path: file(path), content: "<h1>Sign in</h1>" });
+    expect(yield* take).toMatchObject([
+      { _tag: "Reset" },
+      { _tag: "Start", path, text: "<h1>Sign in</h1>" },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
 it.effect("leaves out files that are not design pages, and edits that match nothing", () =>
   Effect.gen(function* () {
     const { file, call, listen, take } = yield* setUp;
@@ -135,6 +148,7 @@ it.effect("leaves out files that are not design pages, and edits that match noth
     for (const [index, name] of [
       "src/index.html",
       "design/pricing/notes.md",
+      "design/shop/sign-in/assets/logo.html",
       "../design/pricing/a.html",
     ].entries()) {
       yield* call(index, "Write", { file_path: file(name), content: "<p>Hi</p>" });
