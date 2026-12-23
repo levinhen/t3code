@@ -90,11 +90,68 @@
   }
 }
 
+/* A project folder's header: its button covers whatever its line ends with, left of the chevron,
+   where upstream widens the empty slot under the button. Touch keeps upstream's fixed slot. */
+@media not (pointer: coarse) {
+  li:has(> [data-project-folder]) {
+    &:hover,
+    &:has([data-sidebar-action-for]:focus-visible) {
+      --row-covered: 1;
+      --row-covered-timing: 80ms ease-out;
+      --row-controls-timing: 120ms ease-out 60ms;
+    }
+
+    > [data-project-folder] ~ * {
+      opacity: var(--row-covered, 0);
+      transition: opacity var(--row-controls-timing, 80ms ease-out);
+    }
+  }
+
+  [data-project-folder] {
+    > :nth-last-child(2) {
+      min-width: 0;
+
+      &:empty {
+        margin-left: -0.625rem;
+      }
+
+      > * {
+        visibility: visible;
+        opacity: calc(1 - var(--row-covered, 0));
+        transition: opacity var(--row-covered-timing, 120ms ease-out 60ms);
+      }
+    }
+
+    /* With no count, that is the pin or the dot, else the tail of a long name. */
+    > :nth-last-child(3):has(+ :empty) {
+      &:not(:nth-child(2)) {
+        opacity: calc(1 - var(--row-covered, 0));
+        transition: opacity var(--row-covered-timing, 120ms ease-out 60ms);
+      }
+
+      &:nth-child(2) {
+        --row-lead-fade: var(--row-covered, 0);
+        transition: --row-lead-fade var(--row-covered-timing, 120ms ease-out 60ms);
+        mask-image: linear-gradient(
+          to left,
+          rgb(0 0 0 / calc(1 - var(--row-lead-fade))) 1.125rem,
+          #000 2.375rem
+        );
+      }
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-row-lead],
   [data-row-count],
   [data-row-actions],
   [data-row-end] > * {
     transition: none;
+  }
+
+  [data-project-folder] ~ *,
+  [data-project-folder] :not(svg:last-child) {
+    transition: none !important;
   }
 }
