@@ -155,14 +155,13 @@ import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { SIDEBAR_DRAG_Y_PROPERTY } from "../Sidebar.drag";
 import { SidebarRowDropCard } from "./SidebarRowDropCard";
-import { SidebarSubtreeCounts } from "./SidebarSubtreeCounts";
 import {
   ForkSidebarInsertLine,
   ForkSidebarQuickDeleteButton,
   ForkSidebarSubtreeToggle,
   useForkCoveredRowBag,
 } from "./forkSidebarRowParts";
-import type { SidebarSubtreeSummary } from "./subagentTree";
+import type { SidebarSubtreeFold } from "./subagentTree";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -285,61 +284,39 @@ const JOINED_BADGES_WRAP_CLASS_NAME =
 const DIMMED_PROJECT_ICON_CLASS_NAME =
   "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0";
 
-/**
- * The thread's own providers (handed-off ones greyed), then those of its subagents and delegated
- * tasks. A provider with a working thread hops.
- */
 export function SidebarProviderStack(props: {
   thread: SidebarThreadSummary;
+  /** Hops while the thread works. */
   isWorking?: boolean | undefined;
-  subtree?:
-    | Pick<SidebarSubtreeSummary, "providerInstanceIds" | "runningProviderInstanceIds">
-    | null
-    | undefined;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
 }) {
   const stack = resolveThreadProviderStack(props.thread);
   const currentInstanceId = stack[stack.length - 1]!;
-  if (!props.providerEntryByInstanceId.has(currentInstanceId)) return null;
-  const subtreeProviders = props.subtree?.providerInstanceIds ?? [];
-  const running = new Set<string>(props.subtree?.runningProviderInstanceIds);
-  if (props.isWorking) running.add(currentInstanceId);
-  const handedOff = stack
-    .slice(0, -1)
-    .filter((instanceId) => !subtreeProviders.includes(instanceId));
-  const participating = [
-    currentInstanceId,
-    ...subtreeProviders.filter((instanceId) => instanceId !== currentInstanceId),
-  ];
-  const icon = (instanceId: string) => {
-    const entry = props.providerEntryByInstanceId.get(instanceId);
-    if (entry === undefined) return null;
-    const isRunning = running.has(instanceId);
-    return (
-      <span
-        key={instanceId}
-        className={cn(
-          "inline-flex items-center",
-          instanceId === currentInstanceId && "relative z-10",
-          isRunning && "motion-safe:animate-provider-hop",
-        )}
-      >
-        <ProviderInstanceIcon
-          driverKind={entry.driverKind}
-          displayName={entry.displayName}
-          accentColor={entry.accentColor}
-          acpRegistryAgentId={entry.acpRegistryAgentId}
-          acpRegistryIconUrl={entry.acpRegistryIconUrl}
-          showBadge={shouldShowInstanceBadge(entry, props.providerEntryByInstanceId.values())}
-          size="compact"
-          iconClassName={isRunning ? "opacity-100" : "opacity-60"}
-        />
-      </span>
-    );
-  };
+  const currentEntry = props.providerEntryByInstanceId.get(currentInstanceId) ?? null;
+  if (currentEntry === null) return null;
+  const showInstanceBadge = shouldShowInstanceBadge(
+    currentEntry,
+    props.providerEntryByInstanceId.values(),
+  );
+  const hop = props.isWorking && "motion-safe:animate-provider-hop";
+  const current = (
+    <ProviderInstanceIcon
+      driverKind={currentEntry.driverKind}
+      displayName={currentEntry.displayName}
+      accentColor={currentEntry.accentColor}
+      acpRegistryAgentId={currentEntry.acpRegistryAgentId}
+      acpRegistryIconUrl={currentEntry.acpRegistryIconUrl}
+      showBadge={showInstanceBadge}
+      size="compact"
+      iconClassName={props.isWorking ? "opacity-100" : "opacity-60"}
+    />
+  );
+  if (stack.length === 1) {
+    return <span className={cn("inline-flex shrink-0 items-center", hop)}>{current}</span>;
+  }
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5">
-      {handedOff.map((instanceId) => {
+    <span className="inline-flex shrink-0 items-center">
+      {stack.slice(0, -1).map((instanceId) => {
         const entry = props.providerEntryByInstanceId.get(instanceId);
         if (entry === undefined) return null;
         return (
@@ -356,7 +333,7 @@ export function SidebarProviderStack(props: {
           />
         );
       })}
-      {participating.map(icon)}
+      <span className={cn("relative z-10 inline-flex items-center", hop)}>{current}</span>
     </span>
   );
 }
@@ -1023,12 +1000,8 @@ type SidebarThreadRowProps = {
   onUnpin: (threadRef: ScopedThreadRef) => void;
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
-  subagentTree?:
-    | (SidebarSubtreeSummary & {
-        readonly expanded: boolean;
-        readonly onToggle: (threadKey: string, currentlyExpanded: boolean) => void;
-      })
-    | undefined;
+  subtreeFold?: SidebarSubtreeFold | undefined;
+  onToggleSubtree?: ((threadKey: string, currentlyExpanded: boolean) => void) | undefined;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
   preview?: boolean | undefined;
 };
@@ -1644,8 +1617,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     )
   ) : null;
 
-  const subtree = props.subagentTree;
-  const subtreeCounts = subtree === undefined ? null : <SidebarSubtreeCounts summary={subtree} />;
+  const subtreeToggle = props.onToggleSubtree ? (
+    <ForkSidebarSubtreeToggle
+      fold={props.subtreeFold}
+      onToggle={props.onToggleSubtree}
+      threadKey={threadKey}
+    />
+  ) : null;
 
   const hostPressureIcon = (
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
@@ -1714,12 +1692,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <SidebarProviderStack
       thread={thread}
       isWorking={status === "preparing" || status === "working"}
-      subtree={props.subagentTree ?? null}
       providerEntryByInstanceId={props.providerEntryByInstanceId}
     />
   );
   const activityTime = <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />;
-  const runningSubagents = thread.runningSubagentCount ?? 0;
+  // Nested threads that run or wait have rows of their own under this one.
+  const runningSubagents = Math.max(
+    0,
+    (thread.runningSubagentCount ?? 0) -
+      (props.subtreeFold?.summary.runningCount ?? 0) -
+      (props.subtreeFold?.summary.attentionCount ?? 0),
+  );
   const subagentsLabel = gt`${plural(
     { count: runningSubagents },
     {
@@ -1810,7 +1793,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "agents":
         return (
           <span className="inline-flex shrink-0 items-center gap-2">
-            {subtreeCounts}
+            {variant === "card" ? subtreeToggle : null}
             <span
               aria-hidden
               className="pointer-events-none inline-flex shrink-0 items-center gap-1"
@@ -1839,14 +1822,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "title":
         return (
           <>
-            <ForkSidebarSubtreeToggle subtree={subtree} threadKey={threadKey} inGutter={false} />
             {title}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {!shows("agents") ? subtreeCounts : null}
+            {!shows("agents") ? subtreeToggle : null}
           </>
         );
     }
@@ -1972,6 +1954,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
       )}
     >
+      {inFolderVariant ? subtreeToggle : null}
       {renderLine("bottom", tokensFor("bottom"))}
     </div>
   );
@@ -1985,8 +1968,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // One group, so the badges wrap together and sit right-aligned on the line they land on.
   const joinedBadges = badgesJoinTitle ? (
     <span
-      className={cn("ml-auto flex shrink-0 items-center", inFolderVariant ? "gap-2.5" : "gap-1.5")}
+      className={cn(
+        "ml-auto flex shrink-0 items-center",
+        inFolderVariant
+          ? "grow justify-end gap-2.5 [&>[data-sidebar-tree-toggle]]:me-auto"
+          : "gap-1.5",
+      )}
     >
+      {inFolderVariant ? subtreeToggle : null}
       {joinedBadgeItems}
     </span>
   ) : null;
@@ -2006,6 +1995,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     const multiline = variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
     const badgesWrap = multiline && badgesJoinTitle;
+    // It leads the line under the title, where the title's first character is and the tree hangs.
+    const toggleOnTitleLine = metaLine === null && !badgesJoinTitle;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -2157,11 +2148,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             >
               {outline && shows("projectIcon") ? projectFavicon : null}
               {draftIndicator}
-              <ForkSidebarSubtreeToggle
-                subtree={subtree}
-                threadKey={threadKey}
-                inGutter={inFolder && !props.inTaskGroup}
-              />
               {title}
               {outline ? (
                 <>
@@ -2169,15 +2155,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
                     {titleLineItems}
                   </span>
-                  {!shows("agents") ? subtreeCounts : null}
+                  {toggleOnTitleLine ? subtreeToggle : null}
                 </>
               ) : multiline ? (
                 <>
                   {titleLineItems}
-                  {!shows("agents") ? subtreeCounts : null}
+                  {toggleOnTitleLine ? subtreeToggle : null}
                 </>
               ) : (
-                subtreeCounts
+                subtreeToggle
               )}
               {pinIndicator}
               {hostPressureIcon}

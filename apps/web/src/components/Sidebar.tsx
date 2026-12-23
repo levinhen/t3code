@@ -335,7 +335,7 @@ import { useForkSidebarQuickDelete } from "./sidebar/forkSidebarQuickDelete";
 import { DraggableThreadRow } from "./sidebar/forkDraggableThreadRow";
 import { forkLabeledEnvironments } from "./sidebar/forkSidebarEnvironmentLabels";
 import { SidebarSubagentTreeRow, SidebarThreadFamilyMount } from "./sidebar/SidebarSubagentTreeRow";
-import { collectVisibleSidebarDescendants } from "./sidebar/subagentTree";
+import { collectVisibleSidebarDescendants, sidebarRowTitleInsetRem } from "./sidebar/subagentTree";
 import {
   draftTerminalLabel,
   SidebarDraftBlock,
@@ -4748,15 +4748,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onUnpin={attemptUnpin}
                           onAcknowledgeWoke={acknowledgeWoke}
                           onFileDropThreads={handleFileDrop}
-                          subagentTree={
-                            subtree.summary.totalCount > 0
-                              ? {
-                                  ...subtree.summary,
-                                  expanded: subtree.isExpanded,
-                                  onToggle: toggleThreadSubtree,
-                                }
-                              : undefined
-                          }
+                          subtreeFold={subtree.fold}
+                          onToggleSubtree={toggleThreadSubtree}
                         />,
                       );
                       for (const descendant of subtree.rows) {
@@ -4766,10 +4759,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             thread={descendant.thread}
                             parentKey={descendant.parentKey}
                             depth={descendant.depth}
-                            childSummary={descendant.childSummary}
-                            isExpanded={descendant.isExpanded}
+                            fold={descendant.fold}
+                            openLines={descendant.openLines}
+                            startsLine={descendant.startsLine}
                             peek={descendant.peek}
-                            inFolder={folderRow !== undefined}
+                            titleInsetRem={sidebarRowTitleInsetRem({
+                              variant: rowVariant,
+                              inTaskGroup: groupRow !== undefined,
+                              layout: oneLine ? taskGroupOneLineLayout : rowLayout,
+                            })}
                             isActive={routeThreadKey === descendant.threadKey}
                             contextDrag={isContextDrag}
                             draggingOverNest={

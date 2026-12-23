@@ -16836,16 +16836,6 @@
   "b0d9a093a0157f79": "모든 파일 접기",
   "b0dca0cc483e966f": "기기 스트림에서 아직 네트워크 후보를 찾지 못했습니다. 다시 시도하는 중…",
   "b0ddc339e97e7f96": ["보내기 전에 기록의 토큰 ", ["tokens"], "개 압축"],
-  "b0e1ed77fe1f9ef3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " nested thread"],
-        "other": [["count"], " nested threads"]
-      }
-    ]
-  ],
   "b0e31fd17b86d6cb": "일시 중단됨",
   "b0e5817c14c6f615": [["ms"], "ms마다 샘플링"],
   "b0e67819483ba238": "멘션을 복사하지 못했습니다",
@@ -23968,6 +23958,7 @@
   "fcdec2506ba52c87": "그룹 및 프로젝트",
   "fce3c612dd8fcf83": "링크 없음",
   "fcec2af28d2309e2": [["count"], "개 실행 중"],
+  "4d76c55c33a91e34": [["count"], " more"],
   "d10ef2ac858f16c0": ", new on the notice board",
   "fcf990eb937638a9": "하위 모듈 초기화",
   "fd0322cdd77dacec": "파일 다운로드 준비 중…",

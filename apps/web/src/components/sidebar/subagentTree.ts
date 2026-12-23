@@ -5,9 +5,9 @@ import {
   sidebarParentThreadRef,
   type IdleSubagentChildren,
 } from "@t3tools/client-runtime/state/threads";
-import { type ProviderInstanceId } from "@t3tools/contracts";
 
 import type { SidebarThreadSummary } from "../../types";
+import type { SidebarRowLayout } from "./sidebarRowLayout";
 
 export type SidebarTreeThread = Pick<
   SidebarThreadSummary,
@@ -41,10 +41,14 @@ export interface SidebarSubtreeSummary {
   readonly failedCount: number;
   /** Finished, or never ran. */
   readonly doneCount: number;
-  /** Every provider in the subtree, in the order the walk meets them. */
-  readonly providerInstanceIds: ReadonlyArray<ProviderInstanceId>;
-  /** The providers of its working threads. */
-  readonly runningProviderInstanceIds: ReadonlyArray<ProviderInstanceId>;
+}
+
+/** What a row's fold button needs to know about the threads nested under it. */
+export interface SidebarSubtreeFold {
+  readonly summary: SidebarSubtreeSummary;
+  /** The threads that collapsing the row hides. At zero every thread shows either way. */
+  readonly foldableCount: number;
+  readonly isExpanded: boolean;
 }
 
 export interface SidebarDescendantRow<T extends SidebarTreeThread> {
@@ -52,8 +56,11 @@ export interface SidebarDescendantRow<T extends SidebarTreeThread> {
   readonly threadKey: string;
   readonly parentKey: string;
   readonly depth: number;
-  readonly childSummary: SidebarSubtreeSummary;
-  readonly isExpanded: boolean;
+  readonly fold: SidebarSubtreeFold;
+  /** Bit `n` is set when the line at depth `n + 1` runs on past this row to a later one. */
+  readonly openLines: number;
+  /** Right under the row it nests in, so its line starts at that row's title. */
+  readonly startsLine: boolean;
   /** Shown under a collapsed ancestor because it is running, waiting on the user, or open. */
   readonly peek: boolean;
 }
@@ -64,18 +71,18 @@ const EMPTY_SUBTREE_SUMMARY: SidebarSubtreeSummary = {
   attentionCount: 0,
   failedCount: 0,
   doneCount: 0,
-  providerInstanceIds: [],
-  runningProviderInstanceIds: [],
+};
+
+const EMPTY_FOLD: SidebarSubtreeFold = {
+  summary: EMPTY_SUBTREE_SUMMARY,
+  foldableCount: 0,
+  isExpanded: false,
 };
 
 const NO_IDLE_CHILDREN: ReadonlyMap<string, IdleSubagentChildren> = new Map();
 
 const treeThreadKey = (thread: Pick<SidebarTreeThread, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-
-const sidebarThreadProviderInstanceId = (
-  thread: Pick<SidebarTreeThread, "runtime" | "modelSelection">,
-) => thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
 
 /** Where a thread counts in its parent's summary. */
 type SidebarSubtreeState = "running" | "attention" | "failed" | "done";
@@ -109,19 +116,14 @@ function unloadedIdleChildren<T extends SidebarTreeThread>(
   parentKey: string,
   children: readonly T[] | undefined,
   idleChildren: ReadonlyMap<string, IdleSubagentChildren>,
-): {
-  readonly count: number;
-  readonly failedCount: number;
-  readonly entry: IdleSubagentChildren | undefined;
-} {
+): { readonly count: number; readonly failedCount: number } {
   const entry = idleChildren.get(parentKey);
-  if (entry === undefined) return { count: 0, failedCount: 0, entry };
+  if (entry === undefined) return { count: 0, failedCount: 0 };
   const loaded = new Set((children ?? []).map(treeThreadKey));
   const unloaded = entry.threadKeys.filter((key) => !loaded.has(key));
   return {
     count: unloaded.length,
     failedCount: unloaded.filter((key) => entry.failedThreadKeys.has(key)).length,
-    entry,
   };
 }
 
@@ -192,15 +194,10 @@ export function summarizeSidebarSubtree<T extends SidebarTreeThread>(
   let runningCount = 0;
   let attentionCount = 0;
   let failedCount = 0;
-  const providers = new Set<ProviderInstanceId>();
-  const runningProviders = new Set<ProviderInstanceId>();
   // The shell leaves out only children that cannot be live, so these are finished or failed.
   const addIdle = (idle: ReturnType<typeof unloadedIdleChildren>) => {
-    if (idle.count === 0 || idle.entry === undefined) return;
     totalCount += idle.count;
     failedCount += idle.failedCount;
-    for (const providerInstanceId of idle.entry.providerInstanceIds)
-      providers.add(providerInstanceId);
   };
   addIdle(rootIdle);
   const visited = new Set<string>([rootKey]);
@@ -212,13 +209,10 @@ export function summarizeSidebarSubtree<T extends SidebarTreeThread>(
     if (visited.has(childKey)) continue;
     visited.add(childKey);
     totalCount += 1;
-    const providerInstanceId = sidebarThreadProviderInstanceId(child);
-    providers.add(providerInstanceId);
 
     const state = sidebarSubtreeState(child);
     if (state === "running") {
       runningCount += 1;
-      runningProviders.add(providerInstanceId);
     } else if (state === "attention") {
       attentionCount += 1;
     } else if (state === "failed") {
@@ -238,8 +232,6 @@ export function summarizeSidebarSubtree<T extends SidebarTreeThread>(
     attentionCount,
     failedCount,
     doneCount: totalCount - runningCount - attentionCount - failedCount,
-    providerInstanceIds: [...providers],
-    runningProviderInstanceIds: [...runningProviders],
   };
 }
 
@@ -280,6 +272,85 @@ function collectActiveAncestors<T extends SidebarTreeThread>(
 }
 
 /**
+ * The loaded descendants that show even while `rootKey` is collapsed: running, waiting on the
+ * user, or open. `visited` guards against parent cycles and gains every descendant walked.
+ */
+function peekedDescendants<T extends SidebarTreeThread>(
+  rootKey: string,
+  childrenByParent: ReadonlyMap<string, readonly T[]>,
+  routeThreadKey: string | null,
+  visited: Set<string>,
+) {
+  const peeked: { thread: T; threadKey: string; parentKey: string }[] = [];
+  const walk = (parentKey: string) => {
+    for (const thread of childrenByParent.get(parentKey) ?? []) {
+      const childKey = treeThreadKey(thread);
+      if (visited.has(childKey)) continue;
+      visited.add(childKey);
+      const state = sidebarSubtreeState(thread);
+      if (state === "running" || state === "attention" || childKey === routeThreadKey) {
+        peeked.push({ thread, threadKey: childKey, parentKey });
+      }
+      walk(childKey);
+    }
+  };
+  walk(rootKey);
+  return peeked;
+}
+
+type UnlinedDescendantRow<T extends SidebarTreeThread> = Omit<
+  SidebarDescendantRow<T>,
+  "openLines" | "startsLine"
+>;
+
+function withLines<T extends SidebarTreeThread>(
+  rows: ReadonlyArray<UnlinedDescendantRow<T>>,
+): SidebarDescendantRow<T>[] {
+  let below = 0;
+  return rows
+    .map((row, index) => ({ ...row, startsLine: row.depth > (rows[index - 1]?.depth ?? 0) }))
+    .toReversed()
+    .map((row) => {
+      // A line deeper than this row belongs to threads under an earlier sibling.
+      const openLines = below & ((1 << row.depth) - 1);
+      below = openLines | (1 << (row.depth - 1));
+      return { ...row, openLines };
+    })
+    .toReversed();
+}
+
+/**
+ * Where a row's title starts, in rem from the row's edge: the line to its nested threads hangs
+ * from the title's first character.
+ */
+export function sidebarRowTitleInsetRem(input: {
+  readonly variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
+  readonly inTaskGroup: boolean;
+  readonly layout: SidebarRowLayout;
+}) {
+  const { variant, layout } = input;
+  const padding = 0.625;
+  switch (variant) {
+    case "folder":
+    case "folder-multiline":
+      return input.inTaskGroup ? padding : 2.25;
+    case "outline":
+    case "slim": {
+      const start = variant === "outline" ? 2 : padding;
+      const showsIcon = !layout.hidden.some((token) => token.id === "projectIcon");
+      return showsIcon ? start + 1.625 : start;
+    }
+    case "card": {
+      const titleLine = [layout.top, layout.middle, layout.bottom].find((line) =>
+        line.some((token) => token.id === "title"),
+      );
+      const iconLeads = titleLine?.[0]?.id === "projectIcon" && titleLine[1]?.id === "title";
+      return iconLeads ? padding + 1.375 : padding;
+    }
+  }
+}
+
+/**
  * `idleChildren` are the children the shell left out, counted before their rows load.
  * `familyKeys` lists the expanded parents that have them, whose thread family to read; a parent
  * stays listed once its rows load, so they stay mounted while it is open.
@@ -291,44 +362,29 @@ export function collectVisibleSidebarDescendants<T extends SidebarTreeThread>(
   expandedById: Readonly<Record<string, boolean>>,
   routeThreadKey: string | null,
 ): {
-  readonly summary: SidebarSubtreeSummary;
-  readonly isExpanded: boolean;
+  readonly fold: SidebarSubtreeFold;
   readonly rows: readonly SidebarDescendantRow<T>[];
   readonly familyKeys: readonly string[];
 } {
   const summary = summarizeSidebarSubtree(rootKey, childrenByParent, idleChildren);
   if (summary.totalCount === 0) {
-    return { summary, isExpanded: false, rows: [], familyKeys: [] };
+    return { fold: EMPTY_FOLD, rows: [], familyKeys: [] };
   }
 
   const activeAncestors = collectActiveAncestors(rootKey, childrenByParent, routeThreadKey);
-  const rows: SidebarDescendantRow<T>[] = [];
+  const rows: UnlinedDescendantRow<T>[] = [];
   const visited = new Set<string>([rootKey]);
-  // Every descendant of a collapsed parent that is running, waiting on the user, or open, one
-  // level under it: a peek row has no subtree of its own to open.
-  const peek = (parentKey: string, depth: number) => {
-    for (const child of childrenByParent.get(parentKey) ?? []) {
-      const childKey = treeThreadKey(child);
-      if (visited.has(childKey)) continue;
-      visited.add(childKey);
-      const state = sidebarSubtreeState(child);
-      if (state === "running" || state === "attention" || childKey === routeThreadKey) {
-        rows.push({
-          thread: child,
-          threadKey: childKey,
-          parentKey,
-          depth,
-          childSummary: EMPTY_SUBTREE_SUMMARY,
-          isExpanded: false,
-          peek: true,
-        });
-      }
-      peek(childKey, depth);
-    }
+  // Peeked rows sit one level under the collapsed parent and have no subtree of their own to open.
+  const pushPeeked = (peeked: ReturnType<typeof peekedDescendants<T>>, depth: number) => {
+    for (const row of peeked) rows.push({ ...row, depth, fold: EMPTY_FOLD, peek: true });
   };
-  if (!isSidebarSubtreeExpanded(rootKey, expandedById, activeAncestors.has(rootKey))) {
-    peek(rootKey, 1);
-    return { summary, isExpanded: false, rows, familyKeys: [] };
+
+  const isExpanded = isSidebarSubtreeExpanded(rootKey, expandedById, activeAncestors.has(rootKey));
+  const rootPeeked = peekedDescendants(rootKey, childrenByParent, routeThreadKey, new Set(visited));
+  const fold = { summary, foldableCount: summary.totalCount - rootPeeked.length, isExpanded };
+  if (!isExpanded) {
+    pushPeeked(rootPeeked, 1);
+    return { fold, rows: withLines(rows), familyKeys: [] };
   }
 
   const familyKeys = idleChildren.has(rootKey) ? [rootKey] : [];
@@ -343,26 +399,40 @@ export function collectVisibleSidebarDescendants<T extends SidebarTreeThread>(
       const childExpanded =
         childSummary.totalCount > 0 &&
         isSidebarSubtreeExpanded(childKey, expandedById, activeAncestors.has(childKey));
+      const childVisited = new Set(visited);
+      const childPeeked = peekedDescendants(
+        childKey,
+        childrenByParent,
+        routeThreadKey,
+        childVisited,
+      );
       if (childExpanded && idleChildren.has(childKey)) familyKeys.push(childKey);
       rows.push({
         thread: child,
         threadKey: childKey,
         parentKey,
         depth,
-        childSummary,
-        isExpanded: childExpanded,
+        fold:
+          childSummary.totalCount === 0
+            ? EMPTY_FOLD
+            : {
+                summary: childSummary,
+                foldableCount: childSummary.totalCount - childPeeked.length,
+                isExpanded: childExpanded,
+              },
         peek: false,
       });
       if (childExpanded) {
         walk(childKey, depth + 1);
       } else {
-        peek(childKey, depth + 1);
+        for (const key of childVisited) visited.add(key);
+        pushPeeked(childPeeked, depth + 1);
       }
     }
   };
   walk(rootKey, 1);
 
-  return { summary, isExpanded: true, rows, familyKeys };
+  return { fold, rows: withLines(rows), familyKeys };
 }
 
 export function canNestSidebarThread<T extends SidebarTreeThread>(

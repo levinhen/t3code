@@ -1221,11 +1221,7 @@ describe("sidebar subagent tree", () => {
     const rootToggle = screen.container.querySelector<HTMLButtonElement>(
       '[data-testid="sidebar-subagent-tree-toggle"]',
     )!;
-    expect(
-      screen.container
-        .querySelector('[data-testid="sidebar-subtree-counts"]')
-        ?.getAttribute("aria-label"),
-    ).toBe("2 nested threads · 2 done");
+    expect(rootToggle.textContent).toBe("2 more");
     await userEvent.click(rootToggle);
 
     await expect.element(screen.getByText("Child subagent")).toBeInTheDocument();
@@ -1296,9 +1292,8 @@ describe("sidebar subagent tree", () => {
       '[data-testid="sidebar-subagent-tree-toggle"]',
     )!;
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByTestId("sidebar-subtree-counts").element().getAttribute("aria-label")).toBe(
-      "3 nested threads · 1 waiting on you · 1 running · 1 done",
-    );
+    // The two that show under the parent are not counted again.
+    expect(toggle.textContent).toBe("1 more");
     const peekTitles = () =>
       Array.from(
         screen.container.querySelectorAll('[data-subagent-peek="true"] [dir]'),
@@ -1494,9 +1489,7 @@ describe("sidebar subagent tree", () => {
       '[data-testid="sidebar-subagent-tree-toggle"]',
     )!;
     expect(toggle.getAttribute("aria-label")).toBe("Expand 3 nested threads");
-    expect(screen.getByTestId("sidebar-subtree-counts").element().getAttribute("aria-label")).toBe(
-      "3 nested threads · 3 done",
-    );
+    expect(toggle.textContent).toBe("3 more");
   });
 });
 

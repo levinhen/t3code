@@ -17460,16 +17460,6 @@
   "b0d9a093a0157f79": "Collapse all files",
   "b0dca0cc483e966f": "Device stream found no network candidates yet. Retrying…",
   "b0ddc339e97e7f96": ["Compact ", ["tokens"], " tokens of history before sending"],
-  "b0e1ed77fe1f9ef3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " nested thread"],
-        "other": [["count"], " nested threads"]
-      }
-    ]
-  ],
   "b0e31fd17b86d6cb": "Suspended",
   "b0e5817c14c6f615": ["Sampling every ", ["ms"], " ms"],
   "b0e67819483ba238": "Failed to copy mention",
@@ -24869,6 +24859,7 @@
   "fcdec2506ba52c87": "Organize",
   "fce3c612dd8fcf83": "No links",
   "fcec2af28d2309e2": [["count"], " running"],
+  "4d76c55c33a91e34": [["count"], " more"],
   "d10ef2ac858f16c0": ", new on the notice board",
   "fcf990eb937638a9": "Init submodules",
   "fd0322cdd77dacec": "Preparing file download…",

@@ -17660,16 +17660,6 @@
   "b0d9a093a0157f79": "Recolher todos os arquivos",
   "b0dca0cc483e966f": "O stream do dispositivo ainda não encontrou candidatos de rede. Tentando novamente…",
   "b0ddc339e97e7f96": ["Compactar ", ["tokens"], " tokens do histórico antes de enviar"],
-  "b0e1ed77fe1f9ef3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " nested thread"],
-        "other": [["count"], " nested threads"]
-      }
-    ]
-  ],
   "b0e31fd17b86d6cb": "Suspenso",
   "b0e5817c14c6f615": ["Amostragem a cada ", ["ms"], " ms"],
   "b0e67819483ba238": "Falha ao copiar a menção",
@@ -25177,6 +25167,7 @@
   "fcdec2506ba52c87": "Organizar",
   "fce3c612dd8fcf83": "Sem vínculos",
   "fcec2af28d2309e2": [["count"], " em execução"],
+  "4d76c55c33a91e34": [["count"], " more"],
   "d10ef2ac858f16c0": ", new on the notice board",
   "fcf990eb937638a9": "Inicializar submódulos",
   "fd0322cdd77dacec": "Preparando o download do arquivo…",

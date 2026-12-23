@@ -99,8 +99,8 @@ asks whether to keep your version or the newer one instead of overwriting either
 A task group collects the threads of one piece of work, even across projects, like a tab group
 in a browser. On web and desktop, drag a thread onto another thread: the row you cover splits in
 two. Drop on its left half to start a task group with both threads, or on its right half to nest
-the thread under it. A thread with nested threads counts them, and how many wait on you, run,
-failed, or finished. While it is collapsed, the ones running or waiting on you still show under it.
+the thread under it. Nested threads that run or wait on you always show under their thread; it
+counts the rest as **3 more**, which opens them.
 Drag a thread onto a group to add it, and out into the list to take it out.
 A thread's menu also has **Task group**, to start a group, move it to another, or remove it.
 

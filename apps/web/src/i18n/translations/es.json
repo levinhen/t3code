@@ -17660,16 +17660,6 @@
   "b0d9a093a0157f79": "Contraer todos los archivos",
   "b0dca0cc483e966f": "La transmisión del dispositivo aún no encontró candidatos de red. Reintentando…",
   "b0ddc339e97e7f96": ["Compactar ", ["tokens"], " tokens del historial antes de enviar"],
-  "b0e1ed77fe1f9ef3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " nested thread"],
-        "other": [["count"], " nested threads"]
-      }
-    ]
-  ],
   "b0e31fd17b86d6cb": "Suspendida",
   "b0e5817c14c6f615": ["Muestreo cada ", ["ms"], " ms"],
   "b0e67819483ba238": "No se pudo copiar la mención",
@@ -25154,6 +25144,7 @@
   "fcdec2506ba52c87": "Organizar",
   "fce3c612dd8fcf83": "Sin vínculos",
   "fcec2af28d2309e2": [["count"], " en curso"],
+  "4d76c55c33a91e34": [["count"], " more"],
   "d10ef2ac858f16c0": ", new on the notice board",
   "fcf990eb937638a9": "Inicializar submódulos",
   "fd0322cdd77dacec": "Preparando la descarga del archivo…",

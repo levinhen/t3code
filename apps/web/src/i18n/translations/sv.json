@@ -17532,16 +17532,6 @@
   "b0d9a093a0157f79": "Fäll ihop alla filer",
   "b0dca0cc483e966f": "Enhetsströmmen har inte hittat några nätverkskandidater än. Försöker igen…",
   "b0ddc339e97e7f96": ["Komprimera ", ["tokens"], " token historik innan du skickar"],
-  "b0e1ed77fe1f9ef3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " nested thread"],
-        "other": [["count"], " nested threads"]
-      }
-    ]
-  ],
   "b0e31fd17b86d6cb": "Vilande",
   "b0e5817c14c6f615": ["Samplar var ", ["ms"], " ms"],
   "b0e67819483ba238": "Det gick inte att kopiera omnämnandet",
@@ -24993,6 +24983,7 @@
   "fcdec2506ba52c87": "Organisera",
   "fce3c612dd8fcf83": "Inga länkar",
   "fcec2af28d2309e2": [["count"], " körs"],
+  "4d76c55c33a91e34": [["count"], " more"],
   "d10ef2ac858f16c0": ", new on the notice board",
   "fcf990eb937638a9": "Initiera submoduler",
   "fd0322cdd77dacec": "Förbereder filnedladdning…",

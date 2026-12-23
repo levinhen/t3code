@@ -118,8 +118,6 @@ describe("sidebar subagent tree", () => {
       attentionCount: 0,
       failedCount: 0,
       doneCount: 4,
-      providerInstanceIds: [codex],
-      runningProviderInstanceIds: [],
     });
   });
 
@@ -191,7 +189,7 @@ describe("sidebar subagent tree", () => {
       { [rootKey]: true },
       null,
     );
-    expect(manualExpanded.isExpanded).toBe(true);
+    expect(manualExpanded.fold.isExpanded).toBe(true);
     expect(manualExpanded.rows.map((row) => [row.thread.id, row.depth])).toEqual([[childId, 1]]);
 
     const activeGrandchild = collectVisibleSidebarDescendants(
@@ -213,7 +211,7 @@ describe("sidebar subagent tree", () => {
       { [rootKey]: false },
       grandchildKey,
     );
-    expect(explicitlyCollapsed.isExpanded).toBe(false);
+    expect(explicitlyCollapsed.fold.isExpanded).toBe(false);
     // The open thread still shows, one level under the collapsed parent.
     expect(explicitlyCollapsed.rows.map((row) => [row.thread.id, row.depth, row.peek])).toEqual([
       [grandchildId, 1, true],
@@ -235,20 +233,20 @@ describe("sidebar subagent tree", () => {
       {},
       null,
     );
-    expect(peekRunning.isExpanded).toBe(false);
-    expect(peekRunning.summary).toEqual({
+    expect(peekRunning.fold.isExpanded).toBe(false);
+    expect(peekRunning.fold.summary).toEqual({
       totalCount: 1,
       runningCount: 1,
       attentionCount: 0,
       failedCount: 0,
       doneCount: 0,
-      providerInstanceIds: [codex],
-      runningProviderInstanceIds: [codex],
     });
     expect(peekRunning.rows.map((row) => [row.threadKey, row.peek])).toEqual([[childKey, true]]);
+    // Its only child shows either way, so there is nothing to fold.
+    expect(peekRunning.fold.foldableCount).toBe(0);
   });
 
-  it("counts and names the idle children the shell left out before and after their rows load", () => {
+  it("counts the idle children the shell left out before and after their rows load", () => {
     const rootId = ThreadId.make("root");
     const childId = ThreadId.make("child");
     const otherId = ThreadId.make("other");
@@ -268,12 +266,15 @@ describe("sidebar subagent tree", () => {
     const shellOnly = buildSidebarChildThreadsByParent([makeThread({ id: rootId })], NONE);
 
     const collapsed = collectVisibleSidebarDescendants(rootKey, shellOnly, idle, {}, null);
-    expect(collapsed).toMatchObject({ isExpanded: false, rows: [], familyKeys: [] });
-    expect(collapsed.summary).toMatchObject({
+    expect(collapsed).toMatchObject({
+      fold: { isExpanded: false, foldableCount: 2 },
+      rows: [],
+      familyKeys: [],
+    });
+    expect(collapsed.fold.summary).toMatchObject({
       totalCount: 2,
       failedCount: 1,
       doneCount: 1,
-      providerInstanceIds: [claude],
     });
 
     const loading = collectVisibleSidebarDescendants(
@@ -283,7 +284,11 @@ describe("sidebar subagent tree", () => {
       { [rootKey]: true },
       null,
     );
-    expect(loading).toMatchObject({ isExpanded: true, rows: [], familyKeys: [rootKey] });
+    expect(loading).toMatchObject({
+      fold: { isExpanded: true, foldableCount: 2 },
+      rows: [],
+      familyKeys: [rootKey],
+    });
 
     const subagent = (id: ThreadId) =>
       makeThread({
@@ -303,55 +308,9 @@ describe("sidebar subagent tree", () => {
       null,
     );
     // A loaded child is not counted again, and the parent keeps its family mounted.
-    expect(partly.summary).toMatchObject({ totalCount: 2, failedCount: 1, doneCount: 1 });
+    expect(partly.fold.summary).toMatchObject({ totalCount: 2, failedCount: 1, doneCount: 1 });
     expect(partly.rows.map((row) => row.threadKey)).toEqual([childKey]);
     expect(partly.familyKeys).toEqual([rootKey]);
-  });
-
-  it("names every provider in the subtree and which of them are working", () => {
-    const rootId = ThreadId.make("root");
-    const rootKey = scopedThreadKey(scopeThreadRef(localEnv, rootId));
-    const childKey = (id: string) => scopedThreadKey(scopeThreadRef(localEnv, ThreadId.make(id)));
-    const threads = [
-      makeThread({ id: rootId }),
-      makeThread({
-        id: ThreadId.make("claude-child"),
-        providerInstanceId: claude,
-        runtime: running(claude),
-        lineage: { rootThreadId: rootId, parentThreadId: rootId, relationshipToParent: "subagent" },
-      }),
-      makeThread({
-        id: ThreadId.make("codex-grandchild"),
-        lineage: {
-          rootThreadId: rootId,
-          parentThreadId: ThreadId.make("claude-child"),
-          relationshipToParent: "subagent",
-        },
-      }),
-    ];
-    const idle = new Map<string, IdleSubagentChildren>([
-      [
-        childKey("codex-grandchild"),
-        {
-          threadKeys: [childKey("idle-gemini")],
-          failedThreadKeys: new Set(),
-          providerInstanceIds: [ProviderInstanceId.make("gemini")],
-        },
-      ],
-    ]);
-    const summary = summarizeSidebarSubtree(
-      rootKey,
-      buildSidebarChildThreadsByParent(threads, NONE),
-      idle,
-    );
-    expect(summary).toMatchObject({
-      totalCount: 3,
-      runningCount: 1,
-      runningProviderInstanceIds: [claude],
-    });
-    expect([...summary.providerInstanceIds].toSorted()).toEqual(
-      [claude, codex, ProviderInstanceId.make("gemini")].toSorted(),
-    );
   });
 
   it("counts each state apart and peeks the running and waiting ones in tree order", () => {
@@ -388,7 +347,7 @@ describe("sidebar subagent tree", () => {
     const byParent = buildSidebarChildThreadsByParent(threads, NONE);
 
     const collapsed = collectVisibleSidebarDescendants(rootKey, byParent, NO_IDLE, {}, null);
-    expect(collapsed.summary).toMatchObject({
+    expect(collapsed.fold.summary).toMatchObject({
       totalCount: 4,
       attentionCount: 1,
       runningCount: 1,
@@ -399,6 +358,7 @@ describe("sidebar subagent tree", () => {
       [id("needs-approval"), 1, true],
       [id("running"), 1, true],
     ]);
+    expect(collapsed.fold.foldableCount).toBe(2);
 
     // Expanded, a collapsed child peeks its own waiting descendant one level under it.
     const expanded = collectVisibleSidebarDescendants(
@@ -414,6 +374,10 @@ describe("sidebar subagent tree", () => {
       [id("failed"), 1, false],
       [id("running"), 1, false],
     ]);
+    expect(expanded.fold.foldableCount).toBe(2);
+    // The peeked row's only sibling line ends at it, while its parent's runs on to "failed".
+    expect(expanded.rows.map((row) => row.openLines)).toEqual([0b1, 0b01, 0b1, 0b0]);
+    expect(expanded.rows.map((row) => row.startsLine)).toEqual([true, true, false, false]);
   });
 
   it("handles parent cycles safely without looping", () => {
@@ -438,7 +402,7 @@ describe("sidebar subagent tree", () => {
       { [aKey]: true },
       null,
     );
-    expect(result.summary.totalCount).toBe(1);
+    expect(result.fold.summary.totalCount).toBe(1);
     expect(result.rows.map((row) => row.thread.id)).toEqual([bId]);
   });
 

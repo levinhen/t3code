@@ -18,15 +18,11 @@ import {
 } from "@t3tools/contracts";
 import {
   BotIcon,
-  ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  CircleDashedIcon,
   FolderGit2Icon,
   GitBranchIcon,
-  MessageCircleQuestionIcon,
   MessagesSquareIcon,
-  ShieldQuestionIcon,
 } from "lucide-react";
 import {
   memo,
@@ -34,7 +30,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { part, plural, useGT, useMessages } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -55,9 +51,14 @@ import { resolveWorkingStartedAt, type SidebarDropVerb } from "../Sidebar.logic"
 import { ThreadHoverCard, ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
-import { dropVerbBadge, type SidebarProviderEntry } from "./SidebarThreadRow";
-import { SidebarSubtreeCounts } from "./SidebarSubtreeCounts";
-import type { SidebarSubtreeSummary } from "./subagentTree";
+import { ForkSidebarSubtreeToggle } from "./forkSidebarRowParts";
+import {
+  dropVerbBadge,
+  resolveThreadStatusPresentation,
+  TopStatusIcon,
+  type SidebarProviderEntry,
+} from "./SidebarThreadRow";
+import type { SidebarSubtreeFold } from "./subagentTree";
 
 function SubagentRelativeTime(props: { timestamp: string | null }) {
   const nowMinute = useNowMinute();
@@ -100,16 +101,23 @@ export function SidebarThreadFamilyMount({ threadKey }: { threadKey: string }) {
   return null;
 }
 
+const MAX_INDENTED_DEPTH = 3;
+/** Half a title character, so a line runs under the middle of the first one. */
+const HALF_CHARACTER_REM = 0.4375;
+/** From one line to the next, which starts under this row's own title. */
+const LINE_STEP_REM = 2.375;
+
 export interface SidebarSubagentTreeRowProps {
   readonly thread: SidebarThreadSummary;
   readonly parentKey: string;
   readonly depth: number;
-  readonly childSummary: SidebarSubtreeSummary;
-  readonly isExpanded: boolean;
+  readonly fold: SidebarSubtreeFold;
+  readonly openLines: number;
+  readonly startsLine: boolean;
   /** Shown under a collapsed parent because it is running, waiting on the user, or open. */
   readonly peek?: boolean | undefined;
-  /** Under a folder row, whose chevron sits in the gutter left of its title. */
-  readonly inFolder?: boolean | undefined;
+  /** Where the title of the row this tree hangs from starts. */
+  readonly titleInsetRem: number;
   readonly isActive: boolean;
   readonly contextDrag?: boolean | undefined;
   readonly draggingOverNest?: boolean | undefined;
@@ -152,6 +160,7 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
   };
   const status = resolveThreadListStatus(thread);
   const isWorking = status === "working" || status === "preparing";
+  const workingStartedAt = resolveWorkingStartedAt(thread);
   const isSideChat = thread.lineage.sideChat === true;
 
   const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
@@ -166,33 +175,16 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
     ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
     : thread.modelSelection.model;
 
-  const statusDotClass = isWorking
-    ? "bg-info"
-    : status === "approval" ||
-        status === "input" ||
-        status === "action" ||
-        status === "request" ||
-        status === "limited"
-      ? "bg-warning"
-      : status === "failed"
-        ? "bg-error"
-        : thread.latestRun?.status === "completed"
-          ? "bg-success/80"
-          : "bg-muted-foreground/45";
+  const statusPresentation = resolveThreadStatusPresentation(gt, {
+    status,
+    goal: thread.goal?.status === "active",
+    woke: false,
+    unread: false,
+  });
 
-  const childCount = props.childSummary.totalCount;
-  const hasChildren = childCount > 0;
-  const childrenLabel = gt`${plural(
-    { count: childCount },
-    {
-      one: part`${{ count: childCount }} nested thread`,
-      other: part`${{ count: childCount }} nested threads`,
-    },
-  )}`;
-  const cappedDepth = Math.min(props.depth, 5);
-  // The first guide runs under the parent's chevron.
-  const guideBasePx = props.inFolder ? 24 : 10;
-  const indentPx = guideBasePx + 2 + (cappedDepth - 1) * 14;
+  const depth = Math.min(props.depth, MAX_INDENTED_DEPTH);
+  const linesInsetRem = props.titleInsetRem + HALF_CHARACTER_REM;
+  const isLastSibling = ((props.openLines >> (props.depth - 1)) & 1) === 0;
   const { revealRef } = props;
   const rowRef = (row: HTMLElement | null) =>
     row === null ? undefined : revealRef?.(row, threadKey);
@@ -204,14 +196,11 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
     props.onThreadActivate(threadRef);
   };
 
-  const handleToggleClick = (event: ReactMouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    props.onToggleExpand(threadKey, props.isExpanded);
-  };
-
   const worktreePath = thread.worktreePath?.trim();
-  const guideLevels = Array.from({ length: cappedDepth }, (_, index) => index);
+  // Lines of the levels above that run on past this row.
+  const passingLevels = Array.from({ length: depth - 1 }, (_, level) => level).filter(
+    (level) => (props.openLines >> level) & 1,
+  );
 
   const dragDestination =
     isDragging && props.dropVerb ? (
@@ -230,13 +219,14 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
       data-subagent-tree-item={threadKey}
       data-subagent-depth={props.depth}
       data-subagent-peek={props.peek || undefined}
-      style={
-        isDragging && drag.transform
+      style={{
+        paddingInlineStart: `${linesInsetRem + (depth - 1) * LINE_STEP_REM + 0.5}rem`,
+        ...(isDragging && drag.transform
           ? { transform: CSS.Translate.toString(drag.transform) }
-          : undefined
-      }
+          : undefined),
+      }}
       className={cn(
-        "relative list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(7.5)]",
+        "relative list-none",
         isDragging && "z-20",
         props.isAncestorDragging && !isDragging && "pointer-events-none opacity-35",
       )}
@@ -246,15 +236,37 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
           {gt`Nest here`}
         </span>
       )}
-      {!isDragging &&
-        guideLevels.map((level) => (
+      {isDragging ? null : (
+        // One opacity group, as an outline row's connector: overlapping translucent lines add up.
+        <span
+          aria-hidden
+          style={{ insetInlineStart: `${linesInsetRem}rem` }}
+          className="pointer-events-none absolute -top-px bottom-0 text-sidebar-foreground opacity-20"
+        >
+          {passingLevels.map((level) => (
+            <span
+              key={level}
+              style={{ insetInlineStart: `${level * LINE_STEP_REM}rem` }}
+              className="absolute inset-y-0 border-s border-current"
+            />
+          ))}
           <span
-            key={level}
-            aria-hidden
-            style={{ left: `${guideBasePx + level * 14}px` }}
-            className="pointer-events-none absolute inset-y-0 w-px bg-sidebar-border/65"
-          />
-        ))}
+            style={{ insetInlineStart: `${(depth - 1) * LINE_STEP_REM}rem` }}
+            className="absolute inset-y-0 w-2"
+          >
+            {isLastSibling ? null : (
+              <span className="absolute inset-y-0 start-0 border-s border-current" />
+            )}
+            <span
+              className={cn(
+                "absolute start-0 bottom-[calc(50%-1px)] w-full rounded-es border-s border-b border-current",
+                // Up through the padding of the row above, to right under its title.
+                props.startsLine && props.depth <= MAX_INDENTED_DEPTH ? "-top-1.5" : "top-0",
+              )}
+            />
+          </span>
+        </span>
+      )}
       <Tooltip disabled={isDragging}>
         <TooltipTrigger
           render={
@@ -266,9 +278,8 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
               data-sidebar-parent={props.parentKey}
               data-testid="sidebar-subagent-row"
               aria-current={props.isActive ? "page" : undefined}
-              style={{ paddingLeft: `${indentPx}px` }}
               className={cn(
-                "group/subagent-row relative flex h-7.5 w-full cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "group/subagent-row relative flex h-7.5 w-full cursor-pointer items-center gap-1.5 rounded-md ps-1 pe-2.5 text-left text-xs outline-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(7.5)] select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 isNestOver && "ring-1 ring-inset ring-primary/70 bg-primary/10",
                 isDragging
                   ? props.draggingOverNest
@@ -291,30 +302,12 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
             />
           }
         >
-          {hasChildren ? (
-            <button
-              type="button"
-              data-sidebar-tree-toggle
-              data-testid="sidebar-subagent-tree-toggle"
-              aria-expanded={props.isExpanded}
-              aria-label={
-                props.isExpanded
-                  ? gt`Collapse ${{ label: childrenLabel }}`
-                  : gt`Expand ${{ label: childrenLabel }}`
-              }
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={handleToggleClick}
-              className="-ml-1 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-sidebar-muted-foreground hover:bg-sidebar-control-surface hover:text-sidebar-foreground"
-            >
-              <ChevronRightIcon
-                aria-hidden
-                className={cn("size-3 transition-transform", props.isExpanded && "rotate-90")}
-              />
-            </button>
-          ) : (
-            <span aria-hidden className="h-px w-2 shrink-0 bg-sidebar-border/70" />
-          )}
-          <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
+          <span
+            className={cn(
+              "inline-flex size-3.5 shrink-0 items-center justify-center",
+              isWorking && "motion-safe:animate-provider-hop",
+            )}
+          >
             {providerEntry ? (
               <ProviderInstanceIcon
                 driverKind={providerEntry.driverKind}
@@ -324,20 +317,13 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
                 acpRegistryIconUrl={providerEntry.acpRegistryIconUrl}
                 showBadge={false}
                 size="compact"
-                iconClassName="size-3.5 opacity-75"
+                iconClassName={cn("size-3.5", !isWorking && "opacity-75")}
               />
             ) : isSideChat ? (
               <MessagesSquareIcon aria-hidden className="size-3.5 text-muted-foreground" />
             ) : (
               <BotIcon aria-hidden className="size-3.5 text-muted-foreground" />
             )}
-            <span
-              aria-hidden
-              className={cn(
-                "absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-sidebar",
-                statusDotClass,
-              )}
-            />
           </span>
           <span
             dir={textDirection(thread.title)}
@@ -348,32 +334,40 @@ export const SidebarSubagentTreeRow = memo(function SidebarSubagentTreeRow(
           >
             {thread.title}
           </span>
-          {hasChildren && !props.isExpanded ? (
-            <SidebarSubtreeCounts summary={props.childSummary} />
-          ) : null}
+          <ForkSidebarSubtreeToggle
+            fold={props.fold}
+            onToggle={props.onToggleExpand}
+            threadKey={threadKey}
+          />
           {dragDestination ?? (
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-2xs text-secondary-label tabular-nums">
-              {isWorking ? (
-                <span className="inline-flex items-center gap-1 font-medium text-info-foreground">
-                  <CircleDashedIcon aria-hidden className="size-3 shrink-0" />
-                  <SubagentWorkingDuration
-                    environmentId={thread.environmentId}
-                    startedAt={resolveWorkingStartedAt(thread)}
-                  />
+            <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-2xs text-secondary-label tabular-nums [&_svg]:size-3">
+              {statusPresentation ? (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 font-medium",
+                    statusPresentation.className,
+                  )}
+                >
+                  <TopStatusIcon icon={statusPresentation.icon} />
+                  {isWorking && workingStartedAt !== null ? (
+                    <>
+                      <span className="sr-only">{statusPresentation.label}</span>
+                      <SubagentWorkingDuration
+                        environmentId={thread.environmentId}
+                        startedAt={workingStartedAt}
+                      />
+                    </>
+                  ) : (
+                    statusPresentation.label
+                  )}
                 </span>
-              ) : status === "approval" ? (
-                <ShieldQuestionIcon aria-hidden className="size-3 text-warning-foreground" />
-              ) : status === "input" ? (
-                <MessageCircleQuestionIcon aria-hidden className="size-3 text-warning-foreground" />
-              ) : status === "failed" ? (
-                <CircleAlertIcon aria-hidden className="size-3 text-error-foreground" />
-              ) : thread.latestRun?.status === "completed" ? (
+              ) : (
                 <>
-                  <CircleCheckIcon aria-hidden className="size-3 text-success-foreground/75" />
+                  {thread.latestRun?.status === "completed" ? (
+                    <CircleCheckIcon aria-hidden className="text-success-foreground/75" />
+                  ) : null}
                   <SubagentRelativeTime timestamp={resolveThreadActivityTimestamp(thread)} />
                 </>
-              ) : (
-                <SubagentRelativeTime timestamp={resolveThreadActivityTimestamp(thread)} />
               )}
             </span>
           )}

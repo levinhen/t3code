@@ -1,7 +1,7 @@
 import { useDroppable } from "@dnd-kit/core";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { n, part, plural, T, useGT } from "gt-react";
-import { ChevronRightIcon, Trash2Icon } from "lucide-react";
+import { ChevronRightIcon, CircleAlertIcon, Trash2Icon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -9,7 +9,7 @@ import { cn } from "~/lib/utils";
 import type { SidebarThreadSummary } from "../../types";
 import { sidebarNestId } from "../Sidebar.drag";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import type { SidebarSubtreeSummary } from "./subagentTree";
+import type { SidebarSubtreeFold } from "./subagentTree";
 import { sidebarJoinId } from "./taskGroups.logic";
 
 /**
@@ -108,55 +108,70 @@ export function ForkSidebarQuickDeleteButton(props: {
   );
 }
 
-/** Expands or collapses the subagents and nested threads under a row. */
+/**
+ * Shows how many nested threads a collapsed row hides, and folds them away again. Running and
+ * waiting ones show under the row by themselves, so a row that hides nothing has no button.
+ */
 export function ForkSidebarSubtreeToggle(props: {
-  readonly subtree:
-    | (SidebarSubtreeSummary & {
-        readonly expanded: boolean;
-        readonly onToggle: (threadKey: string, currentlyExpanded: boolean) => void;
-      })
-    | undefined;
+  readonly fold: SidebarSubtreeFold | undefined;
+  readonly onToggle: (threadKey: string, currentlyExpanded: boolean) => void;
   readonly threadKey: string;
-  /** Folder rows have an empty gutter left of the title, so the chevron sits there like a tree's. */
-  readonly inGutter: boolean;
 }) {
   const gt = useGT();
-  const { subtree } = props;
-  if (subtree === undefined) return null;
-  const subtreeLabel = gt`${plural(
-    { count: subtree.totalCount },
+  const { fold } = props;
+  if (fold === undefined || fold.foldableCount <= 0) return null;
+  const { summary, isExpanded } = fold;
+  const totalLabel = gt`${plural(
+    { count: summary.totalCount },
     {
       one: part`${n} nested thread`,
       other: part`${n} nested threads`,
     },
   )}`;
+  const label = [
+    totalLabel,
+    summary.attentionCount > 0 && gt`${{ count: summary.attentionCount }} waiting on you`,
+    summary.runningCount > 0 && gt`${{ count: summary.runningCount }} running`,
+    summary.failedCount > 0 && gt`${{ count: summary.failedCount }} failed`,
+    summary.doneCount > 0 && gt`${{ count: summary.doneCount }} done`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <button
-      type="button"
-      data-sidebar-tree-toggle
-      data-testid="sidebar-subagent-tree-toggle"
-      aria-expanded={subtree.expanded}
-      aria-label={
-        subtree.expanded
-          ? gt`Collapse ${{ label: subtreeLabel }}`
-          : gt`Expand ${{ label: subtreeLabel }}`
+    <SharedTooltipTrigger
+      side="top"
+      label={label}
+      render={
+        <button
+          type="button"
+          data-sidebar-tree-toggle
+          data-testid="sidebar-subagent-tree-toggle"
+          aria-expanded={isExpanded}
+          aria-label={
+            isExpanded ? gt`Collapse ${{ label: totalLabel }}` : gt`Expand ${{ label: totalLabel }}`
+          }
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            props.onToggle(props.threadKey, isExpanded);
+          }}
+          className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-0.5 rounded-sm -mx-1 px-1 text-2xs text-secondary-label tabular-nums outline-none transition-colors hover:bg-sidebar-control-surface hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        />
       }
-      onPointerDown={(event) => event.stopPropagation()}
-      onDoubleClick={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        subtree.onToggle(props.threadKey, subtree.expanded);
-      }}
-      className={cn(
-        "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-sidebar-muted-foreground transition-colors hover:bg-sidebar-control-surface hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-        props.inGutter && "absolute start-4 top-2.5",
-      )}
     >
+      {!isExpanded && summary.failedCount > 0 ? (
+        <span className="me-1 inline-flex items-center gap-0.5 text-error-foreground">
+          <CircleAlertIcon aria-hidden className="size-3 shrink-0" />
+          {summary.failedCount}
+        </span>
+      ) : null}
+      {isExpanded ? null : gt`${{ count: fold.foldableCount }} more`}
       <ChevronRightIcon
         aria-hidden
-        className={cn("size-3.5 transition-transform", subtree.expanded && "rotate-90")}
+        className={cn("size-3 shrink-0 transition-transform", isExpanded && "rotate-90")}
       />
-    </button>
+    </SharedTooltipTrigger>
   );
 }

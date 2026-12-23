@@ -17684,16 +17684,6 @@
   "b0d9a093a0157f79": "Alle Dateien einklappen",
   "b0dca0cc483e966f": "Der Gerätestream hat noch keine Netzwerkkandidaten gefunden. Neuer Versuch…",
   "b0ddc339e97e7f96": [["tokens"], " Tokens Verlauf vor dem Senden komprimieren"],
-  "b0e1ed77fe1f9ef3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " nested thread"],
-        "other": [["count"], " nested threads"]
-      }
-    ]
-  ],
   "b0e31fd17b86d6cb": "Pausiert",
   "b0e5817c14c6f615": ["Messung alle ", ["ms"], " ms"],
   "b0e67819483ba238": "Erwähnung konnte nicht kopiert werden",
@@ -25219,6 +25209,7 @@
   "fcdec2506ba52c87": "Organisieren",
   "fce3c612dd8fcf83": "Keine Verknüpfungen",
   "fcec2af28d2309e2": [["count"], " laufen"],
+  "4d76c55c33a91e34": [["count"], " more"],
   "d10ef2ac858f16c0": ", new on the notice board",
   "fcf990eb937638a9": "Submodule initialisieren",
   "fd0322cdd77dacec": "Dateidownload wird vorbereitet…",
