@@ -7,12 +7,10 @@ import {
   EllipsisIcon,
   FolderIcon,
   LayersIcon,
-  MegaphoneIcon,
   PinIcon,
   SquarePenIcon,
   Undo2Icon,
 } from "lucide-react";
-import { Link } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   isValidElement,
@@ -149,12 +147,10 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
           })),
         )
       : null;
-  // A collapsed group hides its room row, so its header carries the room's dot.
-  const dot = threadDot ?? (collapsed && roomUnread ? ("room-unread" as const) : null);
+  const dot = threadDot ?? (roomUnread ? ("room-unread" as const) : null);
   const { isDropTarget } = props;
   const hasMembers = props.memberRows.length > 0;
   const showSettledFold = !collapsed && props.settledCount > 0;
-  const showRoom = !collapsed && group.room != null;
   // A group with no thread to show says where a dragged one can go, without taking any room.
   const showDropHint = props.acceptsDrag && !hasMembers && props.hiddenThreads.length === 0;
   const { attachMembers, attachSettled } = useTaskGroupListMotion(
@@ -311,7 +307,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
           </span>
         )}
       </div>
-      {hasMembers || showRoom || showSettledFold ? (
+      {hasMembers || showSettledFold ? (
         <div className="relative ms-3 ps-2">
           <span
             aria-hidden
@@ -321,72 +317,44 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               colors.accent,
             )}
           />
-          {showRoom && group.room != null ? (
-            <Link
-              to="/room/$environmentId/$taskGroupId"
-              params={{ environmentId: group.environmentId, taskGroupId: group.id }}
-              data-testid="sidebar-room-link"
-              data-task-group-piece="room"
-              className="flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[status=active]:bg-sidebar-row-active data-[status=active]:font-medium"
-            >
-              <MegaphoneIcon aria-hidden className="size-3.5 shrink-0" />
-              <span className="min-w-0 truncate">
-                <T>Notice board</T>
-              </span>
-              {group.room.status === "closed" ? (
-                <span className="ms-auto shrink-0 text-xs text-sidebar-muted-foreground">
-                  <T context="a room chat that is read-only now">closed</T>
-                </span>
-              ) : roomUnread ? (
-                <span
-                  data-testid="sidebar-room-unread"
-                  className="ms-auto size-1.5 shrink-0 rounded-full bg-success"
+          <ul
+            ref={attachMembers}
+            data-task-group-rows=""
+            role="presentation"
+            className="relative flex flex-col gap-px"
+          >
+            {props.memberRows}
+            {/* Inside the list, so the fold waits with the rows while a removed row exits. */}
+            {showSettledFold ? (
+              <li data-task-group-settled="" className={cn("list-none", !hasMembers && "mt-px")}>
+                <CollapsibleSectionHeader
+                  data-task-group-piece="settled"
+                  data-sidebar-row={`${rowId}:settled`}
+                  data-sidebar-parent={rowId}
+                  onClick={() => props.onToggleSettled(groupKey, props.settledExpanded)}
+                  expanded={props.settledExpanded}
+                  tone="muted"
+                  accessory={
+                    <span data-shelf-count className="font-normal tabular-nums">
+                      {props.settledCount}
+                    </span>
+                  }
                 >
-                  <span className="sr-only">{gt`New messages`}</span>
-                </span>
-              ) : null}
-            </Link>
-          ) : null}
-          {hasMembers || showSettledFold ? (
-            <ul
-              ref={attachMembers}
-              data-task-group-rows=""
-              role="presentation"
-              className="relative flex flex-col gap-px"
-            >
-              {props.memberRows}
-              {/* Inside the list, so the fold waits with the rows while a removed row exits. */}
-              {showSettledFold ? (
-                <li data-task-group-settled="" className={cn("list-none", !hasMembers && "mt-px")}>
-                  <CollapsibleSectionHeader
-                    data-task-group-piece="settled"
-                    data-sidebar-row={`${rowId}:settled`}
-                    data-sidebar-parent={rowId}
-                    onClick={() => props.onToggleSettled(groupKey, props.settledExpanded)}
-                    expanded={props.settledExpanded}
-                    tone="muted"
-                    accessory={
-                      <span data-shelf-count className="font-normal tabular-nums">
-                        {props.settledCount}
-                      </span>
-                    }
+                  {gt({ context: "sidebar section" })`Settled`}
+                </CollapsibleSectionHeader>
+                {props.settledRows.length > 0 ? (
+                  <ul
+                    ref={attachSettled}
+                    data-task-group-rows=""
+                    role="presentation"
+                    className="relative flex flex-col gap-px"
                   >
-                    {gt({ context: "sidebar section" })`Settled`}
-                  </CollapsibleSectionHeader>
-                  {props.settledRows.length > 0 ? (
-                    <ul
-                      ref={attachSettled}
-                      data-task-group-rows=""
-                      role="presentation"
-                      className="relative flex flex-col gap-px"
-                    >
-                      {props.settledRows}
-                    </ul>
-                  ) : null}
-                </li>
-              ) : null}
-            </ul>
-          ) : null}
+                    {props.settledRows}
+                  </ul>
+                ) : null}
+              </li>
+            ) : null}
+          </ul>
         </div>
       ) : null}
     </li>

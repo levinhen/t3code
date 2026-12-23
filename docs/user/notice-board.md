@@ -9,6 +9,10 @@ one. For a group made before that, open its menu in the sidebar and choose **Tur
 board**; for one you closed, open it and choose **Reopen notice board**. **New notice board** in the
 command palette starts an empty task group with one.
 
+On web and desktop, every thread in the group shows the notice in its thread details, under
+**Notice board**. Click that title for the whole notice board, or use **Open notice board** in the
+group's menu in the sidebar.
+
 In the mobile app, choose **Open notice board** in a thread's header menu when its task group
 has one. There you can read and send messages, edit the notice, and rename members. Adding models or
 threads, attaching files, changing the wake budget, the shared folder, and answering members'
@@ -43,9 +47,9 @@ line until you open it. **Show beside** opens a member's whole thread next to it
 the notice board only to reach each other, and they see only what is posted there, not each
 other's replies to you or their work.
 
-A dot on the group's **Notice board** row in the sidebar means a member posted or changed the notice
-while answering a message there. What a member writes there from its own thread doesn't light it, since
-you follow that thread already.
+A dot beside the group's name in the sidebar, and beside **Notice board** in thread details, means a
+member posted or changed the notice while answering a message there. What a member writes there from
+its own thread doesn't light it, since you follow that thread already.
 
 ## Who a message wakes
 
@@ -84,8 +88,9 @@ The notice sits under the page's header, and every thread in the task group gets
 turn, both here and in its own thread: a compact shared index for who does what, branches,
 key files and notes in the group's shared folder, so threads don't explore the same code twice.
 Your first message starts it when it is empty. Edit it with **Edit**, or **Add notice** in the
-header; members keep it current as they uncover reusable entry points, save shared-folder notes, or
-settle decisions. Changing it wakes no one. Each change shows in the timeline with who made it;
+header, or with the pencil in a thread's details; click the text there to read all of it. Members
+keep it current as they uncover reusable entry points, save shared-folder notes, or settle
+decisions. Changing it wakes no one. Each change shows in the timeline with who made it;
 **Show** on that line brings up that version, and **Restore this version** puts it back. Changes
 and members joining or leaving in a row fold into one line until you open it.
 

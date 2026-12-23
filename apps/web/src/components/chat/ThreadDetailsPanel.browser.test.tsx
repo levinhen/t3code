@@ -81,6 +81,7 @@ vi.mock(import("~/state/entities"), async (importOriginal) => {
           id: "thread",
           environmentId: "environment",
           projectId: "project",
+          lineage: { rootThreadId: "thread", parentThreadId: null, relationshipToParent: null },
           worktreePath: state.folder,
           branch: null,
           runtime: null,

@@ -52,6 +52,7 @@ import {
   useRoom,
   useRoomEnvironmentIds,
   useRoomMemberThreads,
+  useRoomNoticeDraft,
 } from "../../state/rooms";
 import { useTaskGroups } from "../../state/taskGroups";
 import { threadEnvironment } from "../../state/threads";
@@ -73,7 +74,7 @@ import {
 } from "./room.logic";
 import { RoomMemberPane } from "./RoomMemberPane";
 import { RoomMemberRequests } from "./RoomMemberRequests";
-import { RoomNoticeBar, type RoomNoticeDraft } from "./RoomNoticeBar";
+import { RoomNoticeBar } from "./RoomNoticeBar";
 import { RoomRoster, type RoomRosterMember } from "./RoomRoster";
 
 import { RoomTimeline } from "./RoomTimeline";
@@ -218,7 +219,7 @@ function LoadedRoomView(props: {
   const [rosterOpen, setRosterOpen] = useState(true);
   // A member's thread shown beside the room, in the roster's place.
   const [besideThreadId, setBesideThreadId] = useState<ThreadId | null>(null);
-  const [noticeDraft, setNoticeDraft] = useState<RoomNoticeDraft | null>(null);
+  const [noticeDraft, setNoticeDraft] = useRoomNoticeDraft(environmentId, roomId);
   const [error, setError] = useState<string | null>(null);
   const composerRef = useRef<RoomComposerHandle | null>(null);
   const room = older.reduce(mergeRoomHistory, props.room);

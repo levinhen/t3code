@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
   createRoomEnvironmentAtoms,
   type RoomViewState,
@@ -41,6 +41,24 @@ export function useRoom(
 /** Resubscribes a room once its chat is on: a subscription made while it was off stays failed. */
 export function refreshRoom(environmentId: EnvironmentId, roomId: TaskGroupId): void {
   appAtomRegistry.refresh(roomEnvironment.room({ environmentId, input: { roomId } }));
+}
+
+/** A notice being edited, and the revision the edit started from. */
+export interface RoomNoticeDraft {
+  readonly text: string;
+  readonly revision: number;
+}
+
+const roomNoticeDraftAtom = Atom.family((key: string) =>
+  Atom.make<RoomNoticeDraft | null>(null).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`web-room-notice-draft:${key}`),
+  ),
+);
+
+/** One draft per room, so leaving the board or closing the thread details card keeps it. */
+export function useRoomNoticeDraft(environmentId: EnvironmentId, roomId: TaskGroupId) {
+  return useAtom(roomNoticeDraftAtom(`${environmentId}\n${roomId}`));
 }
 
 /** Connected environments whose server lets a task group turn room chat on. */

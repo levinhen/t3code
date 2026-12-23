@@ -21,6 +21,7 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { useThreadMembers } from "../../state/threadMembers";
+import { ThreadNoticeSection } from "../room/ThreadNoticeSection";
 import { ThreadMembersSection } from "../threadChat/ThreadMembersSection";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
@@ -342,6 +343,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 threadId={props.threadId}
                 showLineage={visible.lineage}
                 showSideChats={visible.sideChats}
+              />
+            ) : null,
+          notice:
+            density !== "essential" && visible.notice ? (
+              <ThreadNoticeSection
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                draftId={props.draftId}
+                compact={density !== "full"}
               />
             ) : null,
           tasks:

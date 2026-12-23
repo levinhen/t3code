@@ -1176,7 +1176,6 @@
       }
     ]
   ],
-  "0bab8136dbadf288": "closed",
   "0bafdf01b3799538": "Committen",
   "0bb229440fb631b5": "Neue Aufgabe",
   "0bb31efa69b62247": "Umgebung ansehen",
@@ -14232,6 +14231,8 @@
   "8e728d2eab98cf3d": "Authentifizierung fortsetzen",
   "8e73b883d41d4102": "Aus",
   "8e73efbc4cd40854": "Only the start of this file is shown.",
+  "2847299422147fc6": "Add notice",
+  "702ca023f150c242": "Edit notice",
   "3b18270266cfccae": "New notice board",
   "9440414427709868": ["Open notice board: ", ["title"]],
   "584df287a3e5ec3d": "Pause this discussion",
