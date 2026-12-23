@@ -33,6 +33,7 @@ import { Button } from "../ui/button";
 import { RefreshIcon } from "../ui/refresh-icon";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { sidebarTaskGroupActions } from "./forkSidebarRowCover";
 import { SortableSidebarMarker } from "./SidebarListMarkers";
 import { SnoozeWakeLabel } from "./SidebarThreadRow";
 import { sidebarTaskGroupDropId, sidebarTaskGroupRowId } from "./taskGroups.logic";
@@ -164,7 +165,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
         isDropTarget && "bg-primary/6 ring-1 ring-inset ring-primary/45",
       )}
     >
-      <div className="relative">
+      <div data-task-group-header="" className="relative">
         {props.isRenaming ? (
           <div className="flex h-8 items-center gap-1.5 px-1.5">
             <LayersIcon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
@@ -187,12 +188,8 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               props.onStartRename(groupKey);
             }}
             onContextMenu={openContextMenu}
-            className={cn(
-              "flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md ps-1 pe-2 text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              // Keeps a long title clear of the action buttons while they show.
-              "group-hover/task-group:pe-21 group-has-[[data-sidebar-action-for]:focus]/task-group:pe-21 pointer-coarse:pe-21",
-              props.isRegenerating && "pe-21",
-            )}
+            // On touch the action buttons always show, so the title keeps clear of them.
+            className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md ps-1 pe-2 text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:pe-21"
           >
             <ChevronDownIcon
               aria-hidden
@@ -201,32 +198,32 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
                 collapsed && "-rotate-90",
               )}
             />
-            <span
-              className={cn(
-                "inline-flex h-5.5 min-w-0 items-center rounded-md px-2 text-xs font-semibold",
-                colors.chip,
-              )}
-            >
-              <span dir="auto" className="truncate">
-                {group.title}
+            <span data-row-lead="" className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span
+                className={cn(
+                  "inline-flex h-5.5 min-w-0 items-center rounded-md px-2 text-xs font-semibold",
+                  colors.chip,
+                )}
+              >
+                <span dir="auto" className="truncate">
+                  {group.title}
+                </span>
               </span>
+              {group.pinnedAt !== null ? (
+                <PinIcon aria-hidden className="size-3 shrink-0 text-sidebar-muted-foreground" />
+              ) : null}
+              {group.pinnedAt !== null ? (
+                <span className="sr-only">{gt({ context: "sidebar section" })`Pinned`}</span>
+              ) : null}
+              {dot ? (
+                <span className={cn("size-1.5 shrink-0 rounded-full", GROUP_DOT_CLASS_NAME[dot])}>
+                  <span className="sr-only">{m(GROUP_DOT_LABEL[dot])}</span>
+                </span>
+              ) : null}
             </span>
-            {group.pinnedAt !== null ? (
-              <PinIcon aria-hidden className="size-3 shrink-0 text-sidebar-muted-foreground" />
-            ) : null}
-            {group.pinnedAt !== null ? (
-              <span className="sr-only">{gt({ context: "sidebar section" })`Pinned`}</span>
-            ) : null}
-            {dot ? (
-              <span className={cn("size-1.5 shrink-0 rounded-full", GROUP_DOT_CLASS_NAME[dot])}>
-                <span className="sr-only">{m(GROUP_DOT_LABEL[dot])}</span>
-              </span>
-            ) : null}
             <span
-              className={cn(
-                "ms-auto shrink-0 text-xs tabular-nums text-sidebar-muted-foreground group-hover/task-group:invisible group-has-[[data-sidebar-action-for]:focus]/task-group:invisible pointer-coarse:invisible",
-                props.isRegenerating && "invisible",
-              )}
+              data-row-count=""
+              className="ms-auto shrink-0 text-xs tabular-nums text-sidebar-muted-foreground"
             >
               {isDropTarget ? (
                 <span className="font-medium text-primary">
@@ -242,10 +239,8 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
         )}
         {props.isRenaming ? null : (
           <span
-            className={cn(
-              "absolute inset-y-0 right-1 flex items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover/task-group:opacity-100 pointer-coarse:opacity-100",
-              props.isRegenerating && "opacity-100",
-            )}
+            {...sidebarTaskGroupActions}
+            className="absolute inset-y-0 right-1 flex items-center gap-0.5"
           >
             {props.canOperate ? (
               <Tooltip>

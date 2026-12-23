@@ -161,6 +161,7 @@ import {
   ForkSidebarSubtreeToggle,
   useForkCoveredRowBag,
 } from "./forkSidebarRowParts";
+import { sidebarRowEnd } from "./forkSidebarRowCover";
 import type { SidebarSubtreeFold } from "./subagentTree";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
@@ -2137,13 +2138,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {/* Its own line box only when joined badges may wrap, so they wrap under the title and
                 not under the time. */}
             <div
+              data-row-lead=""
               className={
                 badgesWrap
                   ? cn(
                       "flex min-w-0 flex-1 items-center gap-x-2.5 py-0.5",
                       JOINED_BADGES_WRAP_CLASS_NAME,
                     )
-                  : "contents"
+                  : "flex min-w-0 flex-1 items-center gap-2.5"
               }
             >
               {outline && shows("projectIcon") ? projectFavicon : null}
@@ -2180,6 +2182,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               dragDestination
             ) : (
               <span
+                {...sidebarRowEnd}
                 className={cn(
                   "relative ml-auto flex h-6 shrink-0 items-center justify-end",
                   !outline && "min-w-8",
@@ -2240,7 +2243,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   <ForkSidebarQuickDeleteButton
                     threadRef={threadRef}
                     onDelete={onDelete}
-                    className="pointer-events-none absolute inset-y-0 right-0 inline-flex cursor-pointer items-center self-stretch rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-destructive-foreground focus-visible:pointer-events-auto focus-visible:static focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100"
+                    className={cn(
+                      "pointer-events-none inset-y-0 inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-destructive-foreground focus-visible:pointer-events-auto group-any-hover/sidebar-row:pointer-events-auto",
+                      // Beside the row's other button, not under it.
+                      hasVariantActionButton ? "right-5.5" : "right-0",
+                    )}
                   />
                 ) : null}
                 {!hasVariantActionButton ? null : variantAction === "unsnooze" ? (
@@ -2252,8 +2259,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     className={cn(
                       "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
                       controlsTakeRoom,
-                      showDeleteButton &&
-                        "group-any-hover/sidebar-row:static group-any-hover/sidebar-row:self-stretch",
                     )}
                   >
                     <AlarmClockOffIcon className="mb-px size-3" />
@@ -2270,8 +2275,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         className={cn(
                           "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
                           controlsTakeRoom,
-                          showDeleteButton &&
-                            "group-any-hover/sidebar-row:static group-any-hover/sidebar-row:self-stretch",
                         )}
                       />
                     }
@@ -2287,10 +2290,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   <span
                     className={cn(
                       "pointer-events-none absolute inset-y-0 right-0 -mr-2 flex items-stretch self-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                      (showSnoozeButton || showDeleteButton) &&
-                        "group-any-hover/sidebar-row:static",
+                      showSnoozeButton && "group-any-hover/sidebar-row:static",
                       controlsTakeRoom,
-                      (showSnoozeButton || showDeleteButton) && "has-[:focus-visible]:static",
+                      showSnoozeButton && "has-[:focus-visible]:static",
                       snoozeMenuOpen && "pointer-events-auto static opacity-100",
                     )}
                   >
@@ -2404,6 +2406,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {/* Clipped, so a crowded line cannot push the status slot and its hover controls out of
                 the card. */}
             <div
+              data-row-lead=""
               className={cn(
                 "flex min-w-0 flex-1 items-center gap-1.5 overflow-x-clip",
                 LINE_BADGE_ROOM_CLASS_NAME,
@@ -2421,6 +2424,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               dragDestination
             ) : (
               <span
+                {...sidebarRowEnd}
                 className={cn(
                   "group/sidebar-status-slot relative ml-auto flex h-5 shrink-0 items-stretch justify-end text-xs",
                   props.sweepAction !== null && "hidden",

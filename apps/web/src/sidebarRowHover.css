@@ -1,0 +1,100 @@
+/* A sidebar row's buttons stack over the right end of its line, so showing them moves nothing.
+   The label under them and the covered tail of [data-row-lead] fade out before they fade in.
+   Unlayered, so it beats the utilities that swap the label and the buttons in the flow. */
+@property --row-lead-fade {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+[data-row-lead] {
+  --row-lead-fade: var(--row-covered, 0);
+  transition: --row-lead-fade var(--row-covered-timing, 120ms ease-out 60ms);
+
+  /* forkSidebarRowCover.ts measures how far the buttons reach over the line. */
+  &[data-row-cover] {
+    mask-image: linear-gradient(
+      to left,
+      rgb(0 0 0 / calc(1 - var(--row-lead-fade))) var(--row-cover),
+      #000 calc(var(--row-cover) + 1.25rem)
+    );
+    /* Reaches past the start, where a folder row's tree toggle hangs in the gutter. */
+    mask-position: right;
+    mask-size: calc(100% + 4rem) 100%;
+    mask-repeat: repeat-y;
+    mask-clip: no-clip;
+  }
+}
+
+[data-row-end] {
+  > :first-child {
+    position: static;
+    transition: opacity var(--row-covered-timing, 120ms ease-out 60ms);
+  }
+
+  > :not(:first-child, [data-jump-hint]) {
+    position: absolute;
+    opacity: var(--row-covered, 0);
+    transition: opacity var(--row-controls-timing, 80ms ease-out);
+  }
+
+  &:has(> :nth-child(2):not([data-jump-hint])) > :first-child {
+    opacity: calc(1 - var(--row-covered, 0));
+  }
+}
+
+[data-row-count] {
+  opacity: calc(1 - var(--row-covered, 0));
+  transition: opacity var(--row-covered-timing, 120ms ease-out 60ms);
+}
+
+[data-row-actions] {
+  opacity: var(--row-covered, 0);
+  transition: opacity var(--row-controls-timing, 80ms ease-out);
+}
+
+@media (any-hover: hover) {
+  [data-thread-item] [data-sidebar-row]:hover,
+  [data-task-group]:hover > [data-task-group-header] {
+    --row-covered: 1;
+    --row-covered-timing: 80ms ease-out;
+    --row-controls-timing: 120ms ease-out 60ms;
+  }
+}
+
+/* A button with keyboard focus, an open snooze menu, or a group name being regenerated. */
+[data-thread-item]
+  [data-sidebar-row]:has([data-row-end] :is(:focus-visible, [aria-expanded="true"])),
+[data-task-group-header]:has(
+  [data-row-actions] :is(:focus-visible, [aria-expanded="true"], [aria-busy="true"])
+) {
+  --row-covered: 1;
+  --row-covered-timing: 80ms ease-out;
+  --row-controls-timing: 120ms ease-out 60ms;
+}
+
+/* The jump hint takes the row's end, and a rename field keeps the whole line. */
+[data-thread-item][data-thread-item]
+  [data-sidebar-row]:has([data-row-end] > [data-jump-hint], [data-row-lead] input) {
+  --row-covered: 0;
+
+  [data-row-end] > :not(:first-child, [data-jump-hint]) {
+    pointer-events: none;
+  }
+}
+
+/* Touch has no hover: the buttons always show, and the header pads its line clear of them. */
+@media (pointer: coarse) {
+  [data-task-group-header] {
+    --row-covered: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-row-lead],
+  [data-row-count],
+  [data-row-actions],
+  [data-row-end] > * {
+    transition: none;
+  }
+}

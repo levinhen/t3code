@@ -7,6 +7,7 @@ import "./index.css";
 import "./threadChat.css";
 import "./composerBottomCut.css";
 import "./sidebarFooterFit.css";
+import "./sidebarRowHover.css";
 
 import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
 import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";

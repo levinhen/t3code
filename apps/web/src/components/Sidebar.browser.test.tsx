@@ -1,4 +1,5 @@
 import appCss from "../index.css?inline";
+import rowHoverCss from "../sidebarRowHover.css?inline";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -298,6 +299,166 @@ describe("sidebar quick delete", () => {
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       expect(button.contains(hit), name).toBe(true);
     }
+  });
+});
+
+describe("sidebar row under the pointer", () => {
+  const setup = async (stack: DisposableStack, boring: boolean) => {
+    const style = document.createElement("style");
+    style.textContent = appCss + rowHoverCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: boring });
+    const web = project("web");
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useProjects).mockReturnValue([web]);
+    stack.use(
+      vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([web.environmentId])),
+    );
+    const thread = (title: string, overrides: ThreadFixtureOverrides = {}) =>
+      makeThreadFixture({
+        environmentId: web.environmentId,
+        projectId: web.id,
+        id: ThreadId.make(title),
+        title,
+        runCount: 1,
+        ...overrides,
+      });
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      thread("open question about the workflow page"),
+      thread("settled question about the workflow page", {
+        settledOverride: "settled",
+        settledAt: "2026-01-01T00:00:00.000Z",
+      }),
+    ]);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: scopeProjectRef(web.environmentId, web.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    const screen = await render(
+      <SidebarProvider>
+        <div className="flex w-52 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+    const shelf = screen.container.querySelector<HTMLElement>('[data-sidebar-row="shelf:settled"]');
+    if (shelf?.getAttribute("aria-expanded") === "false") await act(() => shelf.click());
+    return screen;
+  };
+  const opacity = (element: Element) => Number(getComputedStyle(element).opacity);
+
+  it.each([
+    { testId: "sidebar-row-folder", title: "open question", boring: true, buttons: 3 },
+    { testId: "sidebar-row-slim", title: "settled question", boring: true, buttons: 2 },
+    { testId: "sidebar-row-card", title: "open question", boring: false, buttons: 3 },
+  ])("fades the buttons of a $testId in without moving its line", async (scenario) => {
+    using stack = new DisposableStack();
+    await using screen = await setup(stack, scenario.boring);
+    const row = screen
+      .getByTestId(scenario.testId)
+      .filter({ hasText: scenario.title })
+      .element() as HTMLElement;
+    const end = row.querySelector<HTMLElement>("[data-row-end]")!;
+    const [label, ...controls] = [...end.children] as HTMLElement[];
+    const fixed = [
+      end,
+      label!,
+      ...row.querySelectorAll("[data-row-lead], [data-row-lead] *, [data-sidebar-title]"),
+    ];
+    const boxes = () =>
+      fixed.map((element) => {
+        const { left, top, width } = element.getBoundingClientRect();
+        return { left, top, width };
+      });
+    const rest = boxes();
+    expect(opacity(label!)).toBe(1);
+
+    const freezeAt = (ms: number) => {
+      for (const animation of row.getAnimations({ subtree: true })) {
+        animation.pause();
+        animation.currentTime = ms;
+      }
+    };
+    // Reads every frame of the fade from transitions frozen as they start.
+    row.addEventListener("transitionrun", () => freezeAt(0));
+    const readFade = async () => {
+      await vi.waitFor(() => {
+        for (const element of [label!, ...controls]) {
+          expect(element.getAnimations()[0]?.playState).toBe("paused");
+        }
+      });
+      for (let ms = 0; ms <= 180; ms += 20) {
+        freezeAt(ms);
+        for (const control of controls) {
+          expect(Math.min(opacity(label!), opacity(control)), `both at ${ms}ms`).toBeLessThan(0.15);
+        }
+        expect(boxes(), `moved at ${ms}ms`).toEqual(rest);
+      }
+      for (const animation of row.getAnimations({ subtree: true })) animation.finish();
+    };
+
+    await userEvent.hover(row);
+    await readFade();
+    expect(opacity(label!)).toBe(0);
+    const buttons = controls
+      .flatMap((control) => (control.matches("button") ? [control] : [...control.children]))
+      .map((button) => button.getBoundingClientRect())
+      .toSorted((left, right) => left.left - right.left);
+    expect(buttons).toHaveLength(scenario.buttons);
+    for (const [index, button] of buttons.entries()) {
+      if (index > 0) expect(button.left).toBeGreaterThanOrEqual(buttons[index - 1]!.right - 0.5);
+    }
+    // Nothing of the line shows under a button.
+    const lead = row.querySelector<HTMLElement>("[data-row-lead]")!;
+    if (lead.getBoundingClientRect().right > buttons[0]!.left) {
+      const cover = Number.parseFloat(lead.style.getPropertyValue("--row-cover"));
+      expect(lead.getBoundingClientRect().right - cover).toBeLessThanOrEqual(buttons[0]!.left);
+      expect(getComputedStyle(lead).maskImage).toContain("rgba(0, 0, 0, 0)");
+    }
+
+    await userEvent.unhover(row);
+    await readFade();
+    expect(opacity(label!)).toBe(1);
+    for (const control of controls) expect(opacity(control)).toBe(0);
+  });
+
+  it("shows the buttons for keyboard focus, and keeps them off a rename field", async () => {
+    using stack = new DisposableStack();
+    vi.mocked(readEnvironmentScope).mockReturnValue(true);
+    stack.defer(() => vi.mocked(readEnvironmentScope).mockReset());
+    await using screen = await setup(stack, true);
+    // By element: the title the row was found by turns into a field below.
+    const row = page.elementLocator(
+      screen.getByTestId("sidebar-row-folder").filter({ hasText: "open question" }).element(),
+    );
+    const end = row.element().querySelector<HTMLElement>("[data-row-end]")!;
+    const label = end.firstElementChild!;
+    const settle = row.getByRole("button", { name: "Settle thread" }).element() as HTMLElement;
+
+    await userEvent.keyboard("{Tab}");
+    settle.focus({ focusVisible: true } as FocusOptions);
+    await vi.waitFor(() => expect(opacity(settle.parentElement!)).toBe(1));
+    await vi.waitFor(() => expect(opacity(label)).toBe(0));
+    settle.blur();
+    await vi.waitFor(() => expect(opacity(label)).toBe(1));
+
+    await userEvent.dblClick(row.getByText("open question about the workflow page"));
+    const field = row.getByRole("textbox");
+    await expect.element(field).toBeVisible();
+    await userEvent.hover(field);
+    await vi.waitFor(() => expect(opacity(settle.parentElement!)).toBe(0));
+    expect(opacity(label)).toBe(1);
+    const box = settle.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    expect(settle.contains(hit)).toBe(false);
   });
 });
 
