@@ -17,7 +17,10 @@ const DesignWords = Schema.String.check(Schema.isMaxLength(DESIGN_STEP_WORDS_MAX
 export const DesignVariantRef = Schema.Struct({ round: PositiveInt, letter: DesignLetter });
 export type DesignVariantRef = typeof DesignVariantRef.Type;
 
-/** What the user did on the design page, in order: the page reads its state from these alone. */
+/**
+ * What the user did on the design page, in order, and rounds the agent made without a request from
+ * there: the page reads its state from these alone.
+ */
 export const DesignStep = Schema.Union([
   /** Asked for the variants `round-<round>.a.html`, `.b.html` and `.c.html`. */
   Schema.TaggedStruct("Round", {
@@ -31,6 +34,8 @@ export const DesignStep = Schema.Union([
     answers: Schema.optionalKey(
       Schema.Array(Schema.Struct({ question: DesignWords, answer: DesignWords })),
     ),
+    /** The agent made it after words in the conversation, so it may have fewer than three pages. */
+    unasked: Schema.optionalKey(Schema.Boolean),
     words: DesignWords,
   }),
   /** Made a variant the page, `design.html`. */

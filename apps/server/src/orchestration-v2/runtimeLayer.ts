@@ -34,6 +34,7 @@ import * as AgentLibrary from "../agentLibrary/AgentLibrary.ts";
 import * as TurnTranslation from "../textGeneration/TurnTranslation.ts";
 import * as LocalBehaviorLog from "../telemetry/LocalBehaviorLog.ts";
 import * as Backlog from "../backlog/Backlog.ts";
+import * as DesignRoundsRecorder from "../design/DesignRoundsRecorder.ts";
 import * as Designs from "../design/Designs.ts";
 import * as NextStepOffers from "../backlog/NextStepOffers.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
@@ -537,7 +538,10 @@ export const layerProduction = Layer.mergeAll(
   NextStepOffers.layer,
   CheckoutEditsRecorder.layer.pipe(Layer.provide(layerOrchestratorProvided)),
   Backlog.layer.pipe(Layer.provide(ProjectStore.layer)),
-  Designs.layer,
+  DesignRoundsRecorder.layer.pipe(
+    Layer.provideMerge(Designs.layer),
+    Layer.provide(layerOrchestratorProvided),
+  ),
   AgentLibrary.layer,
   TurnTranslation.layer.pipe(
     Layer.provide(TextGeneration.layer.pipe(Layer.provide(ProviderInstallationGate.layer))),

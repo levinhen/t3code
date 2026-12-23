@@ -12,11 +12,20 @@ import {
   type DesignCreateInput,
   type DesignsSnapshot,
 } from "@t3tools/contracts";
-import { designFolderName, designLead, designScreenTask } from "@t3tools/shared/designStudio";
+import {
+  designFolderName,
+  designLead,
+  designScreenTask,
+  designUnaskedRound,
+  readDesignVariantFile,
+} from "@t3tools/shared/designStudio";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -94,6 +103,9 @@ function freeFolder(taken: Set<string>, base: string): string {
   return folder;
 }
 
+const hasRound = (design: Pick<Design, "steps">, round: number) =>
+  design.steps.some((step) => step._tag === "Round" && step.round === round);
+
 const names = (screens: ReadonlyArray<Pick<DesignScreen, "name">>) =>
   screens.map(({ name }) => `“${name}”`).join(", ");
 
@@ -104,6 +116,11 @@ export class Designs extends Context.Service<
     readonly subscribe: () => Stream.Stream<DesignsSnapshot, DesignError>;
     readonly create: (input: DesignCreateInput) => Effect.Effect<Design, DesignError>;
     readonly addStep: (input: DesignAddStepInput) => Effect.Effect<Design, DesignError>;
+    /**
+     * Records the rounds in a thread's design folder that nobody asked for on the canvas. Without
+     * them the canvas shows no such page, and the next round it asks for overwrites them.
+     */
+    readonly recordUnaskedRounds: (threadId: ThreadId) => Effect.Effect<void, DesignError>;
     /** Opens the board of the thread that organizes it, or replaces its list of screens. */
     readonly setScreens: (input: {
       readonly threadId: ThreadId;
@@ -139,6 +156,8 @@ export class Designs extends Context.Service<
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const changes = yield* PubSub.sliding<void>(1);
 
   const list = Effect.fn("Designs.list")(function* () {
@@ -245,6 +264,75 @@ const make = Effect.gen(function* () {
         ),
     Effect.tap(() => PubSub.publish(changes, undefined)),
   );
+
+  /** Rounds without a step that were written since the design began; a folder can be older. */
+  const unrecordedRounds = Effect.fn("Designs.unrecordedRounds")(function* (design: Design) {
+    const [thread] = yield* sql<{ readonly cwd: string | null }>`
+      SELECT COALESCE(
+        json_extract(thread.payload_json, '$.worktreePath'), project.workspace_root
+      ) AS cwd
+      FROM orchestration_v2_projection_threads thread
+      LEFT JOIN projection_projects project ON project.project_id = thread.project_id
+      WHERE thread.thread_id = ${design.threadId}
+    `;
+    if (thread === undefined || thread.cwd === null) return [];
+    const folder = path.join(thread.cwd, design.folder);
+    const files = yield* fileSystem
+      .readDirectory(folder)
+      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+    const began = Date.parse(design.createdAt);
+    const found = new Set<number>();
+    for (const file of files) {
+      const round = readDesignVariantFile(file)?.round;
+      if (round === undefined || found.has(round) || hasRound(design, round)) continue;
+      const info = yield* Effect.option(fileSystem.stat(path.join(folder, file)));
+      const written = Option.flatMap(info, ({ mtime }) => mtime);
+      if (Option.isSome(written) && written.value.getTime() >= began) found.add(round);
+    }
+    return [...found].toSorted((a, b) => a - b);
+  });
+
+  /** What the user wrote to start the thread's latest run; null when an agent started it. */
+  const latestWords = Effect.fn("Designs.latestWords")(function* (threadId: ThreadId) {
+    const [message] = yield* sql<{ readonly text: string | null; readonly author: string | null }>`
+      SELECT
+        json_extract(message.payload_json, '$.text') AS text,
+        json_extract(message.payload_json, '$.createdBy') AS author
+      FROM orchestration_v2_projection_runs run
+      JOIN orchestration_v2_projection_messages message
+        ON message.message_id = json_extract(run.payload_json, '$.userMessageId')
+      WHERE run.thread_id = ${threadId} AND run.status <> 'queued'
+      ORDER BY run.ordinal DESC LIMIT 1
+    `;
+    return message?.author === "user" ? message.text : null;
+  });
+
+  const recordUnaskedRounds: Designs["Service"]["recordUnaskedRounds"] = Effect.fn(
+    "Designs.recordUnaskedRounds",
+  )(function* (threadId) {
+    const design = yield* readDesign(threadId);
+    if (design === null) return;
+    const rounds = yield* unrecordedRounds(design);
+    if (rounds.length === 0) return;
+    const words = yield* latestWords(threadId);
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const current = yield* readDesign(threadId);
+        if (current === null) return;
+        const steps = [
+          ...current.steps,
+          ...rounds
+            .filter((round) => !hasRound(current, round))
+            // An earlier one came from other words.
+            .map((round) => designUnaskedRound(round, round === rounds.at(-1) ? words : null)),
+        ];
+        yield* sql`
+          UPDATE fork_designs SET steps = ${yield* encodeSteps(steps)} WHERE thread_id = ${threadId}
+        `;
+      }),
+    );
+    yield* PubSub.publish(changes, undefined);
+  }, Effect.mapError(unavailable));
 
   const setScreens: Designs["Service"]["setScreens"] = Effect.fn("Designs.setScreens")(
     function* ({ threadId, title, screens, lead }) {
@@ -363,7 +451,15 @@ const make = Effect.gen(function* () {
     Effect.tap(() => PubSub.publish(changes, undefined)),
   );
 
-  return Designs.of({ subscribe, create, addStep, setScreens, prepareScreen, startScreen });
+  return Designs.of({
+    subscribe,
+    create,
+    addStep,
+    recordUnaskedRounds,
+    setScreens,
+    prepareScreen,
+    startScreen,
+  });
 });
 
 export const layer = Layer.effect(Designs, make);

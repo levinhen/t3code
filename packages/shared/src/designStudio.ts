@@ -52,6 +52,12 @@ export const DESIGN_LETTERS = ["A", "B", "C"] as const;
 export const designVariantPath = (design: Pick<Design, "folder">, round: number, letter: string) =>
   `${design.folder}/round-${round}.${letter.toLowerCase()}.html`;
 
+/** The variant a file in a design's folder holds; null for any other file. */
+export function readDesignVariantFile(name: string): DesignVariantRef | null {
+  const match = /^round-([1-9]\d{0,2})\.([abc])\.html$/.exec(name);
+  return match === null ? null : { round: Number(match[1]), letter: match[2]!.toUpperCase() };
+}
+
 const DesignQuestions = Schema.fromJsonString(
   Schema.Struct({
     questions: Schema.Array(
@@ -228,6 +234,8 @@ const code = (text: string) => `\`${text.replaceAll("`", "'")}\``;
 const partLine = ({ selector, tag, text }: HtmlPick) =>
   `- ${code(tag)}${text === "" ? "" : ` “${text}”`} at ${code(selector)}`;
 
+const plainText = (words: string) => replaceComposerContextReferences(words, ({ label }) => label);
+
 /** The message a request sends, and the step to record once it is sent. */
 export function designRequest(
   design: Pick<Design, "folder" | "steps">,
@@ -243,9 +251,8 @@ export function designRequest(
           `I selected these parts of the page. This is about them, so keep the rest as it is:\n${parts.map(partLine).join("\n")}`,
         ];
   const names = parts.map((part) => cut(htmlPickName(part), 24)).join(", ");
-  const plainWords = replaceComposerContextReferences(words, ({ label }) => label);
   const stepWords = cut(
-    [names, plainWords].filter((text) => text !== "").join(": "),
+    [names, plainText(words)].filter((text) => text !== "").join(": "),
     DESIGN_STEP_WORDS_MAX_CHARS,
   );
   if (request.type === "edit") {
@@ -448,6 +455,19 @@ export function readDesignMessage(message: string): {
     answers: /^My answers:\n((?:- .*(?:\n|$))+)/m.exec(task)?.[1]!.trimEnd() ?? "",
   };
 }
+
+/** The step for a round the agent made after `message` in the conversation, if the user sent one. */
+export const designUnaskedRound = (round: number, message: string | null): DesignStep => ({
+  _tag: "Round",
+  round,
+  from: "words",
+  letters: [],
+  words: cut(
+    plainText(message === null ? "" : (readDesignMessage(message)?.words ?? message)).trim(),
+    DESIGN_STEP_WORDS_MAX_CHARS,
+  ),
+  unasked: true,
+});
 
 /** The same for an agent that only follows along: without the rules for the one who makes it. */
 export function designMessageGist(text: string): string {

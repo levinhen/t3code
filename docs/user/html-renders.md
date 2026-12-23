@@ -21,7 +21,7 @@ Send `/design` with what you want, such as `/design a pricing page for our invoi
 
 Drag or scroll to move around the canvas, and pinch or hold Cmd/Ctrl while scrolling to zoom. Double-click a page, or choose **Enlarge**, to use it: its buttons and scrolling work until you choose **Exit**.
 
-What you type in the conversation is about what you selected, which shows above the message box: with a page selected, it changes that page; with two selected, it mixes them. With nothing selected, it is an ordinary message. Words you have typed but not sent go along when you press a button on the canvas.
+What you type in the conversation is about what you selected, which shows above the message box: with a page selected, it changes that page; with two selected, it mixes them. With nothing selected, it is an ordinary message; new pages the agent makes from it become the next round. Words you have typed but not sent go along when you press a button on the canvas.
 
 With Claude, a page appears on the canvas while it is being written, and a change shows as the agent types it. Other agents' pages appear when each file is saved.
 
@@ -35,7 +35,7 @@ Ask an agent in any thread to design the screens and organize them, as in `Desig
 
 1. **Choose the look**: One screen comes first, with three directions. Go on with the one you like, and change it until it is right.
 2. **Start the other screens**: They follow that look and are made at the same time, one page each. When all are done, the agent you asked compares them and evens out what does not match.
-3. **Change one**: Select a screen and write, or use its buttons. That goes to the agent that made it and leaves the others alone. With nothing selected, you talk to the agent that organizes them, for example to add a screen.
+3. **Change one**: Select a screen and write, or use its buttons. That goes to the agent that made it and leaves the others alone. With nothing selected, you talk to the agent that organizes them, for example to add a screen. You can also write in the thread that makes a screen: it shows its conversation, and **Design page** at the top leads back to the canvas.
 4. **Have an agent build it**: The message covers every screen that has a page.
 
 **All screens** brings the set back into view; **See all** also shows the rounds the pages came from. Name a model to have the screens made by it; otherwise they use the same one as the thread.

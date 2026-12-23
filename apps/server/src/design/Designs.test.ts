@@ -1,7 +1,11 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { type DesignStep, ThreadId } from "@t3tools/contracts";
+import { designRequest } from "@t3tools/shared/designStudio";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -25,7 +29,10 @@ const runsTable = Effect.gen(function* () {
     })}`;
 });
 
-const layer = Designs.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
+const layer = Designs.layer.pipe(
+  Layer.provideMerge(SqlitePersistence.layerMemory),
+  Layer.provideMerge(NodeServices.layer),
+);
 
 const input = (thread: string, name = "pricing-page") => ({
   threadId: ThreadId.make(thread),
@@ -93,6 +100,85 @@ it.effect("keeps steps in order and refuses one for a thread without a design", 
       .pipe(Effect.flip);
     expect(error.reason).toBe("missing");
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect("keeps the pages of a round the user asked for in the conversation", () =>
+  Effect.gen(function* () {
+    const designs = yield* Designs.Designs;
+    const sql = yield* SqlClient.SqlClient;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const root = yield* fileSystem.makeTempDirectoryScoped();
+    const threadId = ThreadId.make("one");
+    const at = "2026-12-23T00:00:00.000Z";
+    yield* sql`INSERT INTO projection_projects ${sql.insert({
+      project_id: "project",
+      title: "Project",
+      workspace_root: root,
+      scripts_json: "[]",
+      created_at: at,
+      updated_at: at,
+    })}`;
+    yield* sql`INSERT INTO orchestration_v2_projection_threads ${sql.insert({
+      thread_id: threadId,
+      project_id: "project",
+      title: "Thread",
+      default_provider: "claudeAgent",
+      runtime_mode: "full-access",
+      interaction_mode: "default",
+      created_at: at,
+      updated_at: at,
+      payload_json: JSON.stringify({ worktreePath: null }),
+    })}`;
+    yield* sql`INSERT INTO orchestration_v2_projection_runs ${sql.insert({
+      run_id: "run",
+      thread_id: threadId,
+      ordinal: 1,
+      status: "running",
+      provider: "claudeAgent",
+      requested_at: at,
+      payload_json: JSON.stringify({ userMessageId: "message" }),
+    })}`;
+    yield* sql`INSERT INTO orchestration_v2_projection_messages ${sql.insert({
+      message_id: "message",
+      thread_id: threadId,
+      role: "user",
+      streaming: 0,
+      created_at: at,
+      updated_at: at,
+      payload_json: JSON.stringify({ text: "Much simpler, please", createdBy: "user" }),
+    })}`;
+
+    yield* TestClock.setTime(Date.parse(at));
+    const { folder } = yield* designs.create(input("one"));
+    yield* designs.addStep({
+      threadId,
+      step: { _tag: "Round", round: 1, from: "brief", letters: [], words: "" },
+    });
+    yield* fileSystem.makeDirectory(`${root}/${folder}`, { recursive: true });
+    const write = (file: string, written: string) => {
+      const path = `${root}/${folder}/${file}`;
+      const date = DateTime.toDateUtc(DateTime.makeUnsafe(written));
+      return Effect.andThen(
+        fileSystem.writeFileString(path, "<p></p>"),
+        fileSystem.utimes(path, date, date),
+      );
+    };
+    yield* write("round-1.a.html", "2026-12-23T00:01:00.000Z");
+    yield* write("round-2.a.html", "2026-12-23T00:02:00.000Z");
+    // Left there by an earlier design in the same folder.
+    yield* write("round-3.a.html", "2026-12-01T00:00:00.000Z");
+    yield* designs.recordUnaskedRounds(threadId);
+    yield* designs.recordUnaskedRounds(threadId);
+
+    const snapshot = Option.getOrThrow(yield* designs.subscribe().pipe(Stream.runHead));
+    const [design] = snapshot.designs;
+    expect(design?.steps).toMatchObject([
+      { round: 1, from: "brief" },
+      { round: 2, from: "words", words: "Much simpler, please", unasked: true },
+    ]);
+    const next = designRequest(design!, { type: "round", from: "fresh" });
+    expect(next.step).toMatchObject({ round: 3 });
+  }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
 const organizer = ThreadId.make("organizer");

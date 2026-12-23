@@ -8,7 +8,7 @@ import {
 import { part, plural, useGT, useMessages } from "gt-react";
 
 import { HtmlTweakValuesContext } from "../files/htmlTweakValuesContext";
-import type { CanvasRow } from "./designCanvasLayout";
+import { type CanvasRow, roundStep } from "./designCanvasLayout";
 import { CanvasLabel, DesignFrame } from "./DesignFrame";
 import { designStepText } from "./designTrail";
 import { useDesignFile, type DesignThread } from "./useDesignThread";
@@ -87,7 +87,7 @@ export function useMissingVariants(thread: DesignThread): ReadonlyArray<string> 
     B: useDesignFile(thread, designVariantPath(design, round, "B"), rounds > 0),
     C: useDesignFile(thread, designVariantPath(design, round, "C"), rounds > 0),
   };
-  return rounds === 0
+  return rounds === 0 || roundStep(design.steps, round)?.unasked === true
     ? []
     : DESIGN_LETTERS.flatMap((letter) =>
         files[letter].contents === null && !files[letter].loading
