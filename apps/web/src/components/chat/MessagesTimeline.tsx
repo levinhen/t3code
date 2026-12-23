@@ -1,6 +1,7 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
+import { PinnedReplyFace } from "../threadChat/PinnedReplyFace";
 import { ThreadChatRow } from "../threadChat/ThreadChatRow";
 import { showAnswerRow } from "../threadChat/showAnswerRow";
 import { useAnswerScroll } from "../threadChat/useAnswerScroll";
@@ -2048,6 +2049,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
               ListHeaderComponent={listHeader}
               ListFooterComponent={timelineListFooter}
             />
+            {timelineScrollNode && threadChat.replies && threadChat.speakers ? (
+              <TimelineRowCtx value={sharedState}>
+                <PinnedReplyFace
+                  listRef={listRef}
+                  scrollNode={timelineScrollNode}
+                  replies={threadChat.replies}
+                  speakers={threadChat.speakers}
+                />
+              </TimelineRowCtx>
+            ) : null}
             {timelineScrollNode ? (
               <TimelineMinimap
                 ref={minimapRef}

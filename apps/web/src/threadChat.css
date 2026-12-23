@@ -56,6 +56,11 @@ html[data-theme-id] [data-thread-chat] {
   background-repeat: no-repeat;
 }
 
+/* The pinned face stands in for the row's own once that has passed the top. */
+[data-thread-face="pinned"] {
+  visibility: hidden;
+}
+
 [data-thread-chat] [data-thread-reply] {
   --contrast-muted-foreground: var(--thread-chat-muted);
 }

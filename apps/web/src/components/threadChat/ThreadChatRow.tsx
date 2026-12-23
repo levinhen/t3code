@@ -46,6 +46,13 @@ function useReplySpeaker(speaker: ThreadSpeaker, reply: ChatReply): ThreadSpeake
     : (host ?? speaker);
 }
 
+export const REPLY_FACE_SIZE = "size-7.5 sm:size-9.5";
+
+export function ReplyFace(props: { readonly reply: ChatReply; readonly speaker: ThreadSpeaker }) {
+  const speaker = useReplySpeaker(props.speaker, props.reply);
+  return <RoomAvatar speaker={speaker} className={cn("shadow-xs/5", REPLY_FACE_SIZE)} />;
+}
+
 /** The time of a message or answer. Outside a chat, rows show theirs on hover. */
 export function ThreadChatTime(props: { readonly at: string; readonly className?: string }) {
   const { timestampFormat } = use(TimelineRowCtx);
@@ -102,10 +109,8 @@ function Reply(props: {
       className={cn("flex items-start gap-2.5", end && "pb-3.5")}
       data-thread-speaker={reply.speaker}
     >
-      <span className="flex w-7.5 shrink-0 justify-center sm:w-9.5">
-        {start ? (
-          <RoomAvatar speaker={speaker} className="size-7.5 shadow-xs/5 sm:size-9.5" />
-        ) : null}
+      <span className="w-7.5 shrink-0 sm:w-9.5" data-thread-face={start ? "" : undefined}>
+        {start ? <ReplyFace reply={reply} speaker={props.speaker} /> : null}
       </span>
       <div className="min-w-0 flex-1" data-thread-reply={end ? "end" : ""}>
         {reply.speaker === HOST_MEMBER && start ? (
