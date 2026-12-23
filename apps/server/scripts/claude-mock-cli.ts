@@ -6,6 +6,7 @@
  * CLAUDE_MOCK_CALL_STOP_HOOK=1, CLAUDE_MOCK_BACKGROUND_SHELL=1 (a shell that ends on SIGUSR2),
  * CLAUDE_MOCK_BACKGROUND_SUBAGENT=1 (an Agent run in the background that ends on SIGUSR2).
  */
+import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
@@ -36,6 +37,16 @@ const backgroundSubagent = process.env.CLAUDE_MOCK_BACKGROUND_SUBAGENT === "1";
 const SHELL_TASK_ID = "mockshell1";
 const AGENT_TASK_ID = "a0mockagent0001";
 const AGENT_TOOL_USE_ID = "toolu_mock_agent_1";
+
+// A child the CLI cannot work without, such as the ssh of a CLI that runs elsewhere.
+if (process.env.CLAUDE_MOCK_HELPER === "1") {
+  const helper = NodeChildProcess.spawn(
+    process.execPath,
+    ["-e", "process.stdin.resume().on('end', () => process.exit())"],
+    { stdio: ["pipe", "ignore", "ignore"] },
+  );
+  helper.once("exit", () => process.exit(1));
+}
 
 const sessionId = flagValue("--resume") ?? flagValue("--session-id") ?? NodeCrypto.randomUUID();
 const model = flagValue("--model") ?? "claude-haiku-4-5-20251001";

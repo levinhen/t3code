@@ -190,6 +190,7 @@ export const startClaudeServer = (input: {
         CLAUDE_CONFIG_DIR: NodePath.join(input.baseDir, "claude-config"),
         CLAUDE_MOCK_REQUEST_LOG: input.requestLogPath,
         CLAUDE_MOCK_ECHO_MODE: input.echoMode ?? "early",
+        CLAUDE_MOCK_HELPER: "1",
         ...(input.callStopHook ? { CLAUDE_MOCK_CALL_STOP_HOOK: "1" } : {}),
         // The shell or subagent, not the turn, waits for the test's signal.
         ...(input.backgroundShell ? { CLAUDE_MOCK_BACKGROUND_SHELL: "1" } : {}),

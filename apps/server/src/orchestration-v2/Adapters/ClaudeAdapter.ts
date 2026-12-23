@@ -1987,12 +1987,7 @@ export const makeClaudeQueryRunner = (
               .once("close", finishStderr);
             child.once("spawn", () => {
               if (child.pid === undefined) return;
-              const tracker = trackDescendants(child.pid, `${CLAUDE_CLI_MARKER_ENV}=${cliId}`);
-              child.once("exit", () => {
-                // A held CLI keeps running under the keeper; do not reap its active jobs.
-                if (!child.held) runFork(tracker.stop);
-              });
-              descendants = tracker;
+              descendants = trackDescendants(child.pid, `${CLAUDE_CLI_MARKER_ENV}=${cliId}`);
             });
             return child;
           }
@@ -2129,6 +2124,8 @@ export const makeClaudeQueryRunner = (
           if (descendants) {
             // Stop polling the dead CLI's pid immediately, but give MCP helpers time to exit.
             descendants.retire();
+            // A held CLI only looks exited here: it runs on under the keeper with what it started.
+            if (keptChild?.held) return;
             const stop = descendants.stop;
             runFork(startedStdio ? Effect.delay(stop, "2 seconds") : stop);
           }

@@ -9,6 +9,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { releaseProcessGroup } from "@t3tools/provider-core/server/processGroup";
 import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import { AgentScopeThreadId } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -21,6 +22,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import { makeRestartLogRecorder } from "../observability/RestartLog.testkit.ts";
 import { type KeeperHandle, startKeeper } from "./keeperWorker.ts";
 import * as ProviderKeeper from "./ProviderKeeper.ts";
 
@@ -43,6 +45,7 @@ const startServer = (input: {
   readonly scope: Scope.Closeable;
   readonly requestLogPath: string;
   readonly resumeSessionId?: string;
+  readonly args?: ReadonlyArray<string>;
   readonly texts: Array<string>;
   readonly onText?: (text: string) => Effect.Effect<void>;
   /** Like agy: the prompt ends while a command it started runs on and reports back later. */
@@ -53,7 +56,7 @@ const startServer = (input: {
     const runtime = yield* AcpSessionRuntime.make({
       spawn: {
         command: process.execPath,
-        args: [mockAgentPath],
+        args: [mockAgentPath, ...(input.args ?? [])],
         env: {
           T3_ACP_SESSION_LIFECYCLE: "1",
           T3_ACP_REQUEST_LOG_PATH: input.requestLogPath,
@@ -223,6 +226,66 @@ describe("ProviderKeeper", () => {
       expect(nextTexts.join("")).toContain("the command finished. ");
       expect(received(requestLogPath)).toEqual(["initialize", "session/new", "session/prompt"]);
     }).pipe(
+      Effect.scoped,
+      Effect.provide(layer(baseDir)),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
+  });
+
+  it.live.each([
+    { reason: "launch-changed", args: ["--new-flag"], exits: false },
+    { reason: "exited", args: [], exits: true },
+  ])("records why a held agent was not taken over: $reason", ({ reason, args, exits }) => {
+    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "kp-"));
+    const log = makeRestartLogRecorder();
+    return Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(baseDir, { recursive: true, force: true })),
+      );
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const socketPath = ProviderKeeper.keeperSocketPath(stateDir);
+      NodeFS.mkdirSync(NodePath.dirname(socketPath), { recursive: true });
+      const exited = yield* Deferred.make<void>();
+      const keeper: KeeperHandle = yield* Effect.promise(() =>
+        startKeeper(socketPath, { onProcessExit: () => Deferred.doneUnsafe(exited, Exit.void) }),
+      );
+      yield* Effect.addFinalizer(() => Effect.sync(() => keeper.close()));
+      const requestLogPath = NodePath.join(baseDir, "requests.ndjson");
+
+      const firstScope = yield* Scope.make();
+      const first = yield* startServer({
+        scope: firstScope,
+        requestLogPath,
+        texts: [],
+        commandOutlivesPrompt: true,
+      });
+      yield* first.runtime.prompt({ prompt: [{ type: "text", text: "build" }] });
+      const [agent] = keeper.processes();
+      expect(yield* first.keeper.holdRunningAgents(new Set([THREAD]))).toBe(1);
+      yield* Scope.close(firstScope, Exit.void);
+      // The next server is another process, where signals to the held agent reach it.
+      releaseProcessGroup(agent!.pid);
+      if (exits) {
+        process.kill(agent!.pid, "SIGKILL");
+        yield* Deferred.await(exited);
+      }
+
+      const nextScope = yield* Scope.make();
+      yield* Effect.addFinalizer(() => Scope.close(nextScope, Exit.void));
+      yield* startServer({
+        scope: nextScope,
+        requestLogPath,
+        resumeSessionId: first.started.sessionId,
+        args,
+        texts: [],
+        commandOutlivesPrompt: true,
+      });
+      expect(log.entries).toEqual([
+        { event: "handover", threadId: THREAD, outcome: "held" },
+        { event: "takeover-refused", protocol: "acp", threadId: THREAD, reason },
+      ]);
+    }).pipe(
+      log.provide,
       Effect.scoped,
       Effect.provide(layer(baseDir)),
       Effect.provideService(HostProcess.Platform, "darwin"),

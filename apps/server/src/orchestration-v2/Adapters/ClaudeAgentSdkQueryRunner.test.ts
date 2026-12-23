@@ -21,6 +21,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { AgentScope } from "@t3tools/shared/AgentScope";
+import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import { ProviderEventLoggers } from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
@@ -838,6 +839,71 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       yield* Effect.promise(() => leftoverStarted);
       yield* session.close;
       yield* Effect.promise(() => leftoverStopped);
+    }),
+  );
+
+  it.effect("leaves what a CLI held for the next server started running", () =>
+    Effect.gen(function* () {
+      const clis: Array<NodeChildProcess.ChildProcess & { held: boolean }> = [];
+      const keeper = Layer.succeed(ProcessKeeper.ProcessKeeper, {
+        spawner: ({ fallback }) => fallback,
+        prepareChildSpawner: () =>
+          Effect.succeed(({ command, args, cwd, env }) => {
+            const child = NodeChildProcess.spawn(command, args, { cwd, env, detached: true });
+            const cli = Object.assign(child, { pid: child.pid, held: false });
+            clis.push(cli);
+            return cli;
+          }),
+        continueInFlightPrompt: () => Effect.succeed(false),
+      });
+      const openWithJob = Effect.fnUntraced(function* () {
+        const cli = fakeClaudeCli(
+          [
+            'dir=$(dirname "$0")',
+            'sleep 600 > "$dir/alive" &',
+            'echo $! > "$dir/job.pid"',
+            `echo '{"type":"result","subtype":"success","is_error":false,"result":""}'`,
+            "cat > /dev/null",
+          ].join("\n"),
+        );
+        const dir = NodePath.dirname(cli);
+        NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, "alive")]);
+        const alive = NodeFS.createReadStream(NodePath.join(dir, "alive"));
+        const jobStopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
+        alive.resume();
+        const session = yield* openFakeCli(cli);
+        const child = clis.at(-1)!;
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            signalProcessGroup(child.pid!, "SIGKILL");
+            NodeFS.rmSync(dir, { recursive: true, force: true });
+          }).pipe(Effect.ignoreCause),
+        );
+        // A turn's result is delivered once the CLI's jobs are recorded.
+        const recorded = yield* Deferred.make<void>();
+        yield* session.messages.pipe(
+          Stream.runForEach(() => Deferred.succeed(recorded, undefined)),
+          Effect.ignore,
+          Effect.forkScoped,
+        );
+        yield* Deferred.await(recorded);
+        const jobPid = NodeFS.readFileSync(NodePath.join(dir, "job.pid"), "utf8").trim();
+        return { cli: child, session, jobPid, jobStopped };
+      });
+
+      yield* Effect.gen(function* () {
+        const held = yield* openWithJob();
+        const closed = yield* openWithJob();
+        held.cli.held = true;
+        held.cli.emit("exit", null, "SIGTERM");
+        // Cleanups run in order, so once this one ended a job the held CLI's would have too.
+        yield* closed.session.close;
+        yield* Effect.promise(() => closed.jobStopped);
+        const state = NodeChildProcess.execFileSync("ps", ["-o", "stat=", "-p", held.jobPid], {
+          encoding: "utf8",
+        });
+        assert.notMatch(state, /^Z/);
+      }).pipe(Effect.provide(realQueryRunner.pipe(Layer.provide(keeper))));
     }),
   );
 

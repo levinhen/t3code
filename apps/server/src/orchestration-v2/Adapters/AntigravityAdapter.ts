@@ -8,6 +8,7 @@ import {
   type ServerSettings as ServerSettingsValue,
   type ServerProviderModel,
 } from "@t3tools/contracts";
+import { AgentScopeThreadId } from "@t3tools/shared/AgentScope";
 import type { SelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -209,6 +210,7 @@ export function makeAntigravityAcpAdapterFlavor(
   const makeRuntime = Effect.fn("AntigravityAdapter.makeRuntime")(
     function* (input: AcpAdapterRuntimeInput) {
       const scope = yield* Scope.fork(yield* Effect.scope);
+      const threadId = yield* AgentScopeThreadId;
       const profileMcpLogFile =
         profileDirectory === undefined
           ? undefined
@@ -216,7 +218,9 @@ export function makeAntigravityAcpAdapterFlavor(
               profileDirectory,
               "antigravity-acp",
               "log",
-              `acp-server-t3-${yield* options.random.uuidV4()}.log`,
+              // The next server takes over a running agy only if it would launch it with the same
+              // arguments, so one thread keeps one log. agy empties the file when it starts.
+              `acp-server-t3-${threadId?.replace(/[^\w-]+/g, "_").slice(-120) ?? (yield* options.random.uuidV4())}.log`,
             );
       let profileMcpChecked = false;
       let stopProfileMcpWait: Deferred.Deferred<void> | undefined;

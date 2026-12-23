@@ -32,6 +32,7 @@ import * as Scope from "effect/Scope";
 
 import { makeAntigravityAdapter } from "../../src/orchestration-v2/Adapters/AntigravityAdapter.ts";
 import { makeAntigravityAcpRuntime } from "../../src/provider/acp/AntigravityAcpSupport.ts";
+import { buildAntigravityAcpSpawnInput } from "../../src/provider/antigravityAuthSupport.ts";
 import * as ProviderKeeper from "../../src/providerKeeper/ProviderKeeper.ts";
 import {
   dieOnErrors,
@@ -245,6 +246,7 @@ export const antigravityHotSwapDriver = makeAcpHotSwapDriver({
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const random = yield* SecureRandom.SecureRandom;
+      const profileDirectory = NodePath.join(spawn.cwd!, "antigravity-profile");
       return yield* makeAntigravityAdapter({
         instanceId: ProviderInstanceId.make("antigravity-hot-swap"),
         selfInvocation: yield* resolveSelfInvocation(),
@@ -252,12 +254,29 @@ export const antigravityHotSwapDriver = makeAcpHotSwapDriver({
         defaultModel: Effect.undefined,
         // The server always supplies these; the adapter follows agy's work state only with them.
         continuationRequests: { offer: () => Effect.void },
-        makeRuntime: (input) =>
-          wrap(
-            makeAntigravityAcpRuntime({ ...input, childProcessSpawner, spawn }).pipe(
-              Effect.provideService(SecureRandom.SecureRandom, random),
-            ),
-          ),
+        profileDirectory,
+        makeRuntime: ({ profileMcpLogFile, ...input }) => {
+          // The keeper compares launch arguments, so the mock gets the ones agy gets.
+          const { args } = buildAntigravityAcpSpawnInput({
+            installation: { executablePath: spawn.command },
+            profile: {
+              platform: "darwin",
+              geminiHome: profileDirectory,
+              acpDirectory: NodePath.join(profileDirectory, "antigravity-acp"),
+              tokenPath: NodePath.join(profileDirectory, "token"),
+              browserCommand: "true",
+            },
+            cwd: input.cwd,
+            logFile: profileMcpLogFile,
+          });
+          return wrap(
+            makeAntigravityAcpRuntime({
+              ...input,
+              childProcessSpawner,
+              spawn: { ...spawn, args: [...spawn.args, ...args] },
+            }).pipe(Effect.provideService(SecureRandom.SecureRandom, random)),
+          );
+        },
       });
     }),
 });

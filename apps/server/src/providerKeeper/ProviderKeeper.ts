@@ -282,14 +282,19 @@ class KeptChild
     const run = async () => {
       let reply: KeeperResponse | undefined;
       if (this.spawn.sessionKey !== undefined) {
+        const key = keeperKey(this.spawn.protocol, this.spawn.sessionKey);
+        const held = await this.heldAgent(key);
         reply = await this.connection.request({
           t: "adopt",
-          key: keeperKey(this.spawn.protocol, this.spawn.sessionKey),
+          key,
           command: input.command,
           args: input.args,
           cwd,
           ...(this.protocol.matchArgs === false ? { matchArgs: false } : {}),
         });
+        if (reply.t === "none" && held !== undefined) {
+          this.takeoverRefused = held === "running" ? "launch-changed" : "exited";
+        }
         if (reply.t === "adopted" && !this.takeOver(reply, launch)) {
           this.connection.send({ t: "signal", id: reply.id, signal: "SIGKILL" });
           reply = undefined;
@@ -351,6 +356,23 @@ class KeptChild
       sessionKey: this.spawn.sessionKey,
       handOffIdle: this.spawn.handOffIdle,
     };
+  }
+
+  /**
+   * The agent the keeper holds for `key`. Its answer to an adopt does not tell a session it never
+   * held from one it stopped because the agent had exited or would now be launched differently.
+   */
+  private async heldAgent(key: string): Promise<"running" | "exited" | undefined> {
+    const reply = await this.connection.request({ t: "list" });
+    if (reply.t !== "list") return undefined;
+    const held = reply.processes.find((kept) => kept.held && kept.keys.includes(key));
+    if (held === undefined) return undefined;
+    try {
+      process.kill(held.pid, 0);
+      return "running";
+    } catch {
+      return "exited";
+    }
   }
 
   /** Builds the successor shim; false when the held process speaks another protocol or is incompatible. */
