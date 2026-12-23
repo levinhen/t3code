@@ -40,12 +40,19 @@ const mockAppServerPath = NodePath.join(
   "../../scripts/codex-mock-app-server.ts",
 );
 const THREAD = ThreadId.make("thread:codex-hot-swap");
+const EARLIER_RUN = RunId.make("run:0");
 const RUN_1 = RunId.make("run:1");
 const RUN_2 = RunId.make("run:2");
 const CONTINUATION = "Note: the T3 server restarted. Continue where you left off.";
 
-/** `idle, background command`: the turn ended while a command it started runs on. */
-export type CodexHotSwapState = "turn running" | "idle, background command";
+/**
+ * `idle, background command`: the turn ended while a command it started runs on.
+ * `turn running, earlier command`: such a command still runs while the next turn does.
+ */
+export type CodexHotSwapState =
+  | "turn running"
+  | "turn running, earlier command"
+  | "idle, background command";
 
 type CommandItem = Extract<OrchestrationV2TurnItem, { readonly type: "command_execution" }>;
 
@@ -148,8 +155,8 @@ export const codexHotSwapDriver: HotSwapDriver<CodexHotSwapState> = {
             : { resume: { providerThread: storedThread, restartContinuationRunId: RUN_2 } },
         )
         .pipe(withKeeper, Scope.provide(scope));
-      const startSourceRun = (text: string) =>
-        thread.startTurn(text, { runId: RUN_1 }).pipe(
+      const startSourceRun = (text: string, runId = RUN_1) =>
+        thread.startTurn(text, { runId }).pipe(
           withKeeper,
           Effect.tap(() =>
             Effect.sync(() => providerThreads.set(baseDir, thread.currentProviderThread())),
@@ -173,26 +180,55 @@ export const codexHotSwapDriver: HotSwapDriver<CodexHotSwapState> = {
           expect(terminal.status).toBe("completed");
         }),
       );
+      const turnOutput = harness.awaitMatchingEvent(
+        (event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.type === "assistant_message" &&
+          event.turnItem.text.includes("before release"),
+        "turn output before release",
+      );
+      const turnEnded = joinedCompleted.pipe(
+        Effect.andThen(
+          Effect.sync(() => expect(harness.assistantText()).toContain("after release.")),
+        ),
+      );
+      const commandWoke = Effect.gen(function* () {
+        yield* harness.awaitMatchingEvent(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "command_execution" &&
+            event.turnItem.status === "completed",
+          "command completed",
+        );
+        const offered = yield* Deferred.await(wake);
+        expect(offered.threadId).toBe(THREAD);
+        expect(offered.notification).toBeDefined();
+      });
       switch (state) {
         case "turn running":
           return {
             keeper,
-            enterState: startSourceRun("work").pipe(
-              Effect.andThen(
-                harness.awaitMatchingEvent(
-                  (event) =>
-                    event.type === "turn_item.updated" &&
-                    event.turnItem.type === "assistant_message" &&
-                    event.turnItem.text.includes("before release"),
-                  "turn output before release",
-                ),
-              ),
+            enterState: startSourceRun("work").pipe(Effect.andThen(turnOutput)),
+            continueRun: continueRun(),
+            workEnded: turnEnded,
+          };
+        case "turn running, earlier command":
+          return {
+            keeper,
+            enterState: startSourceRun("background", EARLIER_RUN).pipe(
+              Effect.flatMap((turn) => turn.awaitTerminal()),
+              Effect.andThen(startSourceRun("hold")),
+              Effect.andThen(turnOutput),
             ),
             continueRun: continueRun(),
-            workEnded: joinedCompleted.pipe(
+            workEnded: turnEnded.pipe(
               Effect.andThen(
-                Effect.sync(() => expect(harness.assistantText()).toContain("after release.")),
+                Effect.sync(() => {
+                  const [request] = readRequestLog<{ readonly pid: number }>(requestLog(baseDir));
+                  process.kill(request!.pid, "SIGUSR2");
+                }),
               ),
+              Effect.andThen(commandWoke),
             ),
           };
         case "idle, background command":
@@ -218,19 +254,7 @@ export const codexHotSwapDriver: HotSwapDriver<CodexHotSwapState> = {
               return continueRun(command === undefined ? {} : { awaitedCommands: [command] });
             }),
             // The joined turn ends at once; the command's end then wakes the thread, as unswapped.
-            workEnded: Effect.gen(function* () {
-              yield* joinedCompleted;
-              yield* harness.awaitMatchingEvent(
-                (event) =>
-                  event.type === "turn_item.updated" &&
-                  event.turnItem.type === "command_execution" &&
-                  event.turnItem.status === "completed",
-                "command completed",
-              );
-              const offered = yield* Deferred.await(wake);
-              expect(offered.threadId).toBe(THREAD);
-              expect(offered.notification).toBeDefined();
-            }),
+            workEnded: joinedCompleted.pipe(Effect.andThen(commandWoke)),
           };
       }
     }).pipe(Effect.map(dieOnErrors), Effect.orDie),

@@ -51,6 +51,7 @@ describe("hot swap matrix", () => {
   });
   matrix<CodexHotSwapState>("Codex", codexHotSwapDriver, {
     "turn running": "joins",
+    "turn running, earlier command": "joins",
     "idle, background command": "joins",
   });
   matrix<AcpHotSwapState>("Antigravity", antigravityHotSwapDriver, {

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - a standalone mock process.
 /**
- * A minimal Codex CLI: `--version`, and an `app-server` answering T3's probe and adapter that plays
- * one turn per `turn/start`. Env: CODEX_MOCK_WAIT_FOR_SIGUSR2=1 holds each turn mid-way until
- * SIGUSR2; CODEX_MOCK_REQUEST_LOG and CODEX_MOCK_PID_PATH name files to append frames and pids to.
- * A turn whose prompt is `background` leaves a command running after it ends, until SIGUSR2.
+ * A minimal Codex CLI that plays one turn per `turn/start`. The prompt `hold`, or
+ * CODEX_MOCK_WAIT_FOR_SIGUSR2=1, holds a turn mid-way; `background` leaves a command running after
+ * it. SIGUSR2 releases the latest of these to wait. CODEX_MOCK_REQUEST_LOG and CODEX_MOCK_PID_PATH
+ * name files to append frames and pids to.
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -22,7 +22,7 @@ const pidPath = process.env.CODEX_MOCK_PID_PATH;
 let releases = 0;
 const releaseWaiters: Array<() => void> = [];
 process.on("SIGUSR2", () => {
-  const waiter = releaseWaiters.shift();
+  const waiter = releaseWaiters.pop();
   if (waiter === undefined) releases += 1;
   else waiter();
 });
@@ -132,14 +132,14 @@ const playTurn = async (threadId: string, turnId: string, text: string) => {
     body += delta;
     notify("item/agentMessage/delta", { ...scoped, itemId: messageId, delta });
   };
-  if (waitsForSignal) {
+  const waits = waitsForSignal || text === "hold";
+  if (waits) {
     say("before release. ");
     if (pidPath !== undefined) NodeFS.appendFileSync(pidPath, `${process.pid}\n`);
     await released();
   }
   const state = running.get(threadId);
-  if (state?.interrupted !== true)
-    say(waitsForSignal ? "after release. " : "hello from mock codex");
+  if (state?.interrupted !== true) say(waits ? "after release. " : "hello from mock codex");
   notify("item/completed", { item: message(body), ...scoped, completedAtMs: Date.now() });
   notify("thread/status/changed", { threadId, status: { type: "idle" } });
   running.delete(threadId);
@@ -242,7 +242,7 @@ const results: Record<string, (params: Record<string, unknown>) => unknown> = {
     const state = running.get(String(params.threadId));
     if (state !== undefined) {
       state.interrupted = true;
-      const waiter = releaseWaiters.shift();
+      const waiter = releaseWaiters.pop();
       waiter?.();
     }
     return {};

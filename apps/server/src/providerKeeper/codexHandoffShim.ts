@@ -107,9 +107,19 @@ export const makeCodexHandoffShim = (
   const unseen = new Set(commands.keys());
   /** Idle threads with commands still running, and the turn their continuation joins. */
   const kept = new Map<string, Json>();
+  /**
+   * Commands a turn before the running one started, and their end once it came. The successor knows
+   * no such turn, and as items of the running turn a Stop would end them.
+   */
+  const earlier = new Map<string, { readonly command: CodexCommand; completed?: Json }>();
   for (const [itemId, { threadId, started }] of commands) {
-    if (turns.has(threadId)) {
-      commands.set(itemId, { threadId, started });
+    const running = turns.get(threadId);
+    if (running !== undefined) {
+      const command = { threadId, started };
+      commands.set(itemId, command);
+      if (text(record(started.params)?.turnId) !== text(running.turn.id)) {
+        earlier.set(itemId, { command });
+      }
       continue;
     }
     const turn = kept.get(threadId) ?? {
@@ -128,7 +138,11 @@ export const makeCodexHandoffShim = (
   const turnOf = (command: CodexCommand) =>
     command.turnId ?? text(record(command.started.params)?.turnId);
   const forgetCommands = (ended: (command: CodexCommand) => boolean) => {
-    for (const [itemId, command] of commands) if (ended(command)) commands.delete(itemId);
+    for (const [itemId, command] of commands) {
+      if (!ended(command)) continue;
+      commands.delete(itemId);
+      earlier.delete(itemId);
+    }
   };
 
   const rootOf = (threadId: string) => {
@@ -250,6 +264,42 @@ export const makeCodexHandoffShim = (
       : line({ ...message, params: { ...params, turnId: command.turnId } });
   };
 
+  /** Holds back what an earlier turn's command reports until a turn the successor knows completes. */
+  const holdsBack = (message: Json) => {
+    const params = record(message.params);
+    const itemId = text(params?.itemId) ?? text(record(params?.item)?.id);
+    const held = itemId === undefined ? undefined : earlier.get(itemId);
+    if (held === undefined || isId(message.id)) return false;
+    if (message.method === "item/completed") held.completed = message;
+    return true;
+  };
+
+  /** Hands a completed turn its thread's held back commands, so they end as its background work. */
+  const withEarlier = (raw: string, message: Json): Array<string> => {
+    const params = record(message.params);
+    const turn = record(params?.turn);
+    const turnId = text(turn?.id);
+    if (
+      message.method !== "turn/completed" ||
+      turn?.status !== "completed" ||
+      turnId === undefined
+    ) {
+      return [raw];
+    }
+    const before: Array<string> = [];
+    const after: Array<string> = [];
+    const moved = (frame: Json) => line({ ...frame, params: { ...record(frame.params), turnId } });
+    for (const [itemId, { command, completed }] of earlier) {
+      if (command.threadId !== threadOf(params)) continue;
+      earlier.delete(itemId);
+      unseen.delete(itemId);
+      before.push(moved(command.started));
+      if (completed === undefined) commands.set(itemId, { ...command, turnId });
+      else after.push(moved(completed));
+    }
+    return [...before, raw, ...after];
+  };
+
   /** The commands of a joined turn its successor never saw start. */
   const replay = (threadId: string, turnId: string) =>
     [...commands].flatMap(([itemId, command]) =>
@@ -267,7 +317,7 @@ export const makeCodexHandoffShim = (
         agentRequests.set(message.id, { method: message.method, threadId: root });
       }
     }
-    return queued.map((entry) => entry.line);
+    return queued.flatMap((entry) => withEarlier(entry.line, entry.message));
   };
 
   const fromAgent = (raw: string): HandoffShimOutput => {
@@ -292,6 +342,10 @@ export const makeCodexHandoffShim = (
       return { toClient: [line({ ...message, id: request.clientId })], toAgent: [] };
     }
     learnParent(message);
+    if (holdsBack(message)) {
+      observe(message);
+      return { toClient: [], toAgent: [] };
+    }
     // Before observing it, which forgets a command that completed.
     const out = shown(raw, message);
     const threadId = threadOf(record(message.params));
@@ -319,7 +373,7 @@ export const makeCodexHandoffShim = (
         ...(root === undefined ? {} : { threadId: root }),
       });
     }
-    return { toClient: [out], toAgent: [] };
+    return { toClient: withEarlier(out, message), toAgent: [] };
   };
 
   const answered = (

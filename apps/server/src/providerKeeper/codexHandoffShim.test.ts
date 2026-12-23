@@ -14,7 +14,12 @@ const delta = (text: string, threadId = "native-1") =>
   line({ method: "item/agentMessage/delta", params: { threadId, turnId: "turn-1", delta: text } });
 const completed = (threadId = "native-1") =>
   line({ method: "turn/completed", params: { threadId, turn: { ...turn, status: "completed" } } });
-const command = (method: string, turnId: string, threadId = "native-1") =>
+const command = (
+  method: string,
+  turnId: string,
+  threadId = "native-1",
+  id = turnId === "turn-0" ? "call-0" : "call-1",
+) =>
   line({
     method,
     params: {
@@ -22,7 +27,7 @@ const command = (method: string, turnId: string, threadId = "native-1") =>
       turnId,
       item: {
         type: "commandExecution",
-        id: turnId === "turn-0" ? "call-0" : "call-1",
+        id,
         command: "vp run dev",
         processId: "42",
         status: method === "item/completed" ? "completed" : "inProgress",
@@ -252,8 +257,6 @@ describe("makeCodexHandoffShim", () => {
   it("gives a joined running turn the commands it started before the swap", () => {
     const shim = runningTurn();
     shim.fromAgent(command("item/started", "turn-1"));
-    // An earlier turn's command stays with that turn: a Stop of the joined turn must not end it.
-    shim.fromAgent(command("item/started", "turn-0"));
     const next = adopt(shim);
     expect(next.fromAgent(output("turn-1")).toClient).toEqual([]);
     expect(next.continueInFlightPrompt("native-1")).toBe(true);
@@ -265,6 +268,66 @@ describe("makeCodexHandoffShim", () => {
       command("item/started", "turn-1"),
       output("turn-1"),
     ]);
+  });
+
+  describe("a command an earlier turn left running beside the joined turn", () => {
+    const start = line({ id: 3, method: "turn/start", params: { threadId: "native-1" } });
+    const beside = () => {
+      const shim = runningTurn();
+      shim.fromAgent(command("item/started", "turn-0"));
+      const next = adopt(shim);
+      expect(next.continueInFlightPrompt("native-1")).toBe(true);
+      return next;
+    };
+    const ended = (status: string) =>
+      line({
+        method: "turn/completed",
+        params: { threadId: "native-1", turn: { ...turn, status } },
+      });
+
+    it("becomes background work of the joined turn once that turn completes", () => {
+      const next = beside();
+      // Not before: a Stop of the joined turn would end the command too.
+      expect(next.fromClient(start).toClient).toEqual([line({ id: 3, result: { turn } })]);
+      expect(next.fromAgent(completed()).toClient).toEqual([
+        command("item/started", "turn-1", "native-1", "call-0"),
+        completed(),
+      ]);
+      expect(next.holdBlocker(CONTINUED)).toBeUndefined();
+      expect(next.fromAgent(command("item/completed", "turn-0")).toClient).toEqual([
+        command("item/completed", "turn-1", "native-1", "call-0"),
+      ]);
+      expect(next.holdBlocker(CONTINUED)).toBe("idle");
+    });
+
+    it("reports its end after the joined turn when it ends first", () => {
+      const next = beside();
+      const reported = [
+        command("item/started", "turn-1", "native-1", "call-0"),
+        completed(),
+        command("item/completed", "turn-1", "native-1", "call-0"),
+      ];
+      expect(next.fromClient(start).toClient).toEqual([line({ id: 3, result: { turn } })]);
+      expect(next.fromAgent(command("item/completed", "turn-0")).toClient).toEqual([]);
+      expect(next.fromAgent(completed()).toClient).toEqual(reported);
+
+      // The same when both ended before the next server joined.
+      const late = beside();
+      expect(late.fromAgent(command("item/completed", "turn-0")).toClient).toEqual([]);
+      expect(late.fromAgent(completed()).toClient).toEqual([]);
+      expect(late.fromClient(start).toClient.slice(1)).toEqual(reported);
+    });
+
+    it("waits for the next completed turn when the joined turn is stopped", () => {
+      const next = beside();
+      next.fromClient(start);
+      expect(next.fromAgent(ended("interrupted")).toClient).toEqual([ended("interrupted")]);
+      expect(next.holdBlocker(CONTINUED)).toBeUndefined();
+      expect(next.fromAgent(completed()).toClient).toEqual([
+        command("item/started", "turn-1", "native-1", "call-0"),
+        completed(),
+      ]);
+    });
   });
 
   it("forgets the commands a stopped turn or a terminated terminal ended", () => {

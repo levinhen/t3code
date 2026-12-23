@@ -135,6 +135,7 @@ export const runHotSwap = <State extends string>(input: {
       return;
     }
     expect(keeper.processes()).toEqual([{ pid: agent!.pid, held: true }]);
+    const beforeSwap = driver.received(baseDir);
 
     const nextScope = yield* Scope.make();
     yield* Effect.addFinalizer(() => Scope.close(nextScope, Exit.void));
@@ -145,9 +146,9 @@ export const runHotSwap = <State extends string>(input: {
     expect(keeper.processes()).toEqual([{ pid: agent!.pid, held: false }]);
     process.kill(agent!.pid, "SIGUSR2");
     yield* next.workEnded;
-    // One process saw one prompt: the continuation never reached the agent, and nothing was cancelled.
+    // One process saw no other prompt: the continuation never reached the agent, and nothing was cancelled.
     expect(keeper.processes()).toEqual([{ pid: agent!.pid, held: false }]);
-    expect(driver.received(baseDir)).toEqual({ prompts: 1, cancels: 0 });
+    expect(driver.received(baseDir)).toEqual(beforeSwap);
   }).pipe(
     Effect.scoped,
     log.provide,
