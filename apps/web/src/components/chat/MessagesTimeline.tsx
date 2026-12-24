@@ -42,6 +42,7 @@ import {
   type OrchestrationV2TurnItem,
   type RunAttemptId,
   type RunId,
+  type ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -184,6 +185,7 @@ import {
 } from "./timelineViewport";
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
+import { ThreadSyncStatus } from "./ThreadNow";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
@@ -292,6 +294,9 @@ interface MessagesTimelineProps {
   onAddressThread?: TimelineRowSharedState["onAddressThread"];
   /** The thread's own model. Set where the timeline reads as a chat, each reply under its author's face. */
   chatModel?: Pick<ModelSelection, "instanceId" | "model"> | null;
+  /** A draft has a route key, but subscribing to its members before creation starts a 404 retry loop. */
+  chatThreadRef?: ScopedThreadRef | null;
+  loadingReply?: boolean;
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
   syncing?: boolean;
@@ -442,6 +447,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onReplyToResponse,
   onAddressThread,
   chatModel = null,
+  chatThreadRef,
+  loadingReply = false,
   isWorking,
   syncing = false,
   runlessWorkActive = false,
@@ -847,12 +854,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const threadChat = useThreadChatRows(citationThreadRef, rawRows, {
-    host: chatModel,
-    environmentId: activeThreadEnvironmentId,
-    showAll: findActive,
-    citationKey: citationRequest?.key ?? null,
-  });
+  const chatRows: MessagesTimelineRow[] = loadingReply
+    ? [...rawRows, { kind: "reply-loading", id: "reply-loading", createdAt: null }]
+    : rawRows;
+  const threadChat = useThreadChatRows(
+    chatThreadRef === undefined ? citationThreadRef : chatThreadRef,
+    chatRows,
+    {
+      host: chatModel,
+      environmentId: activeThreadEnvironmentId,
+      showAll: findActive,
+      citationKey: citationRequest?.key ?? null,
+    },
+  );
   const rows = useStableRows(threadChat.rows, listIdentityKey);
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
@@ -2319,6 +2333,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "home-widget" ? <HomeWidgetTimelineRow /> : null}
       {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
       {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
+      {row.kind === "reply-loading" ? <ThreadSyncStatus phase="loading" /> : null}
       {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
       {row.kind === "worktree-setup" ? <WorktreeSetupTimelineRow row={row} /> : null}
       {row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}

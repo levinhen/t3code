@@ -71,6 +71,7 @@ export function ThreadTimeline({
   return (
     <MessagesTimeline
       {...timelineProps}
+      chatThreadRef={threadDetailRef}
       syncing={syncing}
       timelineEntries={rewindCut === -1 ? displayedEntries : displayedEntries.slice(0, rewindCut)}
     />

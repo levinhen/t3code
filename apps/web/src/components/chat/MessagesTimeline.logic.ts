@@ -624,6 +624,11 @@ type MessagesTimelineRowContent =
       thought?: WorkLogEntry;
     }
   | {
+      kind: "reply-loading";
+      id: string;
+      createdAt: null;
+    }
+  | {
       kind: "working";
       agents?: TurnAgents & { groupId: string; expanded: boolean };
       id: string;
@@ -3436,6 +3441,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
   if (a.kind !== b.kind || a.id !== b.id || a.continuesWorkLog !== b.continuesWorkLog) return false;
 
   switch (a.kind) {
+    case "reply-loading":
+      return true;
     case "working":
       return (
         a.createdAt === (b as typeof a).createdAt &&

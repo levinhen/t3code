@@ -444,7 +444,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     void handleSwitchCheckoutToThread();
   });
   const activeBackgroundTasks = activeThread ? pendingBackgroundTasks : [];
-  const threadMembers = useThreadMembers(activeThreadRef);
+  const threadMembers = useThreadMembers(threadDetailRef);
   const [backgroundWorkStops, setBackgroundWorkStops] = useState<
     Record<string, BackgroundWorkStopRequest | undefined>
   >({});

@@ -554,6 +554,7 @@ export interface ChatComposerProps {
   indirectUploadRoute: IndirectUploadRoute | null;
   routeKind: "server" | "draft";
   routeThreadRef: ScopedThreadRef;
+  threadDetailRef: ScopedThreadRef | null;
   draftId: DraftId | null;
   multipleModelSelections: ReadonlyArray<ModelSelection> | null;
   supportsMultipleModels: boolean;
@@ -1036,8 +1037,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerThreadContexts = attachmentDraft.threadContexts;
   const composerEnvironmentContexts = composerDraft.environmentContexts;
   const recipients = useComposerRecipients(
-    activeThread && !isEditingQueuedMessage && !activePendingProgress && !projectSelectionRequired
-      ? scopeThreadRef(activeThread.environmentId, activeThread.id)
+    !isEditingQueuedMessage && !activePendingProgress && !projectSelectionRequired
+      ? props.threadDetailRef
       : null,
     prompt,
     composerThreadContexts,

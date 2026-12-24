@@ -1154,7 +1154,8 @@ export default function ChatView(props: ChatViewProps) {
   const supportsProviderSwitchingViaHandoff = threadSupportsProviderHandoff(serverProjection);
   const activeLatestRun = isServerThread ? serverLatestRun : (activeThread?.latestRun ?? null);
   const activeActivityRun = isServerThread ? serverActivityRun : (activeThread?.latestRun ?? null);
-  const activeRuntime = isServerThread ? serverRuntime : (activeThread?.runtime ?? null);
+  // A new thread's shell can acknowledge the send before its detail subscription opens.
+  const activeRuntime = serverProjection === null ? (activeThread?.runtime ?? null) : serverRuntime;
   const hasHeldQueuedRuns =
     isServerThread &&
     serverProjection?.runs.some((run) => run.status === "queued" && run.queueHeld === true) ===
@@ -1368,8 +1369,8 @@ export default function ChatView(props: ChatViewProps) {
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
-  const threadMembers = useThreadMembers(activeThreadRef);
-  const unseenAnswers = useUnseenAnswers(activeThreadRef);
+  const threadMembers = useThreadMembers(routeThreadDetailRef);
+  const unseenAnswers = useUnseenAnswers(routeThreadDetailRef);
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
   );
@@ -4100,7 +4101,15 @@ export default function ChatView(props: ChatViewProps) {
     workLocallyResendReady,
   ]);
 
-  const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
+  // A quick reply can finish before the first detail snapshot brings its text.
+  const loadingReply =
+    threadDetailLoading &&
+    !activeEnvironmentUnavailable &&
+    !isWorking &&
+    optimisticUserMessages.length > 0 &&
+    activeThreadShell?.latestRun?.status === "completed";
+  const shownThreadSyncPhase =
+    activeEnvironmentUnavailable || loadingReply ? null : delayedThreadSyncPhase;
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
   const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
   // The queue control joins the composer stack only while it shows something, by its own rule:
@@ -4398,7 +4407,7 @@ export default function ChatView(props: ChatViewProps) {
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
               membersSummary={
-                activeThreadRef === null ? null : (
+                threadMembers === null || activeThreadRef === null ? null : (
                   <ThreadMembersSummary
                     threadRef={activeThreadRef}
                     namesShown={threadPanelOpen}
@@ -4487,6 +4496,7 @@ export default function ChatView(props: ChatViewProps) {
                   onReplyToResponse={replyToResponseStable}
                   onAddressThread={addressThreadStable}
                   chatModel={activeThread.modelSelection}
+                  loadingReply={loadingReply}
                   {...(activeProject && !runsOutsideHostCheckout
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
                     : {})}
@@ -4712,6 +4722,7 @@ export default function ChatView(props: ChatViewProps) {
                                 indirectUploadRoute={indirectRoute}
                                 routeKind={routeKind}
                                 routeThreadRef={routeThreadRef}
+                                threadDetailRef={routeThreadDetailRef}
                                 draftId={draftId}
                                 activeThreadId={activeThreadId}
                                 activeThread={activeThread}
