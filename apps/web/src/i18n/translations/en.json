@@ -696,11 +696,6 @@
   "0754bbb9be3c7dbc": "Paste as is",
   "0757781b553d5bb3": "Reopening...",
   "075797c48575b7e8": "Show markdown source",
-  "075be2a436df5d8d": [
-    "Output tokens per second across the last turn's ",
-    ["duration"],
-    ", including tool calls and waits."
-  ],
   "075d29f5f2849178": "Apps that require their own client ID cannot connect.",
   "0765135698602fa1": "Latitude",
   "077259073ec2e2e7": "No scheduled tasks yet",
@@ -2056,7 +2051,6 @@
   "15eb78d09462585e": "A walk through the diff and what to read closely.",
   "15ee8bc75c1646fe": "Select a pull request first",
   "15ee9e247390dbe5": "Split each task group in the sidebar by working folder, with a new-thread button for each folder. Off, a group lists its threads in one run, like a tab group.",
-  "15f799687ccb0cbf": "Last turn usage",
   "15ff0de995d2f414": "No custom prices or mappings. Add a row to set one.",
   "16001dc86b606203": "What happened",
   "1606ea78606fccb5": "Never",
@@ -4476,13 +4470,6 @@
   "2f6c81d757321d23": "now",
   "2f6d3ddf55da6c24": "Could not load the image decoder.",
   "2f6d5cdc3188d0ea": "Server password",
-  "2f6f0bdde2ac3995": [
-    "Last turn read ",
-    ["cached"],
-    " of its ",
-    ["input"],
-    " input tokens from cache."
-  ],
   "2f712bd044f73b7d": "Checking environments…",
   "2f7255bb3a8f19cc": "Microphone access is required for voice input.",
   "2f74dfe54d8347e3": "Full access skips approvals, but an ask rule in the agent's own settings matches this action, so it still asks. Remove or narrow that rule to stop these prompts.",
@@ -7768,7 +7755,6 @@
       }
     ]
   ],
-  "4e62e56e90bfbf1c": ["Turn ", ["tokens"]],
   "4e69251212dcfc96": "Disable WSL",
   "4e6e18388a5ac6da": [
     "Attempted path",
@@ -8097,6 +8083,15 @@
   "51739a26cade1165": "Unable to link pull request",
   "517b443f80c8d58e": "e.g. 300000",
   "517bdc3c3b458828": [["speed"], " tok/s"],
+  "5e87e31c5ceaf9aa": [["tokens"], " tok · Cache hit ", ["rate"]],
+  "9cd33d920806403f": [["tokens"], " tok"],
+  "a3aab89f51842dc3": "Conversation usage",
+  "1c8a5c1c9da05c29": "Turns & output speed",
+  "ab64971b60e5ce86": ["Active time: ", ["duration"]],
+  "9f08725153fcc9a3": ["Average output speed: ", ["speed"], " tok/s"],
+  "6ac287e7361444f8": ["Last turn: ", ["speed"], " tok/s (", ["duration"], ")"],
+  "e53443abbcad6211": ["Total token usage: ", ["tokens"], " tokens"],
+  "d7cdebdfde0e10c2": ["Average per turn: ", ["tokens"], " tok"],
   "517ee4cc2ba70763": "Open conversation",
   "51871067d54921fa": "Saving restarts this host and stops its running sessions.",
   "518ab3d00c796a64": "Search result",
@@ -8955,6 +8950,23 @@
     },
     " with a prompt in the composer to stash it."
   ],
+  "721278bd51f3cff6": ["Turn usage: ", ["tokens"], " tokens"],
+  "3112e5718c86d816": ["Input: ", ["input"], " (", ["cached"], " cached · ", ["rate"], ")"],
+  "803d0320ef61606f": ["Input: ", ["input"]],
+  "f19371e233ca636e": ["Output: ", ["output"]],
+  "f4556802c59070e1": ["Speed: ", ["speed"], " tok/s (", ["duration"], ")"],
+  "8d0979bc3ecc1648": ["Duration: ", ["duration"]],
+  "3a4a43c250ec8660": ["Usage ", ["tokens"], " tok"],
+  "963e203f9bf14e21": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 turn",
+        "other": [["count"], " turns"]
+      }
+    ]
+  ],
   "5a5871ff4f304d82": ["Toggle main sidebar (", ["shortcut"], ")"],
   "5a5b5cef22274c05": "Convert to draft",
   "5a67b54b4d3b5e88": "Pick with a number, then confirm with Enter, or click a choice.",
@@ -9317,7 +9329,6 @@
   "5eb790ca0f90e09a": "Allow the preview tunnel",
   "5eb8c8980296dbfb": "Next",
   "5ec39810fe974f5c": ["T3 Connect could not reach ", ["host"], "'s tunnel"],
-  "5ec7781b19140192": ["Last turn used ", ["input"], " input and ", ["output"], " output tokens."],
   "5ecf4ad2b003c0c6": "Keep open",
   "5ed25b84783d8069": "These ticks are kept here, not on the host",
   "5ed7367e1d3779cb": ["Not connected: ", ["environments"]],
@@ -17402,7 +17413,6 @@
   "af9108e599eef9ba": "Hide file tree",
   "af95eb2f68037b7e": "In parallel",
   "af9995aeed81e353": "Writing guide...",
-  "af9a7119d5e8c2a3": ["Cache ", ["rate"]],
   "afa0931235ed3081": "No MCP servers found",
   "afa988b92bfd930b": "Its workflows show again when it reconnects. Pick another environment to see its runs.",
   "afa99739f00a3690": "Share with guest…",
@@ -22619,6 +22629,7 @@
       }
     ]
   ],
+  "e351f801b10a16c6": [["turns"], " ", ["steps"]],
   "e42f0b39b306abf9": ["Stop ", ["model"]],
   "e52970218d3268d2": "Speech model download progress",
   "e52b80e32d445d4c": "Invalid or oversized TIFF strip.",

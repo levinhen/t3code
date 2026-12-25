@@ -86,7 +86,7 @@ export interface ThreadDetailsUsageInput {
   readonly contextBreakdown: OrchestrationV2ContextBreakdown | null;
 }
 
-const CONTEXT_ROW_LABEL: Record<ContextBreakdownRowId, string | Msg> = {
+export const CONTEXT_ROW_LABEL: Record<ContextBreakdownRowId, string | Msg> = {
   systemPrompt: msg("System prompt"),
   systemTools: msg("System tools"),
   mcpTools: msg("MCP tools"),
@@ -98,7 +98,7 @@ const CONTEXT_ROW_LABEL: Record<ContextBreakdownRowId, string | Msg> = {
 };
 
 // The reference categorical palette's first seven slots, in its validated order.
-const CONTEXT_ROW_COLOR: Record<ContextBreakdownRowId, string> = {
+export const CONTEXT_ROW_COLOR: Record<ContextBreakdownRowId, string> = {
   systemPrompt: "bg-[#257de0] dark:bg-[#338ced]",
   systemTools: "bg-[#f47230] dark:bg-[#e76624]",
   mcpTools: "bg-[#00b894] dark:bg-[#00a888]",

@@ -2,6 +2,7 @@ import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkill
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
+import type { TurnUsageSummary } from "@t3tools/client-runtime/state/turn-usage";
 import type {
   ProviderApprovalDecision,
   ResponseContextRecord,
@@ -74,6 +75,7 @@ export interface TimelineRowSharedState {
   windowsDrivePaths?: boolean | undefined;
   skills: ReadonlyArray<ProviderMentionSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
+  turnUsageByRunId?: ReadonlyMap<RunId, TurnUsageSummary> | undefined;
   activeThreadEnvironmentId: EnvironmentId;
   onRevertToTurnCount: (targetTurnCount: number, messageId: MessageId) => void;
   onUseArtifactTemplate: (template: CodexArtifactTemplate) => void;

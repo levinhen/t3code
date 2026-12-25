@@ -1,5 +1,6 @@
 import type { ThreadContextUsage } from "@t3tools/client-runtime/state/context-usage";
 import { tightestThreadLimit } from "@t3tools/client-runtime/state/thread-usage-limits";
+import type { ThreadUsageSummary } from "@t3tools/client-runtime/state/turn-usage";
 import type { ModelSelection, ServerConfig } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable } from "react-native";
@@ -12,6 +13,7 @@ import { useNowMinuteMs } from "../../lib/clock";
 
 export interface ComposerUsage {
   readonly context: ThreadContextUsage | null;
+  readonly threadUsage?: ThreadUsageSummary | null;
   /** The context share the next send carries; null when it starts a fresh context. */
   readonly sendPercent: number | null;
   /** Opens or closes the usage panel above the composer. */
@@ -32,6 +34,7 @@ export function ComposerUsageGauge(props: {
   readonly selection: ModelSelection;
   readonly serverConfig: ServerConfig | null;
   readonly context: ThreadContextUsage | null;
+  readonly threadUsage?: ThreadUsageSummary | null | undefined;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
@@ -44,7 +47,8 @@ export function ComposerUsageGauge(props: {
     props.serverConfig?.usageLimitSources ?? [],
     now,
   );
-  if (tightest === null && props.context === null) return null;
+  const hasThreadUsage = (props.threadUsage?.totalTokens ?? 0) > 0;
+  if (tightest === null && props.context === null && !hasThreadUsage) return null;
   const tone = tightest === null ? null : limitTone(tightest.left);
   const contextUsed = props.context?.usedPercent ?? null;
   return (

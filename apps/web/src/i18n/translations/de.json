@@ -693,11 +693,6 @@
   "0754bbb9be3c7dbc": "Unverändert einfügen",
   "0757781b553d5bb3": "Wird wieder geöffnet...",
   "075797c48575b7e8": "Markdown-Quelltext anzeigen",
-  "075be2a436df5d8d": [
-    "Output tokens per second across the last turn's ",
-    ["duration"],
-    ", including tool calls and waits."
-  ],
   "075d29f5f2849178": "Apps, die eine eigene Client-ID verlangen, können sich nicht verbinden.",
   "0765135698602fa1": "Breitengrad",
   "077259073ec2e2e7": "Noch keine geplanten Aufgaben",
@@ -2061,7 +2056,6 @@
   "15eb78d09462585e": "Ein Rundgang durch den Diff und was du genau lesen solltest.",
   "15ee8bc75c1646fe": "Wähle zuerst einen Pull Request",
   "15ee9e247390dbe5": "Split each task group in the sidebar by working folder, with a new-thread button for each folder. Off, a group lists its threads in one run, like a tab group.",
-  "15f799687ccb0cbf": "Last turn usage",
   "15ff0de995d2f414": "Keine eigenen Preise oder Zuordnungen. Füge eine Zeile hinzu, um einen festzulegen.",
   "16001dc86b606203": "Was passiert ist",
   "1606ea78606fccb5": "Nie",
@@ -4502,13 +4496,6 @@
   "2f6c81d757321d23": "jetzt",
   "2f6d3ddf55da6c24": "Der Bilddecoder konnte nicht geladen werden.",
   "2f6d5cdc3188d0ea": "Server-Passwort",
-  "2f6f0bdde2ac3995": [
-    "Last turn read ",
-    ["cached"],
-    " of its ",
-    ["input"],
-    " input tokens from cache."
-  ],
   "2f712bd044f73b7d": "Umgebungen werden geprüft…",
   "2f7255bb3a8f19cc": "Für die Spracheingabe ist Mikrofonzugriff erforderlich.",
   "2f74dfe54d8347e3": "Vollzugriff überspringt Genehmigungen, aber eine Nachfrageregel in den Einstellungen des Agenten trifft auf diese Aktion zu, daher fragt er trotzdem. Entferne diese Regel oder schränke sie ein, um diese Nachfragen zu beenden.",
@@ -7844,7 +7831,6 @@
       }
     ]
   ],
-  "4e62e56e90bfbf1c": ["Turn ", ["tokens"]],
   "4e69251212dcfc96": "WSL deaktivieren",
   "4e6e18388a5ac6da": [
     "Versuchter Pfad",
@@ -8178,6 +8164,15 @@
   "51739a26cade1165": "Pull Request kann nicht verknüpft werden",
   "517b443f80c8d58e": "z. B. 300000",
   "517bdc3c3b458828": [["speed"], " tok/s"],
+  "5e87e31c5ceaf9aa": [["tokens"], " tok · Cache hit ", ["rate"]],
+  "9cd33d920806403f": [["tokens"], " tok"],
+  "a3aab89f51842dc3": "Conversation usage",
+  "1c8a5c1c9da05c29": "Turns & output speed",
+  "ab64971b60e5ce86": ["Active time: ", ["duration"]],
+  "9f08725153fcc9a3": ["Average output speed: ", ["speed"], " tok/s"],
+  "6ac287e7361444f8": ["Last turn: ", ["speed"], " tok/s (", ["duration"], ")"],
+  "e53443abbcad6211": ["Total token usage: ", ["tokens"], " tokens"],
+  "d7cdebdfde0e10c2": ["Average per turn: ", ["tokens"], " tok"],
   "517ee4cc2ba70763": "Open conversation",
   "51871067d54921fa": "Speichern startet diesen Host neu und beendet seine laufenden Sitzungen.",
   "518ab3d00c796a64": "Suchergebnis",
@@ -9055,6 +9050,23 @@
     },
     " mit einem Prompt im Eingabefeld, um ihn abzulegen."
   ],
+  "721278bd51f3cff6": ["Turn usage: ", ["tokens"], " tokens"],
+  "3112e5718c86d816": ["Input: ", ["input"], " (", ["cached"], " cached · ", ["rate"], ")"],
+  "803d0320ef61606f": ["Input: ", ["input"]],
+  "f19371e233ca636e": ["Output: ", ["output"]],
+  "f4556802c59070e1": ["Speed: ", ["speed"], " tok/s (", ["duration"], ")"],
+  "8d0979bc3ecc1648": ["Duration: ", ["duration"]],
+  "3a4a43c250ec8660": ["Usage ", ["tokens"], " tok"],
+  "963e203f9bf14e21": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 turn",
+        "other": [["count"], " turns"]
+      }
+    ]
+  ],
   "5a5871ff4f304d82": ["Hauptseitenleiste umschalten (", ["shortcut"], ")"],
   "5a5b5cef22274c05": "In Entwurf umwandeln",
   "5a67b54b4d3b5e88": "Wähl mit einer Zahl und bestätige mit Enter, oder klick eine Option an.",
@@ -9417,7 +9429,6 @@
   "5eb790ca0f90e09a": "Vorschau-Tunnel erlauben",
   "5eb8c8980296dbfb": "Weiter",
   "5ec39810fe974f5c": ["T3 Connect konnte den Tunnel von ", ["host"], " nicht erreichen"],
-  "5ec7781b19140192": ["Last turn used ", ["input"], " input and ", ["output"], " output tokens."],
   "5ecf4ad2b003c0c6": "Geöffnet lassen",
   "5ed25b84783d8069": "Diese Häkchen werden hier gespeichert, nicht auf dem Host",
   "5ed7367e1d3779cb": ["Nicht verbunden: ", ["environments"]],
@@ -17622,7 +17633,6 @@
   "af9108e599eef9ba": "Dateibaum ausblenden",
   "af95eb2f68037b7e": "In parallel",
   "af9995aeed81e353": "Leitfaden wird geschrieben...",
-  "af9a7119d5e8c2a3": ["Cache ", ["rate"]],
   "afa0931235ed3081": "Keine MCP-Server gefunden",
   "afa988b92bfd930b": "Ihre Workflows erscheinen wieder, sobald sie sich neu verbindet. Wähle eine andere Umgebung, um deren Läufe zu sehen.",
   "afa99739f00a3690": "Mit Gast teilen…",
@@ -22943,6 +22953,7 @@
       }
     ]
   ],
+  "e351f801b10a16c6": [["turns"], " ", ["steps"]],
   "e42f0b39b306abf9": ["Stop ", ["model"]],
   "e52970218d3268d2": "Downloadfortschritt des Sprachmodells",
   "e52b80e32d445d4c": "Ungültiger oder übergroßer TIFF-Streifen.",

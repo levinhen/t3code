@@ -687,11 +687,6 @@
   "0754bbb9be3c7dbc": "Klistra in som den är",
   "0757781b553d5bb3": "Öppnar igen...",
   "075797c48575b7e8": "Visa Markdown-källa",
-  "075be2a436df5d8d": [
-    "Output tokens per second across the last turn's ",
-    ["duration"],
-    ", including tool calls and waits."
-  ],
   "075d29f5f2849178": "Appar som kräver ett eget klient-ID kan inte ansluta.",
   "0765135698602fa1": "Latitud",
   "077259073ec2e2e7": "Inga schemalagda uppgifter än",
@@ -2051,7 +2046,6 @@
   "15eb78d09462585e": "En genomgång av diffen och vad som är värt att läsa noga.",
   "15ee8bc75c1646fe": "Välj en pull request först",
   "15ee9e247390dbe5": "Split each task group in the sidebar by working folder, with a new-thread button for each folder. Off, a group lists its threads in one run, like a tab group.",
-  "15f799687ccb0cbf": "Last turn usage",
   "15ff0de995d2f414": "Inga anpassade priser eller mappningar. Lägg till en rad för att ange en.",
   "16001dc86b606203": "Vad som hände",
   "1606ea78606fccb5": "Aldrig",
@@ -4493,13 +4487,6 @@
   "2f6c81d757321d23": "nu",
   "2f6d3ddf55da6c24": "Kunde inte läsa in bildavkodaren.",
   "2f6d5cdc3188d0ea": "Serverlösenord",
-  "2f6f0bdde2ac3995": [
-    "Last turn read ",
-    ["cached"],
-    " of its ",
-    ["input"],
-    " input tokens from cache."
-  ],
   "2f712bd044f73b7d": "Kontrollerar miljöer…",
   "2f7255bb3a8f19cc": "Mikrofonåtkomst krävs för röstinmatning.",
   "2f74dfe54d8347e3": "Full åtkomst hoppar över godkännanden, men en fråga-regel i agentens egna inställningar matchar den här åtgärden, så den frågar ändå. Ta bort eller begränsa regeln för att slippa de här frågorna.",
@@ -7781,7 +7768,6 @@
       }
     ]
   ],
-  "4e62e56e90bfbf1c": ["Turn ", ["tokens"]],
   "4e69251212dcfc96": "Inaktivera WSL",
   "4e6e18388a5ac6da": [
     "Försökte med sökvägen",
@@ -8110,6 +8096,15 @@
   "51739a26cade1165": "Det gick inte att länka pull request",
   "517b443f80c8d58e": "t.ex. 300000",
   "517bdc3c3b458828": [["speed"], " tok/s"],
+  "5e87e31c5ceaf9aa": [["tokens"], " tok · Cache hit ", ["rate"]],
+  "9cd33d920806403f": [["tokens"], " tok"],
+  "a3aab89f51842dc3": "Conversation usage",
+  "1c8a5c1c9da05c29": "Turns & output speed",
+  "ab64971b60e5ce86": ["Active time: ", ["duration"]],
+  "9f08725153fcc9a3": ["Average output speed: ", ["speed"], " tok/s"],
+  "6ac287e7361444f8": ["Last turn: ", ["speed"], " tok/s (", ["duration"], ")"],
+  "e53443abbcad6211": ["Total token usage: ", ["tokens"], " tokens"],
+  "d7cdebdfde0e10c2": ["Average per turn: ", ["tokens"], " tok"],
   "517ee4cc2ba70763": "Open conversation",
   "51871067d54921fa": "När du sparar startas värden om och dess pågående sessioner stoppas.",
   "518ab3d00c796a64": "Sökresultat",
@@ -8982,6 +8977,23 @@
     },
     " med en prompt i inmatningsfältet för att lägga undan den."
   ],
+  "721278bd51f3cff6": ["Turn usage: ", ["tokens"], " tokens"],
+  "3112e5718c86d816": ["Input: ", ["input"], " (", ["cached"], " cached · ", ["rate"], ")"],
+  "803d0320ef61606f": ["Input: ", ["input"]],
+  "f19371e233ca636e": ["Output: ", ["output"]],
+  "f4556802c59070e1": ["Speed: ", ["speed"], " tok/s (", ["duration"], ")"],
+  "8d0979bc3ecc1648": ["Duration: ", ["duration"]],
+  "3a4a43c250ec8660": ["Usage ", ["tokens"], " tok"],
+  "963e203f9bf14e21": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 turn",
+        "other": [["count"], " turns"]
+      }
+    ]
+  ],
   "5a5871ff4f304d82": ["Växla huvudsidofält (", ["shortcut"], ")"],
   "5a5b5cef22274c05": "Konvertera till utkast",
   "5a67b54b4d3b5e88": "Välj med en siffra och bekräfta med Enter, eller klicka på ett alternativ.",
@@ -9344,7 +9356,6 @@
   "5eb790ca0f90e09a": "Tillåt förhandsgranskningstunneln",
   "5eb8c8980296dbfb": "Nästa",
   "5ec39810fe974f5c": ["T3 Connect kunde inte nå tunneln för ", ["host"]],
-  "5ec7781b19140192": ["Last turn used ", ["input"], " input and ", ["output"], " output tokens."],
   "5ecf4ad2b003c0c6": "Håll öppen",
   "5ed25b84783d8069": "De här bockarna sparas här, inte på värden",
   "5ed7367e1d3779cb": ["Inte ansluten: ", ["environments"]],
@@ -17474,7 +17485,6 @@
   "af9108e599eef9ba": "Dölj filträd",
   "af95eb2f68037b7e": "In parallel",
   "af9995aeed81e353": "Skriver guide...",
-  "af9a7119d5e8c2a3": ["Cache ", ["rate"]],
   "afa0931235ed3081": "Inga MCP-servrar hittades",
   "afa988b92bfd930b": "Dess arbetsflöden visas igen när den ansluter igen. Välj en annan miljö för att se dess körningar.",
   "afa99739f00a3690": "Dela med gäst…",
@@ -22734,6 +22744,7 @@
       }
     ]
   ],
+  "e351f801b10a16c6": [["turns"], " ", ["steps"]],
   "e42f0b39b306abf9": ["Stop ", ["model"]],
   "e52970218d3268d2": "Nedladdningsförlopp för talmodell",
   "e52b80e32d445d4c": "Ogiltig eller för stor TIFF-remsa.",

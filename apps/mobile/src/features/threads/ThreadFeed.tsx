@@ -18,6 +18,8 @@ import {
 } from "../read-aloud/readAloudFollow";
 import { resolveWorktreeSetupAnchorIndex } from "./worktree-setup-state";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { formatTokens } from "@t3tools/shared/usageFormat";
+import type { TurnUsageSummary } from "@t3tools/client-runtime/state/turn-usage";
 import { Sheet } from "../../components/ui/Sheet";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListSection } from "../../components/ui/ListSection";
@@ -535,6 +537,7 @@ export interface ThreadFeedProps {
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
+  readonly turnUsageByRunId?: ReadonlyMap<RunId, TurnUsageSummary> | undefined;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
@@ -2251,6 +2254,7 @@ type AssistantMessageRowProps = {
   readonly onPlaybackStart: () => void;
   readonly onCancelPendingWorkRowCopy: () => void;
   readonly formatMessageTime: (input: string) => string;
+  readonly turnUsage?: TurnUsageSummary | undefined;
   readonly iconSubtleColor: string | ColorValue;
   readonly replyActionSize: { readonly button: number; readonly icon: number };
 };
@@ -2260,6 +2264,8 @@ type AssistantMessageRowProps = {
  * assistant text deltas only re-render this row instead of `ThreadFeed` or its parent screen.
  */
 const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMessageRowProps) {
+  const gt = useGT();
+  const locale = useLocale();
   const m = useMessages();
   const parentGallery = useContext(FilePreviewGallery);
   const { message, detailRef, attachments, showAssistantMeta, failedRun, iconSubtleColor } = props;
@@ -2383,6 +2389,19 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
             iconSize={props.replyActionSize.icon}
             windowsDrivePaths={props.markdownLinkHandlers.windowsDrivePaths}
           />
+          {!message.streaming && props.turnUsage && props.turnUsage.totalTokens > 0 ? (
+            <View className="flex-row items-center gap-1">
+              <SymbolView
+                name="cylinder.split.1x2"
+                size={12}
+                tintColor={iconSubtleColor}
+                type="monochrome"
+              />
+              <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+                {gt`Usage ${{ tokens: formatTokens(props.turnUsage.totalTokens, locale) }} tok`}
+              </Text>
+            </View>
+          ) : null}
           <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
             {props.formatMessageTime(message.updatedAt)}
           </Text>
@@ -2433,6 +2452,7 @@ function renderFeedEntry(
     | "onUseArtifactTemplate"
     | "onCiteAssistantText"
     | "skills"
+    | "turnUsageByRunId"
     | "dispatchingMessageId"
     | "onEditPendingMessage"
     | "threadId"
@@ -3276,6 +3296,7 @@ function renderFeedEntry(
         onPlaybackStart={props.onPlaybackStart}
         onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
         formatMessageTime={props.formatMessageTime}
+        turnUsage={message.runId === null ? undefined : props.turnUsageByRunId?.get(message.runId)}
         iconSubtleColor={iconSubtleColor}
         replyActionSize={props.replyActionSize}
       />
@@ -4660,6 +4681,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     viewportWidth,
     contentWidth,
     skills: props.skills,
+    turnUsageByRunId: props.turnUsageByRunId,
     workflowOpening,
   };
   const reportHeaderMaterialVisibility = (visible: boolean) => {
@@ -5572,6 +5594,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             contentWidth,
             threadTitle: props.threadTitle,
             skills: props.skills,
+            turnUsageByRunId: props.turnUsageByRunId,
             workspaceRoot: props.workspaceRoot,
             workflowOpening,
           })}

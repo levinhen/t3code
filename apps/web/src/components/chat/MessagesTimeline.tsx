@@ -380,6 +380,7 @@ interface MessagesTimelineProps {
   workspaceRoot: string | undefined;
   skills?: ReadonlyArray<ProviderMentionSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
+  turnUsageByRunId?: TimelineRowSharedState["turnUsageByRunId"];
   anchorMessageId: MessageId | null;
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
   onAnchorSizeChanged: (messageId: MessageId, size: number) => void;
@@ -509,6 +510,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   workspaceRoot,
   skills = EMPTY_TIMELINE_SKILLS,
   runs: runsProp,
+  turnUsageByRunId,
   anchorMessageId,
   onAnchorReady,
   onAnchorSizeChanged,
@@ -1601,6 +1603,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     windowsDrivePaths,
     skills,
     runs,
+    turnUsageByRunId,
     activeThreadEnvironmentId,
     onRevertToTurnCount,
     onRunShellCommand,

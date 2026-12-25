@@ -209,6 +209,10 @@ import { useEnvironmentScopeDenied } from "../../state/session";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-execution";
 import {
+  deriveRunTurnUsageMap,
+  deriveThreadUsageSummary,
+} from "@t3tools/client-runtime/state/turn-usage";
+import {
   buildThreadFeed,
   createThreadFeedCache,
   threadFeedEntryMatchesSource,
@@ -537,7 +541,8 @@ function ThreadTimelineFeed(
     pendingAcknowledgments,
     pendingCreation.length > 0 ? pendingCreationMessage : null,
   );
-  return <ThreadFeed {...feedProps} feed={feed} />;
+  const turnUsageByRunId = deriveRunTurnUsageMap(structure?.projection, timelineVisibleTurnItems);
+  return <ThreadFeed {...feedProps} feed={feed} turnUsageByRunId={turnUsageByRunId} />;
 }
 
 // Anchors, the submitted message, follow state and pending scrolls belong to
@@ -1110,9 +1115,13 @@ function ThreadDetailBody(
     devicePreviewCount > 0 ||
     browserTabCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
+  const quietStructure = useQuietThreadStructure(
+    selectedThreadFeed === undefined ? props.selectedThreadDetailRef : null,
+  );
   const quietVisibleTurnItems = useQuietVisibleTurnItems(
     selectedThreadFeed === undefined ? props.selectedThreadDetailRef : null,
   );
+  const threadUsage = deriveThreadUsageSummary(quietStructure?.projection, quietVisibleTurnItems);
   // A palette message result opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
   const jumpMessageId = useSyncExternalStore(subscribeThreadMessageJump, () =>
@@ -1272,6 +1281,8 @@ function ThreadDetailBody(
     usageLimitsPanel !== null && usageLimitsPanel.key === usageLimitsKey
       ? (props.contextUsage ?? null)
       : null;
+  const usagePanelThreadUsage =
+    usageLimitsPanel !== null && usageLimitsPanel.key === usageLimitsKey ? threadUsage : null;
   const toggleUsagePanel = () =>
     setUsageLimitsPanel((current) =>
       current !== null && current.key === usageLimitsKey
@@ -2180,6 +2191,7 @@ function ThreadDetailBody(
                         <ComposerUsageLimits
                           report={usageLimitsReport}
                           context={usagePanelContext}
+                          threadUsage={usagePanelThreadUsage}
                           environmentId={props.environmentId}
                           maxHeight={usageLimitsMaxHeight}
                           onClose={dismissUsageLimits}
@@ -2412,6 +2424,7 @@ function ThreadDetailBody(
                         onShowUsageLimits={showUsageLimits}
                         usage={{
                           context: props.contextUsage ?? null,
+                          threadUsage,
                           sendPercent: props.contextSendPercent ?? null,
                           onToggle: toggleUsagePanel,
                         }}

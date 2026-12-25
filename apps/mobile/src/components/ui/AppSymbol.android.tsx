@@ -206,6 +206,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   camera: IconCamera,
   car: IconCar,
   "chart.bar.xaxis": IconChartBar,
+  "cylinder.split.1x2": IconDatabase,
   "gauge.with.dots.needle.33percent": IconGauge,
   checkmark: IconCheck,
   "checkmark.circle": IconCircleCheck,

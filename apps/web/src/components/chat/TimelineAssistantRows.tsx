@@ -26,6 +26,7 @@ import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { MessageTranslation, TurnTranslateButton, TurnTranslationBlock } from "./TurnTranslation";
+import { TurnTokenUsageBadge } from "./ComposerThreadUsageBar";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
@@ -268,7 +269,6 @@ function AssistantMessageMeta({
   message,
   showCopyButton,
   copyStreaming,
-  alwaysVisible = false,
 }: {
   className?: string;
   projectedItem?: Extract<TimelineRow, { kind: "message" }>["projectedItem"];
@@ -279,17 +279,11 @@ function AssistantMessageMeta({
 }) {
   const ctx = use(TimelineRowCtx);
   const m = useMessages();
+  const runId = message.runId ?? projectedItem?.item.runId ?? null;
+  const turnUsage = runId === null ? undefined : ctx.turnUsageByRunId?.get(runId);
 
   return (
-    <div
-      className={cn(
-        "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
-        alwaysVisible
-          ? "opacity-100"
-          : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
-        className,
-      )}
-    >
+    <div className={cn("flex flex-wrap items-center gap-2 text-xs tabular-nums", className)}>
       {projectedItem && projectedItem.item.status !== "completed" ? (
         <AssistantStatusBadge status={projectedItem.item.status} />
       ) : null}
@@ -316,6 +310,9 @@ function AssistantMessageMeta({
           windowsDrivePaths={ctx.windowsDrivePaths}
         />
       )}
+      {!message.streaming && turnUsage ? (
+        <TurnTokenUsageBadge usage={turnUsage} className="ms-0.5" />
+      ) : null}
       {!message.streaming && (
         <SharedTooltipTrigger
           render={<p data-message-time="" className="text-muted-foreground text-xs tabular-nums" />}

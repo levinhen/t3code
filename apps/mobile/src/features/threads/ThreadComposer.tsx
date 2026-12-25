@@ -1364,6 +1364,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     selection={currentModelSelection}
                     serverConfig={props.serverConfig}
                     context={props.usage.context}
+                    threadUsage={props.usage.threadUsage}
                     onPress={props.usage.onToggle}
                   />
                 ) : null}

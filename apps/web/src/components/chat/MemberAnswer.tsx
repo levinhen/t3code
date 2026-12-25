@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
+import { deriveRunTurnUsageMap } from "@t3tools/client-runtime/state/turn-usage";
 import {
   type EnvironmentId,
   isOrchestrationV2WorkActive,
@@ -33,6 +34,7 @@ import { useThreadSpeakers } from "../threadChat/threadSpeakers";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { AgentElapsed } from "./AgentElapsed";
+import { TurnTokenUsageBadge } from "./ComposerThreadUsageBar";
 import { INLINE_TIMELINE_CLASS_NAME, ReadOnlyThreadTimeline } from "./ReadOnlyThreadTimeline";
 import { TimelineRowCtx, type TurnItemSource } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL } from "./TimelineRowParts";
@@ -140,6 +142,10 @@ export function MemberAnswer(props: {
   const active = isOrchestrationV2WorkActive(status);
   const needsUser = ctx.subagentRequests?.has(childThreadId) === true;
   const work = memberRunFor(projection, item.subagentId);
+  const memberTurnUsage =
+    !active && projection !== null && work !== null
+      ? deriveRunTurnUsageMap(projection, projection.visibleTurnItems).get(work.run.id)
+      : undefined;
   const action =
     active && work !== null ? memberActionLabel(work.items, ctx.workspaceRoot, m) : null;
   const answer = active
@@ -279,6 +285,7 @@ export function MemberAnswer(props: {
               <T context="a button that continues the conversation with one model">Follow up</T>
             </SharedTooltipTrigger>
           ) : null}
+          {memberTurnUsage ? <TurnTokenUsageBadge usage={memberTurnUsage} /> : null}
           {agent?.completedAt ? (
             <ThreadChatTime at={DateTime.formatIso(agent.completedAt)} />
           ) : null}

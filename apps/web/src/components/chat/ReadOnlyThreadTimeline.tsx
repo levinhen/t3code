@@ -7,6 +7,7 @@ import {
   joinKeptRunningReplies,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
+import { deriveRunTurnUsageMap } from "@t3tools/client-runtime/state/turn-usage";
 import {
   EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
@@ -84,6 +85,7 @@ export function ReadOnlyThreadTimeline(props: {
   // The rest is what ChatView derives from the same projection.
   const [projectQuestionHistory] = useState(() => createQuestionHistoryProjector());
   const items = joinKeptRunningReplies(projectQuestionHistory(projection));
+  const turnUsageByRunId = deriveRunTurnUsageMap(projection, items);
   const entries = useIncrementalTimelineEntries(threadKey, {
     visibleTurnItems: items,
     optimisticMessages: NO_OPTIMISTIC_MESSAGES,
@@ -134,6 +136,7 @@ export function ReadOnlyThreadTimeline(props: {
             runningRunId={runningRunId}
             turnDiffSummaries={NO_TURN_DIFFS}
             runs={projection.runs}
+            turnUsageByRunId={turnUsageByRunId}
             routeThreadKey={props.threadRef ? scopedThreadKey(props.threadRef) : threadKey}
             displayThreadKey={threadKey}
             onOpenThread={ignore}

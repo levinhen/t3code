@@ -4324,6 +4324,9 @@
   "19d90e766fec0f20": [["rate"], " cache hit"],
   "d1c685e31d671782": [["amount"], " per turn"],
   "517bdc3c3b458828": [["speed"], " tok/s"],
+  "5e87e31c5ceaf9aa": [["tokens"], " tok · Cache hit ", ["rate"]],
+  "9cd33d920806403f": [["tokens"], " tok"],
+  "a3aab89f51842dc3": "Conversation usage",
   "960c41b8acd78b7a": "se restablece ahora",
   "f7824e97228dad3e": "Se restablece en un momento",
   "cae675e4fe1f0bae": ["se restablece en ", ["duration"]],
@@ -13041,6 +13044,27 @@
   "386db21ccdd57560": ["Usage limits: ", ["label"], " ", ["left"], "% left"],
   "a082cfba804653ff": ["Context: ", ["used"], "% used"],
   "82090c5f2cc22248": "Shows context and usage limits",
+  "963e203f9bf14e21": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 turn",
+        "other": [["count"], " turns"]
+      }
+    ]
+  ],
+  "b5ab524081a82042": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 step",
+        "other": [["count"], " steps"]
+      }
+    ]
+  ],
+  "e351f801b10a16c6": [["turns"], " ", ["steps"]],
   "3cf5edff32d8b019": "Descartar límites de uso",
   "3b83ac2c1d6ca9ae": "Límites de uso",
   "bf0454a93bc145ac": "Elige una fecha y una hora futuras.",
@@ -13420,6 +13444,7 @@
   "ea335a9d9bd63e36": ["Automatización: ", ["summary"]],
   "1594d4e86e1d316e": "Toca dos veces para ocultar el prompt.",
   "11758500a6495dbb": "Toca dos veces para mostrar el prompt.",
+  "3a4a43c250ec8660": ["Usage ", ["tokens"], " tok"],
   "bb39394924cd6ba0": "No se pudo cargar el trabajo. Toca para reintentar.",
   "30bc625b0f991ee2": [["label"], " (no disponible)"],
   "513d92d3dc60aff7": "Contexto no disponible",

@@ -446,6 +446,10 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
+import {
+  ComposerThreadUsageBar,
+  hasComposerThreadUsageBarContent,
+} from "./chat/ComposerThreadUsageBar";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import { compactionsAsUnstarted } from "./chat/compactionKeepsSuggestion";
 import {
@@ -456,7 +460,7 @@ import {
   latestProviderTurnTokenUsage,
   resumeCompactionAvailableAtMs,
 } from "@t3tools/client-runtime/state/context-window";
-import { latestUsageTurn } from "@t3tools/client-runtime/state/turn-usage";
+import { deriveThreadAndRunUsage } from "@t3tools/client-runtime/state/turn-usage";
 import {
   MOBILE_COMPOSER_VIEW_TRANSITION_NAME,
   MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME,
@@ -767,13 +771,6 @@ export default function ChatView(props: ChatViewProps) {
   const activeProviderThread = serverProjection?.providerThreads.find(
     (thread) => thread.id === serverProjection.thread.activeProviderThreadId,
   );
-  const lastUsageTurn =
-    serverProjection === null
-      ? null
-      : latestUsageTurn(
-          serverProjection.providerTurns,
-          serverProjection.thread.activeProviderThreadId,
-        );
   const activeThreadLiveTokenUsage = latestProviderTurnTokenUsage(
     serverProjection ? keptProviderTurns(serverProjection) : [],
     serverProjection,
@@ -4218,6 +4215,20 @@ export default function ChatView(props: ChatViewProps) {
     return embedded ? null : <NoActiveThreadState />;
   }
 
+  const threadAndRunUsage = deriveThreadAndRunUsage(serverProjection, serverVisibleTurnItems);
+  const composerUsageContextWindow =
+    activeContextWindow && pendingHandoff === null && !freshSessionPending
+      ? activeContextWindow
+      : null;
+  const activeContextBreakdown = latestProviderTurnContextBreakdown(
+    serverProjection?.providerTurns ?? [],
+    activeProviderThread,
+  );
+  const showComposerUsageBar =
+    isServerThread &&
+    !isDraftHeroState &&
+    hasComposerThreadUsageBarContent(threadAndRunUsage.threadSummary, composerUsageContextWindow);
+
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
       surface={renderedRightPanelSurface}
@@ -4396,7 +4407,6 @@ export default function ChatView(props: ChatViewProps) {
               }
               activeProject={activeProject ?? null}
               parentThreadLink={headerParentThreadLink}
-              lastUsageTurn={lastUsageTurn}
               onOpenThread={onOpenRelatedThreadStable}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
               showNextNeedsYou={!poppedOut}
@@ -4543,6 +4553,7 @@ export default function ChatView(props: ChatViewProps) {
                   }
                   listRef={legendListRef}
                   runs={serverProjection?.runs ?? []}
+                  turnUsageByRunId={threadAndRunUsage.runUsageMap}
                   latestRun={activeActivityRun}
                   announcedRun={announcedRun(activeActivityRun, serverProjection?.runs ?? [])}
                   detailBehindShell={isDetailBehindShell(
@@ -4666,7 +4677,9 @@ export default function ChatView(props: ChatViewProps) {
                     <ChildThreadApprovals threadRef={activeThreadRef} />
                     {hasQueuedTurns ? queuedRunsControl : null}
                     <div className="relative">
-                      <ComposerSurface.Shell contextRow={showComposerContextStrip}>
+                      <ComposerSurface.Shell
+                        contextRow={showComposerContextStrip || showComposerUsageBar}
+                      >
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
                           aria-busy={queuedRunEdit.isSaving}
@@ -4975,6 +4988,15 @@ export default function ChatView(props: ChatViewProps) {
                                 />
                               </div>
                             )}
+                            {showComposerUsageBar ? (
+                              <div className="pointer-events-auto">
+                                <ComposerThreadUsageBar
+                                  threadUsage={threadAndRunUsage.threadSummary}
+                                  contextWindow={composerUsageContextWindow}
+                                  contextBreakdown={activeContextBreakdown}
+                                />
+                              </div>
+                            ) : null}
                           </div>
                         </div>
                       </ComposerSurface.Shell>
@@ -5084,10 +5106,7 @@ export default function ChatView(props: ChatViewProps) {
                     model: activeUsageModel,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
-                    contextBreakdown: latestProviderTurnContextBreakdown(
-                      serverProjection?.providerTurns ?? [],
-                      activeProviderThread,
-                    ),
+                    contextBreakdown: activeContextBreakdown,
                   }}
                   taskList={detailsTaskList}
                 />

@@ -60,7 +60,6 @@ import { DesignPageButton } from "../design/DesignPageButton";
 import { NoticeBoardButton } from "../room/NoticeBoardButton";
 import { NextNeedsYouButton } from "./NextNeedsYouButton";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { ThreadTurnUsagePills, type UsageTurn } from "./ThreadTurnUsagePills";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -70,7 +69,6 @@ interface ChatHeaderProps {
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
-  lastUsageTurn: UsageTurn | null;
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
   /** Omitted where the project is a plain label: a thread pop-out starts no threads. */
@@ -101,7 +99,6 @@ export const ChatHeader = memo(function ChatHeader({
   isServerThread,
   activeProject,
   parentThreadLink,
-  lastUsageTurn,
   onOpenThread,
   rightPanelOpen,
   onNewThreadInProject,
@@ -466,9 +463,6 @@ export const ChatHeader = memo(function ChatHeader({
                 From <Var>{activeThreadLinkOrigin}</Var>
               </T>
             </SharedTooltipTrigger>
-          ) : null}
-          {renamingTitle === null && lastUsageTurn !== null ? (
-            <ThreadTurnUsagePills turn={lastUsageTurn} />
           ) : null}
           {renamingTitle === null ? membersSummary : null}
         </WorkspaceBreadcrumbItem>
