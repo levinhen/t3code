@@ -635,6 +635,10 @@ export interface ProviderAdapterOpenSessionInput {
   readonly initialTurnAllowsPromptSuggestions?: boolean;
   /** Labs flag, read live: emit `prompt_suggestion.updated` after completed turns, where the provider can. */
   readonly promptSuggestions?: Effect.Effect<boolean>;
+  /** Check the completed turn before starting a separate prediction request. */
+  readonly hasSuggestedNextSteps?: (
+    turn: Pick<ProviderAdapterTurnInput, "threadId" | "runId">,
+  ) => boolean;
   /** Read at process launch; never persisted or sent over the provider protocol. */
   readonly agentEnvironment?: Effect.Effect<NodeJS.ProcessEnv>;
   /** Labs flag, read live: compact a thread's context beside the turn, where the provider can. */

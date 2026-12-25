@@ -1,4 +1,11 @@
-import type { OrchestrationV2Run, OrchestrationV2RunStatus, RunId } from "@t3tools/contracts";
+import type {
+  OrchestrationV2NextStep,
+  OrchestrationV2PromptSuggestion,
+  OrchestrationV2Run,
+  OrchestrationV2RunStatus,
+  RunId,
+  ServerSettings,
+} from "@t3tools/contracts";
 import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -212,4 +219,19 @@ export function offeredPromptSuggestion<Suggestion extends { readonly runId: Run
     run.status === "completed"
     ? suggestion
     : null;
+}
+
+/** Predictions share the card, but only an explicit offer can open a new thread. */
+export function suggestedNextSteps(
+  suggestion: OrchestrationV2PromptSuggestion | undefined,
+  settings:
+    | Pick<ServerSettings, "promptSuggestionsEnabled" | "nextStepSuggestionsEnabled">
+    | undefined,
+): ReadonlyArray<OrchestrationV2NextStep> | null {
+  if (!suggestion || !settings) return null;
+  if (suggestion.nextSteps?.length) {
+    return settings.nextStepSuggestionsEnabled ? suggestion.nextSteps : null;
+  }
+  const prompt = suggestion.text.trim();
+  return settings.promptSuggestionsEnabled && prompt ? [{ prompt, newThread: false }] : null;
 }

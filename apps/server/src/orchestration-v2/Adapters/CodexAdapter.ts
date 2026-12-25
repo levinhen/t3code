@@ -16,7 +16,6 @@ import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudge
 import { codexProjectGrouper } from "./codexProjectGrouping.ts";
 import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
 import {
-  canSuggestPrompt,
   offerablePromptSuggestion,
   promptSuggestionSource,
   PROMPT_SUGGESTION_INSTRUCTION,
@@ -3171,9 +3170,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             nativeThreadId: string,
             nativeTurnId: string,
           ) {
-            const source = promptSuggestionSource(context.input, context.lastRecordedSteer);
+            const source = promptSuggestionSource(input, context.input, context.lastRecordedSteer);
             if (
-              !canSuggestPrompt(source) ||
+              source === null ||
               parseCompactCommand(source.message) !== null ||
               ProcessKeeper.isKeptIdleTurnId(nativeTurnId) ||
               !(yield* promptSuggestionsEnabled)

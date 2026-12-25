@@ -31,7 +31,6 @@ import {
   type ChatAttachment,
   type ComposerContextRecord,
   type OrchestrationMessageContext,
-  type OrchestrationV2PromptSuggestion,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -79,7 +78,7 @@ import {
 import { Platform } from "nitro-ui-core";
 import { LiquidGlassView } from "nitro-ui-glass";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
-import { Text, View, type ViewRef } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 
 import { useIsSplitExpanded } from "../../navigation/splitView.ts";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
@@ -158,6 +157,8 @@ import {
 } from "../../ui/ComposerEditor.tsx";
 import { useAppearanceTypography } from "../../ui/fonts.ts";
 import { Icon } from "../../ui/Icon.tsx";
+import { ComposerNextSteps } from "./ComposerNextSteps.tsx";
+import type { usePromptSuggestion } from "./usePromptSuggestion.ts";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
@@ -618,8 +619,7 @@ export const Composer = memo(function Composer(props: {
     readonly approvals: ReadonlyArray<ThreadPendingApproval>;
     readonly onStop: () => void;
     readonly onResume: () => Promise<void>;
-    /** The provider's predicted next prompt; a space typed into the empty composer inserts it. */
-    readonly promptSuggestion: OrchestrationV2PromptSuggestion | null;
+    readonly promptSuggestion: ReturnType<typeof usePromptSuggestion>;
   };
 }) {
   const theme = useTheme();
@@ -656,7 +656,6 @@ export const Composer = memo(function Composer(props: {
         : props.bottomInset + 8;
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const editor = useRef<ComposerEditorHandle | null>(null);
-  const pillRow = useRef<ViewRef | null>(null);
   const composerKey = draftKeyOf(props.threadRef);
   const queuedEdit = useQueuedRunEdit(props.run ? props.threadRef : null);
   // A queued message is edited in a draft of its own, so the thread's unsent one comes back after.
@@ -1451,8 +1450,21 @@ export const Composer = memo(function Composer(props: {
     }
     settle(failure, failure !== null ? reviewComments.restore : undefined);
   };
-  const send = async (followUp?: ActiveTurnComposerAction) => {
-    if (!canSend || sendInFlightRef.current || !attachmentsCurrent()) return;
+  const send = async (followUp?: ActiveTurnComposerAction, suggestedPrompt?: string) => {
+    if (sendInFlightRef.current || !attachmentsCurrent()) return;
+    if (suggestedPrompt !== undefined) {
+      if (
+        !sendOpen ||
+        dictating ||
+        hasContent ||
+        draftRef.current ||
+        readComposerDraft(draftKey).text ||
+        latestDraftKey.current !== draftKey ||
+        appAtomRegistry.get(pendingReviewCommentsAtom(props.threadRef)).length
+      )
+        return;
+      replaceDraft(suggestedPrompt);
+    } else if (!canSend) return;
     const sending = attachments;
     const typed = draftRef.current;
     const text = trimMessageText(typed);
@@ -1540,45 +1552,20 @@ export const Composer = memo(function Composer(props: {
     (compatibility.status === "unsupported" || compatibility.status === "broken")
       ? { message: compatibility.message, broken: compatibility.status === "broken" }
       : null;
-  const offeredPromptSuggestion =
+  const suggestion =
     draft.length === 0 &&
+    !hasContent &&
     editable &&
+    sendOpen &&
+    !dictating &&
     controls?.busy !== true &&
     queuedEdit === null &&
     !freshSession &&
     props.run?.promptSuggestion?.runId !== sentOverSuggestionRunId
-      ? (props.run?.promptSuggestion?.text ?? null)
+      ? props.run?.promptSuggestion
       : null;
-  // apps/mobile's expanded editor: a multi-line draft takes the row and the controls move below.
-  const expanded = textSize.expanded && (draft !== "" || offeredPromptSuggestion !== null);
-  const suggestionHint = m(msg("Space to use"));
-  // A new offer is sized from a native measure before it draws. The editor's own report lands
-  // frames later, so the offer would wrap in the one-row composer, then grow and shrink.
-  useLayoutEffect(() => {
-    const handle = editor.current;
-    const row = pillRow.current;
-    if (offeredPromptSuggestion === null || handle === null || row === null) return;
-    if (textSize.inlineWidth === 0) return;
-    const inline = handle.measurePlaceholder(
-      offeredPromptSuggestion,
-      suggestionHint,
-      textSize.inlineWidth,
-    );
-    const fitsInline = inline.height <= LINE_HEIGHT * 1.5;
-    // Expanded, the editor spans the row between its insets.
-    const measured = fitsInline
-      ? inline
-      : handle.measurePlaceholder(
-          offeredPromptSuggestion,
-          suggestionHint,
-          row.getFrame().width - 2 * EXPANDED_TEXT_INSET,
-        );
-    setTextSize((size) =>
-      size.height === measured.height && size.expanded === !fitsInline
-        ? size
-        : { height: measured.height, expanded: !fitsInline, inlineWidth: size.inlineWidth },
-    );
-  }, [offeredPromptSuggestion, suggestionHint, textSize.inlineWidth]);
+  const offeredPromptSuggestion = suggestion?.steps.find((step) => !step.newThread)?.prompt ?? null;
+  const expanded = textSize.expanded && draft !== "";
   const showAttachmentStrip =
     keptAttachments.length > 0 ||
     (expanded && attachments.length > 0) ||
@@ -1879,6 +1866,14 @@ export const Composer = memo(function Composer(props: {
       />
       {recording || transcribing ? <DictationLevelPill levels={dictation.levels} /> : null}
       {props.accessory}
+      {suggestion ? (
+        <ComposerNextSteps
+          threadRef={props.threadRef}
+          suggestion={suggestion}
+          onSend={(prompt) => void send(undefined, prompt)}
+          onDismiss={() => setSentOverSuggestion(composerKey, suggestion.runId)}
+        />
+      ) : null}
       {props.run?.userInput ? (
         <PendingUserInputCard
           key={props.run.userInput.requestId}
@@ -2011,13 +2006,12 @@ export const Composer = memo(function Composer(props: {
             />
           </View>
         ) : null}
-        <View ref={pillRow} layout={pillContainerLayout}>
+        <View layout={pillContainerLayout}>
           <View layout={{ flexDirection: "row", alignItems: "flex-end", gap: 2 }}>
             {expanded ? null : attachButton}
             <View layout={textLayout}>
               <ComposerEditor
-                placeholder={offeredPromptSuggestion ?? placeholder}
-                placeholderHint={offeredPromptSuggestion === null ? undefined : suggestionHint}
+                placeholder={placeholder}
                 textColor={theme.foreground}
                 placeholderColor={theme.secondary}
                 fontSize={FONT_SIZE}
@@ -2105,15 +2099,10 @@ export const Composer = memo(function Composer(props: {
                 onChipPress={openChip}
                 onContentSizeChange={(width, height, viewWidth) => {
                   setTextSize((size) =>
-                    nextComposerTextSize(
-                      size,
-                      { width, height, viewWidth },
-                      draftRef.current || (offeredPromptSuggestion ?? ""),
-                      {
-                        lineHeight: LINE_HEIGHT,
-                        minMeasurableWidth: MIN_MEASURABLE_WIDTH,
-                      },
-                    ),
+                    nextComposerTextSize(size, { width, height, viewWidth }, draftRef.current, {
+                      lineHeight: LINE_HEIGHT,
+                      minMeasurableWidth: MIN_MEASURABLE_WIDTH,
+                    }),
                   );
                 }}
                 layout={EDITOR_FILL_LAYOUT}

@@ -577,6 +577,10 @@ export const layerWithOptions = (
         ReadonlyMap<ThreadId, NonNullable<OrchestrationV2PromptSuggestion>>
       >(new Map());
       const agentSuggestedRunByThread = new Map<ThreadId, RunId>();
+      const hasSuggestedNextSteps = (turn: {
+        readonly threadId: ThreadId;
+        readonly runId: RunId;
+      }) => agentSuggestedRunByThread.get(turn.threadId) === turn.runId;
       const nextStepSuggestionsEnabled = Option.isNone(serverSettings)
         ? Effect.succeed(false)
         : serverSettings.value.getSettings.pipe(
@@ -3532,7 +3536,7 @@ export const layerWithOptions = (
             }
             if (nativeEvent.type === "prompt_suggestion.updated") {
               return SubscriptionRef.update(promptSuggestionStore, (current) => {
-                if (agentSuggestedRunByThread.get(nativeEvent.threadId) === nativeEvent.runId) {
+                if (hasSuggestedNextSteps(nativeEvent)) {
                   return current;
                 }
                 const next = new Map(current);
@@ -3904,6 +3908,7 @@ export const layerWithOptions = (
                     initialTurnAllowsPromptSuggestions:
                       input.initialTurnAllowsPromptSuggestions === true,
                     promptSuggestions: promptSuggestionsEnabled,
+                    hasSuggestedNextSteps,
                     backgroundCompaction: backgroundCompactionEnabled,
                     ...(input.resumeFromSession === undefined
                       ? {}

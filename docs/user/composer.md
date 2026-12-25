@@ -83,17 +83,20 @@ Quoted text and comments count toward the message length limit and are preserved
 
 On web and desktop, press `ArrowUp` in an empty composer to recall earlier prompts in the thread. Older prompts load as you reach them. Press `ArrowDown` to move forward. Recall restores prompt text along with thread and machine mentions. Editing a recalled prompt turns it into a normal draft.
 
-## Suggested next prompt
-
-After a turn completes, the empty composer shows a predicted next message (tab complete) for providers that support it. It is on by default. Turn it off in **Settings → Threads → Suggest next prompt** (web and desktop). Each environment keeps its own setting.
-
-- Press `Tab` or `Right Arrow` to accept or `Escape` to dismiss. On mobile, type a space in the empty composer to accept.
-- Each suggestion uses one cached request against your plan's usage. Predictions never run tools.
-- Open threads may need a restart to pick up a change to the setting. Codex needs CLI version 0.165+ (update in **Settings → Providers**).
-
 ## Suggested next steps
 
-When a turn ends with a clear next step, such as going ahead with what the agent proposed, the agent can offer up to three steps on a card right after its reply. Click a step to send it; the card hides while you type your own message. Sending just `/compact` keeps the card, so you can compact first and then pick a step, even while compaction runs. A step marked **New thread** opens a new thread with the step in its composer instead. To do several steps, tick them in the order you want, then queue them to run one after another or fill them into the composer as one numbered message you can change first. `Tab` fills in the first step, and pressing it again moves to the next one while you haven't edited it. `Escape` dismisses the card. This works with every provider. T3 Code keeps a record of which steps were offered and what you did with them on the machine running it, so you can look at your own habits later; nothing is sent anywhere. Turn it off in **Settings → Chat → Suggested next steps**.
+After a reply, the agent can offer up to three next steps on a card. If the agent offers none and your provider predicts a follow-up, the card shows that message instead. You only see one card. Start typing your own message to hide it or dismiss it with the close button.
+
+Click or tap a step to send it. **New thread** opens a separate draft with the step filled in. To edit a suggestion first, press `Tab` or `Right Arrow` in the empty composer, or type a space on mobile. This fills the first step for the current thread.
+
+On web and desktop, press `Tab` again to cycle through steps until you edit the text. Press `Escape` to dismiss the card. To use several steps, tick them in order, then queue them or fill the composer with one numbered message. Sending just `/compact` keeps the card available.
+
+Each environment has two independent settings, both on by default.
+
+- **Settings → Chat → Suggested next steps** controls steps offered by the agent. T3 Code saves these offers and your interactions with them on the machine running the server.
+- **Settings → Threads → Suggest next prompt** controls predictions. A prediction can use an extra request against your plan. Codex and Pi skip that request when the agent has already offered steps. Other providers may still predict in the background. Open threads may need a restart to pick up a change. Codex requires CLI version 0.165 or later.
+
+On mobile, both switches are together in the server’s thread settings.
 
 ## Edit an earlier prompt
 

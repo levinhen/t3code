@@ -695,6 +695,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
     readonly models?: CodexAdapter.CodexAdapterOptions["models"];
     readonly sampleUsage?: CodexAdapter.CodexAdapterOptions["sampleUsage"];
     readonly promptSuggestions?: Effect.Effect<boolean>;
+    readonly hasSuggestedNextSteps?: AdapterHarness.OpenHarnessOptions["hasSuggestedNextSteps"];
     readonly backgroundCompaction?: Effect.Effect<boolean>;
     readonly attachmentsDir?: string;
     readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
@@ -755,6 +756,9 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
     modelSelection: CODEX_TEST_MODEL_SELECTION,
     runtimePolicy: { ...CODEX_TEST_RUNTIME_POLICY, ...options.runtimePolicy },
     promptSuggestions: options.promptSuggestions ?? Effect.succeed(false),
+    ...(options.hasSuggestedNextSteps === undefined
+      ? {}
+      : { hasSuggestedNextSteps: options.hasSuggestedNextSteps }),
     backgroundCompaction: options.backgroundCompaction ?? Effect.succeed(false),
   });
   const thread =
@@ -2139,10 +2143,12 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
   it.effect("samples a next-prompt suggestion only when enabled for the turn", () =>
     Effect.gen(function* () {
       const enabled = yield* Ref.make(true);
+      const offeredRun = RunId.make("run-with-next-steps");
       const { harness, thread, controller, serverConfig, nativeThreadId } = yield* openCodexHarness(
         {
           scenario: "prompt-suggestion",
           promptSuggestions: Ref.get(enabled),
+          hasSuggestedNextSteps: ({ runId }) => runId === offeredRun,
           client: {
             onRequest: (method, params, _ctrl, fallback) =>
               method === "thread/sample"
@@ -2159,6 +2165,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         },
       );
       yield* thread.turn("Review this change.", { createdBy: "agent", creationSource: "mcp" });
+      yield* thread.turn("Propose a fix.", { runId: offeredRun });
       const { turn: human } = yield* thread.turn("Add a subtract function.", {
         creationSource: "mobile",
       });

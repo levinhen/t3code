@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { offeredPromptSuggestion } from "@t3tools/client-runtime/state/thread-activity-announcement";
+import {
+  offeredPromptSuggestion,
+  suggestedNextSteps,
+} from "@t3tools/client-runtime/state/thread-activity-announcement";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type {
   EnvironmentId,
@@ -7,6 +10,7 @@ import type {
   OrchestrationV2Run,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { useMemo } from "react";
 
 import { environmentPresentations } from "../../state/environments.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
@@ -15,18 +19,17 @@ const NO_SUGGESTION = Atom.make(AsyncResult.initial<OrchestrationV2PromptSuggest
   Atom.withLabel("nitro-prompt-suggestion:none"),
 );
 
-/** The provider's predicted next prompt, while the run that produced it is the latest completed one. */
+/** Only the latest completed turn can offer a card. */
 export function usePromptSuggestion(
   environmentId: EnvironmentId,
   shell: EnvironmentThreadShell | null,
   runs: ReadonlyArray<OrchestrationV2Run>,
-): OrchestrationV2PromptSuggestion | null {
-  // Older servers decode the missing setting as false, so true also proves the method exists.
-  const enabled = useAtomValue(
+) {
+  const settings = useAtomValue(
     environmentPresentations.presentationsAtom,
-    (presentations) =>
-      presentations.get(environmentId)?.serverConfig?.settings.promptSuggestionsEnabled === true,
+    (presentations) => presentations.get(environmentId)?.serverConfig?.settings,
   );
+  const enabled = settings?.promptSuggestionsEnabled || settings?.nextStepSuggestionsEnabled;
   const result = useAtomValue(
     enabled && shell?.latestRun
       ? orchestrationEnvironment.v2.promptSuggestion({
@@ -35,9 +38,20 @@ export function usePromptSuggestion(
         })
       : NO_SUGGESTION,
   );
-  return offeredPromptSuggestion(
+  const suggestion = offeredPromptSuggestion(
     AsyncResult.getOrElse(result, () => null),
     shell?.latestRun,
     runs,
   );
+  const projectId = shell?.projectId;
+  return useMemo(() => {
+    const steps = suggestedNextSteps(suggestion, settings);
+    if (!suggestion || !projectId || !steps) return null;
+    return {
+      runId: suggestion.runId,
+      projectId,
+      steps,
+      persisted: Boolean(suggestion.nextSteps?.length),
+    };
+  }, [projectId, settings, suggestion]);
 }

@@ -415,11 +415,22 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                 {projectSelected ? null : (
                   <SettingsSection>
                     <SettingsSwitchRow
+                      icon="arrow.right.circle"
+                      label={gt`Suggested next steps`}
+                      subtitle={managedSubtitle(
+                        "nextStepSuggestionsEnabled",
+                        gt`Show the agent’s next steps on a card after its reply. Tap a step to send it or press Space in the empty composer to fill in the first one.`,
+                      )}
+                      value={uniform("nextStepSuggestionsEnabled")}
+                      disabled={disabledFor("nextStepSuggestionsEnabled")}
+                      onValueChange={(value) => write({ nextStepSuggestionsEnabled: value })}
+                    />
+                    <SettingsSwitchRow
                       icon="text.bubble"
                       label={gt`Suggest next prompt`}
                       subtitle={managedSubtitle(
                         "promptSuggestionsEnabled",
-                        gt`Show a predicted next message in the empty composer after a turn, for providers that support it. Tab uses it on web and desktop, Space on mobile. Each is an extra cached request on your plan. Open threads may need a restart to pick up a change.`,
+                        gt`If the agent offers no next steps, show the provider’s predicted message on the same card. Predictions may use an extra request. Open threads may need a restart after you change this setting.`,
                       )}
                       value={uniform("promptSuggestionsEnabled")}
                       disabled={disabledFor("promptSuggestionsEnabled")}

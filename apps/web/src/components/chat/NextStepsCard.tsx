@@ -51,10 +51,8 @@ function joinPickedSteps(prompts: ReadonlyArray<string>) {
 }
 
 /**
- * The next steps an agent offered (`suggest_next_steps`), drawn at the end of the timeline under
- * the turn that offered them. A step sends at once. Ticking steps picks several, in order, to
- * queue one after another or to put in the composer together. A new-thread step opens a new
- * thread with the step in its composer.
+ * The agent's next steps or one predicted prompt, drawn under the reply. Pick several steps
+ * to queue them in order or put them in the composer together.
  */
 export function NextStepsCard(props: {
   readonly steps: ReadonlyArray<OrchestrationV2NextStep>;
@@ -281,7 +279,7 @@ export function NextStepsCard(props: {
                   </span>
                 ) : null}
                 {index === props.tabIndex && !picking ? (
-                  <span className="flex h-5 shrink-0 items-center">
+                  <span className="flex h-5 shrink-0 items-center pointer-coarse:hidden">
                     <Kbd>Tab</Kbd>
                   </span>
                 ) : null}

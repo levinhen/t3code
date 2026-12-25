@@ -445,10 +445,9 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
     readonly mcpConfigs?: Ref.Ref<
       ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
     >;
-    readonly beforeOpen?: (input: {
-      readonly providerSessionId: ProviderSessionId;
-      readonly initialProviderItemIdentityVersion?: 2;
-    }) => Effect.Effect<void>;
+    readonly beforeOpen?: (
+      input: ProviderAdapter.ProviderAdapterOpenSessionInput,
+    ) => Effect.Effect<void>;
     readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
     readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
     readonly backgroundTasksEndWithProcess?: boolean;
@@ -684,10 +683,9 @@ function layerTest(input: {
   readonly mcpConfigs?: Ref.Ref<
     ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
   >;
-  readonly beforeOpen?: (input: {
-    readonly providerSessionId: ProviderSessionId;
-    readonly initialProviderItemIdentityVersion?: 2;
-  }) => Effect.Effect<void>;
+  readonly beforeOpen?: (
+    input: ProviderAdapter.ProviderAdapterOpenSessionInput,
+  ) => Effect.Effect<void>;
   readonly failReleaseEventWrites?: boolean;
   readonly flakyReleaseWrites?: FlakyReleaseWrites;
   readonly pauseAttachWrite?: Parameters<typeof layerPausingAttachEventSink>[0];
@@ -2383,6 +2381,7 @@ it.effect.each([
   ({ enabled, served }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
+      const opened = yield* Deferred.make<ProviderAdapter.ProviderAdapterOpenSessionInput>();
       const effect = Effect.gen(function* () {
         const eventSink = yield* EventSink.EventSinkV2;
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -2401,6 +2400,7 @@ it.effect.each([
         const previousRunId = idAllocator.derive.run({ threadId, ordinal: 1 });
         const runId = idAllocator.derive.run({ threadId, ordinal: 2 });
         const nextRunId = idAllocator.derive.run({ threadId, ordinal: 3 });
+        const { hasSuggestedNextSteps } = yield* Deferred.await(opened);
         const predict = (text: string, run: typeof runId) =>
           Queue.offer(queue!, {
             type: "prompt_suggestion.updated",
@@ -2418,7 +2418,10 @@ it.effect.each([
 
         yield* predict("last run", previousRunId);
         assert.equal((yield* Queue.take(received))?.text, "last run");
+        assert.isFalse(hasSuggestedNextSteps?.({ threadId, runId }));
         yield* manager.offerNextSteps({ threadId, runId });
+        assert.equal(hasSuggestedNextSteps?.({ threadId, runId }), enabled);
+        assert.isFalse(hasSuggestedNextSteps?.({ threadId, runId: nextRunId }));
         yield* predict("add tests", runId);
         yield* predict("next run", nextRunId);
 
@@ -2433,6 +2436,7 @@ it.effect.each([
             state,
             idleTimeoutMs: 1_000,
             serverSettingsLayer: ServerSettings.layerTest({ nextStepSuggestionsEnabled: enabled }),
+            beforeOpen: (input) => Deferred.succeed(opened, input).pipe(Effect.asVoid),
           }),
         ),
       );

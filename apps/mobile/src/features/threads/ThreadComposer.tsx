@@ -1,3 +1,5 @@
+import { suggestedNextSteps } from "@t3tools/client-runtime/state/thread-activity-announcement";
+import { ComposerNextSteps } from "./ComposerNextSteps";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
@@ -19,6 +21,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
+  type OrchestrationV2PromptSuggestion,
   type ServerConfig as T3ServerConfig,
   type UsageLimitsReport,
 } from "@t3tools/contracts";
@@ -175,8 +178,7 @@ export interface ThreadComposerProps {
   readonly isDraft?: boolean;
   readonly canOperateThread: boolean;
   readonly placeholder: string;
-  /** The provider's predicted next prompt; a space typed into the empty composer inserts it. */
-  readonly promptSuggestion?: string | null;
+  readonly promptSuggestion?: OrchestrationV2PromptSuggestion;
   readonly contentMaxWidth?: number;
   readonly draftControls?: ReactNode;
   readonly commandMenuStyle?: ComponentProps<typeof Animated.View>["style"];
@@ -653,10 +655,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     isExpanded ||
     stripAttachments.some((attachment) => voiceMessageDuration(attachment) !== null) ||
     queuedEditAttachments.some((attachment) => voiceMessageDuration(attachment) !== null);
-  const offeredPromptSuggestion =
-    draftMessage.length === 0 ? (props.promptSuggestion ?? null) : null;
-  const editorPlaceholder = offeredPromptSuggestion ?? props.placeholder;
-  const editorPlaceholderHint = offeredPromptSuggestion === null ? undefined : gt`Space to use`;
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
   const showsCommandMenu =
     !isEditorLocked &&
@@ -678,7 +676,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   // Animate only while typing; a thread switch or restored draft lands in place.
   const compactEditor = useCompactComposerEditor(
     bodyText,
-    draftMessage.length > 0 || offeredPromptSuggestion !== null,
+    draftMessage.length > 0,
     Platform.OS === "ios" && isFocused,
   );
   useAnimatedReaction(
@@ -723,6 +721,25 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     queuedEdit?.saving !== true &&
     sendBlockedReason === null &&
     !modelUnavailable;
+  const [dismissedRun, setDismissedRun] = useState<string | null>(null);
+  const suggestionKey = props.promptSuggestion
+    ? `${composerOwnerKey}:${props.promptSuggestion.runId}`
+    : null;
+  const suggestion =
+    canSendAfterDictation &&
+    pendingNativeImageCount === 0 &&
+    draftMessage.length === 0 &&
+    draftAttachments.length === 0 &&
+    !draftContext?.records.length &&
+    !props.hidden &&
+    !isSubmissionLocked &&
+    !showDictationLevel &&
+    queuedEdit === null &&
+    suggestionKey !== dismissedRun
+      ? props.promptSuggestion
+      : null;
+  const steps = suggestedNextSteps(suggestion, props.serverConfig?.settings);
+  const offeredPromptSuggestion = steps?.find((step) => !step.newThread)?.prompt ?? null;
   const canSend = canSendAfterDictation && hasContent && !isSubmissionLocked;
   const canTapSend = isRecordingDictation
     ? canSendAfterDictation && pendingNativeImageCount === 0 && !voiceInput.sendPending
@@ -772,10 +789,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
-  const handleSend = async (followUp?: ActiveTurnComposerAction) => {
+  const handleSend = async (followUp?: ActiveTurnComposerAction, suggestedPrompt?: string) => {
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Native can accept a paste before the render that disables Send.
-    if (nativePasteSubmit.deferSend(followUp)) return;
+    const pastePending = () =>
+      suggestedPrompt === undefined
+        ? nativePasteSubmit.deferSend(followUp)
+        : nativePasteSubmit.isPending();
+    if (pastePending()) return;
     if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
       if (openUsageLimits()) onChangeDraftMessage("");
       return;
@@ -788,11 +809,25 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     if (
       !flushed ||
       !ownsActiveDraft() ||
-      nativePasteSubmit.deferSend(followUp) ||
+      pastePending() ||
       appAtomRegistry.get(composerContextImportsAtom)[composerDraftKey]
     ) {
       inFlightThreadIdsRef.current.delete(threadKey);
       return;
+    }
+    if (suggestedPrompt !== undefined) {
+      // The native editor may have accepted an edit since the card was drawn.
+      const live = getComposerDraftSnapshot(composerDraftKey);
+      if (
+        !stillOnSourcePage() ||
+        live.text ||
+        live.attachments.length ||
+        live.context?.records.length
+      ) {
+        inFlightThreadIdsRef.current.delete(threadKey);
+        return;
+      }
+      onChangeDraftMessage(suggestedPrompt);
     }
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
     if (
@@ -1011,6 +1046,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         style={{ maxWidth: props.contentMaxWidth }}
       >
         {props.draftControls}
+        {suggestion && steps ? (
+          <ComposerNextSteps
+            thread={props.selectedThread}
+            suggestion={suggestion}
+            steps={steps}
+            onSend={(prompt) => void handleSend(undefined, prompt)}
+            onDismiss={() => setDismissedRun(suggestionKey)}
+          />
+        ) : null}
         {showsCommandMenu || showDictationLevel ? (
           <ComposerPopoverAnchor passthrough={!showsCommandMenu}>
             <Animated.View
@@ -1297,8 +1341,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     }
                     insertPaste();
                   }}
-                  placeholder={editorPlaceholder}
-                  placeholderHint={editorPlaceholderHint}
+                  placeholder={props.placeholder}
                   onFocus={handleFocus}
                   onBlur={handleBlur}
                   onSubmit={(alternate) =>

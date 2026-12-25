@@ -343,7 +343,7 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
@@ -375,7 +375,6 @@ import {
   resolveProviderSlashCommandsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { Kbd } from "../ui/kbd";
 import { fillPendingSecretRequest } from "./SecretRequestCard";
 import {
   appendPendingKeys,
@@ -437,7 +436,7 @@ import {
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
-import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
+import { usePromptSuggestion } from "./usePromptSuggestion";
 import { NextStepsCard, filledStepIndex, tabStepIndex } from "./NextStepsCard";
 import { useFreshSessionArmed } from "./freshSessionArms";
 
@@ -3355,7 +3354,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   // Escape dismisses the suggestion so Tab moves focus again.
   const {
-    suggestion: promptSuggestion,
     nextSteps: promptNextSteps,
     runId: promptNextStepsRunId,
     dismiss: dismissPromptSuggestion,
@@ -3363,9 +3361,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   } = usePromptSuggestion(environmentId, activeThread, activeThreadRuns, latestRunCompacts);
   // After /clear the next message starts a fresh session that cannot see what the suggestion refers to.
   const freshSessionArmed = useFreshSessionArmed(scopedThreadKey(routeThreadRef));
-  // Offered only where the default placeholder would show, so it never hides a pending question.
+  // A send waits for compressing images, so they count as attached.
+  const holdsNoAttachedContext =
+    composerImages.length + composerFiles.length + allPreparingComposerImages.length === 0 &&
+    composerSendState.sendableTerminalContexts.length === 0 &&
+    composerPreviewAnnotations.length === 0 &&
+    composerReviewComments.length === 0 &&
+    composerThreadContexts.length === 0 &&
+    composerEnvironmentContexts.length === 0;
   // A bare `/compact` leaves it up while it runs; a step picked meanwhile queues behind it.
-  const offeredPromptSuggestion =
+  const offeredNextSteps =
+    holdsNoAttachedContext &&
     (phase !== "running" || latestRunCompacts) &&
     !isSendBusy &&
     !freshSessionArmed &&
@@ -3375,11 +3381,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !activePendingProgress &&
     !projectSelectionRequired &&
     !showProviderUnavailable
-      ? promptSuggestion
+      ? promptNextSteps
       : null;
-  // An agent's next steps show on their own card, so the placeholder keeps its usual text.
-  const offeredNextSteps = offeredPromptSuggestion === null ? null : promptNextSteps;
-  const placeholderPromptSuggestion = offeredNextSteps === null ? offeredPromptSuggestion : null;
   const designPlaceholder = use(DesignComposerContext)?.placeholder;
   // Tab fills the first step, then cycles through them while the draft still holds one unedited.
   const nextStepTab = (draft: string) => {
@@ -3449,8 +3452,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             !event.shiftKey &&
             !event.altKey,
         }),
-      promptSuggestion:
-        offeredNextSteps === null ? offeredPromptSuggestion : (tabStep?.prompt ?? null),
+      promptSuggestion: tabStep?.prompt ?? null,
       promptSuggestionReplacesDraft: tabStep !== null && promptRef.current.length > 0,
       dismissPromptSuggestion,
       onAcceptPromptSuggestion: () => {
@@ -3608,14 +3610,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const replyTo = composerDraft?.replyTo ?? null;
   const viewedRef = recipients?.threadRef ?? null;
   const repliedSpeaker = useQuotedSpeaker(viewedRef, replyTo?.citation);
-  // A send waits for compressing images, so they count as attached.
-  const holdsNoAttachedContext =
-    composerImages.length + composerFiles.length + allPreparingComposerImages.length === 0 &&
-    composerSendState.sendableTerminalContexts.length === 0 &&
-    composerPreviewAnnotations.length === 0 &&
-    composerReviewComments.length === 0 &&
-    composerThreadContexts.length === 0 &&
-    composerEnvironmentContexts.length === 0;
   const codexFeedbackOffered = selectedProvider === "codex" && multipleModelSelections === null;
   const commandRunsLocally = composerRunsDraftLocally({
     text: prompt,
@@ -3696,8 +3690,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     props.nextStepsSlot &&
     offeredNextSteps !== null &&
     offeredNextSteps.length > 0 &&
-    (composerSendState.trimmedPrompt.length === 0 || filledNextStep !== -1) &&
-    holdsNoAttachedContext
+    (composerSendState.trimmedPrompt.length === 0 || filledNextStep !== -1)
       ? createPortal(
           <NextStepsCard
             key={promptNextStepsRunId}
@@ -5389,10 +5382,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     />
                   ) : showProviderUnavailable ? (
                     gt`Enable a provider in Settings`
-                  ) : prompt.length === 0 && offeredPromptSuggestion !== null ? (
-                    <span dir="auto" className="block truncate text-start">
-                      {offeredPromptSuggestion}
-                    </span>
                   ) : (
                     gt`Ask anything...`
                   )}
@@ -5608,42 +5597,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? gt`Choose a project above to start a thread`
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
-                              : (placeholderPromptSuggestion ??
-                                designPlaceholder ??
+                              : (designPlaceholder ??
                                 (recipients === null
                                   ? m(DEFAULT_COMPOSER_PLACEHOLDER)
                                   : gt`Message ${{ model: recipients.host.name }}, type @ to call in others`))
-                    }
-                    placeholderSuffix={
-                      placeholderPromptSuggestion !== null ? (
-                        // The placeholder ignores pointer events so clicks reach the editor; only this hint opts back in.
-                        <button
-                          type="button"
-                          tabIndex={-1}
-                          aria-label={gt`Use suggested prompt`}
-                          className="pointer-events-auto relative ms-2 -top-px inline-flex cursor-pointer rounded pointer-coarse:after:absolute pointer-coarse:after:left-1/2 pointer-coarse:after:top-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 [&:hover_kbd]:text-foreground"
-                          onPointerDown={(event) => event.preventDefault()}
-                          onClick={() => {
-                            const accepted = promptSuggestionToAccept(
-                              placeholderPromptSuggestion,
-                              promptRef.current,
-                            );
-                            if (accepted !== null) applyPromptReplacementStable(0, 0, accepted);
-                          }}
-                        >
-                          <span className="pointer-coarse:hidden">
-                            <Kbd dir="ltr" variant="outline">
-                              ⇥ Tab
-                            </Kbd>
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className="hidden h-5 items-center justify-center rounded-full border border-foreground/15 px-1.5 text-muted-foreground pointer-coarse:inline-flex"
-                          >
-                            <ArrowRightIcon className="size-3.5" />
-                          </span>
-                        </button>
-                      ) : undefined
                     }
                     disabled={
                       projectSelectionRequired ||

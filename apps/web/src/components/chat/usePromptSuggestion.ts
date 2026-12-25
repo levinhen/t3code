@@ -12,7 +12,10 @@ import { useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { offeredPromptSuggestion } from "@t3tools/client-runtime/state/thread-activity-announcement";
+import {
+  offeredPromptSuggestion,
+  suggestedNextSteps,
+} from "@t3tools/client-runtime/state/thread-activity-announcement";
 import { asUnstarted } from "./compactionKeepsSuggestion";
 
 export { offeredPromptSuggestion };
@@ -31,17 +34,13 @@ const dismissKey = (environmentId: EnvironmentId, runId: RunId) => `${environmen
 const shownKeys = new Set<string>();
 
 /**
- * The suggestion to insert when Tab or the hint accepts it. The hint unmounts a render after
- * typing starts, so a late accept must not prepend the suggestion to a draft that has text.
+ * A late keypress must not prepend the suggestion to a draft that has text.
  */
 export function promptSuggestionToAccept(suggestion: string | null, draft: string): string | null {
   return draft.length === 0 ? suggestion : null;
 }
 
-/**
- * The provider's predicted next prompt, while the run that produced it is the thread's latest
- * completed run and Escape has not dismissed it.
- */
+/** Steps for the latest completed turn, until dismissed. */
 export function usePromptSuggestion(
   environmentId: EnvironmentId,
   thread: Thread | undefined,
@@ -49,8 +48,6 @@ export function usePromptSuggestion(
   /** The latest run is a bare `/compact`; see compactionsAsUnstarted. */
   latestRunCompacts: boolean,
 ): {
-  readonly suggestion: string | null;
-  /** Steps an agent offered for the run, shown on a card; `suggestion` is then the first one. */
   readonly nextSteps: ReadonlyArray<OrchestrationV2NextStep> | null;
   readonly runId: RunId | null;
   readonly dismiss: () => void;
@@ -83,6 +80,7 @@ export function usePromptSuggestion(
   const shown =
     offered && !dismissed.has(dismissKey(environmentId, offered.runId)) ? offered : null;
   const recordNextStep = (activity: NextStepActivity, step?: number) => {
+    // Predictions are transient. They have no saved offer to close or count in the offer log.
     if (thread === undefined || !shown?.nextSteps?.length) return;
     const key = dismissKey(environmentId, shown.runId);
     if (activity === "shown") {
@@ -100,8 +98,7 @@ export function usePromptSuggestion(
     });
   };
   return {
-    suggestion: shown?.text ?? null,
-    nextSteps: shown?.nextSteps ?? null,
+    nextSteps: suggestedNextSteps(shown, serverSettings),
     runId: shown?.runId ?? null,
     dismiss: () => {
       if (offered === null) return;

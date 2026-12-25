@@ -729,11 +729,20 @@ export function ServerSettingsScreen() {
             {projectSelected ? null : (
               <GroupedSection>
                 {toggle(
+                  "nextStepSuggestionsEnabled",
+                  m(msg("Suggested next steps")),
+                  m(
+                    msg(
+                      "Show the agent’s next steps on a card after its reply. Tap a step to send it or press Space in the empty composer to fill in the first one.",
+                    ),
+                  ),
+                )}
+                {toggle(
                   "promptSuggestionsEnabled",
                   m(msg("Suggest next prompt")),
                   m(
                     msg(
-                      "Show a predicted next message in the empty composer after a turn, for providers that support it. Tab uses it on web and desktop, Space on mobile. Each is an extra cached request on your plan. Open threads may need a restart to pick up a change.",
+                      "If the agent offers no next steps, show the provider’s predicted message on the same card. Predictions may use an extra request. Open threads may need a restart after you change this setting.",
                     ),
                   ),
                 )}

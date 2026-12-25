@@ -55,7 +55,6 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import {
-  canSuggestPrompt,
   makeLatestPromptSampler,
   offerablePromptSuggestion,
   promptSuggestionSource,
@@ -2400,11 +2399,9 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           });
           const sessionFile = state.providerThread.nativeThreadRef?.nativeId;
           if (!interrupted && sessionFile != null) {
-            const source = promptSuggestionSource(turn.turnInput, turn.lastAcceptedSteer);
+            const source = promptSuggestionSource(input, turn.turnInput, turn.lastAcceptedSteer);
             const predict =
-              turn.hasModelPrompt &&
-              canSuggestPrompt(source) &&
-              !source.message.text.trim().startsWith("/");
+              turn.hasModelPrompt && source !== null && !source.message.text.trim().startsWith("/");
             yield* runPromptSampler(
               turn.turnInput.threadId,
               predict ? samplePromptSuggestion(sessionFile, source) : null,

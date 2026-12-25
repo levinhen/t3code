@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   nextThreadAnnouncement,
   offeredPromptSuggestion,
+  suggestedNextSteps,
   type ThreadActivitySnapshot,
   type ThreadAnnouncementMemory,
 } from "./threadActivityAnnouncement.ts";
@@ -79,6 +80,27 @@ describe("offeredPromptSuggestion", () => {
     startedAt: "2026-01-01T00:00:00.000Z",
   });
   const suggestion = { runId: firstRun, text: "Run the tests" };
+
+  it("offers predictions as one step and keeps explicit steps separate when either source is off", () => {
+    const both = { promptSuggestionsEnabled: true, nextStepSuggestionsEnabled: true };
+    const steps = [
+      { prompt: "Ship it", newThread: false },
+      { prompt: "Review another change", newThread: true },
+    ];
+    const offered = { ...suggestion, nextSteps: steps };
+    expect(suggestedNextSteps(suggestion, both)).toEqual([
+      { prompt: suggestion.text, newThread: false },
+    ]);
+    expect(suggestedNextSteps(offered, both)).toEqual(steps);
+    const offersOnly = { ...both, promptSuggestionsEnabled: false };
+    expect(suggestedNextSteps(suggestion, offersOnly)).toBeNull();
+    expect(suggestedNextSteps(offered, offersOnly)).toEqual(steps);
+    const predictionsOnly = { ...both, nextStepSuggestionsEnabled: false };
+    expect(suggestedNextSteps(offered, predictionsOnly)).toBeNull();
+    expect(suggestedNextSteps(suggestion, predictionsOnly)).toEqual([
+      { prompt: suggestion.text, newThread: false },
+    ]);
+  });
 
   it("offers the earlier run's suggestion again once Edit from here rolls back the stopped run after it", () => {
     const runs = [ranRun(firstRun, 1, "completed"), ranRun(secondRun, 2, "rolled_back")];

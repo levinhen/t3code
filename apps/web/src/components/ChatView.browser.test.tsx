@@ -1123,14 +1123,15 @@ it("copies selected Markdown and user context chips in a thread pop-out", async 
   ).toEqual([terminalRecord]);
 });
 
-it("accepts a suggested prompt when clicking the Tab hint", async () => {
+it("shows a prediction as a single next step and lets Tab fill it before sending", async () => {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   await using _viewport = {
     [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
   };
   const thread = threadWithHistory("thread-desktop-suggestion", 1);
   using _environment = installFakeEnvironment([thread], {
-    settings: { promptSuggestionsEnabled: true },
+    settings: { promptSuggestionsEnabled: true, nextStepSuggestionsEnabled: true },
+    acceptCommands: true,
   });
   using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, () =>
     Stream.make({ runId: thread.runs[0]!.id, text: "Run the checks" }).pipe(
@@ -1150,13 +1151,27 @@ it("accepts a suggested prompt when clicking the Tab hint", async () => {
     // AppRoot brings its own router.
     router: false,
   });
-  await page.getByRole("button", { name: "Use suggested prompt" }).click();
+  const send = page.getByRole("button", { name: "Send: Run the checks" });
+  await expect.element(send).toBeVisible();
+  await expect.element(page.getByText("Run the checks", { exact: true })).toBeVisible();
   const editor = page.getByTestId("composer-editor");
-  await expect.element(editor).toHaveFocus();
+  await userEvent.click(editor);
+  await userEvent.keyboard("{Tab}");
   await expect.element(editor).toHaveTextContent("Run the checks");
+  expect(
+    dispatchedCommands().filter((command) => command.type === "message.dispatch"),
+  ).toHaveLength(0);
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await expect.element(editor).not.toHaveTextContent("Run the checks");
+  await send.click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ type: "message.dispatch", text: "Run the checks" }),
+    ),
+  );
 });
 
-it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone composers", async () => {
+it("keeps the suggestion on the card alone on touch-only tablets and collapsed phones", async () => {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   await using _viewport = {
     [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
@@ -1164,7 +1179,8 @@ it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone 
   const thread = threadWithHistory("thread-touch-suggestion", 1);
   const runId = thread.runs[0]!.id;
   using _environment = installFakeEnvironment([thread], {
-    settings: { promptSuggestionsEnabled: true },
+    settings: { promptSuggestionsEnabled: true, nextStepSuggestionsEnabled: true },
+    acceptCommands: true,
   });
   using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, () =>
     Stream.make({ runId, text: "Check the touch composer tests" }).pipe(
@@ -1202,23 +1218,21 @@ it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone 
   });
 
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
-  // Collapsed phone composer surfaces the suggestion before expanding.
+  const send = page.getByRole("button", { name: "Send: Check the touch composer tests" });
+  await expect.element(send).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: "Expand composer" }))
-    .toHaveTextContent("Check the touch composer tests");
+    .not.toHaveTextContent("Check the touch composer tests");
   await page.getByRole("button", { name: "Expand composer" }).click();
-  await page.getByRole("button", { name: "Use suggested prompt" }).click();
   const editor = page.getByTestId("composer-editor");
-  await expect.element(editor).toHaveTextContent("Check the touch composer tests");
   await userEvent.click(editor);
+  await userEvent.keyboard("My own draft");
+  await expect.element(send).not.toBeInTheDocument();
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
-  await vi.waitFor(() => expect(editor.element().textContent).toBe(""));
-
-  // At iPad width with no fine pointer, the expanded composer shows and accepts the suggestion.
   await page.viewport(820, 1180);
-  await expect.element(page.getByText(/Check the touch composer tests/)).toBeVisible();
-  await page.getByRole("button", { name: "Use suggested prompt" }).click();
-  await expect.element(editor).toHaveTextContent("Check the touch composer tests");
+  await expect.element(send).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss suggested next steps" }).click();
+  await expect.element(send).not.toBeInTheDocument();
 });
 
 it("pastes oversized local files as path chips in full access and keeps the limit error otherwise", async () => {

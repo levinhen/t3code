@@ -5,16 +5,21 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type * as Scope from "effect/Scope";
 
-import type { ProviderAdapterTurnInput } from "./ProviderAdapter.ts";
+import type {
+  ProviderAdapterOpenSessionInput,
+  ProviderAdapterTurnInput,
+} from "./ProviderAdapter.ts";
 
 // A delivered steer has its own sender and attachments, with no inline history from the opening prompt.
 export function promptSuggestionSource(
+  session: ProviderAdapterOpenSessionInput,
   turn: ProviderAdapterTurnInput,
   steer: ProviderAdapterTurnInput["message"] | undefined,
 ) {
-  if (steer === undefined) return turn;
+  if (session.hasSuggestedNextSteps?.(turn)) return null;
   const { appThread, threadId, runId } = turn;
-  return { appThread, threadId, runId, message: steer };
+  const source = steer === undefined ? turn : { appThread, threadId, runId, message: steer };
+  return canSuggestPrompt(source) ? source : null;
 }
 
 // Check the current send. Tasks inherit their author's identity and imports lose the original sender.

@@ -2068,7 +2068,7 @@ function PromptSuggestionsRow() {
       serverScoped
       {...setting("prompt-suggestions")}
       settingKeys={["promptSuggestionsEnabled"]}
-      description={gt`Show a predicted next message in the empty composer after a turn, for providers that support it. Tab uses it on web and desktop, Space on mobile. Each is an extra cached request on your plan. Open threads may need a restart to pick up a change.`}
+      description={gt`If the agent offers no next steps, show the provider’s predicted message on the same card. Predictions may use an extra request. Open threads may need a restart after you change this setting.`}
       resetAction={
         mixed ||
         settings.promptSuggestionsEnabled !== DEFAULT_UNIFIED_SETTINGS.promptSuggestionsEnabled ? (
@@ -2229,7 +2229,7 @@ function NextStepSuggestionsRow() {
       serverScoped
       {...searchableSetting("next-step-suggestions")}
       settingKeys={["nextStepSuggestionsEnabled"]}
-      description={gt`When a turn ends with a clear next step, such as going ahead with what the agent proposed, the agent can offer it on a card above the composer. Click a step to send it, or press Tab to fill in the first.`}
+      description={gt`Show the agent’s next steps on a card after its reply. Click a step to send it or press Tab to fill in the first one. These steps take priority over predicted messages.`}
       control={
         <ScopedSwitch
           settingKeys={["nextStepSuggestionsEnabled"]}
