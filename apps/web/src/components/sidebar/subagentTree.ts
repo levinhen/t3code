@@ -6,7 +6,7 @@ import {
   type IdleSubagentChildren,
 } from "@t3tools/client-runtime/state/threads";
 
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import { isUserDirectedMemberThread, type ProviderInstanceId } from "@t3tools/contracts";
 import type { SidebarRowItemId } from "@t3tools/shared/sidebarRowLayout";
 
 import type { SidebarThreadSummary } from "../../types";
@@ -30,10 +30,14 @@ export type SidebarTreeThread = Pick<
   | "blockedOnThreadWait"
   | "connectionPhase"
   | "remoteWorking"
+  | "memberActivity"
 > & {
   readonly pendingBackgroundTasks?: SidebarThreadSummary["pendingBackgroundTasks"] | undefined;
   readonly source?:
-    | Pick<SidebarThreadSummary["source"], "pendingRuntimeRequest" | "createdBy">
+    | Pick<
+        SidebarThreadSummary["source"],
+        "pendingRuntimeRequest" | "createdBy" | "creationSource" | "lineage"
+      >
     | undefined;
 };
 
@@ -94,13 +98,10 @@ const NO_MEMBERS: ReadonlyArray<ProviderInstanceId> = [];
 /** The providers the user brought into a thread by mentioning their models in its chat. */
 export function sidebarMemberInstanceIds<T extends SidebarTreeThread>(
   rootKey: string,
-  childrenByParent: ReadonlyMap<string, readonly T[]>,
+  membersByParent: ReadonlyMap<string, readonly T[]>,
   idleChildren: ReadonlyMap<string, IdleSubagentChildren>,
 ): ReadonlyArray<ProviderInstanceId> {
-  const loaded = (childrenByParent.get(rootKey) ?? []).filter(
-    (child) =>
-      child.source?.createdBy === "user" && child.lineage.relationshipToParent === "subagent",
-  );
+  const loaded = membersByParent.get(rootKey) ?? [];
   const idle = idleChildren.get(rootKey)?.memberInstanceIds ?? NO_MEMBERS;
   if (loaded.length === 0) return idle;
   return [...new Set([...idle, ...loaded.map((child) => child.modelSelection.instanceId)])];
@@ -206,24 +207,40 @@ function compareSidebarChildThreads<T extends Pick<SidebarTreeThread, "createdAt
   return left.id.localeCompare(right.id);
 }
 
-export function buildSidebarChildThreadsByParent<T extends SidebarTreeThread>(
+export function buildSidebarThreadTree<T extends SidebarTreeThread>(
   threads: readonly T[],
   delegatedUnderParent: ReadonlySet<string>,
-): Map<string, T[]> {
-  const byParent = new Map<string, T[]>();
+) {
+  const memberThreadsByParent = new Map<string, T[]>();
+  const childThreadsByParent = new Map<string, T[]>();
   for (const thread of threads) {
     const parentKey = resolveSidebarTreeParentKey(thread, delegatedUnderParent);
-    if (parentKey === null) continue;
-    const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-    if (parentKey === key) continue;
+    if (parentKey === null || parentKey === treeThreadKey(thread)) continue;
+    const member =
+      thread.sidebarParent == null &&
+      thread.source !== undefined &&
+      isUserDirectedMemberThread(thread.source);
+    const byParent = member ? memberThreadsByParent : childThreadsByParent;
     const list = byParent.get(parentKey);
     if (list) list.push(thread);
     else byParent.set(parentKey, [thread]);
   }
-  for (const list of byParent.values()) {
+  // Only listed threads accept @model. A member's own helpers still belong in the tree.
+  for (const [parentKey, members] of memberThreadsByParent) {
+    for (const member of members) {
+      const key = treeThreadKey(member);
+      const helpers = childThreadsByParent.get(key);
+      if (!helpers) continue;
+      childThreadsByParent.delete(key);
+      const siblings = childThreadsByParent.get(parentKey);
+      if (siblings) siblings.push(...helpers);
+      else childThreadsByParent.set(parentKey, helpers);
+    }
+  }
+  for (const list of childThreadsByParent.values()) {
     if (list.length > 1) list.sort(compareSidebarChildThreads);
   }
-  return byParent;
+  return { childThreadsByParent, memberThreadsByParent };
 }
 
 export function summarizeSidebarSubtree<T extends SidebarTreeThread>(
@@ -442,7 +459,8 @@ export function collectVisibleSidebarDescendants<T extends SidebarTreeThread>(
     return { fold, rows: withLines(rows), familyKeys: [] };
   }
 
-  const familyKeys = idleChildren.has(rootKey) ? [rootKey] : [];
+  const hasUnloadedChildren = (key: string) => (idleChildren.get(key)?.threadKeys.length ?? 0) > 0;
+  const familyKeys = hasUnloadedChildren(rootKey) ? [rootKey] : [];
   const walk = (parentKey: string, depth: number) => {
     const children = childrenByParent.get(parentKey);
     if (!children) return;
@@ -461,7 +479,7 @@ export function collectVisibleSidebarDescendants<T extends SidebarTreeThread>(
         routeThreadKey,
         childVisited,
       );
-      if (childExpanded && idleChildren.has(childKey)) familyKeys.push(childKey);
+      if (childExpanded && hasUnloadedChildren(childKey)) familyKeys.push(childKey);
       rows.push({
         thread: child,
         threadKey: childKey,

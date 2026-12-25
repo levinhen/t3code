@@ -11,7 +11,7 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useUiStateStore } from "../../uiStateStore";
 import { sidebarNestKey } from "../Sidebar.drag";
 import type { SidebarRowDropHint } from "./SidebarThreadRow";
-import { buildSidebarChildThreadsByParent, canNestSidebarThread } from "./subagentTree";
+import { buildSidebarThreadTree, canNestSidebarThread } from "./subagentTree";
 import { sidebarJoinKey, sidebarTaskGroupDropKey } from "./taskGroups.logic";
 
 /** Every listed thread by key, and the threads each parent shows under it. */
@@ -24,14 +24,16 @@ export function useForkSidebarThreadMaps(
   const delegatedUnderParent = useDelegatedUnderParent();
   const keyOf = (thread: EnvironmentThreadShell) =>
     scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-  const childThreadsByParent = buildSidebarChildThreadsByParent(
+  const filtered =
     promotingKey === null
       ? listedThreads
-      : listedThreads.filter((thread) => keyOf(thread) !== promotingKey),
+      : listedThreads.filter((thread) => keyOf(thread) !== promotingKey);
+  const { childThreadsByParent, memberThreadsByParent } = buildSidebarThreadTree(
+    filtered,
     delegatedUnderParent,
   );
   const allThreadsByKey = new Map(listedThreads.map((thread) => [keyOf(thread), thread] as const));
-  return { childThreadsByParent, allThreadsByKey };
+  return { childThreadsByParent, memberThreadsByParent, allThreadsByKey };
 }
 
 /** What a dragged sidebar thread may drop onto besides the list: a row to nest under or group with, or a task group. */

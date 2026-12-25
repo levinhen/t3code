@@ -528,10 +528,17 @@ export function isThreadWokeUnseen(input: {
  * completion time, from older data, is dated by its start.
  */
 export function hasUnseenRunFailure(
-  thread: Pick<EnvironmentThreadShell, "latestRun"> & {
+  thread: Pick<EnvironmentThreadShell, "latestRun" | "memberActivity"> & {
     readonly lastVisitedAt?: string | null | undefined;
   },
 ): boolean {
+  const member = thread.memberActivity;
+  if (member !== undefined) {
+    return (
+      member.status === "failed" &&
+      (!thread.lastVisitedAt || Date.parse(member.completedAt) > Date.parse(thread.lastVisitedAt))
+    );
+  }
   const run = thread.latestRun;
   if (run?.status !== "failed") return false;
   if (!thread.lastVisitedAt) return true;

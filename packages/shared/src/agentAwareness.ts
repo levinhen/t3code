@@ -1,5 +1,6 @@
 import {
   isListedThreadLineage,
+  isUserDirectedMemberThread,
   type EnvironmentId,
   isProviderNativeSubagentThread,
   type OrchestrationV2ThreadShell,
@@ -49,6 +50,7 @@ export function subagentUserWait(
   thread: Pick<
     OrchestrationV2ThreadShell,
     | "activityRunStatus"
+    | "createdBy"
     | "creationSource"
     | "lineage"
     | "pendingBackgroundTasks"
@@ -63,7 +65,9 @@ export function subagentUserWait(
     subagent &&
     request !== null &&
     request.kind !== "auth_refresh" &&
-    (request.kind !== "user_input" || request.userOnly === true) &&
+    (request.kind !== "user_input" ||
+      request.userOnly === true ||
+      isUserDirectedMemberThread(thread)) &&
     // The activity run stays set when a follow-up is queued behind a blocked run.
     // A link card still asks the user after the run that posted it ends.
     (thread.activityRunStatus != null || request.kind === "user_input")

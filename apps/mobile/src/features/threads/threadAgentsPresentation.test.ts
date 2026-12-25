@@ -3,10 +3,14 @@ import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
 } from "@t3tools/client-runtime/state/subagentRuntime";
-import { type OrchestrationV2SubagentWorkflow } from "@t3tools/contracts";
+import { NodeId, ThreadId, type OrchestrationV2SubagentWorkflow } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-import { resolveSubagentRowPresentation, workflowRail } from "./threadAgentsPresentation";
+import {
+  memberWorkTitle,
+  resolveSubagentRowPresentation,
+  workflowRail,
+} from "./threadAgentsPresentation";
 
 const base = {
   title: null,
@@ -15,6 +19,26 @@ const base = {
   result: null,
   childThreadId: "thread-child" as never,
 };
+
+it("labels invited models separately from delegated background jobs", () => {
+  const tasks = [
+    {
+      id: NodeId.make("message"),
+      runId: null,
+      createdBy: "user" as const,
+      origin: "app_owned" as const,
+      childThreadId: ThreadId.make("member"),
+    },
+  ];
+  const member = { kind: "subagent", taskId: "message" };
+  const helper = { kind: "subagent", taskId: "helper" };
+  expect(memberWorkTitle([member], tasks)).toBe("Models");
+  expect(memberWorkTitle([helper], tasks)).toBeNull();
+  expect(memberWorkTitle([member, helper], tasks)).toBe("Models and subagents");
+  expect(memberWorkTitle([member, { kind: "command", taskId: "build" }], tasks)).toBe(
+    "Background work",
+  );
+});
 
 describe("resolveSubagentRowPresentation", () => {
   it("leads with the result once the agent has settled", () => {

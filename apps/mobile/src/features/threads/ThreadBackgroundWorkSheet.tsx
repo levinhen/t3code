@@ -39,7 +39,7 @@ import {
 } from "../pull-requests/pullRequestStatus";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useSubagentElapsed } from "./ThreadAgentsSheet";
-import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
+import { memberWorkTitle, resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 import { ThreadCommandOutput, useCommandOutputStreaming } from "./thread-command-output";
 import { CommandCodeText } from "./thread-work-log";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
@@ -113,6 +113,11 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   const agents = rows
     .filter((row) => row.item.kind === "subagent")
     .sort((a, b) => Number(!!b.request) - Number(!!a.request));
+  const agentsTitle = memberWorkTitle(
+    agents.map(({ item }) => item),
+    detail?.projection.subagents,
+    m,
+  );
   const work = rows.filter((row) => row.item.kind !== "subagent");
   const reach = useLinkedThreadReach(target.environmentId, agents);
   const openThread = (child: SubagentThreadTarget, title: string) => {
@@ -146,10 +151,9 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
           ) : null}
           {agents.length > 0 ? (
             <View className="pb-2">
-              <Text
-                accessibilityRole="header"
-                className="py-1.5 font-t3-bold text-sm"
-              >{gt`Subagents`}</Text>
+              <Text accessibilityRole="header" className="py-1.5 font-t3-bold text-sm">
+                {agentsTitle ?? gt`Subagents`}
+              </Text>
               {agents.map((row) => {
                 const { agent, request, item } = row;
                 const child = subagentThreadTarget(

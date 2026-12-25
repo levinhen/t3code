@@ -50,6 +50,7 @@ export * from "./backlog.ts";
 export * from "./behaviorLog.ts";
 export * from "./turnTranslation.ts";
 export * from "./orchestrationV2.ts";
+export * from "./forkUserDirectedMembers.ts";
 export * from "./guestShare.ts";
 export * from "./guestStream.ts";
 export * from "./applicationEvent.ts";

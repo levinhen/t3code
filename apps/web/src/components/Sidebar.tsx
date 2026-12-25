@@ -1441,7 +1441,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? asLaunchingThread(thread)
             : thread,
         );
-  const { childThreadsByParent, allThreadsByKey } = useForkSidebarThreadMaps(
+  const { childThreadsByParent, memberThreadsByParent, allThreadsByKey } = useForkSidebarThreadMaps(
     listedThreads,
     optimisticDrop?.promoting ? optimisticDrop.key : null,
   );
@@ -2830,7 +2830,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const nestDwellHasChildren =
     nestDwellTarget !== null &&
     ((childThreadsByParent.get(nestDwellTarget)?.length ?? 0) > 0 ||
-      idleSubagents.has(nestDwellTarget));
+      (idleSubagents.get(nestDwellTarget)?.threadKeys.length ?? 0) > 0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- spring-loads a collapsed nest target after hovering briefly during drag
   useEffect(() => {
     if (nestDwellTarget === null || !nestDwellHasChildren) return;
@@ -4632,7 +4632,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const parentIsActive = !routeInDescendants && routeRowThreadKey === threadKey;
                       const memberInstanceIds = sidebarMemberInstanceIds(
                         threadKey,
-                        childThreadsByParent,
+                        memberThreadsByParent,
                         idleSubagents,
                       );
                       target.push(

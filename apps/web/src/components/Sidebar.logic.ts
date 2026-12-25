@@ -921,6 +921,7 @@ type ThreadStatusInput = Pick<
   | "runtime"
   | "connectionPhase"
   | "remoteWorking"
+  | "memberActivity"
 > & {
   lastVisitedAt?: string | null | undefined;
   pendingBackgroundTasks?: SidebarThreadSummary["pendingBackgroundTasks"] | undefined;
@@ -1348,6 +1349,7 @@ export function resolveThreadStatusPill(input: {
 
   if (
     thread.remoteWorking ||
+    thread.memberActivity?.status === "working" ||
     (thread.runtime?.status === "running" && thread.blockedOnThreadWait !== true) ||
     thread.runtime?.status === "waiting"
   ) {

@@ -7,7 +7,7 @@ import type {
   ThreadId,
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
-import { isOrchestrationV2WorkActive, RunId } from "@t3tools/contracts";
+import { isOrchestrationV2WorkActive, isUserDirectedMemberItem, RunId } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
@@ -428,7 +428,7 @@ export function deriveRunningSubagentCount(input: {
   }
 
   for (const item of pendingBackgroundTurnItems(input)) {
-    if (item.type !== "subagent") {
+    if (item.type !== "subagent" || isUserDirectedMemberItem(item)) {
       continue;
     }
     const taskId = nativeTaskIdFromTurnItem(item);

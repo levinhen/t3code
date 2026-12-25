@@ -1,8 +1,10 @@
 import {
   EnvironmentId,
   ProjectId,
+  ProviderInstanceId,
   RunId,
   RuntimeRequestId,
+  TaskGroupId,
   ThreadId,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ThreadFamily,
@@ -22,6 +24,7 @@ import { applyShellStreamEvent } from "./shellReducer.ts";
 import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import { filterVisibleThreadListThreads } from "./threadList.ts";
+import { resolveStatusColumn } from "./statusBoard.ts";
 import { resolveThreadListStatus } from "./threadStatus.ts";
 import {
   childThreadInputsTitle,
@@ -1366,6 +1369,137 @@ describe("runningSubagentCount", () => {
 
     disposeQuiet();
     disposeLive();
+    registry.dispose();
+  });
+});
+
+describe("models invited into a thread", () => {
+  const claudeInstance = ProviderInstanceId.make("claudeAgent");
+  const host = { ...v2ThreadShell, lastVisitedAt: v2Now, taskGroupId: TaskGroupId.make("group") };
+  const parentRef = { environmentId, threadId: host.id };
+  const answering: OrchestrationV2ThreadShell = {
+    ...host,
+    id: ThreadId.make("member-a"),
+    providerInstanceId: claudeInstance,
+    status: "running",
+    activityRunStatus: "running",
+    lineage: { ...host.lineage, parentThreadId: host.id, relationshipToParent: "subagent" },
+  };
+
+  it("shows member questions on the host even while the host is running", () => {
+    const { registry, threads, snapshotAtom } = makeHarness();
+    const root = { ...host, status: "running" as const, activityRunStatus: "running" as const };
+    const memberA = {
+      ...answering,
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make("member-q-1"),
+        kind: "user_input" as const,
+        createdAt: v2Now,
+      },
+    };
+    const memberB = {
+      ...memberA,
+      id: ThreadId.make("member-b"),
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make("member-q-2"),
+        kind: "user_input" as const,
+        createdAt: v2Now,
+      },
+    };
+    const disposeParent = registry.mount(threads.threadShellAtom(parentRef));
+    const disposeInputs = registry.mount(threads.childThreadInputsAtom(parentRef));
+
+    registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [root, memberA] });
+    expect(registry.get(threads.threadShellAtom(parentRef))?.pendingSubagentRequest).toBe(
+      "user_input",
+    );
+    const singleAsking = registry.get(threads.childThreadInputsAtom(parentRef));
+    expect(childThreadInputsTitle(singleAsking)).toBe("Model needs input");
+    expect(childThreadInputsTitle([{ ...singleAsking[0]!, hasPendingApprovals: true }])).toBe(
+      "Model needs approval",
+    );
+
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [root, memberA, memberB],
+    });
+    expect(childThreadInputsTitle(registry.get(threads.childThreadInputsAtom(parentRef)))).toBe(
+      "2 models need input",
+    );
+
+    disposeInputs();
+    disposeParent();
+    registry.dispose();
+  });
+
+  it("keeps idle member icons and counts only their helpers and other subagents", () => {
+    const { registry, threads, snapshotAtom } = makeHarness();
+    const cursorInstance = ProviderInstanceId.make("cursor");
+    const disposeIdle = registry.mount(threads.idleSubagentsAtom);
+
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [host],
+      idleSubagents: [
+        {
+          parentThreadId: host.id,
+          threadIds: [ThreadId.make("omitted-member"), ThreadId.make("omitted-sub")],
+          failedThreadIds: [ThreadId.make("omitted-member"), ThreadId.make("omitted-sub")],
+          providerInstanceIds: [claudeInstance, cursorInstance],
+          members: [
+            { threadId: ThreadId.make("omitted-member"), providerInstanceId: claudeInstance },
+          ],
+        },
+        {
+          parentThreadId: ThreadId.make("omitted-member"),
+          threadIds: [ThreadId.make("nested-helper")],
+          providerInstanceIds: [cursorInstance],
+        },
+      ],
+    });
+
+    const idleEntry = registry.get(threads.idleSubagentsAtom).get(`${environmentId}:${host.id}`);
+    expect(idleEntry?.threadKeys).toEqual([
+      `${environmentId}:omitted-sub`,
+      `${environmentId}:nested-helper`,
+    ]);
+    expect([...(idleEntry?.failedThreadKeys ?? [])]).toEqual([`${environmentId}:omitted-sub`]);
+    expect(idleEntry?.memberInstanceIds).toEqual([claudeInstance]);
+
+    disposeIdle();
+    registry.dispose();
+  });
+
+  it("tracks activity, reconnects and unread replies without replacing the host run", () => {
+    const { registry, threads, snapshotAtom, connectionPhaseAtom } = makeHarness();
+    const parent = threads.quietThreadShellAtom(parentRef);
+    registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [host, answering] });
+    expect(resolveThreadListStatus(registry.get(parent)!)).toBe("working");
+    expect(registry.get(parent)?.latestRun).toBeNull();
+    registry.set(connectionPhaseAtom(environmentId), "reconnecting");
+    expect(resolveThreadListStatus(registry.get(parent)!)).toBe("reconnecting");
+    registry.set(connectionPhaseAtom(environmentId), "connected");
+    expect(resolveThreadListStatus(registry.get(parent)!)).toBe("working");
+    const later = DateTime.add(v2Now, { minutes: 1 });
+    const answered = {
+      ...answering,
+      status: "completed" as const,
+      activityRunStatus: null,
+      latestRunCompletedAt: later,
+    };
+    registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [host, answered] });
+    expect(resolveStatusColumn(registry.get(parent)!)).toBe("done");
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [{ ...host, lastVisitedAt: later }, answered],
+    });
+    expect(resolveStatusColumn(registry.get(parent)!)).toBe("idle");
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [host, { ...answered, status: "failed" }],
+    });
+    expect(resolveStatusColumn(registry.get(parent)!)).toBe("attention");
+
     registry.dispose();
   });
 });

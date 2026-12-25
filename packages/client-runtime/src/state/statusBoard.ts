@@ -1,4 +1,8 @@
-import type { EnvironmentId, NextStepOffer } from "@t3tools/contracts";
+import {
+  isUserDirectedMemberThread,
+  type EnvironmentId,
+  type NextStepOffer,
+} from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 import {
@@ -17,6 +21,7 @@ import {
   type IdleSubagentChildren,
 } from "./threadShell.ts";
 import { resolveThreadActivityTimestamp } from "./threadSort.ts";
+import { hasUnseenCompletion } from "./threadStatus.ts";
 
 /** `continue` is an idle thread whose latest run left a next step open; `idle` has none. */
 export type StatusColumn = "attention" | "working" | "done" | "continue" | "idle";
@@ -119,15 +124,6 @@ function latestRunSettled(thread: EnvironmentThreadShell): boolean {
   return thread.runtime?.activeRunId !== run.runId;
 }
 
-function hasUnseenCompletion(thread: EnvironmentThreadShell): boolean {
-  const run = thread.latestRun;
-  if (!run?.completedAt || run.status === "interrupted" || run.status === "cancelled") return false;
-  const completedAt = Date.parse(run.completedAt);
-  if (Number.isNaN(completedAt) || !thread.lastVisitedAt) return false;
-  const lastVisitedAt = Date.parse(thread.lastVisitedAt);
-  return Number.isNaN(lastVisitedAt) || completedAt > lastVisitedAt;
-}
-
 /** The column a thread sits in, read in the order the thread lists read its status. */
 export function resolveStatusColumn(thread: EnvironmentThreadShell): StatusColumn {
   if (
@@ -139,6 +135,7 @@ export function resolveStatusColumn(thread: EnvironmentThreadShell): StatusColum
     return "attention";
   }
   if (resolveThreadConnectionStatus(thread) !== null) return "idle";
+  if (thread.memberActivity?.status === "working") return "working";
   if (thread.runtime !== null && ACTIVE_RUNTIME_STATUSES.has(thread.runtime.status)) {
     return "working";
   }
@@ -153,7 +150,8 @@ export function resolveStatusColumn(thread: EnvironmentThreadShell): StatusColum
   ) {
     return "attention";
   }
-  if (hasUnseenCompletion(thread)) return "done";
+  const { latestRun, lastVisitedAt, memberActivity } = thread;
+  if (hasUnseenCompletion({ latestRun, lastVisitedAt, memberActivity })) return "done";
   return "idle";
 }
 
@@ -173,12 +171,8 @@ function cardActivityMs(card: StatusCard): number {
     : Math.max(...card.threads.map(activityMs));
 }
 
-/**
- * Every thread whose family is not settled, snoozed, archived or hidden, by column. Subs (threads
- * the thread lists nest under another) fold into their family's top thread card unless they wait
- * on the user; those that do, and subs whose top thread is not listed, share one card per parent
- * and column. A thread waiting on the user always shows, so a parked parent cannot hide its sub's
- * question.
+/** Subs fold into their family unless waiting for input or missing a listed parent.
+ * A parked parent must never hide a question. A model the user addressed asks on the host card.
  */
 export function buildStatusBoard(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -231,10 +225,20 @@ export function buildStatusBoard(input: {
     input.hiddenThreadKeys.has(
       threadKey({ environmentId: thread.environmentId, threadId: thread.id }),
     );
-  const listed = live.filter(
-    (thread) =>
-      thread.lineage.sideChat !== true && thread.lineage.workflowStep !== true && !hidden(thread),
-  );
+  const memberRequests = new Map<string, "approval" | "user_input">();
+  const listed = live.filter((thread) => {
+    if (thread.lineage.sideChat === true || thread.lineage.workflowStep === true || hidden(thread))
+      return false;
+    if (thread.sidebarParent != null || !isUserDirectedMemberThread(thread.source)) return true;
+    const host = parentOf.get(keyOf(thread));
+    if (host === undefined) return true;
+    const parent = byKey.get(host);
+    if (parent === undefined || hidden(parent)) return true;
+    if (thread.hasPendingApprovals) memberRequests.set(host, "approval");
+    else if (thread.hasPendingUserInput && !memberRequests.has(host))
+      memberRequests.set(host, "user_input");
+    return false;
+  });
   const listedKeys = new Set(listed.map(keyOf));
   const topOf = (key: string) => ancestorsOf(key).at(-1) ?? key;
   // A parent repeats its sub's request; the sub's own card already shows it.
@@ -297,9 +301,11 @@ export function buildStatusBoard(input: {
   }> = [];
   for (const listedThread of listed) {
     const key = keyOf(listedThread);
-    const thread = representedRequests.has(key)
-      ? { ...listedThread, pendingSubagentRequest: null }
-      : listedThread;
+    const memberRequest = memberRequests.get(key);
+    const thread =
+      memberRequest !== undefined || representedRequests.has(key)
+        ? { ...listedThread, pendingSubagentRequest: memberRequest ?? null }
+        : listedThread;
     const nextStep = nextStepOf(thread);
     const resolved = resolveStatusColumn(thread);
     const column = resolved === "idle" && nextStep !== null ? "continue" : resolved;

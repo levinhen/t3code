@@ -96,6 +96,7 @@ describe("projectThreadAwarenessV2", () => {
   it("lets a side chat's wait on the user reach its parent, but not its own cards", () => {
     const sideChat = (overrides: Parameters<typeof v2Thread>[0]) =>
       subagentUserWait({
+        createdBy: "user",
         creationSource: "web",
         ...v2Thread({
           lineage: {
@@ -131,6 +132,7 @@ describe("projectThreadAwarenessV2", () => {
   it("keeps a subagent's link card waiting on the user after its run ends", () => {
     const finishedChild = (userOnly: boolean) =>
       subagentUserWait({
+        createdBy: "agent",
         creationSource: "mcp",
         ...v2Thread({
           status: "completed",
@@ -151,6 +153,28 @@ describe("projectThreadAwarenessV2", () => {
     expect(finishedChild(true)).toEqual({ id: "request-link-card", waitsForInput: true });
     // An ordinary question from a finished subagent still does not reach the user.
     expect(finishedChild(false)).toBeNull();
+
+    // A user-directed member asks the user directly rather than waking a coordinator.
+    expect(
+      subagentUserWait({
+        createdBy: "user",
+        creationSource: "web",
+        ...v2Thread({
+          status: "running",
+          activityRunStatus: "running",
+          lineage: {
+            rootThreadId: "parent" as ThreadId,
+            parentThreadId: "parent" as ThreadId,
+            relationshipToParent: "subagent",
+          },
+          pendingRuntimeRequest: {
+            id: RuntimeRequestId.make("member-question"),
+            kind: "user_input",
+            createdAt: updatedAt,
+          },
+        }),
+      }),
+    ).toEqual({ id: "member-question", waitsForInput: true });
   });
 
   it("still reports outcomes for threads stored with a null delegatedFrom", () => {

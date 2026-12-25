@@ -26,12 +26,16 @@ export type ThreadListStatusInput = Pick<
   | "blockedOnThreadWait"
   | "connectionPhase"
   | "remoteWorking"
+  | "memberActivity"
 > & {
   readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
   readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest"> | undefined;
 };
 
-export type ThreadUnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRun"> & {
+export type ThreadUnseenCompletionInput = Pick<
+  EnvironmentThreadShell,
+  "latestRun" | "memberActivity"
+> & {
   readonly lastVisitedAt?: string | null | undefined;
   readonly source?: Pick<EnvironmentThreadShell["source"], "latestRunQuiet"> | undefined;
 };
@@ -39,6 +43,14 @@ export type ThreadUnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRu
 export type ThreadListRowStatusInput = ThreadListStatusInput & ThreadUnseenCompletionInput;
 
 export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolean {
+  const member = thread.memberActivity;
+  if (member !== undefined) {
+    return (
+      member.status === "completed" &&
+      !!thread.lastVisitedAt &&
+      Date.parse(member.completedAt) > Date.parse(thread.lastVisitedAt)
+    );
+  }
   const completedAt = thread.latestRun?.completedAt;
   if (!completedAt) return false;
   if (thread.latestRun?.status === "interrupted" || thread.latestRun?.status === "cancelled") {
@@ -87,6 +99,7 @@ export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadLi
   if (request) return request;
   const connectionStatus = resolveThreadConnectionStatus(thread);
   if (connectionStatus !== null) return connectionStatus;
+  if (thread.memberActivity?.status === "working") return "working";
   if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) {
     return "waiting";
   }
@@ -103,6 +116,7 @@ export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadLi
     return "waiting";
   }
   if (thread.remoteWorking) return "working";
+  if (thread.memberActivity) return thread.memberActivity.status === "failed" ? "failed" : "ready";
   if (thread.runtime?.status === "failed") {
     return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
   }
@@ -113,7 +127,11 @@ export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadLi
 export function resolveThreadListRowStatus(thread: ThreadListRowStatusInput): ThreadListStatus {
   const status = resolveThreadListStatus(thread);
   // A runtime failure without a failed run has nothing to date it, so it stays.
-  if (status !== "failed" || thread.latestRun?.status !== "failed") return status;
+  if (
+    status !== "failed" ||
+    (thread.latestRun?.status !== "failed" && thread.memberActivity?.status !== "failed")
+  )
+    return status;
   return hasUnseenRunFailure(thread) ? status : "ready";
 }
 

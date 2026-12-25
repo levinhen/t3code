@@ -9,7 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../../test-fixtures";
 import { DEFAULT_SIDEBAR_ROW_LAYOUT, resolveSidebarRowLayout } from "./sidebarRowLayout";
 import {
-  buildSidebarChildThreadsByParent,
+  buildSidebarThreadTree,
   collectVisibleSidebarDescendants,
   canNestSidebarThread,
   sidebarMemberInstanceIds,
@@ -41,6 +41,9 @@ function makeThread(overrides: ThreadFixtureOverrides = {}) {
     ...overrides,
   });
 }
+
+const buildSidebarChildThreadsByParent = (...args: Parameters<typeof buildSidebarThreadTree>) =>
+  buildSidebarThreadTree(...args).childThreadsByParent;
 
 describe("sidebar subagent tree", () => {
   it("groups multi-level subagents, side chats, and remote delegated tasks under their parent", () => {
@@ -334,11 +337,13 @@ describe("sidebar subagent tree", () => {
       });
       return { ...thread, source: { ...thread.source, createdBy } };
     };
-    const children = buildSidebarChildThreadsByParent(
-      [root, child("asked", claude, "user"), child("dispatched", cursor, "agent")],
-      NONE,
-    );
-    expect(sidebarMemberInstanceIds(rootKey, children, NO_IDLE)).toEqual([claude]);
+    const rows = [root, child("asked", claude, "user"), child("dispatched", cursor, "agent")];
+    const { childThreadsByParent: children, memberThreadsByParent: memberChildren } =
+      buildSidebarThreadTree(rows, NONE);
+    expect(children.get(rootKey)?.map((thread) => thread.id)).toEqual([
+      ThreadId.make("dispatched"),
+    ]);
+    expect(sidebarMemberInstanceIds(rootKey, memberChildren, NO_IDLE)).toEqual([claude]);
     const idle = new Map([
       [
         rootKey,
@@ -350,7 +355,7 @@ describe("sidebar subagent tree", () => {
         },
       ],
     ]);
-    const members = sidebarMemberInstanceIds(rootKey, children, idle);
+    const members = sidebarMemberInstanceIds(rootKey, memberChildren, idle);
     expect(members).toEqual([antigravity, claude]);
 
     // Its own model comes first, and what no longer fits is dropped from the end.
@@ -579,5 +584,39 @@ describe("sidebar subagent tree", () => {
         layout: noIcons,
       }),
     ).toBe(2.5625);
+  });
+
+  it("hides user-directed members from sidebar descendant rows while re-parenting their agent subagents to root", () => {
+    const rootId = ThreadId.make("root");
+    const memberId = ThreadId.make("member");
+    const helperId = ThreadId.make("member-helper");
+    const rootKey = scopedThreadKey(scopeThreadRef(localEnv, rootId));
+    const root = makeThread({ id: rootId });
+    const rawMember = makeThread({
+      id: memberId,
+      providerInstanceId: claude,
+      runtime: running(claude),
+      hasPendingApprovals: true,
+      lineage: { rootThreadId: rootId, parentThreadId: rootId, relationshipToParent: "subagent" },
+    });
+    const member = { ...rawMember, source: { ...rawMember.source, createdBy: "user" as const } };
+    const helper = makeThread({
+      id: helperId,
+      runtime: running(codex),
+      lineage: { rootThreadId: rootId, parentThreadId: memberId, relationshipToParent: "subagent" },
+    });
+
+    const memberOnly = buildSidebarChildThreadsByParent([root, member], NONE);
+    const emptyTree = collectVisibleSidebarDescendants(rootKey, memberOnly, NO_IDLE, {}, null);
+    expect(emptyTree.rows).toEqual([]);
+    expect(emptyTree.fold.summary.totalCount).toBe(0);
+    expect(emptyTree.familyKeys).toEqual([]);
+
+    const withHelper = buildSidebarChildThreadsByParent([root, member, helper], NONE);
+    const helperTree = collectVisibleSidebarDescendants(rootKey, withHelper, NO_IDLE, {}, null);
+    expect(helperTree.rows.map((row) => [row.thread.id, row.depth, row.peek])).toEqual([
+      [helperId, 1, true],
+    ]);
+    expect(helperTree.fold.summary.totalCount).toBe(1);
   });
 });

@@ -75,6 +75,7 @@ function sub(id: string, parent: string, overrides: Partial<EnvironmentThreadShe
       parentThreadId: ThreadId.make(parent),
       relationshipToParent: "subagent",
     },
+    source: { ...base.source, createdBy: "agent" },
     ...overrides,
   });
 }
@@ -173,6 +174,23 @@ describe("resolveStatusColumn", () => {
 });
 
 describe("buildStatusBoard", () => {
+  it("keeps a member's question on its host alongside a separate helper approval", () => {
+    const child = sub("member", "host", { hasPendingUserInput: true });
+    const member = {
+      ...child,
+      source: { ...child.source, lineage: child.lineage, createdBy: "user" as const },
+    };
+    const helper = sub("helper", "host", { hasPendingApprovals: true });
+    const result = board([thread("host", { pendingSubagentRequest: "approval" }), member, helper]);
+    expect(shape(result).attention.toSorted()).toEqual(["helper", "host"]);
+    expect(result.attention.find((card) => card.key === key("host"))).toMatchObject({
+      kind: "thread",
+      thread: { pendingSubagentRequest: "user_input" },
+      subs: [],
+      unloadedSubCount: 0,
+    });
+  });
+
   it("folds subs into their top thread, except the ones waiting on the user", () => {
     const parent = thread("parent", {
       runtime: runtime("running"),

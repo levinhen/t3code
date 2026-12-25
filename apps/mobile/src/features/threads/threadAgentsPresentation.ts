@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { REASONING_EFFORT_OPTION_IDS } from "@t3tools/client-runtime/state/thread-execution";
 import {
+  isUserDirectedMemberSubagent,
   orchestrationV2SubagentDisplayStatus,
   type OrchestrationV2Subagent,
   type ServerProvider,
@@ -20,6 +21,26 @@ import { resolveSelectableModel } from "@t3tools/shared/model";
 import { mSource, msg } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
+
+/** The background sheet keeps its links and Stop action for directly addressed models. */
+export function memberWorkTitle(
+  items: ReadonlyArray<{ readonly taskId: string; readonly kind: string }>,
+  tasks:
+    | ReadonlyArray<
+        Pick<OrchestrationV2Subagent, "id" | "runId" | "origin" | "createdBy" | "childThreadId">
+      >
+    | undefined,
+  resolve: MessageResolver = mSource,
+): string | null {
+  if (!tasks?.length || !items.some((item) => item.kind === "subagent")) return null;
+  const ids = new Set<string>(tasks.filter(isUserDirectedMemberSubagent).map((task) => task.id));
+  const count = items.filter((item) => item.kind === "subagent" && ids.has(item.taskId)).length;
+  if (count === 0) return null;
+  if (count === items.length) return resolve(msg("Models"));
+  return items.every((item) => item.kind === "subagent")
+    ? resolve(msg("Models and subagents"))
+    : resolve(msg("Background work"));
+}
 
 export type SubagentRowTone = "working" | "completed" | "failed" | "stopped";
 

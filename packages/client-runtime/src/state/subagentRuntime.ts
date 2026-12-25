@@ -10,7 +10,11 @@ import type {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
-import { isOrchestrationV2WorkActive, isProviderNativeSubagentThread } from "@t3tools/contracts";
+import {
+  isOrchestrationV2WorkActive,
+  isProviderNativeSubagentThread,
+  isUserDirectedMemberItem,
+} from "@t3tools/contracts";
 import { graphemeCutIndex } from "@t3tools/shared/String";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -102,7 +106,7 @@ export function isActiveSubagentStatus(status: RuntimeSubagentStatus): boolean {
 }
 
 export function isDirectUserSubagentTurnItem(item: OrchestrationV2TurnItem): boolean {
-  return item.type === "subagent" && item.origin === "app_owned" && item.runId === null;
+  return isUserDirectedMemberItem(item);
 }
 
 export function isLiveSubagentTurnItem(item: OrchestrationV2TurnItem): boolean {
@@ -114,7 +118,12 @@ export function countLiveSubagentTurnItems(items: Iterable<OrchestrationV2TurnIt
   let count = 0;
   const remoteThreads = new Set<string>();
   for (const item of items) {
-    if (item.type !== "subagent" || !isOrchestrationV2WorkActive(item.status)) continue;
+    if (
+      item.type !== "subagent" ||
+      isUserDirectedMemberItem(item) ||
+      !isOrchestrationV2WorkActive(item.status)
+    )
+      continue;
     if (item.remoteChild !== undefined) {
       const key = `${item.remoteChild.environmentId}:${item.remoteChild.threadId}`;
       if (remoteThreads.has(key)) continue;

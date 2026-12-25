@@ -1,6 +1,8 @@
 import * as DateTime from "effect/DateTime";
 import {
   isOrchestrationV2WorkActive,
+  isUserDirectedMemberSubagent,
+  isUserDirectedMemberThread,
   type EnvironmentId,
   type NodeId,
   type OrchestrationV2Subagent,
@@ -76,6 +78,9 @@ function isGoneChildSubagent(subagent: Subagent, shellIds: ReadonlySet<ThreadId>
   );
 }
 
+const rolledBackRuns = (projection: Pick<Projection, "runs">) =>
+  new Set(projection.runs.filter((run) => run.status === "rolled_back").map((run) => run.id));
+
 export function deriveThreadTurnSubagents(
   projection: Pick<Projection, "runs" | "subagents">,
   family?: {
@@ -84,13 +89,12 @@ export function deriveThreadTurnSubagents(
     readonly childShellsComplete?: boolean | undefined;
   },
 ): ThreadTurnSubagents | null {
-  const rolledBackRunIds = new Set(
-    projection.runs.filter((run) => run.status === "rolled_back").map((run) => run.id),
-  );
+  const rolledBackRunIds = rolledBackRuns(projection);
   const shellIds =
     family?.childShellsComplete === true ? new Set(family.shells.map((shell) => shell.id)) : null;
   const eligible = projection.subagents.filter(
     (subagent) =>
+      !isUserDirectedMemberSubagent(subagent) &&
       (subagent.runId === null || !rolledBackRunIds.has(subagent.runId)) &&
       (shellIds === null || !isGoneChildSubagent(subagent, shellIds)),
   );
@@ -522,13 +526,12 @@ export function partitionProjectionSubagents(
   if (projection == null) {
     return { eligible: [] as Subagent[], rolledBackOnlyChildThreadIds: new Set<ThreadId>() };
   }
-  const rolledBackRunIds = new Set(
-    projection.runs.filter((run) => run.status === "rolled_back").map((run) => run.id),
-  );
+  const rolledBackRunIds = rolledBackRuns(projection);
   const eligible: Subagent[] = [];
   const kept = new Set<ThreadId>();
   const rolledBackOnly = new Set<ThreadId>();
   for (const subagent of projection.subagents) {
+    if (isUserDirectedMemberSubagent(subagent)) continue;
     if (subagent.runId !== null && rolledBackRunIds.has(subagent.runId)) {
       collectSubagentThreadIds(subagent, rolledBackOnly);
       continue;
@@ -564,9 +567,13 @@ export function filterNonRolledBackSubagentShells(
 export function hasSettledDelegatedChild(
   projection: Pick<Projection, "runs" | "subagents"> | null | undefined,
 ): boolean {
-  return partitionProjectionSubagents(projection).eligible.some(
+  if (projection == null) return false;
+  // A settled member can have helpers of its own, visible only after loading the family.
+  const rolledBackRunIds = rolledBackRuns(projection);
+  return projection.subagents.some(
     (subagent) =>
       subagent.childThreadId !== null &&
+      (subagent.runId === null || !rolledBackRunIds.has(subagent.runId)) &&
       !isOrchestrationV2WorkActive(normalizeSubagentStatus(subagent.status)),
   );
 }
@@ -590,6 +597,7 @@ export function hasAnyThreadSubagents(input: {
     }
     let shellIds: Set<ThreadId> | null = null;
     for (const subagent of projection.subagents) {
+      if (isUserDirectedMemberSubagent(subagent)) continue;
       if (subagent.runId !== null && rolledBackRunIds?.has(subagent.runId) === true) continue;
       // Matches deriveThreadSubagentsOverview.
       if (input.childShellsComplete === true) {
@@ -604,11 +612,17 @@ export function hasAnyThreadSubagents(input: {
     rolledBackRunIds === null
       ? { rolledBackOnlyChildThreadIds: new Set<ThreadId>() }
       : partitionProjectionSubagents(projection);
+  const parents = new Set([input.currentThreadId]);
+  for (const shell of input.shells) {
+    if (shell.lineage.parentThreadId === input.currentThreadId && isUserDirectedMemberThread(shell))
+      parents.add(shell.id);
+  }
   return input.shells.some(
     (shell) =>
-      shell.id !== input.currentThreadId &&
+      !parents.has(shell.id) &&
       !rolledBackOnlyChildThreadIds.has(shell.id) &&
-      shell.lineage.parentThreadId === input.currentThreadId &&
+      shell.lineage.parentThreadId !== null &&
+      parents.has(shell.lineage.parentThreadId) &&
       shell.lineage.relationshipToParent === "subagent" &&
       shell.lineage.sideChat !== true,
   );
@@ -698,18 +712,26 @@ export function deriveThreadSubagentsOverview(input: {
     goneChildThreadIds.has(threadId) || input.isThreadHidden?.(threadId) === true;
 
   const shellsById = new Map<ThreadId, OrchestrationV2ThreadShell>();
-  const childSubagentsByParentId = new Map<ThreadId, OrchestrationV2ThreadShell[]>();
   for (const shell of input.shells) {
-    if (shellsById.has(shell.id)) continue;
-    shellsById.set(shell.id, shell);
+    if (!shellsById.has(shell.id)) shellsById.set(shell.id, shell);
+  }
+  const effectiveParentIdOf = (shell: OrchestrationV2ThreadShell): ThreadId | null => {
+    const parentId = shell.lineage.parentThreadId;
+    if (parentId === null || parentId === input.currentThreadId) return parentId;
+    const parent = shellsById.get(parentId);
+    return parent && isUserDirectedMemberThread(parent) ? parent.lineage.parentThreadId : parentId;
+  };
+  const childSubagentsByParentId = new Map<ThreadId, OrchestrationV2ThreadShell[]>();
+  for (const shell of shellsById.values()) {
     if (
       isHidden(shell.id) ||
+      isUserDirectedMemberThread(shell) ||
       shell.lineage.relationshipToParent !== "subagent" ||
       shell.lineage.sideChat === true
     ) {
       continue;
     }
-    const parentId = shell.lineage.parentThreadId;
+    const parentId = effectiveParentIdOf(shell);
     if (parentId === null || parentId === shell.id) continue;
     const list = childSubagentsByParentId.get(parentId);
     if (list) list.push(shell);
@@ -719,11 +741,11 @@ export function deriveThreadSubagentsOverview(input: {
   // Mark every active shell and its ancestors so settled ancestors of live sub-subagents stay in primaryRows.
   const activeSubtreeThreadIds = new Set<ThreadId>();
   for (const shell of shellsById.values()) {
-    if (!isSubagentShellActive(shell)) continue;
+    if (isUserDirectedMemberThread(shell) || !isSubagentShellActive(shell)) continue;
     let current: OrchestrationV2ThreadShell | undefined = shell;
     while (current !== undefined && !activeSubtreeThreadIds.has(current.id)) {
       activeSubtreeThreadIds.add(current.id);
-      const parentId: ThreadId | null = current.lineage.parentThreadId;
+      const parentId = effectiveParentIdOf(current);
       if (parentId === null || parentId === input.currentThreadId) break;
       const parentShell = shellsById.get(parentId);
       if (parentShell === undefined) {

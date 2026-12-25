@@ -110,7 +110,7 @@ export function makeThreadFixture(overrides: ThreadFixtureOverrides = {}): Threa
       relationshipToParent: null,
     },
     forkedFrom: overrides.forkedFrom ?? null,
-    createdBy: "user",
+    createdBy: overrides.lineage?.relationshipToParent === "subagent" ? "agent" : "user",
     creationSource: "web",
     latestRunId: overrides.latestRun?.runId ?? null,
     activeRunId: overrides.runtime?.activeRunId ?? null,

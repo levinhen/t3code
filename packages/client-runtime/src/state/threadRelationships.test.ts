@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId, type OrchestrationV2ThreadShell } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
+import { v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
   deriveThreadRelationshipGraph,
   immediateThreadRelationships,
@@ -273,6 +274,40 @@ describe("web thread lineage ordering", () => {
         kind: "subagent",
         status: "running",
       },
+    ]);
+  });
+
+  it("keeps the way back to the host when an invited model is opened directly", () => {
+    const host = v2ThreadShell;
+    const member: OrchestrationV2ThreadShell = {
+      ...host,
+      id: ThreadId.make("member"),
+      lineage: { rootThreadId: host.id, parentThreadId: host.id, relationshipToParent: "subagent" },
+    };
+    const threads = [host, member];
+    const onParent = deriveThreadRelationshipGraph({
+      threads,
+      projection: {
+        ...v2Projection,
+        subagents: [
+          {
+            runId: null,
+            origin: "app_owned",
+            createdBy: "user",
+            childThreadId: member.id,
+            status: "running",
+          },
+        ] as never,
+      },
+    });
+    expect(immediateThreadRelationships(onParent, host.id)).toEqual([]);
+
+    const onMember = deriveThreadRelationshipGraph({
+      threads,
+      projection: { ...v2Projection, thread: member },
+    });
+    expect(immediateThreadRelationships(onMember, member.id)).toEqual([
+      expect.objectContaining({ threadId: host.id }),
     ]);
   });
 });

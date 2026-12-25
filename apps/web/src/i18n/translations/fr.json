@@ -13263,6 +13263,19 @@
     ]
   ],
   "82e06f1c9780e8ed": [["days"], " j"],
+  "8889bfa3f5eec027": "Model needs approval",
+  "dbb542c911aef1ab": "Model needs input",
+  "3c08ba924646756b": [
+    [
+      "need",
+      "select",
+      {
+        "approval": [["count"], " models need approval"],
+        "input": [["count"], " models need input"],
+        "other": [["count"], " models need you"]
+      }
+    ]
+  ],
   "82e38af285845cd4": "Chargement du diff...",
   "82f90776dbf36695": [
     ["size"],
@@ -13975,6 +13988,7 @@
   "8a24ec2ea7eeb8de": "Impossible de se connecter à l’environnement du relais :",
   "8a26eab2f53bfc4e": "Chemin",
   "8a2d2c84b7651e57": "Discussion annexe en attente",
+  "62df581771d4c521": "Model waiting",
   "8a30892cbcdde512": "Fork de conversation",
   "8a34e6f68c332c58": "Aucun fournisseur",
   "8a46b319e4725444": "La copie d’image n’est pas disponible. Utilisez une connexion sécurisée du navigateur ou enregistrez l’image.",

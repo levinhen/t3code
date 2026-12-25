@@ -10,10 +10,12 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
+import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
   deriveThreadSubagentsOverview,
   deriveThreadTurnSubagents,
   hasAnyThreadSubagents,
+  hasSettledDelegatedChild,
   resolveSubagentPillSegment,
   resolveSubagentStopTarget,
 } from "./threadSubagents.ts";
@@ -678,5 +680,46 @@ describe("deriveThreadSubagentsOverview", () => {
     });
     expect(overview.primaryRows.map((row) => row.childThreadId)).toEqual(["child-turn-2"]);
     expect(overview.earlierCount).toBe(1);
+  });
+
+  it("shows the helpers of an invited model without counting the model as a subagent", () => {
+    const member: OrchestrationV2ThreadShell = {
+      ...v2ThreadShell,
+      id: ThreadId.make("member"),
+      creationSource: "mobile",
+      status: "running",
+      lineage: {
+        rootThreadId: parentId,
+        parentThreadId: parentId,
+        relationshipToParent: "subagent",
+      },
+    };
+    const helper: OrchestrationV2ThreadShell = {
+      ...member,
+      id: ThreadId.make("helper"),
+      createdBy: "agent",
+      creationSource: "mcp",
+      lineage: { ...member.lineage, parentThreadId: member.id },
+    };
+    const task = subagent({
+      id: "message",
+      runId: null,
+      createdBy: "user",
+      childThreadId: member.id,
+    });
+    const projection = { runs: [finishedRun], subagents: [task] };
+    const input = { currentThreadId: parentId, projection, shells: [member] };
+    expect(deriveThreadTurnSubagents(projection, input)).toBeNull();
+    expect(hasAnyThreadSubagents(input)).toBe(false);
+    expect(deriveThreadSubagentsOverview(input).rows).toEqual([]);
+
+    const withHelper = { ...input, shells: [helper, member] };
+    expect(hasAnyThreadSubagents(withHelper)).toBe(true);
+    expect(deriveThreadSubagentsOverview(withHelper).rows.map((row) => row.childThreadId)).toEqual([
+      helper.id,
+    ]);
+    expect(
+      hasSettledDelegatedChild({ ...projection, subagents: [{ ...task, status: "completed" }] }),
+    ).toBe(true);
   });
 });

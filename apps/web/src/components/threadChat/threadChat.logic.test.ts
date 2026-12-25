@@ -43,6 +43,7 @@ const child = (
 ): Child => ({
   id: ThreadId.make(id),
   createdBy: "user",
+  creationSource: "web",
   createdAt: at(minute),
   lineage: { rootThreadId: parent, parentThreadId: parent, relationshipToParent: "subagent" },
   modelSelection,
@@ -92,6 +93,7 @@ describe("deriveThreadMembers", () => {
         thread,
         [
           child("by-agent", neon, 1, { createdBy: "agent" }),
+          child("native", neon, 1, { creationSource: "provider" }),
           child("fork", neon, 1, {
             lineage: { rootThreadId: parent, parentThreadId: parent, relationshipToParent: "fork" },
           }),

@@ -9339,6 +9339,19 @@
   "8d962e28492f3fd6": [["minutes"], " мин"],
   "410d2dafa1c24692": [["hours"], " ч"],
   "82e06f1c9780e8ed": [["days"], " д"],
+  "8889bfa3f5eec027": "Model needs approval",
+  "dbb542c911aef1ab": "Model needs input",
+  "3c08ba924646756b": [
+    [
+      "need",
+      "select",
+      {
+        "approval": [["count"], " models need approval"],
+        "input": [["count"], " models need input"],
+        "other": [["count"], " models need you"]
+      }
+    ]
+  ],
   "758efd84eae21704": [
     [
       "kind",
@@ -14595,6 +14608,7 @@
   "fb0dd04bced1d557": "Свернуть",
   "44ac2acedecb3119": "Показать скрипт полностью",
   "24eea689f67a94a3": "Воркфлоу запущен",
+  "a2bfb086d6654365": "Models and subagents",
   "bb2de4c542ba09b3": "Этот тред удалён или больше недоступен.",
   "9ec134e05179b9f0": "Не удалось загрузить беседу",
   "26e3b5867302b070": "Сообщения не закешированы",

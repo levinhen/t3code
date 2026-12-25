@@ -13,6 +13,8 @@ T3 Code supports running parallel agents—either spawned natively by a provider
 
 In an existing main thread, start a message with one or more model names (`@opus`, `@codex`, and so on) to send it to those models. Each gets the same task and attachments, plus the thread's recent conversation, and answers in the thread without waking the main agent. Name the thread's own model as well and it answers alongside the others. A message that opens with no name goes to the main agent, and a name later in the message is only a reference.
 
+Models you invite share the main thread’s sidebar row and Status card. Their questions and approval requests appear there too. Tasks that those models delegate still appear as subagents.
+
 A model you name again continues where it left off: it keeps what it already knows and is told only what was said since. For a second opinion without that memory, ask for a new one: choose **New** and the model's name in the `@` menu, or type `@new` before the name. The earlier one keeps working on its own task. The main agent sees everyone's answers the next time you message it.
 
 On web and desktop, every thread reads as a chat. With more than one model in it, each answer opens with its author's picture and name, and holds the work that led to it:

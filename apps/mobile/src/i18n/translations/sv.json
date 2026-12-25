@@ -8543,6 +8543,19 @@
   "8d962e28492f3fd6": [["minutes"], " min"],
   "410d2dafa1c24692": [["hours"], " h"],
   "82e06f1c9780e8ed": [["days"], " d"],
+  "8889bfa3f5eec027": "Model needs approval",
+  "dbb542c911aef1ab": "Model needs input",
+  "3c08ba924646756b": [
+    [
+      "need",
+      "select",
+      {
+        "approval": [["count"], " models need approval"],
+        "input": [["count"], " models need input"],
+        "other": [["count"], " models need you"]
+      }
+    ]
+  ],
   "758efd84eae21704": [
     [
       "kind",
@@ -13648,6 +13661,7 @@
   "fb0dd04bced1d557": "Visa mindre",
   "44ac2acedecb3119": "Visa hela skriptet",
   "24eea689f67a94a3": "Arbetsflödet startades",
+  "a2bfb086d6654365": "Models and subagents",
   "bb2de4c542ba09b3": "Tråden har tagits bort eller är inte längre tillgänglig.",
   "9ec134e05179b9f0": "Kunde inte läsa in konversationen",
   "26e3b5867302b070": "Meddelandena är inte cachade",

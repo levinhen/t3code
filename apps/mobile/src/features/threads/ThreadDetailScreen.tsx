@@ -269,6 +269,7 @@ import { ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { QuoteElsewhereProvider } from "./QuoteElsewhere";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
+import { memberWorkTitle } from "./threadAgentsPresentation";
 import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
@@ -890,6 +891,9 @@ function ThreadDetailBody(
   };
   const tasks = props.selectedThread.pendingBackgroundTasks;
   const { userAction, background } = splitPendingBackgroundWork(tasks, messages);
+  const backgroundThread = useQuietThreadStructure(
+    props.onCloseBackground && background ? props.selectedThreadDetailRef : null,
+  );
   const extensionStatus = props.extensionStatuses?.length
     ? {
         label: `Pi · ${props.extensionStatuses.map((status) => status.text).join(" · ")}`,
@@ -904,15 +908,20 @@ function ThreadDetailBody(
     showStop: boolean,
   ): ThreadStatusLineModel | null => {
     if (work === null || contentPresentationKind !== "ready") return null;
+    const title =
+      key === "background" && work.items.length > 1
+        ? (memberWorkTitle(work.items, backgroundThread?.projection.subagents, messages) ??
+          work.title)
+        : work.title;
     return {
       key,
       icon: key === "user-action" ? "user.exclamation" : work.waiting ? "person.2" : "terminal",
-      label: work.title,
+      label: title,
       // The user's title already names its tasks.
       accessibilityLabel:
         key === "user-action"
           ? work.title
-          : `${work.title}: ${compactBackgroundWorkLabels(work.items, messages)
+          : `${title}: ${compactBackgroundWorkLabels(work.items, messages)
               .map((item) => item.label)
               .join(", ")}`,
       onOpen: () => {

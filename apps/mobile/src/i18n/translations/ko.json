@@ -8092,6 +8092,19 @@
   "8d962e28492f3fd6": [["minutes"], "분"],
   "410d2dafa1c24692": [["hours"], "시간"],
   "82e06f1c9780e8ed": [["days"], "일"],
+  "8889bfa3f5eec027": "Model needs approval",
+  "dbb542c911aef1ab": "Model needs input",
+  "3c08ba924646756b": [
+    [
+      "need",
+      "select",
+      {
+        "approval": [["count"], " models need approval"],
+        "input": [["count"], " models need input"],
+        "other": [["count"], " models need you"]
+      }
+    ]
+  ],
   "758efd84eae21704": [
     [
       "kind",
@@ -12995,6 +13008,7 @@
   "fb0dd04bced1d557": "간략히 보기",
   "44ac2acedecb3119": "전체 스크립트 표시",
   "24eea689f67a94a3": "워크플로 시작됨",
+  "a2bfb086d6654365": "Models and subagents",
   "bb2de4c542ba09b3": "이 스레드는 삭제되었거나 더 이상 사용할 수 없습니다.",
   "9ec134e05179b9f0": "대화를 불러올 수 없습니다",
   "26e3b5867302b070": "메시지가 캐시되지 않음",

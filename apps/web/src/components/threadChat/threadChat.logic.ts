@@ -1,11 +1,13 @@
-import type {
-  AssistantCitation,
-  ModelSelection,
-  NodeId,
-  OrchestrationV2Subagent,
-  OrchestrationV2ThreadShell,
-  RunId,
-  ThreadId,
+import {
+  isUserDirectedMemberSubagent,
+  isUserDirectedMemberThread,
+  type AssistantCitation,
+  type ModelSelection,
+  type NodeId,
+  type OrchestrationV2Subagent,
+  type OrchestrationV2ThreadShell,
+  type RunId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
 import * as DateTime from "effect/DateTime";
@@ -42,7 +44,14 @@ export interface ThreadMembers {
 
 type ChildShell = Pick<
   OrchestrationV2ThreadShell,
-  "id" | "createdBy" | "createdAt" | "lineage" | "modelSelection" | "archivedAt" | "deletedAt"
+  | "id"
+  | "createdBy"
+  | "creationSource"
+  | "createdAt"
+  | "lineage"
+  | "modelSelection"
+  | "archivedAt"
+  | "deletedAt"
 >;
 type MemberTask = Pick<
   OrchestrationV2Subagent,
@@ -57,13 +66,7 @@ type MemberTask = Pick<
 >;
 
 /** A card the user started by addressing a model, as `UserDirectedSubthreads` writes it. */
-export const isMemberTask = (
-  task: Pick<MemberTask, "runId" | "origin" | "createdBy" | "childThreadId">,
-): boolean =>
-  task.runId === null &&
-  task.origin === "app_owned" &&
-  task.createdBy === "user" &&
-  task.childThreadId !== null;
+export const isMemberTask = isUserDirectedMemberSubagent;
 
 /** The card in the parent thread that a run of a member's thread answers. */
 export function runTaskId(
@@ -134,9 +137,8 @@ export function deriveThreadMembers(
   }
   for (const child of children) {
     if (
-      child.createdBy !== "user" ||
+      !isUserDirectedMemberThread(child) ||
       child.deletedAt !== null ||
-      child.lineage.relationshipToParent !== "subagent" ||
       child.lineage.parentThreadId !== thread.id
     )
       continue;

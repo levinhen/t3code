@@ -54,6 +54,8 @@ import { openSideThread } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { useThreadMembers } from "~/state/threadMembers";
+import { isMemberWork } from "../threadChat/threadChat.logic";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import {
   readThreadShell,
@@ -859,6 +861,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   );
   const projection = useQuietThreadProjection(threadRef)?.projection ?? null;
   const currentShell = useQuietThreadShell(threadRef);
+  const members = useThreadMembers(threadRef);
   const descendantShells = useDescendantSubagentShells(threadRef);
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const hiddenKeys = useHiddenThreadKeys();
@@ -943,8 +946,9 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
       familyReadState === "pending" ||
       (familyReadState !== "failed" &&
         ((currentShell?.runningSubagentCount ?? 0) > 0 ||
-          (currentShell?.pendingBackgroundTasks.some((task) => task.kind === "subagent") ??
-            false)));
+          currentShell?.pendingBackgroundTasks.some(
+            (task) => task.kind === "subagent" && !isMemberWork(members, task),
+          )));
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
         {loadingEmpty ? (

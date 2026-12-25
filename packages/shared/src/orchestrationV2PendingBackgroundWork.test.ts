@@ -600,6 +600,36 @@ describe("deriveRunningSubagentCount", () => {
     expect(deriveRunningSubagentCount(input)).toBe(1);
   });
 
+  it("keeps directly addressed models stoppable without counting them as running subagents", () => {
+    const input = {
+      latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" as const },
+      providerThreads: [],
+      turnItems: [
+        {
+          id: "member",
+          type: "subagent" as const,
+          status: "running" as const,
+          title: null,
+          origin: "app_owned",
+          runId: null,
+        },
+        {
+          id: "helper",
+          type: "subagent" as const,
+          status: "running" as const,
+          title: null,
+          origin: "app_owned",
+          runId: "run-1",
+        },
+      ],
+    };
+    expect(derivePendingBackgroundWork(input).map((task) => task.taskId)).toEqual([
+      "member",
+      "helper",
+    ]);
+    expect(deriveRunningSubagentCount(input)).toBe(1);
+  });
+
   it("returns 0 when the latest run is rolled back and skips items from rolled-back runs", () => {
     expect(
       deriveRunningSubagentCount({

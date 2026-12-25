@@ -118,6 +118,7 @@ import {
   type ScopedThreadRef,
   type ThreadContextRecord,
   type ThreadId,
+  isUserDirectedMemberThread,
   ProviderInteractionMode,
   resolveIdleCompaction,
   RuntimeMode,
@@ -339,6 +340,7 @@ import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
 import { useThreadMembers, useUnseenAnswers } from "../state/threadMembers";
 import { MemberAnsweredPill } from "./threadChat/MemberAnsweredPill";
+import { isMemberWork } from "./threadChat/threadChat.logic";
 import { ThreadMembersSummary } from "./threadChat/ThreadMembersSection";
 import { environmentThreadDetails, threadEnvironment } from "../state/threads";
 import {
@@ -2558,15 +2560,16 @@ export default function ChatView(props: ChatViewProps) {
   const { eligible: projectedSubagents, rolledBackOnlyChildThreadIds } =
     partitionProjectionSubagents(serverProjection);
   const pendingSubagentTasks = (activeThreadShell?.pendingBackgroundTasks ?? []).flatMap((task) =>
-    task.kind === "subagent" ? [task] : [],
+    task.kind === "subagent" && !isMemberWork(threadMembers, task) ? [task] : [],
   );
   const subagentsOwnerRef = isServerThread && !embedded ? activeThreadRef : null;
   const rawChildSubagentShells = useDescendantSubagentShells(subagentsOwnerRef);
   const subagentChildShellsComplete = useSubagentChildShellsComplete(subagentsOwnerRef);
-  const childSubagentShells = filterNonRolledBackSubagentShells(
+  const familyShells = filterNonRolledBackSubagentShells(
     rawChildSubagentShells,
     rolledBackOnlyChildThreadIds,
   );
+  const childSubagentShells = familyShells.filter((shell) => !isUserDirectedMemberThread(shell));
   const reopenedRemoteTasks = useReopenedRemoteTasks(subagentsOwnerRef);
   const hasActiveSubagents = hasActiveFamilySubagents({
     projectedSubagents,
@@ -2583,28 +2586,30 @@ export default function ChatView(props: ChatViewProps) {
       hasAnyThreadSubagents({
         currentThreadId: activeThreadId,
         projection: serverProjection,
-        shells: childSubagentShells,
+        shells: familyShells,
         childShellsComplete: subagentChildShellsComplete,
       }));
   // Built only from hook outputs that keep their identity, so the compiler reuses the map and
   // timeline rows skip a render each time this view does.
   let subagentRequests: ReadonlyMap<ThreadId, "approval" | "user_input"> | undefined;
-  if (rawChildSubagentShells.length > 0) {
-    const runs = serverProjection?.runs;
-    const subagents = serverProjection?.subagents;
-    const rolledBack = partitionProjectionSubagents(
-      runs && subagents ? { runs, subagents } : null,
-    ).rolledBackOnlyChildThreadIds;
+  let hasSubagentApproval = false;
+  let hasSubagentUserInput = false;
+  if (familyShells.length > 0) {
     const next = new Map<ThreadId, "approval" | "user_input">();
-    for (const shell of filterNonRolledBackSubagentShells(rawChildSubagentShells, rolledBack)) {
+    for (const shell of familyShells) {
       const request = subagentRequest(shell);
-      if (request) next.set(shell.id, request);
+      if (!request) continue;
+      next.set(shell.id, request);
+      if (!isUserDirectedMemberThread(shell)) {
+        if (request === "approval") hasSubagentApproval = true;
+        else hasSubagentUserInput = true;
+      }
     }
     if (next.size > 0) subagentRequests = next;
   }
-  const subagentsTabStatus = [...(subagentRequests?.values() ?? [])].includes("approval")
+  const subagentsTabStatus = hasSubagentApproval
     ? ("approval" as const)
-    : subagentRequests !== undefined
+    : hasSubagentUserInput
       ? ("user_input" as const)
       : hasActiveSubagents
         ? ("running" as const)

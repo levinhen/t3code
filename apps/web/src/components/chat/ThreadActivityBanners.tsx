@@ -1,10 +1,11 @@
-import type {
-  EnvironmentId,
-  OrchestrationV2PendingBackgroundTask,
-  OrchestrationV2ProviderGoal,
-  OrchestrationV2ProviderSession,
-  ProviderDriverKind,
-  ThreadId,
+import {
+  isUserDirectedMemberThread,
+  type EnvironmentId,
+  type OrchestrationV2PendingBackgroundTask,
+  type OrchestrationV2ProviderGoal,
+  type OrchestrationV2ProviderSession,
+  type ProviderDriverKind,
+  type ThreadId,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
@@ -84,7 +85,9 @@ export function childInputNowItem(
     title: childThreadInputsTitle(childThreadInputs, resolve),
     waitingLabel: childThreadInputs.every((child) => child.lineage.sideChat === true)
       ? resolve(msg("Side chat waiting"))
-      : resolve(msg("Subagent waiting")),
+      : childThreadInputs.every((child) => isUserDirectedMemberThread(child.source))
+        ? resolve(msg("Model waiting"))
+        : resolve(msg("Subagent waiting")),
     description: childThreadInputs.map((child, index) => (
       <Fragment key={child.id}>
         {index > 0 ? " " : null}

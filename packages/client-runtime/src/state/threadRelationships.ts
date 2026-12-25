@@ -1,5 +1,7 @@
 import {
   isOrchestrationV2WorkActive,
+  isUserDirectedMemberSubagent,
+  isUserDirectedMemberThread,
   orchestrationV2SubagentDisplayStatus,
   type OrchestrationV2ThreadShell,
   type ThreadId,
@@ -124,6 +126,7 @@ export function deriveThreadRelationshipGraph(input: {
         ? thread.forkedFrom.threadId
         : thread.lineage.parentThreadId;
     if (parentThreadId === null) continue;
+    if (isUserDirectedMemberThread(thread) && selectedThread?.id !== thread.id) continue;
     addEdge({
       sourceThreadId: parentThreadId,
       targetThreadId: thread.id,
@@ -134,7 +137,9 @@ export function deriveThreadRelationshipGraph(input: {
 
   if (input.projection !== null) {
     const ownerThreadId = input.projection.thread.id;
-    const latestByChildId = selectLatestSubagentsByChildThread(input.projection.subagents);
+    const latestByChildId = selectLatestSubagentsByChildThread(
+      input.projection.subagents.filter((subagent) => !isUserDirectedMemberSubagent(subagent)),
+    );
     for (const [childThreadId, subagent] of latestByChildId) {
       const child = threadsById.get(childThreadId);
       addEdge({

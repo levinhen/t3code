@@ -145,11 +145,12 @@ export function threadRuntimeIsActive(runtime: ThreadStructureRuntime | null | u
 
 /** Whether the thread is at work, so its row shows its environment's connection. */
 export function threadFollowsConnection(
-  thread: Pick<EnvironmentThreadShell, "runtime"> & {
+  thread: Pick<EnvironmentThreadShell, "runtime" | "memberActivity"> & {
     readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
   },
 ): boolean {
   return (
+    thread.memberActivity?.status === "working" ||
     threadRuntimeIsActive(thread.runtime) ||
     (thread.runtime?.status === "idle" &&
       backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []))
@@ -157,7 +158,7 @@ export function threadFollowsConnection(
 }
 
 export function resolveThreadConnectionStatus(
-  thread: Pick<EnvironmentThreadShell, "connectionPhase" | "runtime"> & {
+  thread: Pick<EnvironmentThreadShell, "connectionPhase" | "runtime" | "memberActivity"> & {
     readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
   },
 ): "connecting" | "reconnecting" | "offline" | null {
@@ -202,6 +203,11 @@ export interface EnvironmentThreadShell {
   readonly connectionPhase?: EnvironmentConnectionPhase | undefined;
   /** A task it delegated to a linked environment is at work while it has no state of its own. */
   readonly remoteWorking?: boolean | undefined;
+  /** List status of models addressed in this thread. The host keeps its own run and controls. */
+  readonly memberActivity?:
+    | { readonly status: "working" }
+    | { readonly status: "completed" | "failed"; readonly completedAt: string }
+    | undefined;
   readonly id: ThreadId;
   readonly projectId: ProjectId;
   readonly taskGroupId?: TaskGroupId | null;
