@@ -1,17 +1,30 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { designPagePath } from "@t3tools/shared/designStudio";
 import { T, useGT } from "gt-react";
-import { Maximize2Icon, MessageSquareTextIcon, PencilRulerIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  Maximize2Icon,
+  MessageSquareTextIcon,
+  PencilRulerIcon,
+} from "lucide-react";
 import { type ReactNode, Suspense, useState } from "react";
 
 import { isElectron } from "~/env";
 import { cn } from "~/lib/utils";
-import { useShowDesignConversation } from "~/state/designs";
+import {
+  canvasOf,
+  useThreadCanvases,
+  isDesignSidebarOpen,
+  setDesignSidebarOpen,
+  useShowDesignConversation,
+} from "~/state/designs";
 import { textDirection } from "~/textDirection";
 
 import { DesignVersionsMenu } from "../files/DesignVersionsMenu";
 import { SidebarChromeFooter } from "../sidebar/SidebarChrome";
 import { Button } from "../ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useSidebar, useSidebarSetAside } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
@@ -43,8 +56,13 @@ export function DesignWorkspace(props: {
 }) {
   const { threadRef, title } = props;
   const gt = useGT();
+  const canvases = useThreadCanvases(threadRef);
   const showFullConversation = useShowDesignConversation(threadRef);
-  useSidebarSetAside();
+  useSidebarSetAside({
+    key: scopedThreadKey(threadRef),
+    readOpen: () => isDesignSidebarOpen(threadRef),
+    onOpenChange: (open) => setDesignSidebarOpen(threadRef, open),
+  });
   const { isMobile, open: listShown } = useSidebar();
   /** Which half a narrow page shows. */
   const [narrowPane, setNarrowPane] = useState<"canvas" | "conversation">("canvas");
@@ -55,6 +73,38 @@ export function DesignWorkspace(props: {
           <h1 className="min-w-0 truncate text-sm font-medium" dir={textDirection(title)}>
             {title}
           </h1>
+          {canvases.length > 1 ? (
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    aria-label={gt`Switch design`}
+                    className="shrink-0 [-webkit-app-region:no-drag]"
+                  />
+                }
+              >
+                <ChevronDownIcon />
+              </MenuTrigger>
+              <MenuPopup align="start" className="max-w-xs">
+                {canvases.map(canvasOf).map(({ folder, title: name }) => (
+                  <MenuItem key={folder} onClick={() => showFullConversation(false, folder)}>
+                    <span className="flex min-w-0 flex-col">
+                      {name ? (
+                        <span className="truncate" dir="auto">
+                          {name}
+                        </span>
+                      ) : null}
+                      <span className="truncate text-xs text-muted-foreground" dir="ltr">
+                        {folder}
+                      </span>
+                    </span>
+                  </MenuItem>
+                ))}
+              </MenuPopup>
+            </Menu>
+          ) : null}
           <SharedTooltipTrigger
             label={gt`Open the full conversation`}
             side="bottom"

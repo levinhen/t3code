@@ -37,8 +37,11 @@ export function DesignBriefCard(props: {
           <BriefQuestions thread={thread} selection={selection} />
         ) : (
           <>
-            <p className="text-base font-medium" dir={textDirection(thread.shell.title)}>
-              {thread.shell.title}
+            <p
+              className="text-base font-medium"
+              dir={textDirection(thread.design.title ?? thread.shell.title)}
+            >
+              {thread.design.title ?? thread.shell.title}
             </p>
             {first.answers === undefined ? null : (
               <dl className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(18rem,1fr))] gap-x-8 gap-y-4">

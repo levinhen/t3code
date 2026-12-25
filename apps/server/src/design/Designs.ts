@@ -1,6 +1,6 @@
 // Designs: which thread makes one, its folder, and what the user did on the design page. `/design`
-// starts one in its own thread; a board holds several screens, each a design made by a sub of the
-// thread that organizes them. The pages are files in the thread's workspace, which clients read.
+// starts one in the current thread; a board holds several screens, each a design made by a sub of
+// the thread that organizes them. The pages are files in the thread's workspace, which clients read.
 import {
   Design,
   type DesignBoard,
@@ -44,6 +44,7 @@ const MAX_LISTED = 200;
 interface DesignRow {
   readonly thread_id: string;
   readonly folder: string;
+  readonly title: string | null;
   readonly origin_thread_id: string | null;
   readonly steps: string;
   readonly created_at: string;
@@ -66,6 +67,7 @@ const designOf = Effect.fn("Designs.designOf")(function* (row: DesignRow) {
   return {
     threadId: ThreadId.make(row.thread_id),
     folder: row.folder,
+    ...(row.title === null ? {} : { title: row.title }),
     originThreadId: row.origin_thread_id === null ? null : ThreadId.make(row.origin_thread_id),
     steps: yield* decodeSteps(row.steps),
     createdAt: row.created_at,
@@ -175,7 +177,7 @@ const make = Effect.gen(function* () {
 
   const list = Effect.fn("Designs.list")(function* () {
     const rows = yield* sql<DesignRow>`
-      SELECT thread_id, folder, origin_thread_id, steps, created_at FROM fork_designs
+      SELECT thread_id, folder, title, origin_thread_id, steps, created_at FROM fork_designs
       ORDER BY created_at DESC, rowid DESC LIMIT ${MAX_LISTED}
     `;
     const boards = yield* sql<BoardRow>`
@@ -207,10 +209,14 @@ const make = Effect.gen(function* () {
     return new Set(rows.map(({ folder }) => folder.toLowerCase()));
   });
 
-  const readDesign = Effect.fn("Designs.readDesign")(function* (threadId: ThreadId) {
+  const readDesign = Effect.fn("Designs.readDesign")(function* (
+    threadId: ThreadId,
+    folder?: string,
+  ) {
     const [row] = yield* sql<DesignRow>`
-      SELECT thread_id, folder, origin_thread_id, steps, created_at FROM fork_designs
-      WHERE thread_id = ${threadId}
+      SELECT thread_id, folder, title, origin_thread_id, steps, created_at FROM fork_designs
+      WHERE thread_id = ${threadId} AND (${folder ?? null} IS NULL OR folder = ${folder ?? null})
+      ORDER BY created_at DESC, rowid DESC LIMIT 1
     `;
     return row === undefined ? null : yield* designOf(row);
   });
@@ -226,7 +232,10 @@ const make = Effect.gen(function* () {
   const awaitedLead = Effect.fn("Designs.awaitedLead")(function* (board: DesignBoard) {
     const lead = board.screens.find(({ name }) => name === board.lead);
     if (lead === undefined) return null;
-    return designLead(board, lead.threadId === null ? null : yield* readDesign(lead.threadId));
+    return designLead(
+      board,
+      lead.threadId === null ? null : yield* readDesign(lead.threadId, lead.folder),
+    );
   });
 
   const isWorking = (threadId: ThreadId) =>
@@ -242,6 +251,7 @@ const make = Effect.gen(function* () {
       const design: Design = {
         threadId: input.threadId,
         folder: freeFolder(yield* takenFolders(), `design/${input.name}`),
+        ...(input.title === undefined ? {} : { title: input.title }),
         originThreadId: input.originThreadId,
         steps: [],
         createdAt: DateTime.formatIso(yield* DateTime.now),
@@ -249,6 +259,7 @@ const make = Effect.gen(function* () {
       yield* sql`INSERT INTO fork_designs ${sql.insert({
         thread_id: design.threadId,
         folder: design.folder,
+        title: design.title ?? null,
         origin_thread_id: design.originThreadId,
         steps: yield* encodeSteps(design.steps),
         created_at: design.createdAt,
@@ -260,12 +271,12 @@ const make = Effect.gen(function* () {
   );
 
   const addStep = Effect.fn("Designs.addStep")(
-    function* ({ threadId, step }: DesignAddStepInput) {
-      const design = yield* readDesign(threadId);
+    function* ({ threadId, folder, step }: DesignAddStepInput) {
+      const design = yield* readDesign(threadId, folder);
       if (design === null) return yield* new DesignError({ reason: "missing" });
       const steps = [...design.steps, step];
       yield* sql`
-        UPDATE fork_designs SET steps = ${yield* encodeSteps(steps)} WHERE thread_id = ${threadId}
+        UPDATE fork_designs SET steps = ${yield* encodeSteps(steps)} WHERE thread_id = ${threadId} AND folder = ${design.folder}
       `;
       return { ...design, steps };
     },
@@ -293,8 +304,8 @@ const make = Effect.gen(function* () {
   });
 
   const setAside = Effect.fn("Designs.setAside")(
-    function* ({ threadId, variants, aside }: DesignSetAsideInput) {
-      const design = yield* readDesign(threadId);
+    function* ({ threadId, folder: target, variants, aside }: DesignSetAsideInput) {
+      const design = yield* readDesign(threadId, target);
       if (design === null) return yield* new DesignError({ reason: "missing" });
       const inUse = designVariantsInUse(design.steps);
       if (
@@ -321,7 +332,11 @@ const make = Effect.gen(function* () {
         },
         { discard: true },
       );
-      return yield* addStep({ threadId, step: { _tag: "SetAside", variants, aside } });
+      return yield* addStep({
+        threadId,
+        folder: design.folder,
+        step: { _tag: "SetAside", variants, aside },
+      });
     },
     Effect.mapError((error) => (error._tag === "DesignError" ? error : unavailable(error))),
   );
@@ -366,17 +381,14 @@ const make = Effect.gen(function* () {
     return message?.author === "user" ? message.text : null;
   });
 
-  const recordUnaskedRounds: Designs["Service"]["recordUnaskedRounds"] = Effect.fn(
-    "Designs.recordUnaskedRounds",
-  )(function* (threadId) {
-    const design = yield* readDesign(threadId);
-    if (design === null) return;
+  const recordPages = Effect.fn("Designs.recordPages")(function* (design: Design) {
+    const { threadId } = design;
     const { rounds, again } = yield* unrecordedPages(design);
     if (rounds.length === 0 && again.length === 0) return;
     const words = rounds.length === 0 ? null : yield* latestWords(threadId);
     yield* sql.withTransaction(
       Effect.gen(function* () {
-        const current = yield* readDesign(threadId);
+        const current = yield* readDesign(threadId, design.folder);
         if (current === null) return;
         const steps: ReadonlyArray<DesignStep> = [
           ...current.steps,
@@ -389,11 +401,21 @@ const make = Effect.gen(function* () {
             .map((round) => designUnaskedRound(round, round === rounds.at(-1) ? words : null)),
         ];
         yield* sql`
-          UPDATE fork_designs SET steps = ${yield* encodeSteps(steps)} WHERE thread_id = ${threadId}
+          UPDATE fork_designs SET steps = ${yield* encodeSteps(steps)} WHERE thread_id = ${threadId} AND folder = ${current.folder}
         `;
       }),
     );
     yield* PubSub.publish(changes, undefined);
+  });
+
+  const recordUnaskedRounds: Designs["Service"]["recordUnaskedRounds"] = Effect.fn(
+    "Designs.recordUnaskedRounds",
+  )(function* (threadId) {
+    const rows = yield* sql<DesignRow>`
+      SELECT thread_id, folder, title, origin_thread_id, steps, created_at FROM fork_designs
+      WHERE thread_id = ${threadId} ORDER BY created_at DESC, rowid DESC LIMIT ${MAX_LISTED}
+    `;
+    for (const row of rows) yield* recordPages(yield* designOf(row));
   }, Effect.mapError(unavailable));
 
   const setScreens: Designs["Service"]["setScreens"] = Effect.fn("Designs.setScreens")(
@@ -405,10 +427,11 @@ const make = Effect.gen(function* () {
         return yield* new DesignScreenRefusal({
           problem: `\`lead\` must be one of the screens: ${names(screens)}.`,
         });
-      if ((yield* readDesign(threadId)) !== null)
+      const currentDesign = yield* readDesign(threadId);
+      if (currentDesign !== null && !currentDesign.steps.some((step) => step._tag === "HandOff"))
         return yield* new DesignScreenRefusal({
           problem:
-            "This thread already has the design page of one page, so it cannot hold a canvas of several screens. Tell the user to ask for them in another conversation.",
+            "This thread has an unfinished single-page design. Ask the user to hand it off first or request the screens in another conversation.",
         });
       const known = yield* readBoard(threadId);
       const taken = yield* takenFolders();
@@ -472,7 +495,8 @@ const make = Effect.gen(function* () {
         return yield* new DesignScreenRefusal({
           problem: `“${name}” follows the look of “${awaiting.name}”, which the user has not chosen on the canvas yet. ${awaiting.threadId === null ? `Start “${awaiting.name}” first, then wait for their choice.` : "Wait for their choice: end your turn."} If they said to go ahead without choosing, call \`t3_design_screens\` again without \`lead\`.`,
         });
-      const earlier = screen.threadId === null ? null : yield* readDesign(screen.threadId);
+      const earlier =
+        screen.threadId === null ? null : yield* readDesign(screen.threadId, screen.folder);
       return designScreenTask({
         board,
         screen,
@@ -490,13 +514,15 @@ const make = Effect.gen(function* () {
       const screen = board?.screens.find((candidate) => candidate.name === name);
       // A retried call finds the sub it already started.
       if (board === null || screen === undefined || screen.threadId === childThreadId) return;
-      const earlier = screen.threadId === null ? null : yield* readDesign(screen.threadId);
+      const earlier =
+        screen.threadId === null ? null : yield* readDesign(screen.threadId, screen.folder);
       if (screen.threadId !== null)
-        yield* sql`DELETE FROM fork_designs WHERE thread_id = ${screen.threadId}`;
+        yield* sql`DELETE FROM fork_designs WHERE thread_id = ${screen.threadId} AND folder = ${screen.folder}`;
       const steps = [...(earlier?.steps ?? []), ...(step === null ? [] : [step])];
       yield* sql`INSERT INTO fork_designs ${sql.insert({
         thread_id: childThreadId,
         folder: screen.folder,
+        title: null,
         origin_thread_id: threadId,
         steps: yield* encodeSteps(steps),
         created_at: DateTime.formatIso(yield* DateTime.now),

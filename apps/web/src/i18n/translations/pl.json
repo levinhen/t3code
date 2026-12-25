@@ -8002,7 +8002,6 @@
   ],
   "4bb4b32106c1f2a9": "Zarejestrowana treść przed",
   "4bb536911ff6387f": "Clipboard API jest niedostępne podczas kopiowania wątku.",
-  "4bb606af62bead68": "Could not start the design.",
   "4bb66ab49793788e": ["Pokaż, gdzie ", ["label"], " jest używane"],
   "4bc62b1c19ddcfc8": ["Zarchiwizować wątek \\\"", ["title"], "\\\"?"],
   "4bc843cd53efc35f": [
@@ -10139,6 +10138,7 @@
   "60c9501df6c4b923": "Zaplanuj zadanie",
   "60cc693d94033735": "Poszerz filtr stanu, udziału lub projektu, aby zobaczyć więcej.",
   "60cd8001e8e4df81": "All of this goes into a new thread's composer, for you to change and send.",
+  "4c9346a3dc478a9c": "All of this goes into this thread's composer, for you to change and send.",
   "60cda93de4503e9b": "Wskazówka: spróbuj ponownie. Jeśli problem się utrzymuje, skopiuj Trace ID.",
   "60d9ed20e2651553": "Ogień",
   "60da053abc3c4c8d": [["passed"], " z ", ["total"], " zakończonych powodzeniem"],
@@ -18733,6 +18733,7 @@
   "afb67daf39eb03dc": ["Użyj ", ["shortcut"], " z innej aplikacji, aby przechwycić okno."],
   "afb937fdab286709": [["label"], " za ", ["elapsed"]],
   "afb9f4029dd987d1": "Design not started",
+  "5d0c8efb5b0b4e4d": "Answer or dismiss the open question first.",
   "afbadb4e8f9cf280": "Dokończ logowanie w OpenRouter, a potem wróć tutaj.",
   "afbbef0baf3004c3": "Kod",
   "afbd60f79b703561": ["Pyta: ", ["question"]],
@@ -22832,6 +22833,7 @@
   "d51fee6504a59104": "Three more from this",
   "026652629c4bc2ca": "Exit",
   "af85b913f92a8a34": "Enlarge",
+  "bde8aadbf4824fe0": "Switch design",
   "d5369c73812d6bce": "Musi to być agent kodujący: czyta pull request wieloma krokami. Opcja Wył. używa modelu zapisu albo Codex lub Claude, jeśli ten model jest generatorem tekstu.",
   "d539069ef50b4453": "Kontrola wersji i zgłoszenia",
   "d53e5e16b5632f2a": "Używaj zmiennych z !, &&, || i nawiasów.",
@@ -25009,6 +25011,7 @@
   "ea32f6cc2405afb2": "Przeglądaj folder na dysku",
   "ea43bceb3c7ca3df": "Nie udało się zarejestrować urządzenia mobilnego w relay.",
   "ea46833a09cc8dd7": "Usuń załączniki i kontekst, a potem wyślij ponownie.",
+  "5716d4bac826895a": "Choose one model to start a design.",
   "ea5235830fac560a": "Podzielony widok diff",
   "ea57f4b5a0a6b25f": [
     [

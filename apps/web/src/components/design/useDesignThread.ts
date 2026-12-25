@@ -178,7 +178,10 @@ export function useDesignThread(
   const agent = designAgentState(shell, { sending, sentAfterRun }, m);
 
   const record = async (step: DesignStep) => {
-    const result = await addDesignStep({ environmentId, input: { threadId, step } });
+    const result = await addDesignStep({
+      environmentId,
+      input: { threadId, folder: design.folder, step },
+    });
     reportFailure(result, m(msg("Could not save this step")), m);
     return result._tag === "Success";
   };
@@ -232,7 +235,10 @@ export function useDesignThread(
     },
     /** Moves variants to the old drafts, or back among the others. False when that failed. */
     setAside: async (variants: ReadonlyArray<DesignVariantRef>, aside: boolean) => {
-      const result = await setDesignAside({ environmentId, input: { threadId, variants, aside } });
+      const result = await setDesignAside({
+        environmentId,
+        input: { threadId, folder: design.folder, variants, aside },
+      });
       reportFailure(result, m(msg("Could not move these pages")), m);
       return result._tag === "Success";
     },

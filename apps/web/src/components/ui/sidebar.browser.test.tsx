@@ -62,3 +62,53 @@ it("sets the sidebar aside for a page without remembering it", async () => {
   expect(localStorage.getItem(storageKey)).not.toBe("false");
   localStorage.removeItem(storageKey);
 });
+
+it("remembers a sidebar opened on one aside key without affecting others or normal pages", async () => {
+  await page.viewport(1280, 800);
+  const storageKey = "sidebar_keyed_aside_test";
+  localStorage.removeItem(storageKey);
+  const openKeys = new Set<string>();
+  const Canvas = ({ id }: { readonly id: string }) => {
+    useSidebarSetAside({
+      key: id,
+      readOpen: () => openKeys.has(id),
+      onOpenChange: (open) => {
+        if (open) openKeys.add(id);
+        else openKeys.delete(id);
+      },
+    });
+    return <p>{id}</p>;
+  };
+  const layout = (canvasId: string | null) => (
+    <SidebarProvider storageKey={storageKey}>
+      <SidebarTrigger />
+      {canvasId === null ? null : <Canvas id={canvasId} />}
+    </SidebarProvider>
+  );
+  await using screen = await render(layout("thread-a"), { router: false /* no routes involved */ });
+  const trigger = screen.getByRole("button", { name: "Toggle Sidebar" });
+  await expect.element(trigger).toHaveAttribute("aria-pressed", "false");
+
+  // User opens the sidebar while on thread-a's canvas.
+  await userEvent.click(trigger);
+  await expect.element(trigger).toHaveAttribute("aria-pressed", "true");
+  expect(openKeys.has("thread-a")).toBe(true);
+  expect(localStorage.getItem(storageKey)).toBeNull();
+
+  // Another canvas still hides the sidebar by default.
+  await screen.rerender(layout("thread-b"));
+  await expect.element(trigger).toHaveAttribute("aria-pressed", "false");
+
+  // Coming back to thread-a reopens the sidebar as remembered.
+  await screen.rerender(layout("thread-a"));
+  await expect.element(trigger).toHaveAttribute("aria-pressed", "true");
+
+  // Leaving the canvas restores the normal page's open state, keeping thread-a's memory intact.
+  await screen.rerender(layout(null));
+  await expect.element(trigger).toHaveAttribute("aria-pressed", "true");
+  expect(openKeys.has("thread-a")).toBe(true);
+
+  await screen.rerender(layout("thread-a"));
+  await expect.element(trigger).toHaveAttribute("aria-pressed", "true");
+  localStorage.removeItem(storageKey);
+});

@@ -361,6 +361,55 @@ it.effect("keeps a screen's sub when the list changes, and hands its steps to th
   }).pipe(Effect.provide(layer)),
 );
 
+it.effect("keeps steps with their design when a thread starts another one", () =>
+  Effect.gen(function* () {
+    const designs = yield* Designs.Designs;
+    const threadId = ThreadId.make("one");
+    const first = yield* designs.create({
+      threadId,
+      name: "pricing-page",
+      title: "Pricing page",
+      originThreadId: null,
+    });
+    yield* designs.addStep({
+      threadId,
+      step: { _tag: "Round", round: 1, from: "brief", letters: [], words: "" },
+    });
+    yield* designs.addStep({ threadId, step: { _tag: "HandOff" } });
+    yield* TestClock.adjust("1 minute");
+    const second = yield* designs.create({
+      threadId,
+      name: "pricing-page",
+      title: "Checkout modal",
+      originThreadId: null,
+    });
+    const updated = yield* designs.addStep({
+      threadId,
+      step: { _tag: "Round", round: 1, from: "brief", letters: [], words: "" },
+    });
+    expect([first.folder, second.folder]).toEqual(["design/pricing-page", "design/pricing-page-2"]);
+    expect([first.title, updated.title]).toEqual(["Pricing page", "Checkout modal"]);
+    yield* designs.addStep({
+      threadId,
+      folder: first.folder,
+      step: { _tag: "Pick", round: 1, letter: "A" },
+    });
+    const wrongThread = yield* designs
+      .addStep({
+        threadId: ThreadId.make("other"),
+        folder: first.folder,
+        step: { _tag: "HandOff" },
+      })
+      .pipe(Effect.flip);
+    expect(wrongThread.reason).toBe("missing");
+    const snapshot = Option.getOrThrow(yield* designs.subscribe().pipe(Stream.runHead));
+    expect(snapshot.designs.map(({ folder, steps }) => [folder, steps.length])).toEqual([
+      ["design/pricing-page-2", 1],
+      ["design/pricing-page", 3],
+    ]);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("refuses a canvas in a thread that makes one page, and names it cannot tell apart", () =>
   Effect.gen(function* () {
     const designs = yield* Designs.Designs;
@@ -378,6 +427,17 @@ it.effect("refuses a canvas in a thread that makes one page, and names it cannot
           Effect.map(({ message }) => message),
         );
     expect(yield* set(ThreadId.make("one"), ["A", "B"], null)).toContain("another conversation");
+    yield* designs.addStep({ threadId: ThreadId.make("one"), step: { _tag: "HandOff" } });
+    const afterHandOff = yield* designs.setScreens({
+      threadId: ThreadId.make("one"),
+      title: "App",
+      screens: [
+        { name: "A", purpose: "" },
+        { name: "B", purpose: "" },
+      ],
+      lead: null,
+    });
+    expect(afterHandOff.board.screens.map(({ name }) => name)).toEqual(["A", "B"]);
     expect(yield* set(organizer, ["A", "A"], null)).toContain("its own name");
     expect(yield* set(organizer, ["A", "B"], "C")).toContain("one of the screens");
     const missing = yield* designs

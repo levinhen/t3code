@@ -40,7 +40,9 @@ export const layer = Layer.effectDiscard(
     const catchUp = designs.subscribe().pipe(
       Stream.take(1),
       Stream.runForEach((snapshot) =>
-        Effect.forEach(snapshot.designs, ({ threadId }) => record(threadId), { discard: true }),
+        Effect.forEach(new Set(snapshot.designs.map(({ threadId }) => threadId)), record, {
+          discard: true,
+        }),
       ),
       Effect.ignoreCause({ log: true }),
     );

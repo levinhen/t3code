@@ -146,7 +146,7 @@ export function useDesignSelection(thread: DesignThread | null) {
     const request = pressed ?? target?.request ?? null;
     if (thread === null || (pressed === null && target === null)) return null;
     // A command is for the thread the composer belongs to.
-    if (screen !== null && draft.trimStart().startsWith("/")) return null;
+    if (draft.trimStart().startsWith("/")) return null;
     // Words about a variant are the first change to it, so it becomes the page before they go out.
     const variant =
       pressed === null &&

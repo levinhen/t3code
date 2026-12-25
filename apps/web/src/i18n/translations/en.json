@@ -7503,7 +7503,6 @@
   ],
   "4bb4b32106c1f2a9": "Recorded content before",
   "4bb536911ff6387f": "Clipboard API is unavailable while copying thread.",
-  "4bb606af62bead68": "Could not start the design.",
   "4bb66ab49793788e": ["Show where ", ["label"], " is used"],
   "4bc62b1c19ddcfc8": ["Archive thread \"", ["title"], "\"?"],
   "4bc843cd53efc35f": [
@@ -9491,6 +9490,7 @@
   "60c9501df6c4b923": "Schedule a task",
   "60cc693d94033735": "Widen the state, involvement or project filter to see more.",
   "60cd8001e8e4df81": "All of this goes into a new thread's composer, for you to change and send.",
+  "4c9346a3dc478a9c": "All of this goes into this thread's composer, for you to change and send.",
   "60cda93de4503e9b": "Hint: Try again. If the problem continues, copy the trace ID.",
   "60d9ed20e2651553": "Fire",
   "60da053abc3c4c8d": [["passed"], " of ", ["total"], " passing"],
@@ -17422,6 +17422,7 @@
   "afb67daf39eb03dc": ["Use ", ["shortcut"], " from another app to capture a window."],
   "afb937fdab286709": [["label"], " in ", ["elapsed"]],
   "afb9f4029dd987d1": "Design not started",
+  "5d0c8efb5b0b4e4d": "Answer or dismiss the open question first.",
   "afbadb4e8f9cf280": "Finish signing in on OpenRouter, then come back here.",
   "afbbef0baf3004c3": "Code",
   "afbd60f79b703561": ["Asks: ", ["question"]],
@@ -21116,6 +21117,7 @@
   "d51fee6504a59104": "Three more from this",
   "026652629c4bc2ca": "Exit",
   "af85b913f92a8a34": "Enlarge",
+  "bde8aadbf4824fe0": "Switch design",
   "d5369c73812d6bce": "Must be a coding agent: it reads the pull request over many steps. Off uses the writer model, or Codex or Claude if that model is a text generator.",
   "d539069ef50b4453": "Source control & issues",
   "d53e5e16b5632f2a": "Use variables with !, &&, ||, and parentheses.",
@@ -23166,6 +23168,7 @@
   "ea32f6cc2405afb2": "Browse a folder on disk",
   "ea43bceb3c7ca3df": "Could not register relay mobile device.",
   "ea46833a09cc8dd7": "Remove the attachments and context, then send it again.",
+  "5716d4bac826895a": "Choose one model to start a design.",
   "ea5235830fac560a": "Split diff view",
   "ea57f4b5a0a6b25f": [
     [

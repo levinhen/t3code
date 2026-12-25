@@ -10,7 +10,7 @@ import {
   isForkComposerCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
-import { parseDesignCommand } from "@t3tools/shared/designStudio";
+import { designBriefMessage, designTitle, parseDesignCommand } from "@t3tools/shared/designStudio";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -66,6 +66,7 @@ import { type SetStateAction, use, useEffect, useLayoutEffect, useRef } from "re
 import { useNavigate } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   settlePromise,
   squashAtomCommandFailure,
   type AtomCommandResult,
@@ -76,6 +77,7 @@ import {
 } from "../../composer-logic";
 import { type ChatMessage, DEFAULT_INTERACTION_MODE } from "../../types";
 import { DesignComposerContext, type DesignTurn } from "../design/designComposer";
+import type { StartDesignInThread } from "../design/useStartDesign";
 import { recordPromptSent } from "../GitHubStarPrompt";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -119,6 +121,8 @@ import {
 } from "../../lib/composerContextRecords";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { recordBehavior } from "../../state/behaviorLog";
+import { setDesignConversationShown } from "../../state/designs";
 import { startComposerTurn, threadEnvironment } from "../../state/threads";
 import { readThreadShell } from "../../state/entities";
 import { revealRecipients } from "../../state/threadMembers";
@@ -356,8 +360,8 @@ interface ComposerSendInput {
   readonly onSideChat?: ((message: SideChatMessage | undefined) => Promise<boolean>) | undefined;
   /** Refuses `/side` with this reason and keeps the draft. */
   readonly sideChatDisabledReason: string | null;
-  /** Starts a design from the message and opens its page; absent where `/design` is unavailable. */
-  readonly onDesign?: ((message: SideChatMessage) => Promise<boolean>) | undefined;
+  /** Prepares a design folder on the current thread for `/design`; absent where unavailable. */
+  readonly onDesign?: StartDesignInThread | undefined;
   readonly handleNewThreadInActiveProject: () => void;
   readonly persistThreadSettingsForNextTurn: (input: {
     threadId: ThreadId;
@@ -771,35 +775,26 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return true;
     };
-    // Both start a thread of their own with the message; this one stays as it was.
+    if (designCommand && activePendingUserInput) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: m(msg("Design not started")),
+          description: m(msg("Answer or dismiss the open question first.")),
+        }),
+      );
+      return;
+    }
+    // Starts a thread of its own with the message; this one stays as it was.
     const ownThread =
-      onDesign && designCommand
+      onSideChat && sideChatCommand && sideChatDisabledReason === null
         ? {
-            prompt: designCommand.prompt,
-            start: async (message: SideChatMessage | undefined) => {
-              if (message) return onDesign(message);
-              toastManager.add(
-                stackedThreadToast({
-                  type: "info",
-                  title: m(msg("What should it design?")),
-                  description: m(
-                    msg("Describe the page after /design, such as /design a pricing page."),
-                  ),
-                }),
-              );
-              return false;
-            },
-            notStarted: m(msg("Design not started")),
-            failed: m(msg("Could not start the design.")),
+            prompt: sideChatCommand.prompt,
+            start: onSideChat,
+            notStarted: m(msg("Side chat not started")),
+            failed: m(msg("Could not start a side chat.")),
           }
-        : onSideChat && sideChatCommand && sideChatDisabledReason === null
-          ? {
-              prompt: sideChatCommand.prompt,
-              start: onSideChat,
-              notStarted: m(msg("Side chat not started")),
-              failed: m(msg("Could not start a side chat.")),
-            }
-          : null;
+        : null;
     if (sendCtx && ownThread) {
       const replyTo =
         useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
@@ -934,10 +929,22 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     const multipleModelSelections = sendCtx.multipleModelSelections;
-    const approvalFeedbackTarget = pendingApprovalsRef.current.find(
-      (approval) =>
-        approval.supportsFeedback && approval.requestId === sendCtx.shownPendingApprovalIds[0],
-    );
+    if (designCommand && multipleModelSelections !== null) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: m(msg("Design not started")),
+          description: m(msg("Choose one model to start a design.")),
+        }),
+      );
+      return;
+    }
+    const approvalFeedbackTarget = designCommand
+      ? undefined
+      : pendingApprovalsRef.current.find(
+          (approval) =>
+            approval.supportsFeedback && approval.requestId === sendCtx.shownPendingApprovalIds[0],
+        );
     const multipleModelBlock =
       multipleModelSelections === null
         ? null
@@ -999,7 +1006,10 @@ export function useComposerSend(input: ComposerSendInput) {
       : promptAtSend;
     const replyTo =
       useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
-    const promptForSend = withReplyReference(draftPrompt, replyTo);
+    const promptForSend = withReplyReference(
+      designCommand ? designCommand.prompt : draftPrompt,
+      replyTo,
+    );
     if (warnStrandedThreadContext(promptForSend, composerThreadContexts)) return;
     if (queuedRunEdit.isEditing) {
       // A queued message stays in its thread, so saving `/side` would send it to main.
@@ -1056,6 +1066,7 @@ export function useComposerSend(input: ComposerSendInput) {
         composerEnvironmentContexts.length,
     });
     const feedbackCommand =
+      !designCommand &&
       ctxSelectedProvider === "codex" &&
       composerImages.length === 0 &&
       composerFiles.length === 0 &&
@@ -1125,7 +1136,12 @@ export function useComposerSend(input: ComposerSendInput) {
       composerThreadContexts.length === 0 &&
       composerEnvironmentContexts.length === 0 &&
       replyTo === null;
-    if (freshSessionAvailable && composerHoldsOnlyText && isClearComposerCommand(trimmed)) {
+    if (
+      !designCommand &&
+      freshSessionAvailable &&
+      composerHoldsOnlyText &&
+      isClearComposerCommand(trimmed)
+    ) {
       armFreshSession(routeThreadKey);
       clearComposerDraftContent(composerDraftTarget);
       writeToEditor("");
@@ -1134,6 +1150,16 @@ export function useComposerSend(input: ComposerSendInput) {
     // Read once: an arm made while this send is in flight belongs to the next message.
     const freshArm = freshSessionAvailable ? readFreshSessionArm(routeThreadKey) : undefined;
     if (!hasSendableContent) {
+      if (designCommand) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "info",
+            title: m(msg("What should it design?")),
+            description: m(msg("Describe the page after /design, such as /design a pricing page.")),
+          }),
+        );
+        return;
+      }
       if (expiredTerminalContextCount > 0) {
         const toastCopy = buildExpiredTerminalContextToastCopy(
           expiredTerminalContextCount,
@@ -1161,7 +1187,7 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     const threadIdForSend = activeThread.id;
-    const sendSnapshot = snapshotComposerSend({
+    const rawSnapshot = snapshotComposerSend({
       prompt: promptForSend,
       images: composerImages,
       files: composerFiles,
@@ -1173,6 +1199,7 @@ export function useComposerSend(input: ComposerSendInput) {
       environmentContexts: composerEnvironmentContexts,
       replyTo,
     });
+    const sendSnapshot = designCommand ? { ...rawSnapshot, draftText: draftPrompt } : rawSnapshot;
     const {
       files: composerFilesSnapshot,
       attachments: composerAttachmentsSnapshot,
@@ -1184,10 +1211,11 @@ export function useComposerSend(input: ComposerSendInput) {
       messageText: messageTextForSend,
     } = sendSnapshot;
     const addressed =
+      !designCommand &&
       isServerThread &&
       addressesSubthreads(activeThread, messageTextForSend, composerThreadContextsSnapshot);
     // Whoever the user named themselves gets their words as they are.
-    const designStep = addressed ? null : designSubmission;
+    const designStep = designCommand || addressed ? null : designSubmission;
     const designScreen = designStep?.to ?? null;
     const sendsToSubthreads = designScreen === null ? addressed : "only";
     let projectIsGitRepo = knownIsGitRepo;
@@ -1353,15 +1381,18 @@ export function useComposerSend(input: ComposerSendInput) {
     );
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
+    const formatPrompt = (text: string) =>
+      formatOutgoingPrompt({
+        provider: ctxSelectedProvider,
+        model: ctxSelectedModel,
+        models: ctxSelectedProviderModels,
+        effort: ctxSelectedPromptEffort,
+        text,
+      });
+    const promptText = designTurn?.text ?? messageTextForSend;
     const outgoingMessageText = sendsToSubthreads
-      ? (designTurn?.text ?? messageTextForSend).trim()
-      : formatOutgoingPrompt({
-          provider: ctxSelectedProvider,
-          model: ctxSelectedModel,
-          models: ctxSelectedProviderModels,
-          effort: ctxSelectedPromptEffort,
-          text: (designTurn?.text ?? messageTextForSend) || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
-        });
+      ? promptText.trim()
+      : formatPrompt(promptText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT);
     if (
       isCurrentRouteThread() &&
       composerRef.current?.validateProviderInput(outgoingMessageText) === false
@@ -1742,7 +1773,9 @@ export function useComposerSend(input: ComposerSendInput) {
     clearComposerDraftContent(composerDraftTarget, { keepSavedUntil: messageSent.promise });
     writeToEditor("");
 
-    const title = deriveComposerSendTitle(sendSnapshot, m);
+    const title =
+      (designCommand ? designTitle(messageTextForSend) : "") ||
+      deriveComposerSendTitle(sendSnapshot, m);
     const threadCreateModelSelection = createModelSelection(
       ctxSelectedModelSelection.instanceId,
       ctxSelectedModel || activeProjectDefaultModelSelection?.model || DEFAULT_MODEL,
@@ -1816,6 +1849,18 @@ export function useComposerSend(input: ComposerSendInput) {
 
     let backgroundDraftOpened = false;
     let turnStartSucceeded = false;
+    let createdDesignFolder: string | null = null;
+    let turnMessageText = outgoingMessageText;
+    if (failure === null && designCommand && onDesign) {
+      const brief = messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT;
+      const created = await onDesign({ threadId: threadIdForSend, brief });
+      if (created._tag === "Failure") {
+        failure = created;
+      } else {
+        createdDesignFolder = created.value.folder;
+        turnMessageText = formatPrompt(designBriefMessage({ design: created.value, brief }));
+      }
+    }
     if (failure === null && turnAttachmentsResult._tag === "Success") {
       const sendGroup = draftSendGroup(draftThread?.group, environmentId);
       const bootstrap =
@@ -1882,7 +1927,7 @@ export function useComposerSend(input: ComposerSendInput) {
             role: "user",
             attachments: turnAttachmentsResult.value,
             ...withMessageContext({
-              text: outgoingMessageText,
+              text: turnMessageText,
               context: buildOutgoingMessageContext(
                 boundAttachmentIds(turnAttachmentsResult.value, composerAttachmentsSnapshot),
               ),
@@ -1925,6 +1970,14 @@ export function useComposerSend(input: ComposerSendInput) {
         }
       }
       const startResult = await startPromise;
+      if (createdDesignFolder !== null) {
+        const thread = scopeThreadRef(environmentId, threadIdForSend);
+        if (startResult._tag === "Failure" && !isAtomCommandOutcomeUnknown(startResult)) {
+          setDesignConversationShown(thread, true, createdDesignFolder);
+        } else {
+          recordBehavior("design.started", { thread });
+        }
+      }
       if (startResult._tag === "Failure") {
         failure = startResult;
       } else {

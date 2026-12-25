@@ -275,7 +275,11 @@ export function ThreadRouteView({
       design.type === "board" ? (
         <DesignBoardPage key={key} threadRef={target.threadRef} board={design.board} />
       ) : (
-        <DesignPage key={key} threadRef={target.threadRef} design={design.design} />
+        <DesignPage
+          key={JSON.stringify([key, design.design.folder])}
+          threadRef={target.threadRef}
+          design={design.design}
+        />
       );
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
     view = (

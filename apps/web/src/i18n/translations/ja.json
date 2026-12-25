@@ -7252,7 +7252,6 @@
   ],
   "4bb4b32106c1f2a9": "記録された変更前の内容",
   "4bb536911ff6387f": "スレッドをコピーする際にクリップボード API を利用できませんでした。",
-  "4bb606af62bead68": "Could not start the design.",
   "4bb66ab49793788e": [["label"], " が使われている場所を表示"],
   "4bc62b1c19ddcfc8": ["スレッド「", ["title"], "」をアーカイブしますか？"],
   "4bc843cd53efc35f": [
@@ -9182,6 +9181,7 @@
   "60c9501df6c4b923": "タスクをスケジュール",
   "60cc693d94033735": "さらに表示するには、状態、関与、プロジェクトのフィルターを広げてください。",
   "60cd8001e8e4df81": "All of this goes into a new thread's composer, for you to change and send.",
+  "4c9346a3dc478a9c": "All of this goes into this thread's composer, for you to change and send.",
   "60cda93de4503e9b": "ヒント: もう一度お試しください。問題が続く場合は、トレース ID をコピーしてください。",
   "60d9ed20e2651553": "炎",
   "60da053abc3c4c8d": [["total"], " 件中 ", ["passed"], " 件成功"],
@@ -16862,6 +16862,7 @@
   ],
   "afb937fdab286709": [["label"], " (", ["elapsed"], ")"],
   "afb9f4029dd987d1": "Design not started",
+  "5d0c8efb5b0b4e4d": "Answer or dismiss the open question first.",
   "afbadb4e8f9cf280": "OpenRouter でサインインを完了してから、ここに戻ってください。",
   "afbbef0baf3004c3": "コード",
   "afbd60f79b703561": ["質問: ", ["question"]],
@@ -20439,6 +20440,7 @@
   "d51fee6504a59104": "Three more from this",
   "026652629c4bc2ca": "Exit",
   "af85b913f92a8a34": "Enlarge",
+  "bde8aadbf4824fe0": "Switch design",
   "d5369c73812d6bce": "コーディングエージェントである必要があります。多くのステップでプルリクエストを読み込むためです。オフの場合は文章作成モデルを使用し、そのモデルがテキスト生成専用の場合は Codex または Claude を使用します。",
   "d539069ef50b4453": "ソース管理と Issue",
   "d53e5e16b5632f2a": "変数と !、&&、||、括弧を使用できます。",
@@ -22438,6 +22440,7 @@
   "ea32f6cc2405afb2": "ディスク上のフォルダーを参照",
   "ea43bceb3c7ca3df": "リレーにモバイルデバイスを登録できませんでした。",
   "ea46833a09cc8dd7": "添付ファイルとコンテキストを削除してから、もう一度送信してください。",
+  "5716d4bac826895a": "Choose one model to start a design.",
   "ea5235830fac560a": "分割差分ビュー",
   "ea57f4b5a0a6b25f": [
     [

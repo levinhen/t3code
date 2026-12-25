@@ -11,6 +11,7 @@ import { type ReactNode, useState } from "react";
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { recordBehavior } from "~/state/behaviorLog";
+import { setDesignConversationShown } from "~/state/designs";
 import { useQuietThreadShell } from "~/state/entities";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
@@ -56,8 +57,9 @@ export function HandoffDialog(props: {
   const gt = useGT();
   const navigate = useNavigate();
   const newThread = useNewThreadHandler();
-  const [to, setTo] = useState<"new" | "origin">("new");
+  const [to, setTo] = useState<"new" | "origin">(other === null ? "new" : "origin");
   const [opening, setOpening] = useState(false);
+  const sameThread = other !== null && other.ref.threadId === shell.id;
   const handOff = async (text: string) => {
     setOpening(true);
     // First, since opening the other thread takes this page away.
@@ -68,10 +70,14 @@ export function HandoffDialog(props: {
     });
     if (to === "origin" && other !== null) {
       addToDraft(other.ref, text);
-      await navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(other.ref),
-      });
+      if (sameThread) {
+        setDesignConversationShown(other.ref, true);
+      } else {
+        await navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(other.ref),
+        });
+      }
       props.onClose();
     } else {
       // Without a worktree of its own the new thread follows the project's defaults.
@@ -93,8 +99,10 @@ export function HandoffDialog(props: {
             <T>Hand off the design</T>
           </DialogTitle>
           <DialogDescription>
-            {to === "new" ? (
+            {to === "new" || other === null ? (
               <T>All of this goes into a new thread's composer, for you to change and send.</T>
+            ) : sameThread ? (
+              <T>All of this goes into this thread's composer, for you to change and send.</T>
             ) : (
               <T>All of this goes into that thread's composer, for you to change and send.</T>
             )}
@@ -110,10 +118,10 @@ export function HandoffDialog(props: {
                 if (next === "new" || next === "origin") setTo(next);
               }}
             >
+              <Toggle value="origin">{other.label}</Toggle>
               <Toggle value="new">
                 <T>New thread</T>
               </Toggle>
-              <Toggle value="origin">{other.label}</Toggle>
             </ToggleGroup>
           )}
         </DialogPanel>
@@ -155,9 +163,12 @@ export default function DesignHandoff(props: {
     <HandoffDialog
       shell={shell}
       other={
-        originRef === null || origin === null
-          ? null
-          : { ref: originRef, label: <T>The thread it came from</T> }
+        originRef !== null && origin !== null
+          ? { ref: originRef, label: <T>The thread it came from</T> }
+          : {
+              ref: thread.threadRef,
+              label: <T context="choice: the open thread builds the design itself">This thread</T>,
+            }
       }
       message={
         contents === null
@@ -165,7 +176,7 @@ export default function DesignHandoff(props: {
           : designHandoffMessage(
               {
                 design,
-                title: shell.title,
+                title: design.title ?? shell.title,
                 file: resolveWorkspaceFilePath(path, cwd),
                 contents,
                 phone,

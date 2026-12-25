@@ -3,7 +3,6 @@ import {
   isForkComposerCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
-import { parseDesignCommand } from "@t3tools/shared/designStudio";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { msg } from "gt-i18n";
 
@@ -73,15 +72,12 @@ export function composerRunsDraftLocally(input: {
   readonly commandText?: string;
   readonly holdsOnlyText: boolean;
   readonly sideChat: boolean;
-  /** Web only for now, so the mobile apps leave it out. */
-  readonly design?: boolean;
   readonly usageLimits: boolean;
   readonly codexFeedback: boolean;
   readonly freshSession: boolean;
   readonly fork: boolean;
 }): boolean {
   if (input.sideChat && parseSideChatCommand(input.text) !== null) return true;
-  if (input.design && parseDesignCommand(input.text) !== null) return true;
   if (!input.holdsOnlyText) return false;
   const commandText = input.commandText ?? input.text;
   return (

@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { hasPendingMigrations, migrationManifest, runMigrations } from "../Migrations.ts";
 import ForkTaskGroups from "./001_TaskGroups.ts";
+import ForkDesigns from "./015_Designs.ts";
+import ForkThreadDesigns from "./019_ThreadDesigns.ts";
 
 const FORK_HISTORY = [
   { migration_id: 1, name: "TaskGroups" },
@@ -24,6 +26,7 @@ const FORK_HISTORY = [
   { migration_id: 16, name: "CheckoutEdits" },
   { migration_id: 17, name: "DesignBoards" },
   { migration_id: 18, name: "UsageLimitSamples" },
+  { migration_id: 19, name: "ThreadDesigns" },
 ];
 
 // indexDefinitions also asks for the event indexes the fork drops, so one left behind fails this.
@@ -137,6 +140,27 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork migrations", (i
     }),
   );
 });
+
+it.effect(
+  "preserves the original thread, folder and steps when upgrading a separate design thread",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* ForkDesigns;
+      const original = {
+        thread_id: "first",
+        folder: "design/checkout",
+        origin_thread_id: "origin",
+        steps: '[{"_tag":"Pick","round":1,"letter":"A"}]',
+        created_at: "2026-12-01T00:00:00.000Z",
+      };
+      yield* sql`INSERT INTO fork_designs ${sql.insert(original)}`;
+      yield* ForkThreadDesigns;
+      assert.deepStrictEqual(yield* sql`SELECT * FROM fork_designs`, [
+        { ...original, title: null },
+      ]);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
 
 it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("fork index upgrade", (it) => {
   it.effect(

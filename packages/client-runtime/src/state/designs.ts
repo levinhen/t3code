@@ -23,13 +23,13 @@ export function createDesignEnvironmentAtoms<R, E>(
     label: "environment-data:designs",
     tag: WS_METHODS.designsSubscribe,
   });
-  const threadDesign = Atom.family((key: string) => {
+  const threadDesigns = Atom.family((key: string) => {
     const { environmentId, threadId } = parseThreadKey(key);
-    return Atom.make((get): Design | null => {
+    return Atom.make((get): ReadonlyArray<Design> => {
       const result = get(designs({ environmentId, input: {} }));
       return AsyncResult.isSuccess(result)
-        ? (result.value.designs.find((design) => design.threadId === threadId) ?? null)
-        : null;
+        ? result.value.designs.filter((design) => design.threadId === threadId)
+        : [];
     }).pipe(Atom.withLabel(`environment-data:thread-design:${key}`));
   });
   const board = Atom.family((key: string) => {
@@ -70,8 +70,8 @@ export function createDesignEnvironmentAtoms<R, E>(
     }) => JSON.stringify([environmentId, input.threadId]),
   } as const;
   return {
-    /** The design a thread makes, or null for any other thread. */
-    threadDesignAtom: (ref: ScopedThreadRef) => threadDesign(threadKey(ref)),
+    /** All designs made in a thread, newest first. */
+    threadDesignsAtom: (ref: ScopedThreadRef) => threadDesigns(threadKey(ref)),
     /** The board a thread organizes, or makes one screen of; null for any other thread. */
     boardAtom: (ref: ScopedThreadRef) => board(threadKey(ref)),
     /** What the agent is writing into the design's pages, before it saves them. */

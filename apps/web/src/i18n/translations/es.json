@@ -7568,7 +7568,6 @@
   ],
   "4bb4b32106c1f2a9": "Contenido registrado antes",
   "4bb536911ff6387f": "La API del portapapeles no está disponible al copiar el hilo.",
-  "4bb606af62bead68": "Could not start the design.",
   "4bb66ab49793788e": ["Mostrar dónde se usa ", ["label"]],
   "4bc62b1c19ddcfc8": ["¿Archivar el hilo \"", ["title"], "\"?"],
   "4bc843cd53efc35f": [
@@ -9587,6 +9586,7 @@
   "60c9501df6c4b923": "Programar una tarea",
   "60cc693d94033735": "Amplía el filtro de estado, participación o proyecto para ver más.",
   "60cd8001e8e4df81": "All of this goes into a new thread's composer, for you to change and send.",
+  "4c9346a3dc478a9c": "All of this goes into this thread's composer, for you to change and send.",
   "60cda93de4503e9b": "Sugerencia: vuelve a intentarlo. Si el problema continúa, copia el ID de traza.",
   "60d9ed20e2651553": "Fuego",
   "60da053abc3c4c8d": [["passed"], " de ", ["total"], " superadas"],
@@ -17614,6 +17614,7 @@
   "afb67daf39eb03dc": ["Usa ", ["shortcut"], " desde otra app para capturar una ventana."],
   "afb937fdab286709": [["label"], " en ", ["elapsed"]],
   "afb9f4029dd987d1": "Design not started",
+  "5d0c8efb5b0b4e4d": "Answer or dismiss the open question first.",
   "afbadb4e8f9cf280": "Termina de iniciar sesión en OpenRouter y luego vuelve aquí.",
   "afbbef0baf3004c3": "Código",
   "afbd60f79b703561": ["Pregunta: ", ["question"]],
@@ -21357,6 +21358,7 @@
   "d51fee6504a59104": "Three more from this",
   "026652629c4bc2ca": "Exit",
   "af85b913f92a8a34": "Enlarge",
+  "bde8aadbf4824fe0": "Switch design",
   "d5369c73812d6bce": "Debe ser un agente de código: lee la pull request en muchos pasos. Desactivado usa el modelo de escritura, o Codex o Claude si ese modelo es un generador de texto.",
   "d539069ef50b4453": "Control de versiones e issues",
   "d53e5e16b5632f2a": "Usa variables con !, &&, || y paréntesis.",
@@ -23419,6 +23421,7 @@
   "ea32f6cc2405afb2": "Explorar una carpeta del disco",
   "ea43bceb3c7ca3df": "No se pudo registrar el dispositivo móvil en el relay.",
   "ea46833a09cc8dd7": "Quita los adjuntos y el contexto, y vuelve a enviarlo.",
+  "5716d4bac826895a": "Choose one model to start a design.",
   "ea5235830fac560a": "Vista de diff dividida",
   "ea57f4b5a0a6b25f": [
     [

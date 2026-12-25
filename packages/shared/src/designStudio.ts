@@ -207,7 +207,7 @@ const WHOLE_PAGE =
 const CONTROLS =
   "On the 3 to 6 `:root` variables that matter most, add a comment that gives me a control: `--radius: 12px; /* tweak: Corner radius [0..24] */`, `[0.8..1.4 step 0.05]`, `[row | column]`, or no brackets for a hex color. The page's CSS must use each of them, so that moving the control shows.";
 
-/** The design thread's first message. It must not start with a slash: that is a provider command. */
+/** The first message of a design. A leading slash would be a provider command. */
 export function designBriefMessage(input: {
   readonly design: Pick<Design, "folder" | "originThreadId">;
   readonly brief: string;
@@ -221,7 +221,7 @@ export function designBriefMessage(input: {
 
 ---
 
-This thread makes that one design with me, step by step. I watch \`${design.folder}/\` on a design page, and its buttons send you each next step. Write only in that folder.${origin}
+Use what we have already discussed for this design. I watch \`${design.folder}/\` on a design page, and its buttons send you each next step. Write only in that folder during the design steps. This restriction ends when I ask you to implement the design in the project.${origin}
 
 Design nothing in this step. Look at how this project looks and talks (pages, styles, copy). Then write \`${designQuestionsPath(design)}\` with the 1 to 3 questions whose answers would change the design most, each with 2 to 4 short answers:
 

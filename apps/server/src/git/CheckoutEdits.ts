@@ -357,15 +357,18 @@ const make = Effect.gen(function* () {
    * On the design page the app writes the pages for the user, so nobody is recorded for that. The
    * screens of a set are its subs' designs, all in the set's folder.
    */
-  const designFolderOf = Effect.fnUntraced(function* (head: string) {
-    const [design] = yield* sql<{ readonly folder: string }>`
+  const designFoldersOf = Effect.fnUntraced(function* (head: string) {
+    const designs = yield* sql<{ readonly folder: string }>`
       SELECT folder FROM fork_designs WHERE thread_id = ${head}
       UNION ALL SELECT folder FROM fork_design_boards WHERE thread_id = ${head}
     `;
-    if (design === undefined) return null;
+    if (designs.length === 0) return [];
     const thread = yield* readThread(head);
     const cwd = thread?.worktree_path ?? thread?.workspace_root ?? null;
-    return cwd === null ? null : (yield* canonical(path.join(cwd, design.folder))) + path.sep;
+    if (cwd === null) return [];
+    return yield* Effect.forEach(designs, ({ folder }) =>
+      Effect.map(canonical(path.join(cwd, folder)), (resolved) => resolved + path.sep),
+    );
   });
 
   const classify = Effect.fnUntraced(function* (
@@ -387,15 +390,15 @@ const make = Effect.gen(function* () {
         `,
     );
     const rowsByPath = Map.groupBy(rows.flat(), (row) => row.path);
-    const designFolder = changes.length === 0 ? null : yield* designFolderOf(head);
+    const designFolders = changes.length === 0 ? [] : yield* designFoldersOf(head);
     const classified = changes.map((change) => {
       // An edit made before the file's last commit is in that commit.
       const writers = (rowsByPath.get(path.join(root, change.file)) ?? []).filter(
         (row) => row.head_blob === change.head,
       );
       const own = writers.find((row) => row.thread_id === head);
-      const designed =
-        designFolder !== null && path.join(root, change.file).startsWith(designFolder);
+      const fullPath = path.join(root, change.file);
+      const designed = designFolders.some((folder) => fullPath.startsWith(folder));
       return {
         ...change,
         own: own !== undefined || designed,

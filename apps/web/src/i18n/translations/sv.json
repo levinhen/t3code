@@ -7516,7 +7516,6 @@
   ],
   "4bb4b32106c1f2a9": "Inspelat innehåll före",
   "4bb536911ff6387f": "Urklipps-API:t är inte tillgängligt vid kopiering av tråden.",
-  "4bb606af62bead68": "Could not start the design.",
   "4bb66ab49793788e": ["Visa var ", ["label"], " används"],
   "4bc62b1c19ddcfc8": ["Arkivera tråden ”", ["title"], "”?"],
   "4bc843cd53efc35f": [
@@ -9518,6 +9517,7 @@
   "60c9501df6c4b923": "Schemalägg en uppgift",
   "60cc693d94033735": "Vidga filtret för status, inblandning eller projekt för att se fler.",
   "60cd8001e8e4df81": "All of this goes into a new thread's composer, for you to change and send.",
+  "4c9346a3dc478a9c": "All of this goes into this thread's composer, for you to change and send.",
   "60cda93de4503e9b": "Tips: Försök igen. Om problemet kvarstår, kopiera spårnings-ID:t.",
   "60d9ed20e2651553": "Eld",
   "60da053abc3c4c8d": [["passed"], " av ", ["total"], " godkända"],
@@ -17494,6 +17494,7 @@
   "afb67daf39eb03dc": ["Använd ", ["shortcut"], " från en annan app för att spela in ett fönster."],
   "afb937fdab286709": [["label"], " på ", ["elapsed"]],
   "afb9f4029dd987d1": "Design not started",
+  "5d0c8efb5b0b4e4d": "Answer or dismiss the open question first.",
   "afbadb4e8f9cf280": "Slutför inloggningen hos OpenRouter och kom sedan tillbaka hit.",
   "afbbef0baf3004c3": "Kod",
   "afbd60f79b703561": ["Frågar: ", ["question"]],
@@ -21220,6 +21221,7 @@
   "d51fee6504a59104": "Three more from this",
   "026652629c4bc2ca": "Exit",
   "af85b913f92a8a34": "Enlarge",
+  "bde8aadbf4824fe0": "Switch design",
   "d5369c73812d6bce": "Måste vara en kodagent: den läser pull requesten i många steg. Av använder skrivmodellen, eller Codex eller Claude om den modellen är en textgenerator.",
   "d539069ef50b4453": "Versionshantering och ärenden",
   "d53e5e16b5632f2a": "Använd variabler med !, &&, || och parenteser.",
@@ -23281,6 +23283,7 @@
   "ea32f6cc2405afb2": "Bläddra till en mapp på disken",
   "ea43bceb3c7ca3df": "Kunde inte registrera mobil enhet hos reläet.",
   "ea46833a09cc8dd7": "Ta bort bilagorna och kontexten och skicka sedan igen.",
+  "5716d4bac826895a": "Choose one model to start a design.",
   "ea5235830fac560a": "Delad diffvy",
   "ea57f4b5a0a6b25f": [
     [

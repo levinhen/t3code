@@ -7582,7 +7582,6 @@
   ],
   "4bb4b32106c1f2a9": "Aufgezeichneter Inhalt vorher",
   "4bb536911ff6387f": "Die Zwischenablage-API ist beim Kopieren des Threads nicht verfügbar.",
-  "4bb606af62bead68": "Could not start the design.",
   "4bb66ab49793788e": ["Anzeigen, wo ", ["label"], " verwendet wird"],
   "4bc62b1c19ddcfc8": ["Thread „", ["title"], "“ archivieren?"],
   "4bc843cd53efc35f": [
@@ -9589,6 +9588,7 @@
   "60c9501df6c4b923": "Aufgabe planen",
   "60cc693d94033735": "Erweitere den Status-, Beteiligungs- oder Projektfilter, um mehr zu sehen.",
   "60cd8001e8e4df81": "All of this goes into a new thread's composer, for you to change and send.",
+  "4c9346a3dc478a9c": "All of this goes into this thread's composer, for you to change and send.",
   "60cda93de4503e9b": "Tipp: Versuche es erneut. Wenn das Problem bestehen bleibt, kopiere die Trace-ID.",
   "60d9ed20e2651553": "Feuer",
   "60da053abc3c4c8d": [["passed"], " von ", ["total"], " bestanden"],
@@ -17646,6 +17646,7 @@
   ],
   "afb937fdab286709": [["label"], " in ", ["elapsed"]],
   "afb9f4029dd987d1": "Design not started",
+  "5d0c8efb5b0b4e4d": "Answer or dismiss the open question first.",
   "afbadb4e8f9cf280": "Schließe die Anmeldung bei OpenRouter ab und komm dann hierher zurück.",
   "afbbef0baf3004c3": "Code",
   "afbd60f79b703561": ["Fragt: ", ["question"]],
@@ -21416,6 +21417,7 @@
   "d51fee6504a59104": "Three more from this",
   "026652629c4bc2ca": "Exit",
   "af85b913f92a8a34": "Enlarge",
+  "bde8aadbf4824fe0": "Switch design",
   "d5369c73812d6bce": "Muss ein Coding-Agent sein: Er liest den Pull Request in vielen Schritten. „Aus“ verwendet das Schreibmodell oder Codex bzw. Claude, falls dieses Modell ein Textgenerator ist.",
   "d539069ef50b4453": "Versionskontrolle & Issues",
   "d53e5e16b5632f2a": "Verwende Variablen mit !, &&, || und Klammern.",
@@ -23492,6 +23494,7 @@
   "ea32f6cc2405afb2": "Einen Ordner auf der Festplatte durchsuchen",
   "ea43bceb3c7ca3df": "Das Mobilgerät konnte nicht beim Relay registriert werden.",
   "ea46833a09cc8dd7": "Entferne die Anhänge und den Kontext und sende dann erneut.",
+  "5716d4bac826895a": "Choose one model to start a design.",
   "ea5235830fac560a": "Geteilte Diff-Ansicht",
   "ea57f4b5a0a6b25f": [
     [

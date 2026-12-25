@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
 import { PencilRulerIcon } from "lucide-react";
 
-import { useDesignBoard, useShowDesignConversation, useThreadDesign } from "~/state/designs";
+import { useDesignBoard, useShowDesignConversation, useThreadCanvases } from "~/state/designs";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { Button } from "../ui/button";
@@ -12,20 +12,25 @@ import { Button } from "../ui/button";
 /** Leads from a design's conversation back to its design page, which a board's screens share. */
 export function DesignPageButton(props: { readonly threadRef: ScopedThreadRef }) {
   const { threadRef } = props;
-  const design = useThreadDesign(threadRef);
+  const canvases = useThreadCanvases(threadRef);
   const board = useDesignBoard(threadRef);
   const pageRef =
-    board === null ? threadRef : scopeThreadRef(threadRef.environmentId, board.threadId);
+    board === null || canvases.length > 0
+      ? threadRef
+      : scopeThreadRef(threadRef.environmentId, board.threadId);
   const showConversation = useShowDesignConversation(pageRef);
   const navigate = useNavigate();
-  if (design === null && board === null) return null;
+  if (canvases.length === 0 && board === null) return null;
   return (
     <Button
       size="xs"
       variant="outline"
       className="shrink-0 [-webkit-app-region:no-drag]"
       onClick={() => {
-        showConversation(false);
+        showConversation(
+          false,
+          pageRef.threadId === threadRef.threadId ? undefined : board?.folder,
+        );
         if (pageRef.threadId !== threadRef.threadId) {
           void navigate({
             to: "/$environmentId/$threadId",

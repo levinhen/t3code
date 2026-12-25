@@ -36,6 +36,11 @@ const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_RESIZE_DEFAULT_MIN_WIDTH = 16 * 16;
 const SIDEBAR_COLLAPSE_DRAG_RATIO = 0.75;
 
+type SidebarAsideOptions = {
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
+};
+
 type SidebarContextProps = {
   state: ResponsiveSidebarState;
   open: boolean;
@@ -47,7 +52,7 @@ type SidebarContextProps = {
   isMobile: boolean;
   toggleSidebar: () => void;
   /** Collapses the desktop sidebar until the returned function runs (see `useSidebarSetAside`). */
-  setAside: () => () => void;
+  setAside: (options?: SidebarAsideOptions) => () => void;
   /** Runs before the desktop sidebar collapses. */
   onCollapse: (listener: () => void) => () => void;
 };
@@ -121,12 +126,28 @@ function useSidebarVisibility() {
 
 /**
  * Collapses the desktop sidebar while the calling page is mounted, for one that needs its room.
- * The user can still open and close it there; leaving brings back how it was before.
+ * The user can still open and close it there (optionally remembered per `key`); leaving brings back
+ * how it was before.
  */
-function useSidebarSetAside() {
+function useSidebarSetAside(options?: {
+  readonly key: string;
+  readonly readOpen: () => boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
   const { setAside } = useSidebar();
+  const key = options?.key ?? null;
+  const readLatest = useStableCallback(
+    () =>
+      options && {
+        open: options.readOpen(),
+        onOpenChange: options.onOpenChange,
+      },
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the sidebar is the app shell's, so a page borrows its open state for as long as it is mounted
-  React.useLayoutEffect(() => setAside(), [setAside]);
+  React.useLayoutEffect(
+    () => setAside(key === null ? undefined : readLatest()),
+    [key, readLatest, setAside],
+  );
 }
 
 /** Whether the mobile sidebar sheet covers the page; false outside a SidebarProvider. */
@@ -178,13 +199,16 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
   };
   const listeners = new Set<() => void>();
   const collapseListeners = new Set<() => void>();
-  /** Whether it was open before a page set it aside; null while none does. */
-  let openBeforeAside: boolean | null = null;
+  /** Active page borrowing the sidebar's open state; null while none does. */
+  let activeAside: {
+    readonly openBefore: boolean;
+    readonly onOpenChange?: ((open: boolean) => void) | undefined;
+  } | null = null;
   const publish = (next: SidebarOpenState) => {
     state = next;
     for (const listener of listeners) listener();
   };
-  const setOpen = (open: boolean) => {
+  const applyOpen = (open: boolean) => {
     if (!open && state.open) {
       for (const listener of collapseListeners) listener();
       moveFocusOutOfCollapsingSidebar();
@@ -193,8 +217,14 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
       if (!isMobileViewport()) announceSidebarVisibility(open, m);
       publish({ ...state, open });
     }
-    if (storageKey && openBeforeAside === null)
+  };
+  const setOpen = (open: boolean) => {
+    applyOpen(open);
+    if (activeAside !== null) {
+      activeAside.onOpenChange?.(open);
+    } else if (storageKey) {
       writeLocalStorageValue(storageKey, open, defaultOpen, Schema.Boolean);
+    }
   };
   const setOpenMobile = (openMobile: boolean) => {
     if (openMobile !== state.openMobile) publish({ ...state, openMobile });
@@ -210,13 +240,15 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
     setOpen,
     setOpenMobile,
     toggle: () => (isMobileViewport() ? setOpenMobile(!state.openMobile) : setOpen(!state.open)),
-    setAside: () => {
-      openBeforeAside = state.open;
-      setOpen(false);
+    setAside: (options?: SidebarAsideOptions) => {
+      const openBefore = activeAside === null ? state.open : activeAside.openBefore;
+      const aside = { openBefore, onOpenChange: options?.onOpenChange };
+      activeAside = aside;
+      applyOpen(options?.open ?? false);
       return () => {
-        const open = openBeforeAside ?? state.open;
-        openBeforeAside = null;
-        setOpen(open);
+        if (activeAside !== aside) return;
+        activeAside = null;
+        applyOpen(openBefore);
       };
     },
     onCollapse: (listener: () => void) => {

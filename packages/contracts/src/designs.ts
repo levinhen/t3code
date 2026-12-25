@@ -54,12 +54,14 @@ export const DesignStep = Schema.Union([
 ]);
 export type DesignStep = typeof DesignStep.Type;
 
-/** A design made step by step on its own page. The thread does the work; the folder holds it. */
+/** A design made step by step on a thread's design page. The thread does the work; the folder holds it. */
 export const Design = Schema.Struct({
   threadId: ThreadId,
   /** In the thread's workspace, such as `design/pricing-page`. */
   folder: TrimmedNonEmptyString,
-  /** The thread `/design` was sent from; null when it was a new thread's draft. */
+  /** What this design is for; absent on designs whose thread itself was named for the brief. */
+  title: Schema.optionalKey(TrimmedNonEmptyString),
+  /** For a screen's sub or an older separate design thread, the thread it came from. */
   originThreadId: Schema.NullOr(ThreadId),
   steps: Schema.Array(DesignStep),
   createdAt: IsoDateTime,
@@ -102,23 +104,26 @@ export const DesignsSnapshot = Schema.Struct({
 export type DesignsSnapshot = typeof DesignsSnapshot.Type;
 
 export const DesignCreateInput = Schema.Struct({
-  /** The thread about to be started for it. */
+  /** The thread that makes the design. */
   threadId: ThreadId,
   /** The folder's name; the server adds a number when an earlier design has it. */
   name: Schema.String.check(
     Schema.isMaxLength(DESIGN_NAME_MAX_CHARS),
     Schema.isPattern(/^[\p{L}\p{N}][\p{L}\p{M}\p{N}-]*$/u),
   ),
+  title: Schema.optionalKey(TrimmedNonEmptyString),
   originThreadId: Schema.NullOr(ThreadId),
 });
 export type DesignCreateInput = typeof DesignCreateInput.Type;
 
-export const DesignAddStepInput = Schema.Struct({ threadId: ThreadId, step: DesignStep });
+/** Older clients address the newest design by thread alone. */
+const DesignTarget = { threadId: ThreadId, folder: Schema.optionalKey(TrimmedNonEmptyString) };
+export const DesignAddStepInput = Schema.Struct({ ...DesignTarget, step: DesignStep });
 export type DesignAddStepInput = typeof DesignAddStepInput.Type;
 
 /** Moves variants' files into the design folder's `old/`, or back when `aside` is false. */
 export const DesignSetAsideInput = Schema.Struct({
-  threadId: ThreadId,
+  ...DesignTarget,
   variants: Schema.Array(DesignVariantRef).check(Schema.isMinLength(1), Schema.isMaxLength(300)),
   aside: Schema.Boolean,
 });

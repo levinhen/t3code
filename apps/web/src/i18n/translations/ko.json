@@ -7253,7 +7253,6 @@
   ],
   "4bb4b32106c1f2a9": "변경 전 기록된 내용",
   "4bb536911ff6387f": "스레드를 복사하는 중 클립보드 API를 사용할 수 없습니다.",
-  "4bb606af62bead68": "Could not start the design.",
   "4bb66ab49793788e": [["label"], "이(가) 사용되는 곳 표시"],
   "4bc62b1c19ddcfc8": ["스레드 \"", ["title"], "\"을(를) 보관할까요?"],
   "4bc843cd53efc35f": [
@@ -9176,6 +9175,7 @@
   "60c9501df6c4b923": "작업 예약",
   "60cc693d94033735": "더 보려면 상태, 참여 또는 프로젝트 필터를 넓히세요.",
   "60cd8001e8e4df81": "All of this goes into a new thread's composer, for you to change and send.",
+  "4c9346a3dc478a9c": "All of this goes into this thread's composer, for you to change and send.",
   "60cda93de4503e9b": "도움말: 다시 시도하세요. 문제가 계속되면 추적 ID를 복사하세요.",
   "60d9ed20e2651553": "불",
   "60da053abc3c4c8d": [["total"], "개 중 ", ["passed"], "개 통과"],
@@ -16800,6 +16800,7 @@
   "afb67daf39eb03dc": ["다른 앱에서 ", ["shortcut"], "을(를) 눌러 창을 캡처하세요."],
   "afb937fdab286709": [["label"], " (", ["elapsed"], ")"],
   "afb9f4029dd987d1": "Design not started",
+  "5d0c8efb5b0b4e4d": "Answer or dismiss the open question first.",
   "afbadb4e8f9cf280": "OpenRouter에서 로그인을 마친 후 여기로 돌아오세요.",
   "afbbef0baf3004c3": "코드",
   "afbd60f79b703561": ["질문: ", ["question"]],
@@ -20320,6 +20321,7 @@
   "d51fee6504a59104": "Three more from this",
   "026652629c4bc2ca": "Exit",
   "af85b913f92a8a34": "Enlarge",
+  "bde8aadbf4824fe0": "Switch design",
   "d5369c73812d6bce": "여러 단계에 걸쳐 풀 리퀘스트를 읽으므로 코딩 에이전트여야 합니다. 끄면 작성 모델을 사용하며, 그 모델이 텍스트 생성기라면 Codex나 Claude를 사용합니다.",
   "d539069ef50b4453": "소스 제어 및 이슈",
   "d53e5e16b5632f2a": "변수와 !, &&, ||, 괄호를 사용하세요.",
@@ -22304,6 +22306,7 @@
   "ea32f6cc2405afb2": "디스크의 폴더 탐색",
   "ea43bceb3c7ca3df": "릴레이 모바일 기기를 등록할 수 없습니다.",
   "ea46833a09cc8dd7": "첨부 파일과 컨텍스트를 제거한 다음 다시 보내세요.",
+  "5716d4bac826895a": "Choose one model to start a design.",
   "ea5235830fac560a": "좌우 분할 보기",
   "ea57f4b5a0a6b25f": [
     [

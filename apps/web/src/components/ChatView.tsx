@@ -3616,30 +3616,16 @@ export default function ChatView(props: ChatViewProps) {
     },
   });
   const startDesign = useStartDesign({
-    source:
+    environmentId:
       (!embedded || onDesignPage) &&
       !poppedOut &&
       canOperateThread &&
       serverConfig?.environment.capabilities.designs === true &&
       activeThread &&
+      activeThread.lineage.sideChat !== true &&
       activeProject
-        ? {
-            environmentId,
-            projectId: activeProject.id,
-            threadId: isServerThread ? activeThread.id : null,
-            draftId,
-            taskGroupId: activeThread.taskGroupId ?? null,
-            branch: activeThreadBranch,
-            worktreePath: activeThread.worktreePath,
-          }
+        ? environmentId
         : null,
-    readSettings: () => ({
-      runtimeMode,
-      modelSelection: composerRef.current?.getSendContext().selectedModelSelection,
-    }),
-    onError: (message) => {
-      if (activeThread) setThreadError(activeThread.id, message);
-    },
   });
   // An embedded thread's commands run in its host's terminal, which is the host's checkout.
   const runsOutsideHostCheckout =

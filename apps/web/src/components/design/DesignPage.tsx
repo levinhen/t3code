@@ -31,7 +31,7 @@ function LoadedDesignPage({ thread }: { readonly thread: DesignThread }) {
     <>
       <DesignWorkspace
         threadRef={threadRef}
-        title={shell.title}
+        title={design.title ?? shell.title}
         composer={selection.composer}
         actions={
           picked === null ? null : (

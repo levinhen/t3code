@@ -314,6 +314,13 @@ describe("CheckoutEdits.beforeWrite", () => {
         steps: "[]",
         created_at: "2026-12-01T00:00:00.000Z",
       })}`;
+      yield* sql`INSERT INTO fork_designs ${sql.insert({
+        thread_id: bob,
+        folder: "design/checkout",
+        steps: "[]",
+        created_at: "2026-12-02T00:00:00.000Z",
+      })}`;
+      yield* put("design/checkout/design.html", "second design\n");
       yield* put("design/pricing/design.html", "picked on the design page\n");
       yield* put("design/pricing-2/design.html", "of another design\n");
       yield* run("add", "-A");
@@ -322,7 +329,7 @@ describe("CheckoutEdits.beforeWrite", () => {
       const plan = yield* edits.planCarry({ threadId: bob, checkout: repo });
       assert.deepEqual(
         plan?.files.map(({ file }) => file),
-        ["design/pricing/design.html"],
+        ["design/checkout/design.html", "design/pricing/design.html"],
       );
       assert.strictEqual((yield* ask(bob, "design/pricing-2/design.html")).type, "refuse");
 
