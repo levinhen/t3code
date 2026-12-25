@@ -364,40 +364,43 @@ function withLines<T extends SidebarTreeThread>(
     .toReversed();
 }
 
-const LEAD_GAP_REM = 0.375;
+/** The round face around a nested subagent row's icon. */
+export const SUB_MODEL_FACE_REM = 1.125;
+const PROJECT_ICON_REM = 1;
 
 /**
- * Where a row's title starts, in rem from the row's edge: the line to its nested threads hangs
- * from the title's first character.
+ * Horizontal center of a row's leading icon (or of a nested row's face aligned with the title when
+ * no icon leads), in rem from the row's edge: the spine through nested rows runs down this axis.
  */
-export function sidebarRowTitleInsetRem(input: {
+export function sidebarRowSpineInsetRem(input: {
   readonly variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
   readonly inTaskGroup: boolean;
   readonly layout: SidebarRowLayout;
-  readonly modelCount: number;
 }) {
   const { variant, layout } = input;
   const padding = 0.625;
-  const models = sidebarModelStackWidthRem(input.modelCount) + LEAD_GAP_REM;
   const hides = (id: SidebarRowItemId) => layout.hidden.some((token) => token.id === id);
   const modelLeads = !hides("agents");
   switch (variant) {
     case "folder":
     case "folder-multiline":
-      if (input.inTaskGroup) return modelLeads ? padding + models : padding;
-      return modelLeads ? 1.25 + models : 2.25;
+      if (input.inTaskGroup) {
+        return padding + (modelLeads ? MODEL_FACE_REM : SUB_MODEL_FACE_REM) / 2;
+      }
+      return modelLeads ? 1.25 + MODEL_FACE_REM / 2 : 2.25 + SUB_MODEL_FACE_REM / 2;
     case "outline":
-      return hides("projectIcon") ? 2 : 3.625;
+      return 2 + (hides("projectIcon") ? SUB_MODEL_FACE_REM : PROJECT_ICON_REM) / 2;
     case "slim":
-      if (!hides("projectIcon")) return padding + 1.625;
-      return modelLeads ? padding + models : padding;
+      if (!hides("projectIcon")) return padding + PROJECT_ICON_REM / 2;
+      return padding + (modelLeads ? MODEL_FACE_REM : SUB_MODEL_FACE_REM) / 2;
     case "card": {
       const titleLine = [layout.top, layout.middle, layout.bottom].find((line) =>
         line.some((token) => token.id === "title"),
       );
-      const lead = titleLine?.[1]?.id === "title" ? titleLine[0]?.id : undefined;
-      if (lead === "agents") return padding + models;
-      return lead === "projectIcon" ? padding + 1 + LEAD_GAP_REM : padding;
+      const lead = titleLine?.[0]?.id;
+      if (lead === "agents") return padding + MODEL_FACE_REM / 2;
+      if (lead === "projectIcon") return padding + PROJECT_ICON_REM / 2;
+      return padding + SUB_MODEL_FACE_REM / 2;
     }
   }
 }

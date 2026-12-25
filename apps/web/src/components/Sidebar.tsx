@@ -339,8 +339,7 @@ import { SidebarSubagentTreeRow, SidebarThreadFamilyMount } from "./sidebar/Side
 import {
   collectVisibleSidebarDescendants,
   sidebarMemberInstanceIds,
-  sidebarModelStack,
-  sidebarRowTitleInsetRem,
+  sidebarRowSpineInsetRem,
 } from "./sidebar/subagentTree";
 import {
   draftTerminalLabel,
@@ -4636,12 +4635,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         childThreadsByParent,
                         idleSubagents,
                       );
-                      const modelCount = sidebarModelStack(
-                        thread,
-                        providerEntriesByEnvironment.get(thread.environmentId) ??
-                          EMPTY_PROVIDER_ENTRIES,
-                        memberInstanceIds,
-                      ).length;
                       target.push(
                         <ThreadRow
                           key={threadKey}
@@ -4784,11 +4777,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             openLines={descendant.openLines}
                             startsLine={descendant.startsLine}
                             peek={descendant.peek}
-                            titleInsetRem={sidebarRowTitleInsetRem({
+                            spineInsetRem={sidebarRowSpineInsetRem({
                               variant: rowVariant,
                               inTaskGroup: groupRow !== undefined,
                               layout: oneLine ? taskGroupOneLineLayout : rowLayout,
-                              modelCount,
                             })}
                             isActive={routeThreadKey === descendant.threadKey}
                             contextDrag={isContextDrag}

@@ -7,12 +7,14 @@ import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../../test-fixtures";
+import { DEFAULT_SIDEBAR_ROW_LAYOUT, resolveSidebarRowLayout } from "./sidebarRowLayout";
 import {
   buildSidebarChildThreadsByParent,
   collectVisibleSidebarDescendants,
   canNestSidebarThread,
   sidebarMemberInstanceIds,
   sidebarModelStack,
+  sidebarRowSpineInsetRem,
   summarizeSidebarSubtree,
 } from "./subagentTree";
 
@@ -471,5 +473,111 @@ describe("sidebar subagent tree", () => {
     expect(canNestSidebarThread(child, parent, byParent)).toBe(false);
     expect(canNestSidebarThread(child, other, byParent)).toBe(true);
     expect(canNestSidebarThread(parent, child, byParent)).toBe(false);
+  });
+
+  it("anchors the nested spine to the center of the parent's leading icon across row variants", () => {
+    const noAgents = resolveSidebarRowLayout({
+      top: ["projectIcon", "projectName", "spacer", "time"],
+      middle: ["title"],
+      hidden: ["agents"],
+    });
+    const noIcons = resolveSidebarRowLayout({
+      top: ["projectName", "spacer", "time"],
+      middle: ["title"],
+      hidden: ["projectIcon", "agents"],
+    });
+    const oneLineCard = resolveSidebarRowLayout({
+      top: ["projectIcon", "projectName", "title", "spacer", "time"],
+      middle: [],
+      bottom: [],
+    });
+
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "card",
+        inTaskGroup: false,
+        layout: DEFAULT_SIDEBAR_ROW_LAYOUT,
+      }),
+    ).toBe(1.375);
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "card",
+        inTaskGroup: false,
+        layout: oneLineCard,
+      }),
+    ).toBe(1.125);
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "card",
+        inTaskGroup: false,
+        layout: noAgents,
+      }),
+    ).toBe(1.1875);
+
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "folder-multiline",
+        inTaskGroup: true,
+        layout: DEFAULT_SIDEBAR_ROW_LAYOUT,
+      }),
+    ).toBe(1.375);
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "folder-multiline",
+        inTaskGroup: true,
+        layout: noAgents,
+      }),
+    ).toBe(1.1875);
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "folder",
+        inTaskGroup: false,
+        layout: DEFAULT_SIDEBAR_ROW_LAYOUT,
+      }),
+    ).toBe(2);
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "folder",
+        inTaskGroup: false,
+        layout: noAgents,
+      }),
+    ).toBe(2.8125);
+
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "slim",
+        inTaskGroup: false,
+        layout: DEFAULT_SIDEBAR_ROW_LAYOUT,
+      }),
+    ).toBe(1.125);
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "slim",
+        inTaskGroup: false,
+        layout: resolveSidebarRowLayout({ hidden: ["projectIcon"] }),
+      }),
+    ).toBe(1.375);
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "slim",
+        inTaskGroup: false,
+        layout: noIcons,
+      }),
+    ).toBe(1.1875);
+
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "outline",
+        inTaskGroup: false,
+        layout: DEFAULT_SIDEBAR_ROW_LAYOUT,
+      }),
+    ).toBe(2.5);
+    expect(
+      sidebarRowSpineInsetRem({
+        variant: "outline",
+        inTaskGroup: false,
+        layout: noIcons,
+      }),
+    ).toBe(2.5625);
   });
 });

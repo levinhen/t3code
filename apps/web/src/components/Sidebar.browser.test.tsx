@@ -1778,10 +1778,6 @@ describe("sidebar row title", () => {
     );
     await expect.element(screen.getByText("Lead child")).toBeVisible();
     const title = screen.getByText("Lead parent").element().getBoundingClientRect();
-    const line = screen.container
-      .querySelector("[data-subagent-tree-item] > span[aria-hidden]")!
-      .getBoundingClientRect();
-    expect(line.left - title.left).toBeCloseTo(7, 0);
     const models = screen.container.querySelector("[data-model-stack]");
     const icon = models?.getBoundingClientRect();
     expect(icon ? Math.round(title.left - icon.right) : null).toBe(row.icon ? 6 : null);
@@ -1795,6 +1791,142 @@ describe("sidebar row title", () => {
       expect(face.left).toBeGreaterThan(before.left);
       expect(face.left).toBeLessThan(before.right);
     }
+
+    const subRow = screen.getByTestId("sidebar-subagent-row").element();
+    const subFace = subRow.firstElementChild!.getBoundingClientRect();
+    const subPill = subRow.lastElementChild!.getBoundingClientRect();
+    const stem = screen.container
+      .querySelector("[data-subagent-tree-item] > span[aria-hidden] > span")!
+      .getBoundingClientRect();
+    expect(subFace.width).toBeCloseTo(18, 1);
+    expect(subPill.left - subFace.right).toBeCloseTo(4, 1);
+    const subFaceCenter = (subFace.left + subFace.right) / 2;
+    const stemCenter = (stem.left + stem.right) / 2;
+    expect(stemCenter).toBeCloseTo(subFaceCenter, 1);
+    expect(stem.bottom).toBeCloseTo(subFace.top, 1);
+    if (row.icon) {
+      const firstFaceCenter = (faces[0]!.left + faces[0]!.right) / 2;
+      expect(subFaceCenter).toBeCloseTo(firstFaceCenter, 1);
+    } else {
+      expect(subFace.left).toBeCloseTo(title.left, 1);
+    }
+  });
+
+  it("steps deeper nested spines right while keeping passing parent spines clear of child faces", async () => {
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const web = project("web");
+    const root = makeThreadFixture({
+      environmentId: web.environmentId,
+      projectId: web.id,
+      id: ThreadId.make("spine-root"),
+      title: "Spine parent",
+      providerInstanceId: codex!,
+      providerInstanceHistory: [claude!],
+    });
+    const childA = makeThreadFixture({
+      environmentId: web.environmentId,
+      projectId: web.id,
+      id: ThreadId.make("spine-child-a"),
+      title: "First sub",
+      createdAt: "2026-03-09T10:01:00.000Z",
+      providerInstanceId: claude!,
+      lineage: { parentThreadId: root.id, rootThreadId: root.id, relationshipToParent: "subagent" },
+    });
+    const grandchild = makeThreadFixture({
+      environmentId: web.environmentId,
+      projectId: web.id,
+      id: ThreadId.make("spine-grandchild"),
+      title: "Nested sub",
+      createdAt: "2026-03-09T10:02:00.000Z",
+      providerInstanceId: cursor!,
+      lineage: {
+        parentThreadId: childA.id,
+        rootThreadId: root.id,
+        relationshipToParent: "subagent",
+      },
+    });
+    const childB = makeThreadFixture({
+      environmentId: web.environmentId,
+      projectId: web.id,
+      id: ThreadId.make("spine-child-b"),
+      title: "Second sub",
+      createdAt: "2026-03-09T10:03:00.000Z",
+      hasPendingApprovals: true,
+      providerInstanceId: codex!,
+      lineage: { parentThreadId: root.id, rootThreadId: root.id, relationshipToParent: "subagent" },
+    });
+    const grandchildRef = scopeThreadRef(web.environmentId, grandchild.id);
+    vi.mocked(useProjects).mockReturnValue([web]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([root, childA, grandchild, childB]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: grandchildRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: scopeProjectRef(web.environmentId, web.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: grandchildRef,
+    });
+    const registry = AtomRegistry.make({
+      initialValues: [
+        Atom.initialValue(
+          sidebarProviderEntriesAtom,
+          new Map([
+            [web.environmentId, new Map(providers.map((entry) => [entry.instanceId, entry]))],
+          ]),
+        ),
+      ],
+    });
+    stack.defer(() => registry.dispose());
+    stack.defer(registry.mount(sidebarProviderEntriesAtom));
+    await using screen = await render(
+      <RegistryContext value={registry}>
+        <SidebarProvider>
+          <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
+        </SidebarProvider>
+      </RegistryContext>,
+    );
+    await expect.element(screen.getByText("Nested sub")).toBeVisible();
+    const firstParentFace = screen.container
+      .querySelector("[data-model-stack]")!
+      .firstElementChild!.getBoundingClientRect();
+    const items = [...screen.container.querySelectorAll<HTMLElement>("[data-subagent-tree-item]")];
+    expect(items).toHaveLength(3);
+    const [itemA, itemGrandchild, itemB] = items;
+    const faceOf = (item: HTMLElement) =>
+      item
+        .querySelector('[data-testid="sidebar-subagent-row"]')!
+        .firstElementChild!.getBoundingClientRect();
+    const faceA = faceOf(itemA!);
+    const faceGrandchild = faceOf(itemGrandchild!);
+    const faceB = faceOf(itemB!);
+    const center = (rect: DOMRect) => (rect.left + rect.right) / 2;
+
+    expect(center(faceA)).toBeCloseTo(center(firstParentFace), 1);
+    expect(center(faceB)).toBeCloseTo(center(firstParentFace), 1);
+    expect(center(faceGrandchild) - center(faceA)).toBeCloseTo(20, 1);
+
+    const stemsA = itemA!.querySelectorAll("span[aria-hidden] > span");
+    expect(stemsA).toHaveLength(2);
+    expect(stemsA[0]!.getBoundingClientRect().bottom).toBeCloseTo(faceA.top, 1);
+    expect(stemsA[1]!.getBoundingClientRect().top).toBeCloseTo(faceA.bottom, 1);
+
+    const stemsGrandchild = itemGrandchild!.querySelectorAll("span[aria-hidden] > span");
+    expect(stemsGrandchild).toHaveLength(2);
+    const passingSpine = stemsGrandchild[0]!.getBoundingClientRect();
+    const grandchildStem = stemsGrandchild[1]!.getBoundingClientRect();
+    expect(center(passingSpine)).toBeCloseTo(center(faceA), 1);
+    expect(faceGrandchild.left - passingSpine.right).toBeGreaterThanOrEqual(10);
+    expect(center(grandchildStem)).toBeCloseTo(center(faceGrandchild), 1);
+    expect(grandchildStem.bottom).toBeCloseTo(faceGrandchild.top, 1);
   });
 });
 
