@@ -95,6 +95,7 @@ const noSvgDocumentAtom = Atom.make(AsyncResult.initial<SvgDocument, SvgLoadErro
 
 export function ThreadMarkdownImageView(props: {
   readonly uri: string | null;
+  readonly viewedByTool?: boolean;
   readonly sourceKey: string;
   /** Where the viewer closes after a swipe to this image's gallery page, which has no tapped copy. */
   readonly galleryIdentifier?: string;
@@ -142,6 +143,7 @@ export function ThreadMarkdownImageView(props: {
     props.unavailable ||
     (props.uri !== null && failure.uri === props.uri && failure.failed) ||
     AsyncResult.isFailure(svg);
+  if (props.viewedByTool && failed && !props.unavailable) return null;
   const placeholderWidth: ViewStyle["width"] =
     availableWidth > 0 ? Math.min(availableWidth, MARKDOWN_IMAGE_MAX_WIDTH) : "100%";
   const frameStyle: ViewStyle = displaySize ?? { width: placeholderWidth, aspectRatio: 16 / 9 };
@@ -149,7 +151,11 @@ export function ThreadMarkdownImageView(props: {
   return (
     <View
       onLayout={(event) => setMeasuredWidth(event.nativeEvent.layout.width)}
-      style={{ alignSelf: "stretch", gap: 6 }}
+      style={{
+        alignSelf: "stretch",
+        gap: 6,
+        ...(props.viewedByTool ? { width: contextWidth, maxWidth: "100%" } : {}),
+      }}
     >
       {props.uri === null || failed ? (
         <MediaActionsMenu media={mediaActions}>
@@ -296,6 +302,7 @@ function ThreadMarkdownSvg(props: { readonly ast: JsxAST | null }) {
 
 export function ThreadMarkdownImage(props: {
   readonly environmentId: EnvironmentId;
+  readonly readId?: string;
   readonly resource: Extract<
     AssetResource,
     { readonly _tag: "attachment" | "media-file" | "draft-workspace-file" | "tool-output-image" }
@@ -314,7 +321,15 @@ export function ThreadMarkdownImage(props: {
     props.environmentId,
     props.resource,
     props.resource._tag === "media-file" ? workspaceMutationId : undefined,
+    props.readId,
   );
+  if (
+    props.readId !== undefined &&
+    assetUrl._tag === "Failure" &&
+    assetUrl.reason === "file-not-found"
+  ) {
+    return null;
+  }
   const resourceKey =
     props.resource._tag === "attachment"
       ? `attachment:${props.resource.attachmentId}`
@@ -331,6 +346,7 @@ export function ThreadMarkdownImage(props: {
   return (
     <ThreadMarkdownImageView
       uri={assetUrl._tag === "Success" ? assetUrl.url + (props.srcFragment ?? "") : null}
+      viewedByTool={props.readId !== undefined}
       cacheKey={
         assetUrl._tag === "Success"
           ? assetImageCacheKey(props.environmentId, props.resource, assetUrl.fileRevision)

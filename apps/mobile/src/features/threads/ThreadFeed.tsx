@@ -2686,10 +2686,10 @@ function renderFeedEntry(
     const thumbnailWidth = Math.floor((props.contentWidth - VIEWED_IMAGE_GAP) / 2);
     return (
       <View className="flex-row flex-wrap pb-2" style={{ gap: VIEWED_IMAGE_GAP }}>
-        {entry.images.map(({ path, pending, dimensions }) => (
-          <View key={path} style={{ width: thumbnailWidth }}>
-            {pending ? (
-              // The running Read may not have written the file yet, so hold its frame unrequested.
+        {entry.images.map(({ path, readId, pending, dimensions }) =>
+          // The running Read may not have written the file yet, so hold its frame unrequested.
+          pending ? (
+            <View key={path} style={{ width: thumbnailWidth }}>
               <ThreadMarkdownImageView
                 uri={null}
                 sourceKey={path}
@@ -2697,11 +2697,11 @@ function renderFeedEntry(
                 alt={null}
                 onPressPreview={props.onPressPreview}
               />
-            ) : (
-              props.renderViewedImage(path, dimensions, thumbnailWidth)
-            )}
-          </View>
-        ))}
+            </View>
+          ) : (
+            props.renderViewedImage(path, readId, dimensions, thumbnailWidth)
+          ),
+        )}
       </View>
     );
   }
@@ -4586,6 +4586,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
   const renderViewedImage: ViewedImageRenderer = (
     path,
+    readId,
     storedSize,
     availableWidth = contentWidth,
   ) => {
@@ -4603,10 +4604,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       : null;
     const actionsSource = media?.source.actionsSource;
     return viewedImage ? (
-      <MarkdownImageAvailableWidthContext value={availableWidth}>
+      <MarkdownImageAvailableWidthContext key={path} value={availableWidth}>
         <ThreadMarkdownImage
           environmentId={props.environmentId}
           resource={viewedImage.resource}
+          readId={readId}
           alt={viewedImage.alt}
           storedSize={storedSize}
           srcFragment={viewedImage.srcFragment}

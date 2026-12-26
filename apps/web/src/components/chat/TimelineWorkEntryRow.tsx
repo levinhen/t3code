@@ -387,7 +387,7 @@ export function ViewedImagesTimelineRow({
   if (!threadRef) return null;
   return (
     <div className="flex flex-wrap items-start gap-2 px-0.5" data-image-gallery>
-      {row.images.map(({ path, pending, dimensions }) => {
+      {row.images.map(({ path, readId, pending, dimensions }) => {
         const image = resolveViewedImageAsset(path, {
           threadId: threadRef.threadId,
           workspaceRoot,
@@ -397,6 +397,7 @@ export function ViewedImagesTimelineRow({
             key={path}
             environmentId={threadRef.environmentId}
             resource={image.resource}
+            readId={readId}
             pending={pending}
             alt={image.alt}
             srcFragment={image.srcFragment}
@@ -886,6 +887,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           <ChatMarkdownAssetImage
             environmentId={threadRef.environmentId}
             resource={viewedImage.resource}
+            readId={workEntry.id}
             alt={viewedImage.alt}
             srcFragment={viewedImage.srcFragment}
             knownSize={workEntryViewedImageDimensions(workEntry)}

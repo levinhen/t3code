@@ -1,17 +1,23 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  isMissingAssetResult,
+  makeRevisionedAssetUrlFamily,
+} from "@t3tools/client-runtime/state/assets";
+import {
   resolveViewedImageAsset,
   type ViewedImage as ViewedImageEntry,
 } from "@t3tools/client-runtime/work-log/presentation";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { fileBasename } from "@t3tools/shared/path";
+import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Image, Text, View } from "nitro-ui-renderer";
+import { useMemo } from "react";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import { useAssetUrlState } from "../../state/assets.ts";
+import { assetEnvironment, useAssetUrlState } from "../../state/assets.ts";
 import { environmentThreadDetails, projectAtomOrNone } from "../../state/threads.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
@@ -23,6 +29,7 @@ import { TIMELINE_GUTTER, useTimelineEmbedWidth } from "./embedWidth.ts";
 import { openImagePreview } from "../files/openImagePreview.ts";
 
 const GAP = 8;
+const viewedImageUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
 const MAX_SIDE = 480;
 // Enough for a half-width thumbnail at 3x.
 const SVG_THUMBNAIL_PIXEL_SIZE = 720;
@@ -136,15 +143,34 @@ export function ViewedImages(props: {
   );
   const workspaceRoot = worktreePath ?? project?.workspaceRoot ?? null;
   const width = Math.floor((useTimelineEmbedWidth() - GAP) / 2);
-  const resolved = props.images.map((entry) => ({
-    ...entry,
-    asset: entry.pending ? null : resolveViewedImageAsset(entry.path, { threadId, workspaceRoot }),
-  }));
+  const visibleImages = useMemo(() => {
+    const images = props.images.map((entry) => ({
+      ...entry,
+      asset: entry.pending
+        ? null
+        : resolveViewedImageAsset(entry.path, { threadId, workspaceRoot }),
+    }));
+    return Atom.make((get) => {
+      const revision = get(environmentThreadDetails.workspaceMutationIdAtom(props.threadRef));
+      return images.filter(({ asset, readId, pending }) => {
+        if (asset === null) return pending;
+        const url = viewedImageUrl({
+          environmentId,
+          input: { resource: asset.resource },
+          revision,
+          readId,
+        });
+        return !isMissingAssetResult(get(url));
+      });
+    });
+  }, [props.images, props.threadRef, environmentId, threadId, workspaceRoot]);
+  const resolved = useAtomValue(visibleImages);
   const galleryItems: ReadonlyArray<ImageGalleryItem> = resolved.flatMap((entry) =>
     entry.asset !== null && !/\.svg$/i.test(entry.path)
       ? [{ title: fileBasename(entry.path), resource: entry.asset.resource }]
       : [],
   );
+  if (resolved.length === 0) return null;
   return (
     <View
       layout={{

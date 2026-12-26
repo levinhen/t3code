@@ -665,6 +665,7 @@ export function workEntriesViewedImagePaths(
 
 export interface ViewedImage {
   readonly path: string;
+  readonly readId: string;
   /** Only running Reads opened it, so its file may not exist yet; show a placeholder, not a request. */
   readonly pending: boolean;
   readonly dimensions?: AssetImageDimensions;
@@ -684,6 +685,7 @@ export function workEntriesViewedImages(
     const dimensions = workEntryViewedImageDimensions(entry) ?? earlier?.dimensions;
     imagesByPath.set(path, {
       path,
+      readId: pending && earlier ? earlier.readId : entry.id,
       pending: (earlier?.pending ?? true) && pending,
       ...(dimensions ? { dimensions } : {}),
     });

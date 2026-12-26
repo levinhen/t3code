@@ -37,6 +37,7 @@ export function useAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
+  readId?: string,
 ): AssetUrlState {
   const blocked = blockedAssetUrlState(
     resource,
@@ -48,7 +49,7 @@ export function useAssetUrlState(
       ? EMPTY_ASSET_URL_ATOM
       : revision === undefined
         ? assetEnvironment.createUrl({ environmentId, input: { resource } })
-        : revisionedAssetUrl({ environmentId, input: { resource }, revision }),
+        : revisionedAssetUrl({ environmentId, input: { resource }, revision, readId }),
   );
   if (blocked !== null) return blocked;
   return {

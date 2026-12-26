@@ -63,8 +63,9 @@ export function useImageAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
+  readId?: string,
 ): AssetUrlState {
-  const state = useDerivedAssetUrlState(environmentId, resource, revision, false);
+  const state = useDerivedAssetUrlState(environmentId, resource, revision, false, readId);
   const key = JSON.stringify([environmentId, resource]);
   const [shown, setShown] = useState<ShownAssetUrl | null>(null);
   const next = retainShownAssetUrl(
@@ -82,6 +83,7 @@ function useDerivedAssetUrlState(
   resource: AssetResource | null,
   revision: string | null | undefined,
   requiresConnection: boolean,
+  readId?: string,
 ): AssetUrlState {
   const fileAccessSession = useEnvironmentQuery(
     environmentId === null ? null : environmentSession.sessionStateAtom(environmentId),
@@ -105,7 +107,7 @@ function useDerivedAssetUrlState(
       ? EMPTY_ASSET_URL_ATOM
       : revision === undefined
         ? assetEnvironment.createUrl({ environmentId, input: { resource } })
-        : revisionedAssetUrl({ environmentId, input: { resource }, revision }),
+        : revisionedAssetUrl({ environmentId, input: { resource }, revision, readId }),
   );
   const shared =
     blocked ??

@@ -491,6 +491,7 @@ export function collapsedWorkLogHeight(
 
 export type ViewedImageRenderer = (
   path: string,
+  readId: string,
   storedSize: AssetImageDimensions | undefined,
   /** Defaults to the feed's content width, which an expanded row spans. */
   availableWidth?: number,
@@ -1569,7 +1570,11 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           ) : null}
           {viewedImagePath ? (
             <View className="pb-1.5">
-              {props.renderImage(viewedImagePath, workEntryViewedImageDimensions(row.workEntry))}
+              {props.renderImage(
+                viewedImagePath,
+                row.workEntry.id,
+                workEntryViewedImageDimensions(row.workEntry),
+              )}
             </View>
           ) : null}
           <FilePreviewGallery

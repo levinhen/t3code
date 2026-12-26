@@ -3,6 +3,7 @@ import {
   type AssetCreateUrlResult,
   type AssetImageDimensions,
   type AssetResource,
+  AssetWorkspaceAssetNotFoundError,
   EnvironmentId,
   type ProjectCloneSnapshot,
 } from "@t3tools/contracts";
@@ -46,7 +47,7 @@ export type AssetUrlState =
   | { readonly _tag: "Loading" }
   | {
       readonly _tag: "Failure";
-      readonly reason?: "missing-file-access";
+      readonly reason?: "missing-file-access" | "file-not-found";
     }
   | {
       readonly _tag: "Success";
@@ -82,11 +83,21 @@ export function blockedAssetUrlState(
     : { _tag: "Failure" };
 }
 
+const isAssetNotFound = Schema.is(AssetWorkspaceAssetNotFoundError);
+
+export function isMissingAssetResult(result: AsyncResult.AsyncResult<unknown, unknown>) {
+  return result._tag === "Failure" && isAssetNotFound(Cause.squash(result.cause));
+}
+
 export function assetUrlStateFromResult(
   result: AsyncResult.AsyncResult<AssetCreateUrlResult, unknown>,
   httpBaseUrl: string | null,
 ): AssetUrlState {
-  if (result._tag === "Failure") return { _tag: "Failure" };
+  if (result._tag === "Failure") {
+    return isMissingAssetResult(result)
+      ? { _tag: "Failure", reason: "file-not-found" }
+      : { _tag: "Failure" };
+  }
   if (httpBaseUrl === null || result._tag !== "Success") return { _tag: "Loading" };
   const url = resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
   if (url === null) return { _tag: "Failure" };
@@ -155,8 +166,13 @@ type AssetUrlTarget = {
   readonly input: { readonly resource: AssetResource };
 };
 
+type AssetRevision = {
+  readonly revision: string | null;
+  readonly readId?: string | undefined;
+};
+
 const parseRevisionedAssetUrlKey = (key: string) =>
-  JSON.parse(key) as readonly [EnvironmentId, AssetResource, string | null];
+  JSON.parse(key) as readonly [EnvironmentId, AssetResource, AssetRevision];
 
 const isSettled = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
   !AsyncResult.isInitial(result) && !result.waiting;
@@ -201,14 +217,14 @@ export function makeRevisionedAssetUrlFamily(
   // its revision must still see the revisions minted since. Never pruned on
   // purpose: pruning would forget the revision and re-mint on the next mount.
   // It holds one short entry per file shown, and goes with the registry.
-  const mintedUnder = new WeakMap<AtomRegistry.AtomRegistry, Map<string, string | null>>();
+  const mintedUnder = new WeakMap<AtomRegistry.AtomRegistry, Map<string, AssetRevision>>();
   // Also per resource: a new revision builds a new node, which must keep the URL on screen.
   const shownUnder = new WeakMap<
     AtomRegistry.AtomRegistry,
     Map<string, AsyncResult.AsyncResult<AssetCreateUrlResult, unknown>>
   >();
   const family = Atom.family((key: string) => {
-    const [environmentId, resource, revision] = parseRevisionedAssetUrlKey(key);
+    const [environmentId, resource, version] = parseRevisionedAssetUrlKey(key);
     const resourceKey = JSON.stringify([environmentId, resource]);
     const query = createUrl({ environmentId, input: { resource } });
     return Atom.transform(
@@ -219,12 +235,17 @@ export function makeRevisionedAssetUrlFamily(
           minted = new Map();
           mintedUnder.set(get.registry, minted);
         }
-        const firstRead = !minted.has(resourceKey);
-        let pending = minted.get(resourceKey) !== revision;
+        const previous = minted.get(resourceKey);
         const current = get.once(query);
-        if (pending && (firstRead || isSettled(current))) {
+        // A tool can delete a screenshot immediately after reading it. Once gone,
+        // retry that preview on another read of the path, not on every shell command.
+        let pending =
+          version.readId !== undefined && isMissingAssetResult(current)
+            ? previous?.readId !== version.readId
+            : previous?.revision !== version.revision;
+        if (pending && (previous === undefined || isSettled(current))) {
           pending = false;
-          minted.set(resourceKey, revision);
+          minted.set(resourceKey, version);
           if (isSettled(current)) get.refresh(query);
         }
         let shownByResource = shownUnder.get(get.registry);
@@ -242,7 +263,7 @@ export function makeRevisionedAssetUrlFamily(
           get.setSelf(show(value));
           if (!pending || !isSettled(value)) return;
           pending = false;
-          minted.set(resourceKey, revision);
+          minted.set(resourceKey, version);
           get.refresh(query);
         });
         return show(get.once(query));
@@ -252,8 +273,8 @@ export function makeRevisionedAssetUrlFamily(
       // another one is compared against the record instead of a cached node.
     ).pipe(Atom.setIdleTTL(0));
   });
-  return (target: AssetUrlTarget & { readonly revision: string | null }) =>
-    family(JSON.stringify([target.environmentId, target.input.resource, target.revision]));
+  return ({ environmentId, input, revision, readId }: AssetUrlTarget & AssetRevision) =>
+    family(JSON.stringify([environmentId, input.resource, { revision, readId }]));
 }
 
 export function createAssetEnvironmentAtoms<R, E>(

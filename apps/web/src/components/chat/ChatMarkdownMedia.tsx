@@ -236,6 +236,7 @@ const CHAT_MARKDOWN_IMAGE_FRAME_CLASS_NAME = cn(
  */
 export function ChatMarkdownImage(props: {
   readonly src: string | null;
+  readonly hideOnLoadError?: boolean | undefined;
   readonly sourceFailed?: boolean | undefined;
   readonly unavailableDetail?: string | undefined;
   readonly alt: string;
@@ -257,7 +258,9 @@ export function ChatMarkdownImage(props: {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const src = props.src ?? loadedSrc;
-  const failed = props.sourceFailed === true || (src !== null && failedSrc === src);
+  const loadFailed = src !== null && failedSrc === src;
+  if (props.hideOnLoadError && loadFailed) return null;
+  const failed = props.sourceFailed === true || loadFailed;
   const settled = src !== null && !failed && (!props.standalone || loadedSrc !== null);
   // Cached images are complete before `onLoad` can fire.
   const markLoadedIfComplete = (image: HTMLImageElement | null) => {
@@ -487,6 +490,7 @@ export function assetMediaActionsSource(input: {
 export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props: {
   readonly environmentId: EnvironmentId;
   readonly resource: ChatMarkdownAssetResource;
+  readonly readId?: string;
   /** Hold the loading frame without asking for the file, which may not exist yet. */
   readonly pending?: boolean | undefined;
   readonly kind?: "image" | "video";
@@ -523,11 +527,19 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
         resource._tag === "draft-workspace-file")
       ? workspaceMutationId
       : undefined,
+    props.readId,
   );
   const shownAssetUrl = useShownImageAssetUrlState(props.environmentId, resource, liveAssetUrl);
   // Playback fetches from the URL, so a video follows the live state.
   const assetUrl = props.kind === "video" ? liveAssetUrl : shownAssetUrl;
   const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource);
+  if (
+    props.readId !== undefined &&
+    assetUrl._tag === "Failure" &&
+    assetUrl.reason === "file-not-found"
+  ) {
+    return null;
+  }
   const fallbackSrc = assetUrl._tag === "Failure" ? props.fallbackSrc : undefined;
   const missingFileAccess =
     assetUrl._tag === "Failure" &&
@@ -588,6 +600,7 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
   return (
     <ChatMarkdownImage
       key={JSON.stringify([props.environmentId, props.resource, props.srcFragment])}
+      hideOnLoadError={props.readId !== undefined}
       src={src}
       sourceFailed={unavailable}
       unavailableDetail={unavailableDetail}

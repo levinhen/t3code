@@ -1989,6 +1989,7 @@ describe("MessagesTimeline attachments", () => {
             createdAt: CREATED_AT,
             images: ["/repo/first.png", "/repo/second.png", "/repo/third.png"].map((path) => ({
               path,
+              readId: path,
               pending: false,
             })),
           }}

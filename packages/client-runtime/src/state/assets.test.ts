@@ -388,11 +388,7 @@ const revisionedResource: AssetResource = {
   path: "docs/diagram.png",
 };
 
-type MintResult = AsyncResult.AsyncResult<{
-  relativeUrl: string;
-  expiresAt: number;
-  fileRevision?: string;
-}>;
+type MintResult = AsyncResult.AsyncResult<AssetCreateUrlResult, AssetWorkspaceAssetNotFoundError>;
 
 const minted = (n: number, fileRevision?: string): MintResult =>
   AsyncResult.success({
@@ -426,25 +422,33 @@ function setup(initial: MintResult) {
     () => query,
     () => 0,
   );
-  const atom = (revision: string | null) =>
+  const atom = (revision: string | null, readId?: string) =>
     revisioned({
       environmentId: revisionedEnvironmentId,
       input: { resource: revisionedResource },
       revision,
+      readId,
     });
-  const mount = (revision: string | null) => {
-    const release = registry.mount(atom(revision));
+  const mount = (revision: string | null, readId?: string) => {
+    const release = registry.mount(atom(revision, readId));
     return () => {
       release();
       for (const task of scheduled.splice(0)) task();
     };
   };
   const settle = (fileRevision?: string) => registry.set(server, minted(mints + 1, fileRevision));
+  const missing = () =>
+    registry.set(
+      server,
+      AsyncResult.failure(
+        Cause.fail(new AssetWorkspaceAssetNotFoundError({ resource: revisionedResource })),
+      ),
+    );
   const url = (revision: string | null) => {
     const result = registry.get(atom(revision));
     return result._tag === "Success" ? result.value.relativeUrl : null;
   };
-  return { mount, settle, url, mints: () => mints };
+  return { mount, settle, missing, url, mints: () => mints };
 }
 
 describe("makeRevisionedAssetUrlFamily", () => {
@@ -485,6 +489,23 @@ describe("makeRevisionedAssetUrlFamily", () => {
     settle("file-b");
     expect(url("mutation-4")).toBe("/a/5");
     edited();
+  });
+
+  it("stops requesting a deleted tool preview on each command until the tool reads it again", () => {
+    const { mount, missing, settle, mints } = setup(minted(0));
+    mount("read", "first")();
+    settle();
+    mount("delete", "first")();
+    missing();
+    expect(mints()).toBe(2);
+
+    mount("unrelated", "first")();
+    expect(mints()).toBe(2);
+    mount("recreate", "second")();
+    expect(mints()).toBe(3);
+    missing();
+    mount("markdown")();
+    expect(mints()).toBe(4);
   });
 
   it("hands a path the contract would reject to the server instead of throwing", () => {
