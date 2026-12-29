@@ -1,12 +1,12 @@
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import { COMPUTER_USE_TOOL_SOURCE, dynamicToolSurface } from "@t3tools/shared/toolActivity";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type {
-  OrchestrationV2TurnItem,
   ToolActivityIcon,
   ToolActivityNativeAppReference,
   ToolActivitySource,
   ToolActivitySurface,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerRuntime";
 import type { WorkLogPresentationEntry } from "./presentation.ts";
 
 const BROWSER_COMPLETE = "browser-complete";

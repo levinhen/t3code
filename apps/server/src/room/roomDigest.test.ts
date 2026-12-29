@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { type RoomMessage, RoomMessageId, TaskGroupId, ThreadId } from "@t3tools/contracts";
+import { TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type RoomMessage, RoomMessageId } from "@t3tools/contracts/room";
 import { ROOM_RULES } from "@t3tools/provider-core/server/roomDelivery";
 
 import { buildRoomDigest, DIGEST_MAX_CHARS, type DigestInput } from "./roomDigest.ts";

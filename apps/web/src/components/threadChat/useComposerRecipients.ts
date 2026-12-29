@@ -1,8 +1,7 @@
-import {
-  ProviderInstanceId,
-  type ScopedThreadRef,
-  type ThreadContextRecord,
-} from "@t3tools/contracts";
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { foldSearchText } from "@t3tools/shared/path";
 import { useGT } from "gt-react";
 
 import type { ComposerTrigger } from "~/composer-logic";
@@ -88,6 +87,15 @@ export function useComposerRecipients(
         providerDisplayName: speaker.provider.displayName,
         acpRegistryAgentId: speaker.provider.acpRegistryAgentId,
         acpRegistryIconUrl: speaker.provider.acpRegistryIconUrl,
+        modelSearchText: foldSearchText(
+          [
+            speaker.name,
+            member.model,
+            speaker.provider.driverKind,
+            speaker.provider.displayName,
+            ...names,
+          ].join(" "),
+        ),
       };
       if (member.key === HOST_MEMBER)
         return query.fresh

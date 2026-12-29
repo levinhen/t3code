@@ -1,4 +1,6 @@
-import type { ModelSelection, ProviderOptionDescriptor, RoomMessage } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RoomMessage } from "@t3tools/contracts/room";
 import {
   DEFAULT_VARIANT_CHOICE_ID,
   getModelSelectionStringOptionValue,

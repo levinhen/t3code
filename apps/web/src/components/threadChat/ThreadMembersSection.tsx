@@ -1,5 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { part, plural, T, useGT, Var } from "gt-react";
 import { UsersRoundIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";

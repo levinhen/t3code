@@ -1,13 +1,8 @@
 import { assert, it } from "@effect/vitest";
-import {
-  type OrchestrationTaskGroupShell,
-  type OrchestrationV2ThreadShell,
-  type RoomNotice,
-  type RoomState,
-  TaskGroupId,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import { TaskGroupId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationTaskGroupShell } from "@t3tools/contracts/orchestrationTaskGroup";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { RoomNotice, RoomState } from "@t3tools/contracts/room";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

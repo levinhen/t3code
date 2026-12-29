@@ -1,4 +1,4 @@
-import { TaskGroupColor } from "@t3tools/contracts";
+import { TaskGroupColor } from "@t3tools/contracts/orchestrationTaskGroup";
 import { msg, type Msg } from "gt-react";
 
 export { nextTaskGroupColor } from "@t3tools/client-runtime/state/task-groups";

@@ -1,11 +1,5 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  type UsageProviderKind,
-  type UsageSummary,
-  type UsageThread,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { UsageProviderKind, UsageSummary, UsageThread } from "@t3tools/contracts/usage";
 import { describe, expect, it } from "vite-plus/test";
 
 import { projectThreadUsage } from "./usageByThread.ts";

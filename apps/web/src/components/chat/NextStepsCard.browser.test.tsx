@@ -1,11 +1,6 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  EnvironmentId,
-  type OrchestrationV2NextStep,
-  ProjectId,
-  TaskGroupId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2NextStep } from "@t3tools/contracts/orchestrationV2";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 

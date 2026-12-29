@@ -1,18 +1,21 @@
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { VcsListRefsInput, VcsListRefsResult } from "@t3tools/contracts/git";
 import {
-  WorktreeMcpFailure,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
-  VcsListRefsInput,
-  VcsListRefsResult,
+} from "@t3tools/contracts/orchestratorMcp";
+import {
+  WorktreeMcpFailure,
   WorktreeMcpHandoffInput,
   WorktreeMcpHandoffResult,
   WorktreeMcpStatusResult,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/worktreeMcp";
 import * as Schema from "effect/Schema";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as WorktreeMcpService from "../../WorktreeMcpService.ts";
@@ -27,7 +30,7 @@ const WorktreeToolFailure = Schema.Union([WorktreeMcpFailure, OrchestratorMcpFai
 
 const WorktreeHandoffTool = Tool.make("t3_worktree_handoff", {
   description:
-    "Move THIS thread to a new git worktree and resume automatically with the conversation preserved. Call last with {} for independent work. T3 picks a new branch and runs project setup by default. Uncommitted files only this thread changed move along, onto the current commit. For unpublished commits pass their local baseRef and startFromOrigin:false. Fails if already in a worktree. The worktree stays after thread deletion. For a separate agent use `t3_dispatch`.",
+    "Move THIS thread to a new git worktree and resume automatically with the conversation preserved; `git worktree add` does not. Call last with {} for independent work. T3 picks a new branch and runs project setup by default. Uncommitted files only this thread changed move along, onto the current commit. For unpublished commits pass their local baseRef and startFromOrigin:false. Already in a worktree: fails here; use `git worktree add`. The worktree stays after thread deletion. For a separate agent use `t3_dispatch`.",
   parameters: WorktreeMcpHandoffInput,
   success: WorktreeMcpHandoffResult,
   failure: WorktreeToolFailure,

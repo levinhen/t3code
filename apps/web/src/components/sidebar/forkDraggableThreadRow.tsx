@@ -1,7 +1,7 @@
 import { useDraggable } from "@dnd-kit/core";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ComponentProps } from "react";
 
 import { useQuietThreadShell } from "../../state/entities";

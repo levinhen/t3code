@@ -1,10 +1,5 @@
-import type {
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  UsageProviderKind,
-  UsageThread,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { UsageProviderKind, UsageThread } from "@t3tools/contracts/usage";
 
 import type { EnvironmentUsageStatus } from "./usageSelection.ts";
 

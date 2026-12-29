@@ -1,4 +1,5 @@
-import { EnvironmentId, type OrchestrationV2ShellSnapshot } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";

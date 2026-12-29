@@ -1,9 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type OrchestratorMcpCapabilitiesResult,
-} from "@t3tools/contracts";
+import type { OrchestratorMcpCapabilitiesResult } from "@t3tools/contracts/orchestratorMcp";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import { forkCapabilityShortList } from "./forkCapabilityShortList.ts";
 

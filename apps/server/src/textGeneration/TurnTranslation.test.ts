@@ -1,12 +1,9 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import {
-  type MachineTranslatorConfig,
-  ProviderInstanceId,
-  type ModelSelection,
-  type ServerSettings as ServerSettingsShape,
-  type TurnTranslationInput,
-} from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings as ServerSettingsShape } from "@t3tools/contracts/settings";
+import type { MachineTranslatorConfig, TurnTranslationInput } from "@t3tools/contracts/turnTranslation";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

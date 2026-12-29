@@ -3,7 +3,9 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { createDesignEnvironmentAtoms } from "@t3tools/client-runtime/state/designs";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import type { Design, DesignBoard, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Design, DesignBoard } from "@t3tools/contracts/designs";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 

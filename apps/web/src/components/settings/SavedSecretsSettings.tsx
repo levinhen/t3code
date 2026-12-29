@@ -7,7 +7,8 @@ import {
   secretVaultSaveInput,
   type SecretVaultDraft,
 } from "@t3tools/client-runtime/state/secret-vault";
-import type { EnvironmentId, SecretVaultEntry } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SecretVaultEntry } from "@t3tools/contracts/secretVault";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";

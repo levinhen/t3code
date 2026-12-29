@@ -1,15 +1,5 @@
-import {
-  CommandId,
-  EventId,
-  type OrchestrationTaskGroupShell,
-  type TaskGroupCreateInput,
-  type TaskGroupDeleteResult,
-  TaskGroupError,
-  TaskGroupId,
-  type TaskGroupUndeleteInput,
-  type TaskGroupUpdateInput,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, EventId, TaskGroupId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationTaskGroupShell, type TaskGroupCreateInput, type TaskGroupDeleteResult, TaskGroupError, type TaskGroupUndeleteInput, type TaskGroupUpdateInput } from "@t3tools/contracts/orchestrationTaskGroup";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -232,7 +222,8 @@ const make = Effect.gen(function* () {
             const expectedArchivedTaskGroup = { taskGroupId, archivedAt };
             if (shell.activeRunId !== null) {
               yield* threads
-                .settleAfterRun({
+                .closeAfterRun({
+                  action: "settle",
                   projectId: shell.projectId,
                   threadId,
                   runId: shell.activeRunId,

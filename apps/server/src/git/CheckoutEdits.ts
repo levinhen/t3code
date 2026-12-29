@@ -1,6 +1,7 @@
 // Which threads wrote each uncommitted file, so an agent learns before it writes that a file holds
 // somebody else's edits, and so a thread that moves to its own worktree takes only its own along.
-import { ThreadId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { FileWriteAttempt, FileWriteVerdict } from "@t3tools/provider-core/server/mcpSession";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Arr from "effect/Array";

@@ -1,4 +1,5 @@
-import { OrchestratorMcpFailure, ProviderSessionId } from "@t3tools/contracts";
+import { ProviderSessionId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

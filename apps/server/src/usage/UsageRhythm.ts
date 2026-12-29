@@ -1,9 +1,4 @@
-import {
-  USAGE_RHYTHM_HOURS,
-  type UsageRhythm as UsageRhythmResult,
-  type UsageRhythmInput,
-  usageRhythmHour,
-} from "@t3tools/contracts";
+import { USAGE_RHYTHM_HOURS, type UsageRhythm as UsageRhythmResult, type UsageRhythmInput, usageRhythmHour } from "@t3tools/contracts/usageRhythm";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

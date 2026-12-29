@@ -1,10 +1,7 @@
-import type {
-  ProjectId,
-  ScopedThreadRef,
-  ServerProvider,
-  TaskGroupId,
-  UnifiedSettings,
-} from "@t3tools/contracts";
+import type { ProjectId, TaskGroupId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { resolveNewThreadDefaultModelSelection } from "@t3tools/shared/projectSettings";
 import { msg, useMessages } from "gt-react";
 import { useEffect } from "react";

@@ -1,13 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import {
-  AuthOrchestrationOperateScope,
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProjectScript,
-  type ProjectScriptIcon,
-  type ProjectScriptPrewarm,
-  type ResolvedKeybindingsConfig,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import type { ProjectScript, ProjectScriptIcon, ProjectScriptPrewarm } from "@t3tools/contracts/project";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,

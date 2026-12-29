@@ -1,21 +1,8 @@
-import {
-  type ChatAttachment,
-  ChatAttachmentId,
-  CommandId,
-  isListedThreadLineage,
-  type MessageId,
-  type ModelSelection,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2Run,
-  type OrchestrationV2ThreadShell,
-  parseCompactCommand,
-  type ProjectId,
-  type ProviderInteractionMode,
-  type RunId,
-  type RuntimeMode,
-  type TaskGroupId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, type MessageId, type ProjectId, type RunId, type TaskGroupId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ChatAttachment, ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { isListedThreadLineage, type OrchestrationV2AppThread, type OrchestrationV2Run, type OrchestrationV2ThreadShell, parseCompactCommand } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

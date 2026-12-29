@@ -1,4 +1,4 @@
-import { WS_METHODS } from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import * as Effect from "effect/Effect";
 import type { Atom } from "effect/reactivity";

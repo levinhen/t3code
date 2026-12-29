@@ -10,7 +10,8 @@ import {
   type WorkflowPayloadField,
   type WorkflowPayloadValues,
 } from "@t3tools/client-runtime/workflow-catalog";
-import type { EnvironmentId, WorkflowSummary } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { WorkflowSummary } from "@t3tools/contracts/workflow";
 import type * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { PlayIcon } from "lucide-react";

@@ -1,8 +1,5 @@
-import {
-  THREAD_SHELL_RUN_COUNT_CAP,
-  ThreadId,
-  type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { THREAD_SHELL_RUN_COUNT_CAP, type OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";

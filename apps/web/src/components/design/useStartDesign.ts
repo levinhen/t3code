@@ -1,5 +1,6 @@
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import type { Design, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Design } from "@t3tools/contracts/designs";
 import { designFolderName, designTitle } from "@t3tools/shared/designStudio";
 
 import { designEnvironment } from "~/state/designs";

@@ -1,8 +1,5 @@
-import {
-  OrchestratorMcpFailure,
-  ROOM_MESSAGE_MAX_CHARS,
-  ROOM_NOTICE_MAX_BYTES,
-} from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { ROOM_MESSAGE_MAX_CHARS, ROOM_NOTICE_MAX_BYTES } from "@t3tools/contracts/room";
 import {
   ROOM_POST_TOOL_DESCRIPTION,
   ROOM_POST_TOOL_NAME,

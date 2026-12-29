@@ -1,7 +1,4 @@
-import type {
-  OrchestratorMcpCapabilitiesInput,
-  OrchestratorMcpCapabilitiesResult,
-} from "@t3tools/contracts";
+import type { OrchestratorMcpCapabilitiesInput, OrchestratorMcpCapabilitiesResult } from "@t3tools/contracts/orchestratorMcp";
 
 type Provider = OrchestratorMcpCapabilitiesResult["providers"][number];
 

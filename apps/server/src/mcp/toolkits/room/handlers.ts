@@ -1,4 +1,5 @@
-import { OrchestratorMcpFailure, ROOM_MESSAGE_MAX_CHARS, type RoomError } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { ROOM_MESSAGE_MAX_CHARS, type RoomError } from "@t3tools/contracts/room";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { roomPostedLine } from "@t3tools/provider-core/server/roomDelivery";
 import * as Effect from "effect/Effect";

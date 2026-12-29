@@ -1,4 +1,4 @@
-import type { AgentLibrarySkill } from "@t3tools/contracts";
+import type { AgentLibrarySkill } from "@t3tools/contracts/agentLibrary";
 import { describe, expect, it } from "vite-plus/test";
 
 import { agentLibrarySkillSections } from "./agentLibrary.ts";

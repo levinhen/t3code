@@ -3,21 +3,9 @@ import { NodeHttpServer } from "@effect/platform-node";
 import { HttpBody, HttpClient, HttpRouter } from "effect/http";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import {
-  EnvironmentId,
-  EventId,
-  MessageId,
-  NodeId,
-  ProjectId,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  RunAttemptId,
-  RunId,
-  ThreadId,
-  type OrchestrationV2ServerCommand,
-  type OrchestrationV2StoredEvent,
-} from "@t3tools/contracts";
+import { EnvironmentId, EventId, MessageId, NodeId, ProjectId, ProviderSessionId, ProviderThreadId, RunAttemptId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ServerCommand, OrchestrationV2StoredEvent } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

@@ -2,11 +2,8 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 
-import {
-  DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
-  type Project,
-  type ServerSettings as ServerSettingsValue,
-} from "@t3tools/contracts";
+import type { Project } from "@t3tools/contracts/project";
+import { DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL, type ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";

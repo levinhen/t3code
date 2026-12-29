@@ -1,11 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import {
-  AuthFilesystemWriteScope,
-  type EnvironmentId,
-  type ServerConfig,
-} from "@t3tools/contracts";
+import { AuthFilesystemWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 

@@ -7,13 +7,9 @@ import {
   type WorkflowCatalogEntry,
   type WorkflowTrigger,
 } from "@t3tools/client-runtime/workflow-catalog";
-import type {
-  EnvironmentId,
-  WorkflowDefinitionFile,
-  WorkflowHook,
-  WorkflowMachine,
-  WorkflowSummary,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { WorkflowDefinitionFile, WorkflowHook, WorkflowSummary } from "@t3tools/contracts/workflow";
+import type { WorkflowMachine } from "@t3tools/contracts/workflowMachine";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { workflowNameInScope } from "@t3tools/shared/workflowScope";
 import { Link } from "@tanstack/react-router";

@@ -1,5 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { Design, DesignBoard } from "@t3tools/contracts";
+import type { Design, DesignBoard } from "@t3tools/contracts/designs";
 import { designLead, designPagePath } from "@t3tools/shared/designStudio";
 import { T, useGT } from "gt-react";
 import { useState } from "react";

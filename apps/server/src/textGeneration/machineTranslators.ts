@@ -1,4 +1,4 @@
-import { MACHINE_TRANSLATOR_NAMES, type MachineTranslatorKind } from "@t3tools/contracts";
+import { MACHINE_TRANSLATOR_NAMES, type MachineTranslatorKind } from "@t3tools/contracts/turnTranslation";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {

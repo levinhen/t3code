@@ -2,17 +2,8 @@
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-import {
-  ClaudeSettings,
-  MessageId,
-  NodeId,
-  ProjectId,
-  ProviderSessionId,
-  ProviderThreadId,
-  RunAttemptId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { MessageId, NodeId, ProjectId, ProviderSessionId, ProviderThreadId, RunAttemptId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ClaudeSettings } from "@t3tools/contracts/settings";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";

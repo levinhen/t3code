@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, TaskGroupId } from "@t3tools/contracts";
+import type { EnvironmentId, TaskGroupId } from "@t3tools/contracts/baseSchemas";
 import { AsyncResult } from "effect/reactivity";
 
 import {

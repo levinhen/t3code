@@ -1,8 +1,10 @@
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProviderDriverKind } from "@t3tools/contracts";
+import { modelMentionSlugCandidates } from "@t3tools/client-runtime/composer-model-mentions";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import type { CSSProperties } from "react";
 
 import { brandProviderInstanceEntries, deriveProviderInstanceEntries } from "~/providerInstances";
@@ -13,6 +15,8 @@ import { ProviderInstanceIcon, providerLogoColor } from "./ProviderInstanceIcon"
 import { getDisplayModelName } from "./providerIconUtils";
 
 export interface ModelMentionPresentation {
+  /** The known model the mention names, which may leave a closing quote or `’s` of it as text. */
+  readonly slug: string;
   readonly label: string;
   readonly providerLabel: string;
   readonly driverKind: ProviderDriverKind;
@@ -23,6 +27,7 @@ export interface ModelMentionPresentation {
 
 function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionPresentation) {
   return (
+    left.slug === right.slug &&
     left.label === right.label &&
     left.providerLabel === right.providerLabel &&
     left.driverKind === right.driverKind &&
@@ -39,7 +44,10 @@ export const modelMentionPresentationAtom = Atom.family((key: string) =>
     if (!environmentId) return null;
     const config = get(serverEnvironment.configValueAtom(environmentId as EnvironmentId));
     const provider = config?.providers.find((candidate) => candidate.instanceId === instanceId);
-    const option = provider?.models.find((candidate) => candidate.slug === model);
+    const slugs = modelMentionSlugCandidates(model);
+    const option = slugs
+      .map((slug) => provider?.models.find((candidate) => candidate.slug === slug))
+      .find((candidate) => candidate !== undefined);
     if (!config || !provider || !option) return null;
     const [entry] = brandProviderInstanceEntries(
       deriveProviderInstanceEntries([provider]),
@@ -47,6 +55,7 @@ export const modelMentionPresentationAtom = Atom.family((key: string) =>
     );
     if (!entry) return null;
     const next: ModelMentionPresentation = {
+      slug: option.slug,
       label: getDisplayModelName(option),
       providerLabel: option.subProvider ?? entry.displayName,
       driverKind: entry.driverKind,
@@ -102,7 +111,9 @@ export function ModelMentionChip(props: {
   );
   if (!presentation) return props.source;
   const accent = logoAccent(presentation.driverKind);
-  const fresh = props.source.startsWith("new-");
+  const tail = props.model.slice(presentation.slug.length);
+  const source = props.source.slice(0, props.source.length - tail.length);
+  const fresh = source.startsWith("new-");
   const label = fresh ? gt`New ${{ model: presentation.label }}` : presentation.label;
   const icon = (
     <ProviderInstanceIcon
@@ -128,18 +139,26 @@ export function ModelMentionChip(props: {
       icon={icon}
       label={label}
       accessibleLabel={gt`Model ${{ label }}`}
-      copyMarkdown={props.source}
+      copyMarkdown={source}
     >
       <div className="space-y-1 p-2 text-sm">
         <p className="font-medium">{label}</p>
         <p className="text-muted-foreground">{presentation.providerLabel}</p>
-        <p className="font-mono text-xs text-muted-foreground">{props.source}</p>
+        <p className="font-mono text-xs text-muted-foreground">{source}</p>
       </div>
     </ContextChipPopover>
   );
-  return (
+  const wrapped = (
     <span data-model-mention={fresh ? "fresh" : ""} className="contents">
       {chip}
     </span>
+  );
+  return tail ? (
+    <>
+      {wrapped}
+      {tail}
+    </>
+  ) : (
+    wrapped
   );
 }

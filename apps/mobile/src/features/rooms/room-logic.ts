@@ -1,12 +1,9 @@
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { mentionQueryAt, roomEffortSuffix } from "@t3tools/client-runtime/state/room-presentation";
-import {
-  type ModelSelection,
-  type RoomMember,
-  roomLeadingMentions,
-  type ServerProvider,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type RoomMember, roomLeadingMentions } from "@t3tools/contracts/room";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 /** A member as the room names it: by its model and effort, or the name the user gave it. */
 export interface RoomSpeaker {

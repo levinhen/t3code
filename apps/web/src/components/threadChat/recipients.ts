@@ -3,7 +3,7 @@ import {
   formatComposerModelMention,
   leadingComposerAddressees,
 } from "@t3tools/client-runtime/composer-model-mentions";
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import {
   HOST_MEMBER,

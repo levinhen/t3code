@@ -1,9 +1,4 @@
-import type {
-  WorkflowQuestion,
-  WorkflowRun,
-  WorkflowRunsSnapshot,
-  WorkflowSummary,
-} from "@t3tools/contracts";
+import type { WorkflowQuestion, WorkflowRun, WorkflowRunsSnapshot, WorkflowSummary } from "@t3tools/contracts/workflow";
 import { workflowScopeOf } from "@t3tools/shared/workflowScope";
 
 export interface WorkflowCatalogEntry {

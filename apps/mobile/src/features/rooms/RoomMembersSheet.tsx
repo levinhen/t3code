@@ -8,15 +8,9 @@ import {
   type RoomMemberStatus,
   roomMemberStatus,
 } from "@t3tools/client-runtime/state/room-timeline";
-import {
-  AuthOrchestrationOperateScope,
-  EnvironmentId,
-  ROOM_DISPLAY_NAME_MAX_CHARS,
-  type RoomMember,
-  roomRunOwner,
-  TaskGroupId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, TaskGroupId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ROOM_DISPLAY_NAME_MAX_CHARS, type RoomMember, roomRunOwner } from "@t3tools/contracts/room";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { AsyncResult } from "effect/reactivity";
 import * as Haptics from "expo-haptics";

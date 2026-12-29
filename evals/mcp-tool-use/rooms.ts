@@ -3,14 +3,8 @@
  * built by T3's own digest code from the case's messages, and room_post / room_read /
  * room_set_notice answer from those messages and the room's notice.
  */
-import {
-  type RoomMessage,
-  RoomMessageId,
-  ROOM_MESSAGE_MAX_CHARS,
-  TaskGroupId,
-  ThreadId,
-  roomLeadingMentions,
-} from "@t3tools/contracts";
+import { TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type RoomMessage, RoomMessageId, ROOM_MESSAGE_MAX_CHARS, roomLeadingMentions } from "@t3tools/contracts/room";
 import {
   formatRoomNoticeContext,
   type RoomWakeOutcome,

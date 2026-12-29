@@ -3,13 +3,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  EnvironmentId,
-  ROOM_NOTICE_MAX_BYTES,
-  roomNoticeBytes,
-  TaskGroupId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, TaskGroupId } from "@t3tools/contracts/baseSchemas";
+import { ROOM_NOTICE_MAX_BYTES, roomNoticeBytes } from "@t3tools/contracts/room";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";

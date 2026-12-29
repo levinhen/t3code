@@ -1,13 +1,7 @@
-import {
-  TaskGroupColor,
-  WS_METHODS,
-  type EnvironmentId,
-  type OrchestrationTaskGroupShell,
-  type OrchestrationV2ShellSnapshot,
-  type ProjectId,
-  type TaskGroupId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { TaskGroupColor, type OrchestrationTaskGroupShell } from "@t3tools/contracts/orchestrationTaskGroup";
+import type { OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";

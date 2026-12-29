@@ -1,5 +1,5 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type CSSProperties, useState } from "react";
 
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";

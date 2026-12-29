@@ -1,11 +1,6 @@
-import {
-  AGENT_LIBRARY_DRIVERS,
-  type AgentLibraryDriver,
-  type McpServerConfig,
-  McpServerName,
-  type McpServerVariable,
-  ProviderDriverKind,
-} from "@t3tools/contracts";
+import { AGENT_LIBRARY_DRIVERS, type AgentLibraryDriver } from "@t3tools/contracts/agentLibrary";
+import { type McpServerConfig, McpServerName, type McpServerVariable } from "@t3tools/contracts/agentTools";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as Schema from "effect/Schema";
 
 export interface McpVariableDraft {

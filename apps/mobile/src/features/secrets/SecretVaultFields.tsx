@@ -6,7 +6,7 @@ import {
   secretVaultTagSuggestions,
   type SecretVaultDraft,
 } from "@t3tools/client-runtime/state/secret-vault";
-import { SECRET_VAULT_MAX_TAGS, type SecretVaultEntry } from "@t3tools/contracts";
+import { SECRET_VAULT_MAX_TAGS, type SecretVaultEntry } from "@t3tools/contracts/secretVault";
 import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 

@@ -1,6 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import type { DesignBoard, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard } from "@t3tools/contracts/designs";
 import { designLead } from "@t3tools/shared/designStudio";
 import { part, plural, T, useGT, Var } from "gt-react";
 

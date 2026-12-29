@@ -1,11 +1,5 @@
-import {
-  WS_METHODS,
-  type AgentLibraryDriver,
-  type AgentLibrarySkill,
-  type AgentLibrarySkillGroup,
-  type AgentLibrarySkillReach,
-  type AgentLibrarySkills,
-} from "@t3tools/contracts";
+import type { AgentLibraryDriver, AgentLibrarySkill, AgentLibrarySkillGroup, AgentLibrarySkillReach, AgentLibrarySkills } from "@t3tools/contracts/agentLibrary";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 import { mSource, msg } from "gt-i18n";

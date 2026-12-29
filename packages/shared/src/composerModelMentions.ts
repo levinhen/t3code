@@ -20,8 +20,14 @@ export interface ComposerModelMentionOccurrence {
 }
 
 // Instance ids match ProviderInstanceId; model slugs may contain `/`, as in `opencode/anthropic/opus`.
-const MODEL_MENTION_PATTERN =
-  /(?<![^\s,，、。！？；：和跟与(（「【["'])(new-)?model:([a-zA-Z][a-zA-Z0-9_-]*)\/([^\s,，、。！？；：）」】"']+)/gu;
+const INSTANCE_ID = "([a-zA-Z][a-zA-Z0-9_-]*)";
+// A curly quote that opens a mention ends it too, as a straight one does. Elsewhere it may belong to a custom slug.
+const MODEL_MENTION_PATTERN = new RegExp(
+  `(?<![^\\s,，、。！？；：和跟与(（「【["'])(new-)?model:${INSTANCE_ID}\\/([^\\s,，、。！？；：）」】"']+)` +
+    `|(?<=“)(new-)?model:${INSTANCE_ID}\\/([^\\s,，、。！？；：）」】"'”]+)` +
+    `|(?<=‘)(new-)?model:${INSTANCE_ID}\\/([^\\s,，、。！？；：）」】"'’]+)`,
+  "gu",
+);
 // What may stand between two leading mentions, as in `@Neon、@GPT` or `@Neon and @GPT`.
 const ADDRESSEE_SEPARATOR = /^\s*(?:[,，、&]|和|跟|与|and(?=\s))\s*/iu;
 const SENTENCE_PUNCTUATION = ".;:!?";
@@ -48,9 +54,9 @@ export function collectComposerModelMentions(
   if (!text.includes("model:")) return [];
   const occurrences: ComposerModelMentionOccurrence[] = [];
   for (const match of text.matchAll(MODEL_MENTION_PATTERN)) {
-    const fresh = match[1] !== undefined;
-    const instanceId = match[2]!;
-    const model = trimModelSlug(match[3]!);
+    const fresh = (match[1] ?? match[4] ?? match[7]) !== undefined;
+    const instanceId = (match[2] ?? match[5] ?? match[8])!;
+    const model = trimModelSlug((match[3] ?? match[6] ?? match[9])!);
     if (model.length === 0) continue;
     const start = match.index;
     const end = start + formatComposerModelMention(instanceId, model, fresh).length;

@@ -1,15 +1,11 @@
 import { RegistryContext } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ModelSelection,
-  type ProjectId,
-  type ProviderInstanceId,
-  type ProviderOptionSelection,
-  type ServerSettingsPatch,
-  type TaskGroupId,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId, TaskGroupId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import {
   planDefaultModelSelectionPatch,
   planModelDefaultOptionsPatch,

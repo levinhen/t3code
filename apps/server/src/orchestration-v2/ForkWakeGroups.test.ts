@@ -1,17 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import {
-  CommandId,
-  EnvironmentId,
-  EventId,
-  MessageId,
-  NodeId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, EnvironmentId, EventId, MessageId, NodeId, ProjectId, ProviderThreadId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

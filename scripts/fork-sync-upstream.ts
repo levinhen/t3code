@@ -255,9 +255,14 @@ const sync = (target: string, fetch: boolean) => {
   }
   if (catalogs.length > 0) {
     // JSON.stringify spreads every array over lines; upstream commits them formatted.
-    NodeChildProcess.execFileSync("vp", ["fmt", ...catalogs], {
-      stdio: ["ignore", "ignore", "inherit"],
-    });
+    // May fail if vite.config.ts or a package.json it imports still has conflict markers.
+    try {
+      NodeChildProcess.execFileSync("vp", ["fmt", ...catalogs], {
+        stdio: ["ignore", "ignore", "inherit"],
+      });
+    } catch {
+      console.warn("Note: `vp fmt` skipped (config/package.json conflicted); format catalogs later.");
+    }
   }
   const resolved = [...forkOwned, ...catalogs, ...hunkFiles];
   for (let start = 0; start < resolved.length; start += 200) {

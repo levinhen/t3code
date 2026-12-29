@@ -1,11 +1,6 @@
-import type {
-  OrchestrationV2NextStep,
-  OrchestrationV2PromptSuggestion,
-  OrchestrationV2Run,
-  OrchestrationV2RunStatus,
-  RunId,
-  ServerSettings,
-} from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run, OrchestrationV2RunStatus, OrchestrationV2NextStep, OrchestrationV2PromptSuggestion } from "@t3tools/contracts/orchestrationV2";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";

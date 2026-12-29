@@ -1,7 +1,8 @@
 import type { ThreadContextUsage } from "@t3tools/client-runtime/state/context-usage";
 import { tightestThreadLimit } from "@t3tools/client-runtime/state/thread-usage-limits";
 import type { ThreadUsageSummary } from "@t3tools/client-runtime/state/turn-usage";
-import type { ModelSelection, ServerConfig } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { useGT } from "gt-react-native";
 import { Pressable } from "react-native";
 

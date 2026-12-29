@@ -1,9 +1,4 @@
-import {
-  AgentLibraryError,
-  type AgentLibraryDriver,
-  type AgentLibraryPlugin,
-  type AgentLibraryPluginProvider,
-} from "@t3tools/contracts";
+import { AgentLibraryError, type AgentLibraryDriver, type AgentLibraryPlugin, type AgentLibraryPluginProvider } from "@t3tools/contracts/agentLibrary";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

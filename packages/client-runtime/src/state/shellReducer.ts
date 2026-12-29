@@ -1,12 +1,12 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { OrchestrationTaskGroupShell } from "@t3tools/contracts/orchestrationTaskGroup";
 import type {
-  OrchestrationProjectShell,
-  OrchestrationTaskGroupShell,
   OrchestrationV2ShellSnapshot,
   OrchestrationV2ShellStreamItem,
   OrchestrationV2ThreadShell,
   OrchestrationV2ThreadShellPatch,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { arrayElementsEqual } from "./entities.ts";
 import { sameData } from "./sameData.ts";
 

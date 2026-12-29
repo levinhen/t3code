@@ -1,4 +1,4 @@
-import type { DesignVariantRef } from "@t3tools/contracts";
+import type { DesignVariantRef } from "@t3tools/contracts/designs";
 import {
   type DesignRequest,
   designProgress,

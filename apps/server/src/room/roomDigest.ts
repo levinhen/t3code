@@ -1,4 +1,5 @@
-import type { RoomMessage, RoomNotice, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { RoomMessage, RoomNotice } from "@t3tools/contracts/room";
 import {
   ROOM_ONLY_POST_REACHES,
   ROOM_RULES,

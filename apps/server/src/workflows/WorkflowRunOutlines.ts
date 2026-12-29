@@ -1,4 +1,4 @@
-import type { WorkflowRun, WorkflowStep } from "@t3tools/contracts";
+import type { WorkflowRun, WorkflowStep } from "@t3tools/contracts/workflow";
 import { workflowRunOutline } from "@t3tools/shared/workflowRunOutline";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";

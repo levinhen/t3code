@@ -1,14 +1,8 @@
-import {
-  isUserDirectedMemberSubagent,
-  isUserDirectedMemberThread,
-  type AssistantCitation,
-  type ModelSelection,
-  type NodeId,
-  type OrchestrationV2Subagent,
-  type OrchestrationV2ThreadShell,
-  type RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import type { NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isUserDirectedMemberSubagent, isUserDirectedMemberThread } from "@t3tools/contracts/forkUserDirectedMembers";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2Subagent, OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { leadingComposerAddressees } from "@t3tools/shared/composerModelMentions";
 import * as DateTime from "effect/DateTime";
 

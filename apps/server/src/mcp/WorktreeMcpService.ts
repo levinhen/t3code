@@ -1,23 +1,19 @@
+import { CommandId, MessageId, type ProjectId, type RunId } from "@t3tools/contracts/baseSchemas";
+import type { GitCommandError, VcsListRefsInput, VcsListRefsResult } from "@t3tools/contracts/git";
+import type { TaskFolderError } from "@t3tools/contracts/workspaceFolders";
 import {
-  CommandId,
-  type GitCommandError,
-  type TaskFolderError,
-  MessageId,
-  type ProjectId,
-  type RunId,
   WorktreeMcpFailure,
   type WorktreeMcpContinuationStatus,
   type WorktreeMcpHandoffInput,
   type WorktreeMcpHandoffResult,
   type WorktreeMcpSetupScriptStatus,
   type WorktreeMcpStatusResult,
-  type VcsListRefsInput,
-  type VcsListRefsResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/worktreeMcp";
 import {
   buildTemporaryWorktreeBranchName,
   flattenTemporaryWorktreeBranchName,
   formatGeneratedBranchName,
+  isTemporaryWorktreeBranch,
 } from "@t3tools/shared/git";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
@@ -288,6 +284,19 @@ const make = Effect.gen(function* () {
       );
     }
 
+    // Task folders can flatten temporary names or let the project's layout choose the checkout.
+    if (taskPlan === null || (!taskPlan.laysOutFolder && !isTemporaryWorktreeBranch(branch))) {
+      const conflict = localBranchNames.find(
+        (name) => name.startsWith(`${branch}/`) || branch.startsWith(`${name}/`),
+      );
+      if (conflict !== undefined) {
+        return yield* failure(
+          "invalid_request",
+          `Branch '${branch}' conflicts with existing branch '${conflict}'. Choose a different branch name.`,
+        );
+      }
+    }
+
     // The thread's uncommitted edits move with it, unless the agent asked for another base.
     const edits =
       taskPlan === null && input.baseRef === undefined && input.startFromOrigin !== true
@@ -329,7 +338,13 @@ const make = Effect.gen(function* () {
     let startedFromOrigin = false;
     // Set when a repository the project only contains could not get its worktree.
     let leftOutDetail: string | undefined;
+    let preparedCheckout: GitVcsDriver.CreateWorktreeOptions["preparedCheckout"];
     if (startFromOrigin && projectIsRepository) {
+      if (taskPlan === null) {
+        preparedCheckout = yield* gitWorkflow
+          .prepareWorktreeCheckout(projectCwd, baseRef)
+          .pipe(withRepositoryHooksNow);
+      }
       const resolvedRemoteBase = yield* gitWorkflow
         .fetchWorktreeBaseCommit({
           cwd: projectCwd,
@@ -368,13 +383,16 @@ const make = Effect.gen(function* () {
             > =>
               taskPlan === null
                 ? gitWorkflow
-                    .createWorktree({
-                      cwd: projectCwd,
-                      refName: worktreeBaseRef,
-                      newRefName: branch,
-                      baseRefName,
-                      path: null,
-                    })
+                    .createWorktree(
+                      {
+                        cwd: projectCwd,
+                        refName: worktreeBaseRef,
+                        newRefName: branch,
+                        baseRefName,
+                        path: null,
+                      },
+                      { preparedCheckout },
+                    )
                     .pipe(Effect.map((created) => ({ ...created.worktree, taskFolder: null })))
                 : taskFolders
                     .create({
@@ -588,7 +606,7 @@ const make = Effect.gen(function* () {
         return result;
       }),
     );
-  });
+  }, Effect.scoped);
 
   const handoff: WorktreeMcpService["Service"]["handoff"] = Effect.fn("WorktreeMcpService.handoff")(
     function* (callerScope, input, activeRunId) {

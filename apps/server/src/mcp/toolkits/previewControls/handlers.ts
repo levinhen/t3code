@@ -1,4 +1,5 @@
-import { isChromeBrowserProfileId, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { isChromeBrowserProfileId } from "@t3tools/contracts/chromeHost";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 import * as ChromeBrowserChannel from "../../../preview/ChromeBrowserChannel.ts";
 import * as Preview from "../../../preview/Manager.ts";

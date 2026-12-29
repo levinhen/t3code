@@ -1,10 +1,5 @@
-import type {
-  RoomMentions,
-  RoomMessageKind,
-  RoomPostKind,
-  RoomWakeStatus,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { RoomMentions, RoomMessageKind, RoomPostKind, RoomWakeStatus } from "@t3tools/contracts/room";
 
 export interface WakeMember {
   readonly threadId: ThreadId;

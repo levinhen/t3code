@@ -1,4 +1,5 @@
-import type { DesignBoard, DesignScreen, DesignStep, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard, DesignScreen, DesignStep } from "@t3tools/contracts/designs";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

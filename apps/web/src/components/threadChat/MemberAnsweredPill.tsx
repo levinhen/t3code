@@ -1,4 +1,5 @@
-import type { NodeId, ScopedThreadRef } from "@t3tools/contracts";
+import type { NodeId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, Var } from "gt-react";
 import { useLayoutEffect, useRef, useState } from "react";
 

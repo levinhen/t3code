@@ -1,6 +1,6 @@
 import * as NodeCrypto from "node:crypto";
 
-import { TurnTranslationResult } from "@t3tools/contracts";
+import { TurnTranslationResult } from "@t3tools/contracts/turnTranslation";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

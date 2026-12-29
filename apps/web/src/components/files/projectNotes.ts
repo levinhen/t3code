@@ -1,4 +1,4 @@
-import type { ServerConfig } from "@t3tools/contracts";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { resolveWorkspaceFilePath, workspaceRelativeFilePath } from "@t3tools/shared/path";
 
 /** A path inside one project's notes folder, which the file panel edits as its own workspace. */

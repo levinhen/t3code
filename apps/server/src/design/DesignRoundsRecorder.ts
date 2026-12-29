@@ -1,6 +1,7 @@
 // Puts rounds on the design page that an agent made after words in its conversation. Only requests
 // from the canvas come with a step of their own.
-import { type ThreadId, isOrchestrationV2WorkActive } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";

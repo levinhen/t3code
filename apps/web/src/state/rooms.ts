@@ -3,7 +3,7 @@ import {
   createRoomEnvironmentAtoms,
   type RoomViewState,
 } from "@t3tools/client-runtime/state/rooms";
-import type { EnvironmentId, TaskGroupId } from "@t3tools/contracts";
+import type { EnvironmentId, TaskGroupId } from "@t3tools/contracts/baseSchemas";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";

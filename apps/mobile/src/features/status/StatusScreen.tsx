@@ -20,11 +20,14 @@ import {
   type StatusSubGroupCard,
   type StatusThreadCard,
 } from "@t3tools/client-runtime/state/status-board";
-import { threadTitleSnoozes } from "@t3tools/client-runtime/state/thread-list";
+import {
+  threadHasUnseenCompletion,
+  threadTitleSnoozes,
+} from "@t3tools/client-runtime/state/thread-list";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import type { MenuAction } from "@react-native-menu/menu";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { NextStepOffer } from "@t3tools/contracts";
+import type { NextStepOffer } from "@t3tools/contracts/backlog";
 import { msg, part, plural, useGT, useMessages, type Msg } from "gt-react-native";
 import { memo, use, useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -82,7 +85,7 @@ import {
   useThreadRowProviderInstanceResolver,
   type ThreadRowProviderInstance,
 } from "../threads/thread-provider-instance";
-import { resolveThreadListRowStatus, threadHasUnseenCompletion } from "../threads/threadList";
+import { resolveThreadListRowStatus } from "../threads/threadList";
 
 /** The board's columns in the order they need the user, then the folded ones. */
 type StatusSection = StatusColumn | "reminders" | "backlog";

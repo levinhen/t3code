@@ -1,4 +1,4 @@
-import type { VcsStatusLocalResult } from "@t3tools/contracts";
+import type { VcsStatusLocalResult } from "@t3tools/contracts/git";
 import { isSameOrInsideProjectPath } from "@t3tools/shared/path";
 import { mSource, msg, part, plural } from "gt-react";
 

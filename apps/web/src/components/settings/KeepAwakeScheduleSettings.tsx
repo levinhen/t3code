@@ -1,4 +1,4 @@
-import { MAX_KEEP_AWAKE_WINDOWS, type KeepAwakeWindow } from "@t3tools/contracts";
+import { MAX_KEEP_AWAKE_WINDOWS, type KeepAwakeWindow } from "@t3tools/contracts/keepAwakeSchedule";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 

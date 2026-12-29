@@ -1,4 +1,4 @@
-import type { ServerSettings, UnifiedSettings } from "@t3tools/contracts";
+import type { ServerSettings, UnifiedSettings } from "@t3tools/contracts/settings";
 import { part, plural, T, useGT } from "gt-react";
 import { type ComponentProps, useState } from "react";
 

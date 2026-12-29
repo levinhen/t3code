@@ -1,15 +1,7 @@
 import { assert, it, vi } from "@effect/vitest";
-import {
-  CommandId,
-  EventId,
-  MessageId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  TaskGroupId,
-  ThreadId,
-  type OrchestrationV2Command,
-} from "@t3tools/contracts";
+import { CommandId, EventId, MessageId, ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Command } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

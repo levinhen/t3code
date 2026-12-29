@@ -4,7 +4,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { interruptSteerTarget } from "@t3tools/client-runtime/state/thread-workflows";
-import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import { SquareIcon } from "lucide-react";
 import { useState } from "react";

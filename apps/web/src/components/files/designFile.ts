@@ -6,7 +6,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { type DesignVersionsApplyInput, DesignVersionsError } from "@t3tools/contracts";
+import { type DesignVersionsApplyInput, DesignVersionsError } from "@t3tools/contracts/designVersions";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";

@@ -1,18 +1,7 @@
 // Secrets the user saves for agents. One document holds every entry, values included, so a save
 // is one atomic write. The desktop app passes a key it keeps in the OS keychain to seal it; a
 // server started without one stores it in the owner-only secret store as is.
-import {
-  assignSecretVaultKeys,
-  isSecretVaultEnvironmentKey,
-  normalizeSecretVaultTag,
-  SecretVaultEntryId,
-  SecretVaultError,
-  type SecretVaultEntry,
-  type SecretVaultListResult,
-  type SecretVaultRemoveInput,
-  type SecretVaultSaveInput,
-  type SecretVaultStorage,
-} from "@t3tools/contracts";
+import { assignSecretVaultKeys, isSecretVaultEnvironmentKey, normalizeSecretVaultTag, SecretVaultEntryId, SecretVaultError, type SecretVaultEntry, type SecretVaultListResult, type SecretVaultRemoveInput, type SecretVaultSaveInput, type SecretVaultStorage } from "@t3tools/contracts/secretVault";
 import * as Context from "effect/Context";
 import * as Aead from "effect/crypto/Aead";
 import * as SecureRandom from "effect/crypto/SecureRandom";

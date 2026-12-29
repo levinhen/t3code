@@ -1,13 +1,7 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  type BacklogAddInput,
-  type BacklogItem,
-  BacklogItemId,
-  EnvironmentId,
-  ProjectId,
-  TaskGroupId,
-} from "@t3tools/contracts";
+import { type BacklogAddInput, type BacklogItem, BacklogItemId } from "@t3tools/contracts/backlog";
+import { EnvironmentId, ProjectId, TaskGroupId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 

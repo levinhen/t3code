@@ -1,5 +1,6 @@
-import { type DesignBoard, type DesignScreen, OrchestratorMcpFailure } from "@t3tools/contracts";
-import { isListedThreadLineage } from "@t3tools/contracts";
+import type { DesignBoard, DesignScreen } from "@t3tools/contracts/designs";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import { DESIGN_REVIEW_QUESTION } from "@t3tools/shared/designStudio";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

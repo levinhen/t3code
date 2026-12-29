@@ -1,11 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { agentLibraryFailureMessage } from "@t3tools/client-runtime/state/agent-library";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  AgentLibraryPlugin,
-  AgentLibraryPluginProvider,
-  EnvironmentId,
-} from "@t3tools/contracts";
+import type { AgentLibraryPlugin, AgentLibraryPluginProvider } from "@t3tools/contracts/agentLibrary";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import { Fragment } from "react";
 

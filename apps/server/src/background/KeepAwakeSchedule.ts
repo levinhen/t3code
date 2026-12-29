@@ -1,4 +1,4 @@
-import type { KeepAwakeWindow } from "@t3tools/contracts";
+import type { KeepAwakeWindow } from "@t3tools/contracts/keepAwakeSchedule";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";

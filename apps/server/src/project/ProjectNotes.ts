@@ -1,7 +1,8 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off - a synchronous digest of one id.
 import * as NodeCrypto from "node:crypto";
 
-import { type ProjectId, ProjectNotesError } from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProjectNotesError } from "@t3tools/contracts/project";
 import { fileBasename } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

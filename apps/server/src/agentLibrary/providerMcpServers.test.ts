@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { McpServerName, ProviderDriverKind, type McpServerConfig } from "@t3tools/contracts";
+import { McpServerName, type McpServerConfig } from "@t3tools/contracts/agentTools";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 import { agentTools } from "../mcp/resolveAgentTools.ts";
 import { toolsForDriver } from "./providerMcpServers.ts";

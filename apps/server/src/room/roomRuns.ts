@@ -1,9 +1,5 @@
-import type {
-  OrchestrationV2Run,
-  OrchestrationV2ThreadShell,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run, OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 
 import type { RosterEntry } from "./roomDigest.ts";
 

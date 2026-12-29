@@ -7,7 +7,7 @@ import {
   secretVaultSaveInput,
   type SecretVaultDraft,
 } from "@t3tools/client-runtime/state/secret-vault";
-import type { SecretVaultEntry } from "@t3tools/contracts";
+import type { SecretVaultEntry } from "@t3tools/contracts/secretVault";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";

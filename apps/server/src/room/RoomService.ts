@@ -1,47 +1,8 @@
-import {
-  CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
-  getProviderAttachmentLimitError,
-  isDelegatedAppThread,
-  isListedThreadLineage,
-  isProviderNativeSubagentThread,
-  type OrchestrationV2ThreadShell,
-  ROOM_MESSAGE_MAX_CHARS,
-  ROOM_NOTICE_MAX_BYTES,
-  ROOM_PAGE_MESSAGES,
-  ROOM_WIRE_TEXT_MAX_BYTES,
-  type RoomControlInput,
-  type RoomDelivery,
-  RoomError,
-  type RoomGetMessageInput,
-  type RoomHistoryInput,
-  type RoomHistoryResult,
-  type RoomId,
-  type RoomIdInput,
-  type RoomMarkReadInput,
-  type RoomMember,
-  type RoomMessage,
-  type RoomMessageId,
-  type RoomNotice,
-  roomNoticeBytes,
-  type RoomPostInput,
-  type RoomPostKind,
-  type RoomPostResult,
-  type RoomSetNoticeInput,
-  type RoomSnapshot,
-  type RoomState,
-  type RoomStreamItem,
-  type RoomSubscribeInput,
-  type RoomUpdateMemberInput,
-  type RoomWake,
-  type RunId,
-  TaskGroupId,
-  type ThreadId,
-  isRoomError,
-  roomHandleFor,
-  roomLeadingMentions,
-  roomRunOwner,
-} from "@t3tools/contracts";
+import { CommandId, type RunId, TaskGroupId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { getProviderAttachmentLimitError } from "@t3tools/contracts/chatAttachment";
+import { isDelegatedAppThread, isListedThreadLineage, isProviderNativeSubagentThread, type OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
+import { ROOM_MESSAGE_MAX_CHARS, ROOM_NOTICE_MAX_BYTES, ROOM_PAGE_MESSAGES, ROOM_WIRE_TEXT_MAX_BYTES, type RoomControlInput, type RoomDelivery, RoomError, type RoomGetMessageInput, type RoomHistoryInput, type RoomHistoryResult, type RoomId, type RoomIdInput, type RoomMarkReadInput, type RoomMember, type RoomMessage, type RoomMessageId, type RoomNotice, roomNoticeBytes, type RoomPostInput, type RoomPostKind, type RoomPostResult, type RoomSetNoticeInput, type RoomSnapshot, type RoomState, type RoomStreamItem, type RoomSubscribeInput, type RoomUpdateMemberInput, type RoomWake, isRoomError, roomHandleFor, roomLeadingMentions, roomRunOwner } from "@t3tools/contracts/room";
 import { routineSpan } from "@t3tools/shared/observability";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

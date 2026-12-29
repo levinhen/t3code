@@ -1,4 +1,5 @@
-import type { FrequentModels, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import type { FrequentModels } from "@t3tools/contracts/frequentModels";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 const FREQUENT_MODEL_LIMIT = 3;
 

@@ -3,7 +3,8 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 
-import type { ProjectId, ProjectScript, ProjectScriptPrewarm } from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectScript, ProjectScriptPrewarm } from "@t3tools/contracts/project";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { prewarmProjectScript, resolveProjectScripts } from "@t3tools/shared/projectScripts";

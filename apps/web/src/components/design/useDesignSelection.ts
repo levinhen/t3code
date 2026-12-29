@@ -1,4 +1,5 @@
-import type { Design, DesignStep, DesignVariantRef, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Design, DesignStep, DesignVariantRef } from "@t3tools/contracts/designs";
 import {
   type DesignRequest,
   designProgress,

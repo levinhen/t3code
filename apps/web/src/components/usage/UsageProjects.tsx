@@ -8,7 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/usage-by-thread";
 import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratch-project-title";
 import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/state/usage-selection";
-import type { UsageProviderKind } from "@t3tools/contracts";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import { textDirection } from "@t3tools/shared/textDirection";
 import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import type { MergedUsage } from "@t3tools/shared/usageMerge";

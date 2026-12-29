@@ -1,9 +1,9 @@
 import {
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
-  WORKTREE_HANDOFF_NOTICE,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { WORKTREE_HANDOFF_NOTICE } from "@t3tools/contracts/worktreeMcp";
 import { isT3McpTool } from "@t3tools/shared/t3McpToolPresentation";
 import { msg, type M } from "gt-i18n";
 

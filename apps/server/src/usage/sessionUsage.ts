@@ -1,4 +1,4 @@
-import type { UsageProviderKind, UsageTokenTotals } from "@t3tools/contracts";
+import type { UsageProviderKind, UsageTokenTotals } from "@t3tools/contracts/usage";
 
 /** What one provider session used in a window, however many days, models or files it spans. */
 export interface SessionUsage {

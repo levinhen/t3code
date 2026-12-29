@@ -1,11 +1,6 @@
 import { parse } from "@babel/parser";
 import type * as Babel from "@babel/types";
-import type {
-  WorkflowMachine,
-  WorkflowMachineBranch,
-  WorkflowMachineNode,
-  WorkflowMachineStateKind,
-} from "@t3tools/contracts";
+import type { WorkflowMachine, WorkflowMachineBranch, WorkflowMachineNode, WorkflowMachineStateKind } from "@t3tools/contracts/workflowMachine";
 import { scopedWorkflowName, workflowScopeOf } from "@t3tools/shared/workflowScope";
 
 /**

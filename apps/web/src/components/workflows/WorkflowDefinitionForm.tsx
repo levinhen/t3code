@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProviderInstanceId, RuntimeMode } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { CodeIcon, PlusIcon, XIcon } from "lucide-react";

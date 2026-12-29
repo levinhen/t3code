@@ -1,23 +1,8 @@
-import {
-  CommandId,
-  type MessageId,
-  type ModelSelection,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2Command,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ExecutionNode,
-  type OrchestrationV2Run,
-  type OrchestrationV2Subagent,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2TurnItem,
-  ProviderInstanceId,
-  ThreadId,
-  type TurnItemId,
-  type ServerSettings,
-  isListedThreadLineage,
-  isOrchestrationV2WorkActive,
-} from "@t3tools/contracts";
+import { CommandId, type MessageId, ThreadId, type TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type OrchestrationV2AppThread, type OrchestrationV2Command, type OrchestrationV2ConversationMessage, type OrchestrationV2DomainEvent, type OrchestrationV2ExecutionNode, type OrchestrationV2Run, type OrchestrationV2Subagent, type OrchestrationV2ThreadShell, type OrchestrationV2TurnItem, isListedThreadLineage, isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   remapComposerContextAttachments,
   replaceComposerContextReferences,

@@ -2,12 +2,9 @@ import { useAtom } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import {
-  AuthOrchestrationOperateScope,
-  type Design,
-  type DesignBoard,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { Design, DesignBoard } from "@t3tools/contracts/designs";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { designProgress, designSpreadMessage } from "@t3tools/shared/designStudio";
 import { T, useMessages } from "gt-react";
 import { lazy, Suspense, useState } from "react";

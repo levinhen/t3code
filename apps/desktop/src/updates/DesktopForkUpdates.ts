@@ -3,11 +3,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import type {
-  DesktopRuntimeInfo,
-  DesktopUpdateReleaseNote,
-  DesktopUpdateState,
-} from "@t3tools/contracts";
+import type { DesktopRuntimeInfo, DesktopUpdateReleaseNote, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";

@@ -1,4 +1,5 @@
-import { isDelegatedAppThread, isListedThreadLineage, type ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isDelegatedAppThread, isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import { formatRoomNoticeContext } from "@t3tools/provider-core/server/roomDelivery";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

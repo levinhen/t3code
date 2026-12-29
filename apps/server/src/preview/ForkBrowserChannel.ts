@@ -1,5 +1,6 @@
 /** The server browser's page channel: desktop webviews, plus Chrome-profile tabs in the user's Chrome. */
-import { isChromeBrowserProfileId, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isChromeBrowserProfileId } from "@t3tools/contracts/chromeHost";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -61,6 +62,7 @@ const make = Effect.gen(function* () {
       return (yield* checkChrome(key)) ? chrome.isAttached(key) : yield* desktop.isAttached(key);
     }),
     isShown: (key) => !onChrome(key) && desktop.isShown(key),
+    isRecording: (key) => !onChrome(key) && desktop.isRecording(key),
     awaitShown: Effect.fn("ForkBrowserChannel.awaitShown")(function* (key, timeout) {
       return onChrome(key) ? false : yield* desktop.awaitShown(key, timeout);
     }),

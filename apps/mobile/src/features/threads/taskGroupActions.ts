@@ -13,12 +13,8 @@ import {
   taskGroupKey,
   type EnvironmentTaskGroupShell,
 } from "@t3tools/client-runtime/state/task-groups";
-import type {
-  EnvironmentId,
-  TaskGroupColor,
-  TaskGroupId,
-  TaskGroupUpdateInput,
-} from "@t3tools/contracts";
+import type { EnvironmentId, TaskGroupId } from "@t3tools/contracts/baseSchemas";
+import type { TaskGroupColor, TaskGroupUpdateInput } from "@t3tools/contracts/orchestrationTaskGroup";
 import * as Haptics from "expo-haptics";
 import { getMessages, msg, type M, type Msg } from "gt-react-native";
 

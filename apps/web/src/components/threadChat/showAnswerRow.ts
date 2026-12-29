@@ -1,5 +1,5 @@
 import type { LegendListRef } from "@legendapp/list/react";
-import type { NodeId } from "@t3tools/contracts";
+import type { NodeId } from "@t3tools/contracts/baseSchemas";
 
 import {
   type MessagesTimelineRow,

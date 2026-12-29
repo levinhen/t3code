@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
-import { AuthOrchestrationOperateScope, TaskGroupColor } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { TaskGroupColor } from "@t3tools/contracts/orchestrationTaskGroup";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
@@ -231,10 +232,13 @@ function runGroupMenuAction(
   if (event === "room") return openRoom(navigation, group.environmentId, group.id);
   if (event === "wake") return snooze.handlers.wake(group);
   if (event === "snooze:custom") return snooze.openCustom();
-  const selection = resolveThreadListSnoozeMenuSelection(
-    { event, displayedPresets: snooze.presets, now: new Date(), presets: snooze.presetSettings },
+  const selection = resolveThreadListSnoozeMenuSelection({
+    event,
+    displayedPresets: snooze.presets,
+    now: new Date(),
+    presets: snooze.presetSettings,
     resolve,
-  );
+  });
   if (selection._tag === "selected") {
     return snooze.handlers.snooze(group, selection.preset.snoozedUntil);
   }

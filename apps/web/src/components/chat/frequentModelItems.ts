@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { frequentComposerModels } from "@t3tools/client-runtime/frequent-composer-models";
-import type { EnvironmentId, FrequentModels, ProviderInstanceId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { FrequentModels } from "@t3tools/contracts/frequentModels";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { foldSearchText } from "@t3tools/shared/path";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import { serverEnvironment } from "~/state/server";
 import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "../../providerInstances";
@@ -42,6 +45,16 @@ export function frequentModelItems(input: {
         acpRegistryIconUrl: entry.acpRegistryIconUrl,
         label: getDisplayModelName(option),
         description: option.subProvider ?? entry.displayName,
+        modelSearchText: foldSearchText(
+          [
+            option.name,
+            option.shortName,
+            option.slug,
+            option.subProvider,
+            entry.driverKind,
+            entry.displayName,
+          ].join(" "),
+        ),
       };
     },
   );

@@ -1,6 +1,6 @@
 // How full each provider's limit windows were over time, so quota use can be compared with token use
 // later. Providers only report the present, and nothing here is sent anywhere.
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

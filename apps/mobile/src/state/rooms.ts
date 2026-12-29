@@ -5,15 +5,9 @@ import {
   createRoomEnvironmentAtoms,
   type RoomViewState,
 } from "@t3tools/client-runtime/state/rooms";
-import type {
-  EnvironmentId,
-  OrchestrationTaskGroupShell,
-  OrchestrationV2Run,
-  OrchestrationV2ThreadProjection,
-  RunId,
-  TaskGroupId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, RunId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationTaskGroupShell } from "@t3tools/contracts/orchestrationTaskGroup";
+import type { OrchestrationV2Run, OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 

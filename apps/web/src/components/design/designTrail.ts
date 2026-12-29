@@ -1,4 +1,4 @@
-import type { Design, DesignStep } from "@t3tools/contracts";
+import type { Design, DesignStep } from "@t3tools/contracts/designs";
 import {
   type DesignAsk,
   designProgress,

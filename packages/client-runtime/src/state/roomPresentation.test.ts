@@ -1,4 +1,5 @@
-import { type RoomMessage, RoomMessageId, TaskGroupId } from "@t3tools/contracts";
+import { TaskGroupId } from "@t3tools/contracts/baseSchemas";
+import { type RoomMessage, RoomMessageId } from "@t3tools/contracts/room";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

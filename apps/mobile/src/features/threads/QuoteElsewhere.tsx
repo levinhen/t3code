@@ -1,10 +1,5 @@
-import type {
-  EnvironmentId,
-  MessageId,
-  ScopedThreadRef,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, MessageId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import {
   collectComposerContextReferences,

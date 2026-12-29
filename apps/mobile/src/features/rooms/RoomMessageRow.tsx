@@ -5,7 +5,8 @@ import {
   roomSystemText,
 } from "@t3tools/client-runtime/state/room-presentation";
 import type { RoomRequestRecipient } from "@t3tools/client-runtime/state/room-timeline";
-import { type RoomMessage, roomLeadingMentions, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type RoomMessage, roomLeadingMentions } from "@t3tools/contracts/room";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";

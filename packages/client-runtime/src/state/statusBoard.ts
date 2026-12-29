@@ -1,8 +1,6 @@
-import {
-  isUserDirectedMemberThread,
-  type EnvironmentId,
-  type NextStepOffer,
-} from "@t3tools/contracts";
+import type { NextStepOffer } from "@t3tools/contracts/backlog";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isUserDirectedMemberThread } from "@t3tools/contracts/forkUserDirectedMembers";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 import {

@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { Design, DesignBoard } from "@t3tools/contracts";
+import type { Design, DesignBoard } from "@t3tools/contracts/designs";
 import { designPagePath, designProgress } from "@t3tools/shared/designStudio";
 import { readHtmlTweaks } from "@t3tools/shared/htmlTweaks";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";

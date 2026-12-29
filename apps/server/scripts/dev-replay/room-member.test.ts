@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { type RoomMessage, RoomMessageId, TaskGroupId, ThreadId } from "@t3tools/contracts";
+import { TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type RoomMessage, RoomMessageId } from "@t3tools/contracts/room";
 
 import { buildRoomDigest, type DigestInput } from "../../src/room/roomDigest.ts";
 import { roomMemberAction, t3McpServerOf } from "./room-member.ts";

@@ -1,4 +1,4 @@
-import { roomNoticeSeed } from "@t3tools/contracts";
+import { roomNoticeSeed } from "@t3tools/contracts/room";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 

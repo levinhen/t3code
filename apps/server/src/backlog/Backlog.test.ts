@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import { BacklogItemId, EventId, ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts";
+import { BacklogItemId } from "@t3tools/contracts/backlog";
+import { EventId, ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";

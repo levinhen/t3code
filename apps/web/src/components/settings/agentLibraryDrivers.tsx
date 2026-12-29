@@ -1,4 +1,5 @@
-import { type AgentLibraryDriver, ProviderDriverKind } from "@t3tools/contracts";
+import type { AgentLibraryDriver } from "@t3tools/contracts/agentLibrary";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 import { cn } from "~/lib/utils";
 import { providerTextColor } from "../chat/ProviderInstanceIcon";

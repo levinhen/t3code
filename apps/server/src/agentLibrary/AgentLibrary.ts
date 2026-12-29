@@ -1,28 +1,6 @@
-import {
-  AGENT_LIBRARY_DRIVERS,
-  AgentLibraryError,
-  type AgentLibraryCollectAllSkillsResult,
-  type AgentLibraryCollectSkillInput,
-  type AgentLibraryGatherSkillResult,
-  type AgentLibraryDriver,
-  type AgentLibraryImportMcpServerInput,
-  type AgentLibraryImportMcpServerResult,
-  type AgentLibraryInstructions,
-  type AgentLibraryNativeMcpServers,
-  type AgentLibraryPlugins,
-  type AgentLibraryRemoveSkillInput,
-  type AgentLibraryRemoveSkillResult,
-  type AgentLibrarySaveInstructionsInput,
-  type AgentLibrarySetInstructionsTargetInput,
-  type AgentLibrarySetNativeMcpCopiesInput,
-  type AgentLibrarySetPluginEnabledInput,
-  type AgentLibrarySetSkillEnabledInput,
-  type AgentLibrarySetSkillGroupEnabledInput,
-  type AgentLibrarySkills,
-  ProviderDriverKind,
-  type ServerSettings,
-  defaultInstanceIdForDriver,
-} from "@t3tools/contracts";
+import { AGENT_LIBRARY_DRIVERS, AgentLibraryError, type AgentLibraryCollectAllSkillsResult, type AgentLibraryCollectSkillInput, type AgentLibraryGatherSkillResult, type AgentLibraryDriver, type AgentLibraryImportMcpServerInput, type AgentLibraryImportMcpServerResult, type AgentLibraryInstructions, type AgentLibraryNativeMcpServers, type AgentLibraryPlugins, type AgentLibraryRemoveSkillInput, type AgentLibraryRemoveSkillResult, type AgentLibrarySaveInstructionsInput, type AgentLibrarySetInstructionsTargetInput, type AgentLibrarySetNativeMcpCopiesInput, type AgentLibrarySetPluginEnabledInput, type AgentLibrarySetSkillEnabledInput, type AgentLibrarySetSkillGroupEnabledInput, type AgentLibrarySkills } from "@t3tools/contracts/agentLibrary";
+import { ProviderDriverKind, defaultInstanceIdForDriver } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { isSkillDisabled } from "@t3tools/shared/agentTools";
 import * as HostProcess from "@t3tools/shared/HostProcess";

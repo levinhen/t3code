@@ -6,7 +6,8 @@ import {
   type IdleSubagentChildren,
 } from "@t3tools/client-runtime/state/threads";
 
-import { isUserDirectedMemberThread, type ProviderInstanceId } from "@t3tools/contracts";
+import { isUserDirectedMemberThread } from "@t3tools/contracts/forkUserDirectedMembers";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { SidebarRowItemId } from "@t3tools/shared/sidebarRowLayout";
 
 import type { SidebarThreadSummary } from "../../types";

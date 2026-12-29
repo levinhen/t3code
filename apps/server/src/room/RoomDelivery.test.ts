@@ -1,16 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  ProviderInstanceId,
-  ROOM_MESSAGE_MAX_CHARS,
-  ROOM_NOTICE_MAX_BYTES,
-  ROOM_PAGE_MESSAGES,
-  ROOM_WIRE_TEXT_MAX_BYTES,
-  RoomMessageId,
-  type RoomPostInput,
-  RunId,
-  TaskGroupId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { RunId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ROOM_MESSAGE_MAX_CHARS, ROOM_NOTICE_MAX_BYTES, ROOM_PAGE_MESSAGES, ROOM_WIRE_TEXT_MAX_BYTES, RoomMessageId, type RoomPostInput } from "@t3tools/contracts/room";
 import { routineSpan } from "@t3tools/shared/observability";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

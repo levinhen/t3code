@@ -1,9 +1,6 @@
-import {
-  WS_METHODS,
-  type Design,
-  type DesignBoard,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { Design, DesignBoard } from "@t3tools/contracts/designs";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom } from "effect/reactivity";
 

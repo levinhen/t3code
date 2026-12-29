@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
-import type { DesignVersionChange, DesignVersionId } from "@t3tools/contracts";
+import type { DesignVersionChange, DesignVersionId } from "@t3tools/contracts/designVersions";
 import * as Hash from "effect/Hash";
 import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, useMessages } from "gt-react";

@@ -1,14 +1,6 @@
 // The design page (`/design`): what its buttons send to the agent and where the design stands.
 // Files in the design's folder are the only thing it reads back, so any agent can take part.
-import {
-  DESIGN_NAME_MAX_CHARS,
-  DESIGN_STEP_WORDS_MAX_CHARS,
-  type Design,
-  type DesignBoard,
-  type DesignScreen,
-  type DesignStep,
-  type DesignVariantRef,
-} from "@t3tools/contracts";
+import { DESIGN_NAME_MAX_CHARS, DESIGN_STEP_WORDS_MAX_CHARS, type Design, type DesignBoard, type DesignScreen, type DesignStep, type DesignVariantRef } from "@t3tools/contracts/designs";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

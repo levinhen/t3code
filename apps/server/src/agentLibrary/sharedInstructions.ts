@@ -1,11 +1,4 @@
-import {
-  AGENT_LIBRARY_DRIVERS,
-  AGENT_LIBRARY_INSTRUCTIONS_MAX_LENGTH,
-  AgentLibraryError,
-  type AgentLibraryDriver,
-  type AgentLibraryInstructions,
-  type AgentLibraryInstructionsTarget,
-} from "@t3tools/contracts";
+import { AGENT_LIBRARY_DRIVERS, AGENT_LIBRARY_INSTRUCTIONS_MAX_LENGTH, AgentLibraryError, type AgentLibraryDriver, type AgentLibraryInstructions, type AgentLibraryInstructionsTarget } from "@t3tools/contracts/agentLibrary";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

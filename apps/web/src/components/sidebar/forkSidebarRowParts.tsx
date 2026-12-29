@@ -1,5 +1,6 @@
 import { useDroppable } from "@dnd-kit/core";
-import type { ProviderInstanceId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { n, part, plural, T, useGT } from "gt-react";
 import { ChevronRightIcon, CircleAlertIcon, Trash2Icon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent } from "react";

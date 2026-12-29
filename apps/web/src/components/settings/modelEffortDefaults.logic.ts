@@ -3,12 +3,9 @@ import {
   isReasoningSelect,
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
-import type {
-  ProviderInstanceId,
-  ProviderOptionDescriptor,
-  ServerSettings,
-  UnifiedSettings,
-} from "@t3tools/contracts";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings, UnifiedSettings } from "@t3tools/contracts/settings";
 import { modelEffortDefault } from "@t3tools/shared/modelEffortDefaults";
 
 import { getAppModelOptionsForInstance } from "../../modelSelection";

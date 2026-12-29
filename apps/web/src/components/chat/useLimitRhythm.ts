@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, UsageRhythm } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { UsageRhythm } from "@t3tools/contracts/usageRhythm";
 import { type PaceRhythm, paceRhythm } from "@t3tools/shared/usagePace";
 import { AsyncResult, Atom } from "effect/reactivity";
 

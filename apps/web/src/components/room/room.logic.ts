@@ -1,4 +1,6 @@
-import { type ServerConfig, type TaskGroupId, taskGroupFolderName } from "@t3tools/contracts";
+import type { TaskGroupId } from "@t3tools/contracts/baseSchemas";
+import { taskGroupFolderName } from "@t3tools/contracts/orchestrationTaskGroup";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 
 /** The task group's shared folder on its server's host, or null when that server does not say. */

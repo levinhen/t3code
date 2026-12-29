@@ -1,13 +1,6 @@
-import {
-  DesignScreen,
-  NodeId,
-  OrchestratorMcpClientRequestId,
-  OrchestratorMcpDelegateTaskInput,
-  OrchestratorMcpDelegateTaskResult,
-  OrchestratorMcpFailure,
-  TaskGroupId,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+import { NodeId, TaskGroupId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { DesignScreen } from "@t3tools/contracts/designs";
+import { OrchestratorMcpClientRequestId, OrchestratorMcpDelegateTaskInput, OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as FileSystem from "effect/FileSystem";
@@ -24,6 +17,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
+import * as LaunchNotices from "../../LaunchNotices.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import { ProjectToolkit } from "../project/tools.ts";
@@ -151,6 +145,7 @@ const DispatchTool = Tool.make("t3_dispatch", {
   failureMode: "return",
   dependencies: [
     McpInvocationContext.McpInvocationContext,
+    LaunchNotices.LaunchNotices,
     ThreadManagementService.ThreadManagementService,
     OrchestratorMcpService.OrchestratorMcpService,
     RemoteDelegation.RemoteDelegation,

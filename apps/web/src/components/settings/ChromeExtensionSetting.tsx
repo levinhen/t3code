@@ -1,4 +1,4 @@
-import { AuthAccessWriteScope, AuthPreviewOperateScope } from "@t3tools/contracts";
+import { AuthAccessWriteScope, AuthPreviewOperateScope } from "@t3tools/contracts/auth";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,

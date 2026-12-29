@@ -1,12 +1,6 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type {
-  EnvironmentId,
-  NextStepActivity,
-  OrchestrationV2NextStep,
-  ProjectId,
-  TaskGroupId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { NextStepActivity, OrchestrationV2NextStep } from "@t3tools/contracts/orchestrationV2";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import {

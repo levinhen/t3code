@@ -1,12 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import {
-  type AssistantCitation,
-  type EnvironmentId,
-  type ModelSelection,
-  ProviderInstanceId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { Atom } from "effect/reactivity";
 
 import { threadMembersAtom, useThreadMembers } from "~/state/threadMembers";

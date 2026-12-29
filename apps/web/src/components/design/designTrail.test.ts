@@ -1,4 +1,4 @@
-import type { DesignStep } from "@t3tools/contracts";
+import type { DesignStep } from "@t3tools/contracts/designs";
 import { designRequest, designRetryMessage } from "@t3tools/shared/designStudio";
 import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";

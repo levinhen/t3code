@@ -1,22 +1,7 @@
-import {
-  CommandId,
-  NodeId,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ExecutionNode,
-  type OrchestrationV2InternalCommand,
-  type OrchestrationV2ProviderTurn,
-  type OrchestrationV2Run,
-  type OrchestrationV2RuntimeRequest,
-  type OrchestrationV2ThreadProjection,
-  type OrchestrationV2TurnItem,
-  type ProviderApprovalOption,
-  type ProviderInstanceId,
-  type ProviderRequestKind,
-  type ProviderSessionId,
-  RuntimeRequestId,
-  type ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import { CommandId, NodeId, type ProviderSessionId, RuntimeRequestId, type ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2DomainEvent, OrchestrationV2ExecutionNode, OrchestrationV2InternalCommand, OrchestrationV2ProviderTurn, OrchestrationV2Run, OrchestrationV2RuntimeRequest, OrchestrationV2ThreadProjection, OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderApprovalOption, ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

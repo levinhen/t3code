@@ -1,6 +1,6 @@
 import * as Predicate from "effect/Predicate";
 
-import { scrubFeedback } from "./scrubFeedback.ts";
+import { scrubFeedback } from "@t3tools/shared/telemetryScrub";
 
 export const MAX_FAILURES_CHARS = 3_000;
 

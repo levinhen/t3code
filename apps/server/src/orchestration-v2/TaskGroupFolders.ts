@@ -1,13 +1,9 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off - a synchronous digest of one id.
 import * as NodeCrypto from "node:crypto";
 
-import {
-  isDelegatedAppThread,
-  isListedThreadLineage,
-  type OrchestrationV2AppThread,
-  type TaskGroupId,
-  taskGroupFolderName,
-} from "@t3tools/contracts";
+import type { TaskGroupId } from "@t3tools/contracts/baseSchemas";
+import { taskGroupFolderName } from "@t3tools/contracts/orchestrationTaskGroup";
+import { isDelegatedAppThread, isListedThreadLineage, type OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

@@ -6,7 +6,8 @@ import {
   turnTranslationFailureReason,
   userInputTranslationTexts,
 } from "@t3tools/client-runtime/state/turn-translation";
-import { type EnvironmentId, isWrittenIn, type RunId, type ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isWrittenIn } from "@t3tools/contracts/turnTranslation";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import * as Haptics from "expo-haptics";

@@ -1,11 +1,6 @@
-import {
-  isListedThreadLineage,
-  type ModelSelection,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2TurnItem,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { isListedThreadLineage, type OrchestrationV2ConversationMessage, type OrchestrationV2ThreadShell, type OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { escapeRoomText } from "@t3tools/provider-core/server/roomDelivery";
 import {
   collectComposerModelMentions,

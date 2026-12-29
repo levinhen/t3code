@@ -1,17 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off - Bridges Playwright's WebSocket transport to the extension's socket.
 /** Tabs on the Chrome profile run in the user's own Chrome, reached through the T3 extension's socket. */
 import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
-import {
-  AuthPreviewOperateScope,
-  CHROME_HOST_ROUTE,
-  ChromeHostEvent,
-  type ChromeHostCommand,
-  type ChromeHostDetachReason,
-  type ChromeHostWindow,
-  isChromeBrowserProfileId,
-  type PreviewSessionSnapshot,
-  ThreadId,
-} from "@t3tools/contracts";
+import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CHROME_HOST_ROUTE, ChromeHostEvent, type ChromeHostCommand, type ChromeHostDetachReason, type ChromeHostWindow, isChromeBrowserProfileId } from "@t3tools/contracts/chromeHost";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";

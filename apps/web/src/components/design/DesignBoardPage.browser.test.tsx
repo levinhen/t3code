@@ -1,10 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import {
-  type Design,
-  type DesignCreateInput,
-  type DesignsSnapshot,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import type { Design, DesignCreateInput, DesignsSnapshot } from "@t3tools/contracts/designs";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

@@ -1,4 +1,4 @@
-import type { RunId } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import { type RefObject, useEffect, useRef } from "react";
 
 import type { ChatComposerHandle } from "./ChatComposer";

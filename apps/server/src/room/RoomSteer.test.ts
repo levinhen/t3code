@@ -1,11 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  type ChatAttachment,
-  ChatAttachmentId,
-  RoomMessageId,
-  TaskGroupId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { TaskGroupId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ChatAttachment, ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import { RoomMessageId } from "@t3tools/contracts/room";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 

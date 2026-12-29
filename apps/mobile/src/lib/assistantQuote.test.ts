@@ -1,11 +1,5 @@
-import {
-  EnvironmentId,
-  MessageId,
-  ProjectId,
-  ThreadId,
-  TurnItemId,
-  type AssistantCitation,
-} from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ProjectId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   formatComposerContextReference,
   projectComposerContextForProvider,

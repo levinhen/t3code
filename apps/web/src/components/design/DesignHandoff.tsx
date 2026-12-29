@@ -1,6 +1,6 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { designPagePath, designProgress } from "@t3tools/shared/designStudio";
 import { readHtmlTweaks } from "@t3tools/shared/htmlTweaks";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";

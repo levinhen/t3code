@@ -1,10 +1,5 @@
-import {
-  isCompactionCommandMessage,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2Run,
-  type OrchestrationV2RunStatus,
-  type RunId,
-} from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import { isCompactionCommandMessage, type OrchestrationV2ConversationMessage, type OrchestrationV2Run, type OrchestrationV2RunStatus } from "@t3tools/contracts/orchestrationV2";
 
 /** A run as one that never started, which the prompt suggestion passes over like a Steer's. */
 export function asUnstarted<

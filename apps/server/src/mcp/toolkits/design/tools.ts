@@ -1,10 +1,6 @@
-import {
-  DESIGN_SCREENS_MAX,
-  DesignScreen,
-  OrchestratorMcpFailure,
-  ThreadId,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+import { ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { DESIGN_SCREENS_MAX, DesignScreen } from "@t3tools/contracts/designs";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 

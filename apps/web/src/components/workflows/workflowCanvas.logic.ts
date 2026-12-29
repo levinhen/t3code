@@ -1,9 +1,5 @@
 import dagre from "@dagrejs/dagre";
-import type {
-  WorkflowMachineEndOutcome,
-  WorkflowMachineNode,
-  WorkflowMachineState,
-} from "@t3tools/contracts";
+import type { WorkflowMachineEndOutcome, WorkflowMachineNode, WorkflowMachineState } from "@t3tools/contracts/workflowMachine";
 
 // A workflow's machine as a node graph: each state is a node, a branch is one node with an exit
 // per way, and a loop or parallel block is a group holding its own nodes. Groups are laid out

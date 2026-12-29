@@ -4,7 +4,7 @@ import {
   mentionQueryAt,
   roomSpeakerLabel,
 } from "@t3tools/client-runtime/state/room-presentation";
-import type { RoomState } from "@t3tools/contracts";
+import type { RoomState } from "@t3tools/contracts/room";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";

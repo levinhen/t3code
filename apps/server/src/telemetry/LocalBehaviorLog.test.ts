@@ -1,13 +1,8 @@
 import { assert, expect, it } from "@effect/vitest";
-import {
-  AuthOrchestrationOperateScope,
-  AuthOrchestrationReadScope,
-  BehaviorLogRecordInput,
-  RunId,
-  ThreadId,
-  WS_METHODS,
-  WsRpcGroup,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BehaviorLogRecordInput } from "@t3tools/contracts/behaviorLog";
+import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

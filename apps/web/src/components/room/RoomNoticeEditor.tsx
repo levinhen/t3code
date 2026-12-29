@@ -1,4 +1,4 @@
-import { ROOM_NOTICE_MAX_BYTES, type RoomNotice, roomNoticeBytes } from "@t3tools/contracts";
+import { ROOM_NOTICE_MAX_BYTES, type RoomNotice, roomNoticeBytes } from "@t3tools/contracts/room";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 

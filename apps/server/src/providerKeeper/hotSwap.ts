@@ -1,7 +1,9 @@
 // @effect-diagnostics nodeBuiltinImport:off - a one-shot private file between two server processes.
 import * as NodeFS from "node:fs";
 
-import { isChromeBrowserProfileId, PreviewSessionSnapshot, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isChromeBrowserProfileId } from "@t3tools/contracts/chromeHost";
+import { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

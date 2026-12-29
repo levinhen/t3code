@@ -2,11 +2,7 @@ import "@xyflow/react/dist/base.css";
 
 import type { MachineStateProgress } from "@t3tools/client-runtime/workflowMachine";
 import type { WorkflowRunTone } from "@t3tools/client-runtime/workflows";
-import type {
-  WorkflowMachine,
-  WorkflowMachineEndOutcome,
-  WorkflowMachineState,
-} from "@t3tools/contracts";
+import type { WorkflowMachine, WorkflowMachineEndOutcome, WorkflowMachineState } from "@t3tools/contracts/workflowMachine";
 import {
   Background,
   BackgroundVariant,

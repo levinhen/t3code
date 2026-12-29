@@ -1,15 +1,5 @@
-import {
-  AGENT_LIBRARY_DRIVERS,
-  AgentLibraryError,
-  type AgentLibraryDriver,
-  type AgentLibraryExtraSkill,
-  type AgentLibrarySkill,
-  type AgentLibrarySkillGroup,
-  AgentLibrarySkillGroupsFile,
-  type AgentLibrarySkillReach,
-  type AgentLibrarySkills,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { AGENT_LIBRARY_DRIVERS, AgentLibraryError, type AgentLibraryDriver, type AgentLibraryExtraSkill, type AgentLibrarySkill, type AgentLibrarySkillGroup, AgentLibrarySkillGroupsFile, type AgentLibrarySkillReach, type AgentLibrarySkills } from "@t3tools/contracts/agentLibrary";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import { isSkillDisabled } from "@t3tools/shared/agentTools";
 import * as Effect from "effect/Effect";

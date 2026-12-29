@@ -2,8 +2,8 @@
 // oxlint-disable effecttsgo/node-builtin-import
 import type * as NodeHttp from "node:http";
 import type * as NodeStream from "node:stream";
+import type { DatabaseMigrationProgress, ServerStartupStatus } from "@t3tools/contracts/server";
 import * as NodeTimers from "node:timers";
-import type { DatabaseMigrationProgress, ServerStartupStatus } from "@t3tools/contracts";
 import { MCP_HTTP_PATH } from "./httpCors.ts";
 import { rawAsset } from "./rawAsset.ts";
 

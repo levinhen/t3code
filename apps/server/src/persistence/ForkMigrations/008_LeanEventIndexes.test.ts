@@ -31,6 +31,7 @@ const ALLOWED: Partial<Record<string, ReadonlyArray<(typeof DROPPED)[number]>>> 
   "src/persistence/ForkMigrations/007_TaskGroupEventIndex.ts": [
     "fork_orchestration_events_task_group_sequence",
   ],
+  "src/persistence/Migrations/185_FewerEventIndexWrites.ts": ["idx_orch_events_stream_sequence"],
   "src/persistence/ForkMigrations/008_LeanEventIndexes.ts": DROPPED,
 };
 

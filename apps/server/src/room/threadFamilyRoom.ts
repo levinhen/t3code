@@ -1,10 +1,6 @@
-import {
-  isProviderNativeSubagentThread,
-  type OrchestrationV2AppThread,
-  TaskGroupId,
-  ThreadId,
-  type RoomId,
-} from "@t3tools/contracts";
+import { TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isProviderNativeSubagentThread, type OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import type { RoomId } from "@t3tools/contracts/room";
 
 export type ConversationScope = "room" | "family";
 const FAMILY_PREFIX = "thread-family:";

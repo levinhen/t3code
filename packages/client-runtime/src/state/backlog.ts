@@ -1,4 +1,6 @@
-import { WS_METHODS, type BacklogItem, type EnvironmentId } from "@t3tools/contracts";
+import type { BacklogItem } from "@t3tools/contracts/backlog";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";

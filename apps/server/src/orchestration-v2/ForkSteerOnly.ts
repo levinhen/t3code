@@ -1,12 +1,5 @@
-import type {
-  MessageId,
-  OrchestrationV2Command,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2ThreadProjection,
-  OrchestrationV2TurnItem,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import type { MessageId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Command, OrchestrationV2DomainEvent, OrchestrationV2ThreadProjection, OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

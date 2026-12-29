@@ -3,7 +3,7 @@ import type {
   ThreadUsageSummary,
   TurnUsageSummary,
 } from "@t3tools/client-runtime/state/turn-usage";
-import type { OrchestrationV2ContextBreakdown } from "@t3tools/contracts";
+import type { OrchestrationV2ContextBreakdown } from "@t3tools/contracts/orchestrationV2";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { formatCount, formatPercent, formatTokens } from "@t3tools/shared/usageFormat";
 import { part, plural, useGT, useMessages } from "gt-react";

@@ -1,14 +1,5 @@
-import type {
-  NodeId,
-  OrchestrationV2ExecutionNode,
-  OrchestrationV2ProviderTurn,
-  OrchestrationV2Run,
-  OrchestrationV2RunAttempt,
-  ProviderTurnId,
-  RunAttemptId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { NodeId, ProviderTurnId, RunAttemptId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ExecutionNode, OrchestrationV2ProviderTurn, OrchestrationV2Run, OrchestrationV2RunAttempt } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 type UsageTurn = Pick<

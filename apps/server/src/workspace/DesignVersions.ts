@@ -1,15 +1,7 @@
 // Versions of the HTML designs the user adjusts in the file panel. Checkpoints cannot serve here:
 // a turn starts from the previous turn's checkpoint, so what the user set between two turns is in
 // neither, and a folder without Git has none.
-import {
-  DesignVersionChange,
-  DesignVersionId,
-  type DesignVersionsApplyInput,
-  type DesignVersionsApplyResult,
-  DesignVersionsError,
-  type DesignVersionsResult,
-  type DesignVersionsSyncInput,
-} from "@t3tools/contracts";
+import { DesignVersionChange, DesignVersionId, type DesignVersionsApplyInput, type DesignVersionsApplyResult, DesignVersionsError, type DesignVersionsResult, type DesignVersionsSyncInput } from "@t3tools/contracts/designVersions";
 import { htmlDesignVariant } from "@t3tools/shared/htmlDesignVariants";
 import { readHtmlTweaks, setHtmlTweakValues } from "@t3tools/shared/htmlTweaks";
 import * as Clock from "effect/Clock";

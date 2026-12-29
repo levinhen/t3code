@@ -1,4 +1,5 @@
-import { BACKLOG_ITEM_MAX_CHARS, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { BACKLOG_ITEM_MAX_CHARS } from "@t3tools/contracts/backlog";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 

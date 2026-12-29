@@ -1,12 +1,6 @@
-import {
-  MessageId,
-  NodeId,
-  ProviderInstanceId,
-  RunId,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2Run,
-  type OrchestrationV2Subagent,
-} from "@t3tools/contracts";
+import { MessageId, NodeId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ConversationMessage, OrchestrationV2Run, OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

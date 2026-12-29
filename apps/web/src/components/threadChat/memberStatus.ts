@@ -1,4 +1,4 @@
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { deriveThreadContextUsage } from "@t3tools/client-runtime/state/context-usage";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import {

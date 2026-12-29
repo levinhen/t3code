@@ -1,11 +1,5 @@
-import {
-  isWrittenIn,
-  type MachineTranslatorConfig,
-  type MachineTranslatorUsage,
-  TextGenerationError,
-  type TurnTranslationInput,
-  type TurnTranslationResult,
-} from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { isWrittenIn, type MachineTranslatorConfig, type MachineTranslatorUsage, type TurnTranslationInput, type TurnTranslationResult } from "@t3tools/contracts/turnTranslation";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import * as Context from "effect/Context";

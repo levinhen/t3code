@@ -1,19 +1,20 @@
 import { expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
+import { ApplicationTaskGroupEvent } from "./applicationEvent.ts";
+import { AuthOrchestrationOperateScope } from "./auth.ts";
+import { CLIENT_GUARDED_RPC_SCOPES } from "./clientRpcPermissions.ts";
+import { OrchestrationTaskGroupShell, TaskGroupCreateInput } from "./orchestrationTaskGroup.ts";
 import {
-  ApplicationTaskGroupEvent,
-  AuthOrchestrationOperateScope,
-  CLIENT_GUARDED_RPC_SCOPES,
-  ClientSettingsSchema,
-  type ClientSettingsPatch,
-  DEFAULT_CLIENT_SETTINGS,
-  OrchestrationTaskGroupShell,
   OrchestrationV2Command,
   OrchestrationV2ShellSnapshot,
   OrchestrationV2ShellStreamItem,
-  TaskGroupCreateInput,
-  WS_METHODS,
-} from "./index.ts";
+} from "./orchestrationV2.ts";
+import { WS_METHODS } from "./rpc.ts";
+import {
+  ClientSettingsSchema,
+  type ClientSettingsPatch,
+  DEFAULT_CLIENT_SETTINGS,
+} from "./settings.ts";
 
 const decodeSnapshot = Schema.decodeSync(OrchestrationV2ShellSnapshot);
 const decodeDelta = Schema.decodeSync(OrchestrationV2ShellStreamItem);

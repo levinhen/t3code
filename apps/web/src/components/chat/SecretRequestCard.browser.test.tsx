@@ -1,11 +1,6 @@
-import {
-  EnvironmentId,
-  RunId,
-  SecretVaultEntryId,
-  ThreadId,
-  TurnItemId,
-  type SecretRequestAnswerInput,
-} from "@t3tools/contracts";
+import { EnvironmentId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { SecretRequestAnswerInput } from "@t3tools/contracts/secretRequest";
+import { SecretVaultEntryId } from "@t3tools/contracts/secretVault";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 

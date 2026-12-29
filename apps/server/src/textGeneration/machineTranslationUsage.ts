@@ -1,6 +1,6 @@
 import * as NodeCrypto from "node:crypto";
 
-import type { MachineTranslatorKind } from "@t3tools/contracts";
+import type { MachineTranslatorKind } from "@t3tools/contracts/turnTranslation";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

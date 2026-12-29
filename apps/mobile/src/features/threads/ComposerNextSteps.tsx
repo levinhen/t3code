@@ -1,5 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { OrchestrationV2NextStep, OrchestrationV2PromptSuggestion } from "@t3tools/contracts";
+import type { OrchestrationV2NextStep, OrchestrationV2PromptSuggestion } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";

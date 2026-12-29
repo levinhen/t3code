@@ -1,5 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react";
-import { EnvironmentId, MessageId, ProviderInstanceId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ComponentProps, createRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
 

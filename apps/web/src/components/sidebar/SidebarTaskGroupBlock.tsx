@@ -1,7 +1,7 @@
 import { useDroppable } from "@dnd-kit/core";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import {
   ChevronDownIcon,
   EllipsisIcon,

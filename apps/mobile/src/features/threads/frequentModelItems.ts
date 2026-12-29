@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { frequentComposerModels } from "@t3tools/client-runtime/frequent-composer-models";
 import { isProviderSnapshotPickerReady } from "@t3tools/client-runtime/state/provider-instance-display";
-import type { EnvironmentId, FrequentModels, ServerProvider } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { FrequentModels } from "@t3tools/contracts/frequentModels";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { foldSearchText } from "@t3tools/shared/path";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { ModelOption } from "../../lib/modelOptions";
@@ -43,5 +46,14 @@ export function frequentModelItems(input: {
     description: option.subtitle
       ? `${option.providerLabel} · ${option.subtitle}`
       : option.providerLabel,
+    modelSearchText: foldSearchText(
+      [
+        option.label,
+        option.slug,
+        option.subtitle,
+        option.providerDriver,
+        option.providerLabel,
+      ].join(" "),
+    ),
   }));
 }

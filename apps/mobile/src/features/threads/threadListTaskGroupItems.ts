@@ -1,5 +1,5 @@
 import type { EnvironmentTaskGroupShell } from "@t3tools/client-runtime/state/task-groups";
-import type { TaskGroupColor } from "@t3tools/contracts";
+import type { TaskGroupColor } from "@t3tools/contracts/orchestrationTaskGroup";
 
 /** What a collapsed group's header shows for the members it hides. */
 export type ThreadListTaskGroupDot = "attention" | "failed" | "working";

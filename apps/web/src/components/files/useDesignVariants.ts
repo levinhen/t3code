@@ -1,6 +1,6 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
-import type { ProjectListEntriesResult } from "@t3tools/contracts";
+import type { ProjectListEntriesResult } from "@t3tools/contracts/project";
 import { htmlDesignVariant, htmlDesignVariantsOf } from "@t3tools/shared/htmlDesignVariants";
 import { AsyncResult, Atom } from "effect/reactivity";
 

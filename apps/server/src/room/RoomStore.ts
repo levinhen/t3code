@@ -1,40 +1,7 @@
-import {
-  ChatAttachment as ChatAttachmentSchema,
-  type ChatAttachment,
-  type ProviderInteractionMode,
-  ROOM_DEFAULT_BUDGET_PER_BATCH,
-  type RoomAuthor,
-  type RoomControlAction,
-  type RoomDelivery,
-  RoomDeliveryId,
-  type RoomDeliveryMode,
-  type RoomDeliveryStatus,
-  RoomError,
-  type RoomId,
-  isRoomError,
-  ProviderInteractionMode as ProviderInteractionModeSchema,
-  RuntimeMode as RuntimeModeSchema,
-  RoomMentions as RoomMentionsSchema,
-  type RoomMember,
-  type RoomMentions,
-  type RoomMessage,
-  RoomMessageId,
-  type RoomMessageKind,
-  type RoomNotice,
-  type RoomPauseReason,
-  type RoomPostKind,
-  type RoomState,
-  type RoomSystemKind,
-  type RoomWake,
-  type RoomWakeStatus,
-  RunId,
-  type RuntimeMode,
-  TaskGroupId,
-  ThreadId,
-  freeRoomHandle,
-  roomDeliveryMessageId,
-  roomNoticeSeed,
-} from "@t3tools/contracts";
+import { RunId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ChatAttachment as ChatAttachmentSchema, type ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { type ProviderInteractionMode, ProviderInteractionMode as ProviderInteractionModeSchema, RuntimeMode as RuntimeModeSchema, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { ROOM_DEFAULT_BUDGET_PER_BATCH, type RoomAuthor, type RoomControlAction, type RoomDelivery, RoomDeliveryId, type RoomDeliveryMode, type RoomDeliveryStatus, RoomError, type RoomId, isRoomError, RoomMentions as RoomMentionsSchema, type RoomMember, type RoomMentions, type RoomMessage, RoomMessageId, type RoomMessageKind, type RoomNotice, type RoomPauseReason, type RoomPostKind, type RoomState, type RoomSystemKind, type RoomWake, type RoomWakeStatus, freeRoomHandle, roomDeliveryMessageId, roomNoticeSeed } from "@t3tools/contracts/room";
 import { familyRootId, type ConversationScope } from "./threadFamilyRoom.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { routineSpan } from "@t3tools/shared/observability";

@@ -1,14 +1,6 @@
-import {
-  CommandId,
-  type OrchestrationV2Run,
-  type OrchestrationV2ThreadShell,
-  type RoomDelivery,
-  RoomDeliveryId,
-  type RoomId,
-  type RunId,
-  type ThreadId,
-  roomRunOwner,
-} from "@t3tools/contracts";
+import { CommandId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run, OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { type RoomDelivery, RoomDeliveryId, type RoomId, roomRunOwner } from "@t3tools/contracts/room";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { routineSpan } from "@t3tools/shared/observability";
 import * as Context from "effect/Context";

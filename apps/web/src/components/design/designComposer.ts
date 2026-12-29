@@ -1,4 +1,4 @@
-import type { ThreadContextRecord } from "@t3tools/contracts";
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import type { DesignRequest } from "@t3tools/shared/designStudio";
 import { createContext } from "react";
 

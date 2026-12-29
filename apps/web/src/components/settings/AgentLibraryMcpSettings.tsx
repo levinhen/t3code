@@ -1,15 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { agentLibraryFailureMessage } from "@t3tools/client-runtime/state/agent-library";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  AGENT_LIBRARY_DRIVERS,
-  type AgentLibraryDriver,
-  type AgentLibraryNativeMcpConfig,
-  type AgentLibraryNativeMcpSkip,
-  type EnvironmentId,
-  type McpServerConfig,
-  mcpServerTransportSummary,
-} from "@t3tools/contracts";
+import { AGENT_LIBRARY_DRIVERS, type AgentLibraryDriver, type AgentLibraryNativeMcpConfig, type AgentLibraryNativeMcpSkip } from "@t3tools/contracts/agentLibrary";
+import { type McpServerConfig, mcpServerTransportSummary } from "@t3tools/contracts/agentTools";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import { MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { Fragment, useState } from "react";

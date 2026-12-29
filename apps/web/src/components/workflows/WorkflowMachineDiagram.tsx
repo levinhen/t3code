@@ -1,10 +1,6 @@
-import type {
-  EnvironmentId,
-  WorkflowMachine,
-  WorkflowMachineEndOutcome,
-  WorkflowRun,
-  WorkflowStep,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { WorkflowRun, WorkflowStep } from "@t3tools/contracts/workflow";
+import type { WorkflowMachine, WorkflowMachineEndOutcome } from "@t3tools/contracts/workflowMachine";
 import { workflowMachineProgress } from "@t3tools/client-runtime/workflowMachine";
 import { lazy, Suspense } from "react";
 

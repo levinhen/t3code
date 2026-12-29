@@ -1,9 +1,5 @@
-import {
-  type ServerProviderUsageWindow,
-  USAGE_RHYTHM_HOURS,
-  type UsageRhythm,
-  usageRhythmHour,
-} from "@t3tools/contracts";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import { USAGE_RHYTHM_HOURS, type UsageRhythm, usageRhythmHour } from "@t3tools/contracts/usageRhythm";
 
 /** How busy each local hour of the week usually is; limit pace and forecasts follow it. */
 export interface PaceRhythm {

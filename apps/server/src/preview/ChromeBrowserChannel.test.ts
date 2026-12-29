@@ -1,15 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import {
-  BrowserProfileId,
-  type ChromeHostCommand,
-  type OrchestrationTaskGroupShell,
-  type OrchestrationV2ThreadShell,
-  PreviewTabId,
-  TaskGroupId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BrowserProfileId } from "@t3tools/contracts/browserProfile";
+import type { ChromeHostCommand } from "@t3tools/contracts/chromeHost";
+import type { OrchestrationTaskGroupShell } from "@t3tools/contracts/orchestrationTaskGroup";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { PreviewTabId } from "@t3tools/contracts/preview";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";

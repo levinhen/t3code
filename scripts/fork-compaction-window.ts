@@ -4,7 +4,7 @@
 // on every call, so the cost has a lowest point that depends on how the model works.
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { DEFAULT_AUTO_COMPACT_WINDOW } from "@t3tools/contracts";
+import { DEFAULT_AUTO_COMPACT_WINDOW } from "@t3tools/contracts/settings";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";

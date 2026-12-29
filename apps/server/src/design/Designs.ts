@@ -1,20 +1,8 @@
 // Designs: which thread makes one, its folder, and what the user did on the design page. `/design`
 // starts one in the current thread; a board holds several screens, each a design made by a sub of
 // the thread that organizes them. The pages are files in the thread's workspace, which clients read.
-import {
-  Design,
-  type DesignBoard,
-  DesignError,
-  DesignScreen,
-  DesignStep,
-  type DesignVariantRef,
-  type RunId,
-  ThreadId,
-  type DesignAddStepInput,
-  type DesignCreateInput,
-  type DesignSetAsideInput,
-  type DesignsSnapshot,
-} from "@t3tools/contracts";
+import { type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { Design, type DesignBoard, DesignError, DesignScreen, DesignStep, type DesignVariantRef, type DesignAddStepInput, type DesignCreateInput, type DesignSetAsideInput, type DesignsSnapshot } from "@t3tools/contracts/designs";
 import {
   DESIGN_OLD_FOLDER,
   designFolderName,

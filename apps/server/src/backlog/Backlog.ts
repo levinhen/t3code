@@ -1,20 +1,8 @@
 // Work the user means to start later: the status board's "To start" column. Starting an item opens
 // a new thread on the client, which then removes the item. A reminder is only a time on the item:
 // clients compare it with their clock, so nothing on the server wakes for it.
-import {
-  BacklogError,
-  BacklogItemId,
-  ProjectId,
-  TaskGroupId,
-  ThreadId,
-  type BacklogAddInput,
-  type BacklogItem,
-  type BacklogRemoveInput,
-  type BacklogRemoveResult,
-  type BacklogSetReminderInput,
-  type BacklogSetReminderResult,
-  type BacklogSnapshot,
-} from "@t3tools/contracts";
+import { BacklogError, BacklogItemId, type BacklogAddInput, type BacklogItem, type BacklogRemoveInput, type BacklogRemoveResult, type BacklogSetReminderInput, type BacklogSetReminderResult, type BacklogSnapshot } from "@t3tools/contracts/backlog";
+import { ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

@@ -4,14 +4,9 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
 import { expect } from "@effect/vitest";
-import {
-  CodexSettings,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2TurnItem,
-  ProviderSessionId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { ProviderSessionId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProviderThread, OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import { CodexSettings } from "@t3tools/contracts/settings";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProcessKeeper from "@t3tools/provider-core/server/ProcessKeeper";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";

@@ -1,17 +1,5 @@
-import {
-  isListedThreadLineage,
-  type NodeId,
-  type OrchestrationV2Command,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2Run,
-  type OrchestrationV2Subagent,
-  type OrchestrationV2ThreadShell,
-  type RunId,
-  CommandId,
-  parseCompactCommand,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { type NodeId, type RunId, CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isListedThreadLineage, type OrchestrationV2Command, type OrchestrationV2ConversationMessage, type OrchestrationV2DomainEvent, type OrchestrationV2Run, type OrchestrationV2Subagent, type OrchestrationV2ThreadShell, parseCompactCommand } from "@t3tools/contracts/orchestrationV2";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import { designMessageGist } from "@t3tools/shared/designStudio";
 import * as DateTime from "effect/DateTime";

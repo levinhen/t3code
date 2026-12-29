@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useEffect, useEffectEvent } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";

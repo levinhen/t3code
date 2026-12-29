@@ -1,18 +1,4 @@
-import type {
-  PullRequestActor,
-  PullRequestCheckStatus,
-  PullRequestChecksState,
-  PullRequestComment,
-  PullRequestCommit,
-  PullRequestLabel,
-  PullRequestMergeability,
-  PullRequestOmittedFileStat,
-  PullRequestOverviewThread,
-  PullRequestReviewDecision,
-  PullRequestReviewThread,
-  PullRequestState,
-  PullRequestThreadComment,
-} from "@t3tools/contracts";
+import type { PullRequestActor, PullRequestCheckStatus, PullRequestChecksState, PullRequestComment, PullRequestCommit, PullRequestLabel, PullRequestMergeability, PullRequestOmittedFileStat, PullRequestOverviewThread, PullRequestReviewDecision, PullRequestReviewThread, PullRequestState, PullRequestThreadComment } from "@t3tools/contracts/pullRequest";
 import type {
   ProviderChangeRequest,
   ProviderCheck,

@@ -3,11 +3,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  WorkflowDefinitionFile,
-  WorkflowDefinitionProblem,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { WorkflowDefinitionFile, WorkflowDefinitionProblem } from "@t3tools/contracts/workflow";
 import { scopedWorkflowName } from "@t3tools/shared/workflowScope";
 import { useBlocker } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";

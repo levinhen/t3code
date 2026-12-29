@@ -8,8 +8,9 @@ the environment's `<t3-home>/userdata/settings.json` (`~/.t3/userdata/settings.j
 yourself. T3 Code reads the file as soon as it's saved. Agent sessions get the change when they
 next start.
 
-The mobile app's Settings → Tools lists the same servers: sign in or out, turn a server back on, or
-remove it there. Adding or editing a server is on web and desktop.
+The mobile app lists each server once for all your environments. Tap one to sign in, change it, or add
+it to more environments. A server's saved secrets stay on the environment that has them, so adding it
+to another one asks for them again.
 
 If the file isn't valid JSON or holds a value T3 Code can't read, T3 Code runs on default settings
 until the file is fixed. The server log says what it couldn't read.
@@ -64,12 +65,13 @@ agent like any other key:
 }
 ```
 
-With **Settings → Labs → MCP gateway** on, T3 Code signs in to such servers itself, and every agent
-that gets your servers reaches them through T3 Code, which keeps the sign-in out of the agent's
-config. With it off, only Claude and Codex use `oauth`; other agents connect without it.
+T3 Code signs in to such servers itself through its MCP gateway, and every agent that gets your
+servers reaches them through T3 Code, which keeps the sign-in out of the agent's config. If an agent
+was already signed in to a server you added here, sign in once more in T3 Code. To leave sign-in to
+an agent, keep the server in that agent's own config instead.
 
-The gateway can also start command servers on demand in Claude sessions. The first session
-starts the server and saves the tool list Claude receives. Later sessions in the same project,
+The gateway also starts your T3 Code command servers on demand, for every agent that gets them. The
+first session starts the server and saves the tool list the agent receives. Later sessions in the same project,
 including other worktrees, see those tools immediately and start the server on first use.
 Changing the server or its environment can require a new list. Servers that return a list
 in multiple pages start with every session because the next page can depend on that process.
@@ -81,18 +83,20 @@ to get a new list. Each session has its own process, so the server can ask for c
 when it starts. If a connected server exits, the next call starts a new process. If startup
 fails, open the command palette and select **Restart agent session**, or start a new thread.
 
-This applies to servers in Settings → Tools and your user `~/.claude.json`. If an administrator
-manages MCP servers, your settings allow or deny specific servers, or your project sets `env`
-in Claude settings, Claude handles startup. The same applies when launch flags change which
-servers or settings Claude loads. Claude starts user commands with variable references so
-expanded values stay off disk. For other user commands, T3 Code keeps Claude's startup rules
-in a private settings file until Claude exits.
+A server stops soon after the agent that used it disconnects, or after about ten minutes if T3 Code
+can't tell, and starts again on the next call. Changing or switching off a server stops it in open sessions too;
+restart the agent session to use a changed one.
+An OpenCode 2 server set by URL starts command servers itself, with every session, and Codex starts
+them itself when an administrator manages its settings.
 
-Project and plugin servers stay with Claude. A subagent that uses the exact same command and
-arguments as a user server can lose access to that command.
-For these servers, or for one that must start right away to watch files or open a port, turn on
-**Start with every Claude session** in Settings → Tools. This applies to every server with the
-same name across all projects in the environment.
+Servers an agent loads from its own config start as that agent starts them; add one to T3 Code to
+start it on demand. Claude also handles startup for T3 Code's servers if an administrator manages MCP servers,
+your settings allow or deny specific servers, your project sets `env` in Claude settings, or launch
+flags change which servers or settings Claude loads.
+
+If a server must start right away, such as to watch files or open a port, edit it in Settings → Tools
+and turn on **Start with every session**. A server only one project uses has its
+own choice; select the project first.
 
 Set `"enabled": false` on a server to switch it off without removing it. To keep a server from some
 providers, untick them in the server's settings, or list their ids in `"disabledProviders"`, such
@@ -100,7 +104,7 @@ as `["codex"]`; every other provider still gets it. The names `t3-code` and
 `t3-code-direct` are taken by T3 Code's own servers.
 
 These servers come on top of the ones each agent loads from its own config, which T3 Code edits
-only when you turn on copies (below). Claude, Codex, Grok Build, OpenCode and the ACP agents (such as Kiro and Antigravity) get
+only when you turn on copies (below). Claude, Codex, Grok Build, OpenCode, GitHub Copilot and the ACP agents (such as Kiro and Antigravity) get
 them. An ACP agent that doesn't support URL servers gets only the command ones, plus the servers
 T3 Code signed in to through the MCP gateway. OpenCode 1.x gets
 them only when T3 Code starts the OpenCode server, not on one set by URL. Muse Code and Pi aren't
@@ -164,9 +168,9 @@ Groups are listed in `~/.agents/skill-groups.json` by folder name, and you or an
 A skill belongs to the first group that lists it. Refresh the page after editing the file.
 
 `"disabledSkills"` in the settings file still hides skills from agents in T3 Code by name, such as
-`"disabledSkills": ["grill-me"]`, for skills outside the library. Only Claude, Codex and OpenCode
-apply it. Moving a skill into the library or switching it on or off there takes its name out of
-the list, since the folder decides from then on.
+`"disabledSkills": ["grill-me"]`, for skills outside the library. Only Claude, Codex, OpenCode and
+GitHub Copilot apply it. Moving a skill into the library or switching it on or off there takes its
+name out of the list, since the folder decides from then on.
 
 ## Plugins
 
@@ -200,7 +204,7 @@ copies out of date until you choose **Update copies**. Agent sessions read the c
 ## Per project
 
 Ask an agent to add a server for one project only, or to switch one off there. Select the project
-in **Settings → Tools** to see the servers it adds, sign in to or out of one, or remove it. In the
+in **Settings → Tools** to see the servers it adds, edit or remove one, or sign in to or out of it. In the
 file, `projectSettingsOverrides`, keyed by project id, changes these for one project:
 
 ```json

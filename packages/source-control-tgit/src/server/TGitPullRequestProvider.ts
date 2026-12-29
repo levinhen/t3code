@@ -1,9 +1,5 @@
-import type {
-  PullRequestCapabilities,
-  PullRequestListState,
-  PullRequestViewerPermissions,
-} from "@t3tools/contracts";
-import { resolvePullRequestAuthorFilter } from "@t3tools/contracts";
+import type { PullRequestCapabilities, PullRequestListState, PullRequestViewerPermissions } from "@t3tools/contracts/pullRequest";
+import { resolvePullRequestAuthorFilter } from "@t3tools/contracts/pullRequest";
 import { rollupCheckStatuses } from "@t3tools/source-control-core/server/pullRequestChecks";
 import {
   PullRequestProviderError,

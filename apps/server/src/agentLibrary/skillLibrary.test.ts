@@ -1,10 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import type {
-  AgentLibraryDriver,
-  AgentLibrarySkill,
-  AgentLibrarySkillReach,
-} from "@t3tools/contracts";
+import type { AgentLibraryDriver, AgentLibrarySkill, AgentLibrarySkillReach } from "@t3tools/contracts/agentLibrary";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

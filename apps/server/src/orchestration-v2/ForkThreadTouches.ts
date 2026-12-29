@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import type * as SqlClient from "effect/sql/SqlClient";
 
@@ -42,16 +42,12 @@ export const threadTouch = (
   return Number.isNaN(floorMs)
     ? sql`
         UPDATE orchestration_v2_projection_threads
-        SET
-          updated_at = ${updatedAt},
-          payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
+        SET updated_at = ${updatedAt}
         WHERE thread_id = ${threadId}
       `
     : sql`
         UPDATE orchestration_v2_projection_threads
-        SET
-          updated_at = ${updatedAt},
-          payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
+        SET updated_at = ${updatedAt}
         WHERE thread_id = ${threadId}
           AND (updated_at IS NULL OR updated_at <= ${DateTime.formatIso(DateTime.makeUnsafe(floorMs))})
       `;

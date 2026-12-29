@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import type { SideChatParentPanel } from "~/lib/sideChatPane";
 import { useShowDesignConversation } from "~/state/designs";

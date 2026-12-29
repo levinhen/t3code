@@ -1,4 +1,4 @@
-import type { DesignDraftEvent } from "@t3tools/contracts";
+import type { DesignDraftEvent } from "@t3tools/contracts/designs";
 import type { HtmlDraft } from "@t3tools/shared/htmlDraft";
 
 export interface DesignPageDraft {

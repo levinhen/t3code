@@ -1,4 +1,4 @@
-import type { Design, DesignStep, DesignVariantRef } from "@t3tools/contracts";
+import type { Design, DesignStep, DesignVariantRef } from "@t3tools/contracts/designs";
 import {
   DESIGN_LETTERS,
   designPagePath,

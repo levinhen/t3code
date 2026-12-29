@@ -1,16 +1,6 @@
-import {
-  WS_METHODS,
-  type EnvironmentId,
-  type RoomDelivery,
-  type RoomHistoryResult,
-  type RoomMember,
-  type RoomMessage,
-  type RoomNotice,
-  type RoomState,
-  type RoomStreamItem,
-  type RoomWake,
-  type TaskGroupId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, TaskGroupId } from "@t3tools/contracts/baseSchemas";
+import type { RoomDelivery, RoomHistoryResult, RoomMember, RoomMessage, RoomNotice, RoomState, RoomStreamItem, RoomWake } from "@t3tools/contracts/room";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Stream from "effect/Stream";
 import type { Atom } from "effect/reactivity";
 

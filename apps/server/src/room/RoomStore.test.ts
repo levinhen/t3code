@@ -1,14 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import {
-  type RoomMentions,
-  RoomDeliveryId,
-  RoomMessage,
-  RoomMessageId,
-  RoomState,
-  RoomWake,
-  TaskGroupId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type RoomMentions, RoomDeliveryId, RoomMessage, RoomMessageId, RoomState, RoomWake } from "@t3tools/contracts/room";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

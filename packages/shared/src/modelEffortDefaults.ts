@@ -1,4 +1,6 @@
-import type { ModelSelection, ProviderOptionSelection, ServerSettings } from "@t3tools/contracts";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 
 type EffortSettings = Pick<ServerSettings, "modelEffortDefaults">;
 

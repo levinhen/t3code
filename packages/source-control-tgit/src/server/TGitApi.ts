@@ -1,4 +1,5 @@
-import { requireSettingsSecretLiteral, type SourceControlProviderAuth } from "@t3tools/contracts";
+import { requireSettingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+import type { SourceControlProviderAuth } from "@t3tools/contracts/sourceControl";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import { readSourceControlHostSettings } from "@t3tools/source-control-core/shared/definition";
 import * as Context from "effect/Context";

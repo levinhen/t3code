@@ -1,7 +1,5 @@
-import {
-  type FrequentModels as FrequentModelsResult,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import type { FrequentModels as FrequentModelsResult } from "@t3tools/contracts/frequentModels";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

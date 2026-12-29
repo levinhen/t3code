@@ -1,4 +1,4 @@
-import type { WorkflowMachineNode, WorkflowMachineState } from "@t3tools/contracts";
+import type { WorkflowMachineNode, WorkflowMachineState } from "@t3tools/contracts/workflowMachine";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

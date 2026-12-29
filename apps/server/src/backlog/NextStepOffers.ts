@@ -1,16 +1,8 @@
 // The latest suggest_next_steps offer of each thread, kept so its card and its place on the status
 // board survive restarts and show on every device.
-import {
-  RunId,
-  ThreadId,
-  type NextStepActivity,
-  type NextStepActivityInput,
-  type NextStepOffer,
-  type NextStepOffersSnapshot,
-  type OrchestrationV2NextStep,
-  type OrchestrationV2PromptSuggestion,
-  type OrchestrationV2Run,
-} from "@t3tools/contracts";
+import type { NextStepOffer, NextStepOffersSnapshot } from "@t3tools/contracts/backlog";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { NextStepActivity, NextStepActivityInput, OrchestrationV2NextStep, OrchestrationV2PromptSuggestion, OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

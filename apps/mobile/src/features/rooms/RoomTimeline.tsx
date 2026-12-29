@@ -4,7 +4,8 @@ import type {
   RoomTimelineEntry,
   RoomTimelineMessage,
 } from "@t3tools/client-runtime/state/room-timeline";
-import type { EnvironmentId, OrchestrationV2Run, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import { T, useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";

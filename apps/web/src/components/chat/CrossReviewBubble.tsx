@@ -12,13 +12,11 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  isListedThreadLineage,
-  MessageId,
-  ModelSelection,
-  type ProviderInstanceId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Schema from "effect/Schema";
 import { useGT, useMessages } from "gt-react";
@@ -267,7 +265,7 @@ function OfferedReview(props: {
           isComposerOwned
           size="xs"
           disabled={requesting}
-          triggerAriaLabel={gt`Choose the reviewer`}
+          settingLabel={gt`Choose the reviewer`}
           triggerClassName="rounded-full"
           triggerSuffix={effort.suffix}
           triggerDetail={effort.detail}

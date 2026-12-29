@@ -1,4 +1,4 @@
-import type { WorkflowDefinitionProblem } from "@t3tools/contracts";
+import type { WorkflowDefinitionProblem } from "@t3tools/contracts/workflow";
 import { T, Var } from "gt-react";
 
 import { cn } from "../../lib/utils";

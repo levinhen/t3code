@@ -1,5 +1,5 @@
 import type { SDKPartialAssistantMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 

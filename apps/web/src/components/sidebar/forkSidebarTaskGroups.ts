@@ -3,13 +3,10 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
-import {
-  AuthOrchestrationOperateScope,
-  type ContextMenuItem,
-  type ContextMenuSource,
-  type ScopedProjectRef,
-  type TaskGroupUpdateInput,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
+import type { TaskGroupUpdateInput } from "@t3tools/contracts/orchestrationTaskGroup";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";

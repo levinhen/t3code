@@ -1,9 +1,6 @@
-import {
-  EventId,
-  TaskGroupError,
-  type OrchestrationV2StoredEvent,
-  type TaskGroupId,
-} from "@t3tools/contracts";
+import { EventId, type TaskGroupId } from "@t3tools/contracts/baseSchemas";
+import { TaskGroupError } from "@t3tools/contracts/orchestrationTaskGroup";
+import type { OrchestrationV2StoredEvent } from "@t3tools/contracts/orchestrationV2";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

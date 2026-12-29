@@ -77,14 +77,22 @@ const startServer = (input: {
       Effect.provideService(AgentScopeThreadId, THREAD),
       Scope.provide(input.scope),
     );
+    yield* runtime.handleSessionUpdate((notification) => {
+      if (
+        notification.update.sessionUpdate !== "agent_message_chunk" ||
+        notification.update.content.type !== "text"
+      ) {
+        return Effect.void;
+      }
+      input.texts.push(notification.update.content.text);
+      return input.onText?.(notification.update.content.text) ?? Effect.void;
+    });
     yield* runtime.getEvents().pipe(
-      Stream.runForEach((event) => {
-        if (event._tag === "EventStreamBarrier")
-          return Deferred.succeed(event.acknowledge, undefined);
-        if (event._tag !== "ContentDelta") return Effect.void;
-        input.texts.push(event.text);
-        return input.onText?.(event.text) ?? Effect.void;
-      }),
+      Stream.runForEach((event) =>
+        event._tag === "EventStreamBarrier"
+          ? Deferred.succeed(event.acknowledge, undefined)
+          : Effect.void,
+      ),
       Effect.forkIn(input.scope),
     );
     const started = yield* runtime.start().pipe(Scope.provide(input.scope));

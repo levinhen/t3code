@@ -2,13 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
 import { deriveRunTurnUsageMap } from "@t3tools/client-runtime/state/turn-usage";
-import {
-  type EnvironmentId,
-  isOrchestrationV2WorkActive,
-  type OrchestrationV2ThreadProjection,
-  type OrchestrationV2TurnItem,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isOrchestrationV2WorkActive, type OrchestrationV2ThreadProjection, type OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import * as DateTime from "effect/DateTime";
 import { part, plural, T, useGT, useMessages } from "gt-react";
@@ -170,7 +165,11 @@ export function MemberAnswer(props: {
       ) : agent ? (
         <span>
           <T>
-            Worked for <AgentElapsed agent={projectedSubagentsToRuntime([agent])[0]!} />
+            Worked for{" "}
+            <AgentElapsed
+              environmentId={environmentId}
+              agent={projectedSubagentsToRuntime([agent])[0]!}
+            />
           </T>
         </span>
       ) : null}

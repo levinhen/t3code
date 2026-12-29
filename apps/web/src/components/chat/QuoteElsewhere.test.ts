@@ -1,4 +1,4 @@
-import { EnvironmentId, MessageId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { beforeEach, describe, expect, it } from "vite-plus/test";

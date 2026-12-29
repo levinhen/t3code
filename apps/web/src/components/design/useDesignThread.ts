@@ -12,16 +12,10 @@ import {
   threadRuntimeIsActive,
 } from "@t3tools/client-runtime/state/models";
 import { deriveWorkspaceMutationId, threadErrorText } from "@t3tools/client-runtime/state/threads";
-import {
-  AuthFilesystemWriteScope,
-  AuthOrchestrationOperateScope,
-  type Design,
-  type DesignScreen,
-  type DesignStep,
-  type DesignVariantRef,
-  type EnvironmentId,
-  type ThreadContextRecord,
-} from "@t3tools/contracts";
+import { AuthFilesystemWriteScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
+import type { Design, DesignScreen, DesignStep, DesignVariantRef } from "@t3tools/contracts/designs";
 import {
   formatComposerContextReference,
   threadContextRecord,

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectId } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 
 import { projectOfWorkflowFolder } from "./WorkflowAgentThreads.ts";
 

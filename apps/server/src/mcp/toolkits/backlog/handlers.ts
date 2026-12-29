@@ -1,4 +1,5 @@
-import { BacklogItemId, OrchestratorMcpFailure, type BacklogError } from "@t3tools/contracts";
+import { BacklogItemId, type BacklogError } from "@t3tools/contracts/backlog";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

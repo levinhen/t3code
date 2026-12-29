@@ -1,4 +1,4 @@
-import type { WorkflowMachine, WorkflowMachineState } from "@t3tools/contracts";
+import type { WorkflowMachine, WorkflowMachineState } from "@t3tools/contracts/workflowMachine";
 import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";

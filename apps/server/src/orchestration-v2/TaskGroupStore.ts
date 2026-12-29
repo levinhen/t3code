@@ -1,13 +1,7 @@
-import {
-  type ApplicationTaskGroupEvent,
-  IsoDateTime,
-  type MessageId,
-  ProjectId,
-  OrchestrationTaskGroupShell,
-  RoomStatus,
-  TaskGroupId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { ApplicationTaskGroupEvent } from "@t3tools/contracts/applicationEvent";
+import { IsoDateTime, type MessageId, ProjectId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestrationTaskGroupShell } from "@t3tools/contracts/orchestrationTaskGroup";
+import { RoomStatus } from "@t3tools/contracts/room";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

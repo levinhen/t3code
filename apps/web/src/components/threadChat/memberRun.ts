@@ -1,9 +1,5 @@
-import type {
-  NodeId,
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2Run,
-  OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+import type { NodeId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProjectedTurnItem, OrchestrationV2Run, OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { deriveTimelineEntriesFromVisibleTurnItems } from "~/session-logic";

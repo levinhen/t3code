@@ -5,7 +5,9 @@ import {
   turnTranslationFailureReason,
   userInputTranslationTexts,
 } from "@t3tools/client-runtime/state/turn-translation";
-import { isWrittenIn, type RunId, type ScopedThreadRef } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isWrittenIn } from "@t3tools/contracts/turnTranslation";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";

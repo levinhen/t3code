@@ -1,9 +1,5 @@
-import {
-  AgentFeedbackAnalysisInterval,
-  AgentFeedbackMode,
-  type EnvironmentId,
-  type ProjectId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { AgentFeedbackAnalysisInterval, AgentFeedbackMode } from "@t3tools/contracts/settings";
 import { msg, type Msg, useGT, useMessages } from "gt-react";
 
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";

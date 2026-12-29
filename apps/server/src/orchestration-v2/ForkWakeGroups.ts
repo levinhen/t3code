@@ -1,8 +1,5 @@
-import type {
-  OrchestrationV2DomainEvent,
-  OrchestrationV2Subagent,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2DomainEvent, OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import type * as DateTime from "effect/DateTime";
 
 /** The wake group `t3_dispatch` gives a sub the agent names none for: all such subs of one turn. */

@@ -1,18 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  MessageId,
-  type OrchestrationV2Run,
-  ProviderInstanceId,
-  type RoomDelivery,
-  RoomDeliveryId,
-  type RoomMessage,
-  RoomMessageId,
-  type RoomState,
-  type RoomWake,
-  RunId,
-  TaskGroupId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { MessageId, RunId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type RoomDelivery, RoomDeliveryId, type RoomMessage, RoomMessageId, type RoomState, type RoomWake } from "@t3tools/contracts/room";
 import * as DateTime from "effect/DateTime";
 
 import {

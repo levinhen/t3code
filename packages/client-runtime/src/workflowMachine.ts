@@ -1,4 +1,5 @@
-import type { WorkflowMachineNode, WorkflowMachineState, WorkflowStep } from "@t3tools/contracts";
+import type { WorkflowStep } from "@t3tools/contracts/workflow";
+import type { WorkflowMachineNode, WorkflowMachineState } from "@t3tools/contracts/workflowMachine";
 
 import type { WorkflowRunTone } from "./workflows.ts";
 

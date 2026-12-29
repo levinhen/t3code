@@ -3,13 +3,9 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
 import { expect } from "@effect/vitest";
-import {
-  type OrchestrationV2TurnItem,
-  ProviderInstanceId,
-  ProviderSessionId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { ProviderSessionId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import type { AcpAdapterRuntimeInput } from "@t3tools/provider-acp/server/adapter";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";

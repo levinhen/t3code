@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ThreadId, type OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 import { v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";

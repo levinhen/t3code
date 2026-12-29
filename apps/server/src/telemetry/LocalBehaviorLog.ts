@@ -1,11 +1,8 @@
 // The user's own interactions with T3 Code features, saved in fork_behavior_events for them to
 // analyze. Nothing here is sent anywhere, so it is not gated by T3CODE_TELEMETRY_ENABLED.
-import type {
-  BehaviorLogRecordInput,
-  NextStepActivityInput,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BehaviorLogRecordInput } from "@t3tools/contracts/behaviorLog";
+import type { NextStepActivityInput } from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

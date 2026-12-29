@@ -1,5 +1,6 @@
-import type { AgentLibraryPlugin, ProviderInstanceId } from "@t3tools/contracts";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import type { AgentLibraryPlugin } from "@t3tools/contracts/agentLibrary";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ProviderPlugins } from "@t3tools/provider-core/server/driver";
 import * as Effect from "effect/Effect";
 import type * as CodexSchema from "effect-codex-app-server/schema";
@@ -55,7 +56,7 @@ export function makeCodexPlugins(input: {
     new ProviderDriverError({ driver: DRIVER, instanceId: input.instanceId, detail, cause });
   return {
     list: input.helper
-      .withClient(input.launch, (client) => client.request("plugin/installed", {}))
+      .withClient(input.launch, ({ client }) => client.request("plugin/installed", {}))
       .pipe(
         Effect.timeout(PLUGINS_TIMEOUT),
         Effect.map(codexInstalledPlugins),
@@ -63,7 +64,7 @@ export function makeCodexPlugins(input: {
       ),
     setEnabled: (id, enabled) =>
       input.helper
-        .withClient(input.launch, (client) =>
+        .withClient(input.launch, ({ client }) =>
           client.request("config/value/write", {
             keyPath: `plugins.${JSON.stringify(id)}.enabled`,
             value: enabled,

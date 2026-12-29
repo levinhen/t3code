@@ -1,4 +1,4 @@
-import type { DesignDraftEvent } from "@t3tools/contracts";
+import type { DesignDraftEvent } from "@t3tools/contracts/designs";
 import { expect, it } from "vite-plus/test";
 
 import { NO_DESIGN_DRAFTS, reduceDesignDrafts } from "./designDrafts.ts";

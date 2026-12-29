@@ -1,17 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  EventId,
-  MessageId,
-  ProjectId,
-  RunId,
-  ThreadId,
-  TurnItemId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+import { EventId, MessageId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2AppThread, OrchestrationV2ConversationMessage, OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -23,6 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as PersistenceFixtures from "../../testkit/PersistenceFixtures.ts";
+import { makePersistenceLayers } from "../../testkit/PersistenceLayers.ts";
 import * as ServerConfig from "../config.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
@@ -32,7 +24,7 @@ import * as CheckoutEdits from "./CheckoutEdits.ts";
 const layerTest = CheckoutEdits.layer.pipe(
   Layer.provideMerge(GitVcsDriver.layer),
   Layer.provideMerge(ProjectStore.layer),
-  Layer.provideMerge(PersistenceFixtures.makePersistenceLayers().layerAll),
+  Layer.provideMerge(makePersistenceLayers().layerAll),
   Layer.provideMerge(
     ServerConfig.layerTest(process.cwd(), { prefix: "t3-checkout-edits-" }).pipe(
       Layer.provide(NodeServices.layer),

@@ -1,4 +1,5 @@
-import type { WorkflowMachineNode, WorkflowStep } from "@t3tools/contracts";
+import type { WorkflowStep } from "@t3tools/contracts/workflow";
+import type { WorkflowMachineNode } from "@t3tools/contracts/workflowMachine";
 import { describe, expect, it } from "vite-plus/test";
 
 import { workflowMachineProgress } from "./workflowMachine.ts";

@@ -7,16 +7,8 @@ import {
   type AgentLibrarySkillEntry,
 } from "@t3tools/client-runtime/state/agent-library";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  AGENT_LIBRARY_DRIVERS,
-  type AgentLibraryDriver,
-  type AgentLibraryExtraSkill,
-  type AgentLibraryInstructionsTarget,
-  type AgentLibrarySkill,
-  type AgentLibrarySkillGroup,
-  type AgentLibrarySkills,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AGENT_LIBRARY_DRIVERS, type AgentLibraryDriver, type AgentLibraryExtraSkill, type AgentLibraryInstructionsTarget, type AgentLibrarySkill, type AgentLibrarySkillGroup, type AgentLibrarySkills } from "@t3tools/contracts/agentLibrary";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isSkillDisabled } from "@t3tools/shared/agentTools";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {

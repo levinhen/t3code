@@ -11,13 +11,9 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  BACKLOG_ITEM_MAX_CHARS,
-  type BacklogAddInput,
-  type BacklogItem,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { BACKLOG_ITEM_MAX_CHARS, type BacklogAddInput, type BacklogItem } from "@t3tools/contracts/backlog";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import {
   AlarmClockIcon,

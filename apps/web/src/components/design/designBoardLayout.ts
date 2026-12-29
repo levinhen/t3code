@@ -1,4 +1,4 @@
-import type { Design, DesignScreen } from "@t3tools/contracts";
+import type { Design, DesignScreen } from "@t3tools/contracts/designs";
 import { designPagePath, designProgress } from "@t3tools/shared/designStudio";
 
 import {

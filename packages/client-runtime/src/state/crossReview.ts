@@ -1,11 +1,8 @@
-import {
-  isOrchestrationV2WorkActive,
-  type ModelCapabilities,
-  type ModelSelection,
-  type OrchestrationV2Run,
-  type ProviderInstanceId,
-  type RunId,
-} from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { ModelCapabilities } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { isOrchestrationV2WorkActive, type OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 
 import { isReasoningSelect } from "../modelTraits.ts";

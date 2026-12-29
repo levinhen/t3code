@@ -1,4 +1,5 @@
-import { BacklogItemId, EnvironmentId, ProjectId, type BacklogItem } from "@t3tools/contracts";
+import { BacklogItemId, type BacklogItem } from "@t3tools/contracts/backlog";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { isBacklogReminderDue, newlyDueBacklogItems, splitDueBacklogItems } from "./backlog.ts";

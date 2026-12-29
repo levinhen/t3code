@@ -1,14 +1,7 @@
-import {
-  assignSecretVaultKeys,
-  isSecretVaultEnvironmentKey,
-  normalizeSecretVaultTag,
-  SECRET_VAULT_MAX_TAGS,
-  WS_METHODS,
-  type OrchestrationV2TurnItem,
-  type SecretRequestAnswerInput,
-  type SecretVaultEntry,
-  type SecretVaultSaveInput,
-} from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { SecretRequestAnswerInput } from "@t3tools/contracts/secretRequest";
+import { assignSecretVaultKeys, isSecretVaultEnvironmentKey, normalizeSecretVaultTag, SECRET_VAULT_MAX_TAGS, type SecretVaultEntry, type SecretVaultSaveInput } from "@t3tools/contracts/secretVault";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 import { mSource, msg } from "gt-i18n";

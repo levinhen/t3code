@@ -1,4 +1,5 @@
-import type { Design, ScopedThreadRef } from "@t3tools/contracts";
+import type { Design } from "@t3tools/contracts/designs";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { designProgress } from "@t3tools/shared/designStudio";
 import { T } from "gt-react";
 import { lazy, Suspense, useState } from "react";

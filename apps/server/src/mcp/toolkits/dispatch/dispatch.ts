@@ -1,13 +1,7 @@
-import {
-  type DesignStep,
-  type NodeId,
-  type OrchestratorMcpDelegateTaskInput,
-  type OrchestratorMcpDelegateTaskResult,
-  OrchestratorMcpFailure,
-  type OrchestrationTaskGroupShell,
-  TaskGroupId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { type NodeId, TaskGroupId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { DesignStep } from "@t3tools/contracts/designs";
+import type { OrchestrationTaskGroupShell } from "@t3tools/contracts/orchestrationTaskGroup";
+import { type OrchestratorMcpDelegateTaskInput, type OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";

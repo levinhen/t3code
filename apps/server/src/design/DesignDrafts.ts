@@ -1,6 +1,7 @@
 // The design pages an agent is writing right now. A provider that streams its file-writing calls
 // reports them here piece by piece, so the design page can show a page before the file is saved.
-import type { DesignDraftEvent, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { DesignDraftEvent } from "@t3tools/contracts/designs";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

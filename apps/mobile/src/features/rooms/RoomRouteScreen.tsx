@@ -15,16 +15,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  EnvironmentId,
-  type RoomControlAction,
-  type RoomHistoryResult,
-  type RoomMessage,
-  RoomMessageId,
-  TaskGroupId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, TaskGroupId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type RoomControlAction, type RoomHistoryResult, type RoomMessage, RoomMessageId } from "@t3tools/contracts/room";
 import {
   StackActions,
   useIsFocused,

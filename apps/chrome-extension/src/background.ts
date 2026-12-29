@@ -1,4 +1,4 @@
-import type { ChromeHostCommand, ChromeHostEvent, ChromeHostWindow } from "@t3tools/contracts";
+import type { ChromeHostCommand, ChromeHostEvent, ChromeHostWindow } from "@t3tools/contracts/chromeHost";
 
 import {
   createCdpRelayConnection,

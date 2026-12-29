@@ -1,14 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { turnTranslationFailureMessage } from "@t3tools/client-runtime/state/turn-translation";
-import {
-  type EnvironmentId,
-  isSecretReference,
-  MACHINE_TRANSLATOR_NAMES,
-  MachineTranslatorConfig,
-  type MachineTranslatorKind,
-  type SecretReference,
-  type TranslationEngine,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SecretReference } from "@t3tools/contracts/secretReference";
+import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
+import { MACHINE_TRANSLATOR_NAMES, MachineTranslatorConfig, type MachineTranslatorKind, type TranslationEngine } from "@t3tools/contracts/turnTranslation";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
