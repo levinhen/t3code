@@ -2355,6 +2355,13 @@ const make = Effect.gen(function* () {
     return loadError?.url ?? (url === "about:blank" ? null : url);
   };
 
+  const recordingState = (
+    tab: ServerTab,
+  ): NonNullable<PreviewAutomationStatus["recordingState"]> => {
+    if (tab.recording) return tab.recording.crashed ? "stopped" : "recording";
+    return tab.recordingStart ? "starting" : "stopped";
+  };
+
   const statusWithTitle = async (
     tab: ServerTab | undefined,
     agentSessionId?: string,
@@ -2394,6 +2401,7 @@ const make = Effect.gen(function* () {
       url: statusUrl,
       title,
       loading: tab.loading,
+      recordingState: recordingState(tab),
       ...(loadError ? { loadError } : {}),
       control: {
         owner: tabOwner(tab),
@@ -2413,6 +2421,7 @@ const make = Effect.gen(function* () {
           url: statusUrlOf(candidate),
           ...(candidate.openerTabId === undefined ? {} : { openerTabId: candidate.openerTabId }),
           owner: tabOwner(candidate),
+          recordingState: recordingState(candidate),
           ownedByCaller: candidate.control.agentId === agentSessionId,
           visible: isVisible(candidate),
           ...(candidate.profileId === undefined ? {} : { profileId: candidate.profileId }),
@@ -2525,41 +2534,58 @@ const make = Effect.gen(function* () {
     if (data !== undefined && changes === tab.desktopViewportChanges) return [data, width] as const;
   };
 
-  const startRecording = (tab: ServerTab): Promise<Recording> => {
+  const startRecording = (
+    tab: ServerTab,
+    deadlineMs: number,
+    signal?: AbortSignal,
+  ): Promise<Recording> => {
     const started = withCaptureLock(tab, async () => {
       if (tab.recording?.crashed) {
         await retireRecording(tab, tab.recording);
         throw recorderCrashed("during the recording");
       }
       if (tab.recording) return tab.recording;
-      const encoder = await contexts.scratchPage();
-      let session: CDPSession | null = null;
+      const remaining = deadlineMs - performance.now();
+      const expired = new DOMException("Recording start expired.", "TimeoutError");
+      if (signal?.aborted || remaining <= 0) throw expired;
+      const cancelled = Promise.withResolvers<never>();
+      const abort = () => cancelled.reject(expired);
+      signal?.addEventListener("abort", abort, { once: true });
+      const timer = setTimeout(abort, remaining);
+      const wait = <A>(step: Promise<A>) => Promise.race([step, cancelled.promise]);
+      const encoderPage = contexts.scratchPage();
+      let session: Promise<CDPSession> | undefined;
       let encoderCrashed = false;
       let recording: Recording | null = null;
-      encoder.once("crash", () => {
-        encoderCrashed = true;
-        if (!recording) return;
-        recording.crashed = true;
-        void recording.session.send("Page.stopScreencast").catch(constVoid);
-      });
       try {
-        await encoder.evaluate(ServerBrowserPage.recordingEncoderScript(recordingFrameRate));
+        const encoder = await wait(encoderPage);
+        encoder.once("crash", () => {
+          encoderCrashed = true;
+          if (!recording) return;
+          recording.crashed = true;
+          void recording.session.send("Page.stopScreencast").catch(constVoid);
+        });
+        await wait(encoder.evaluate(ServerBrowserPage.recordingEncoderScript(recordingFrameRate)));
         // Seed idle pages before returning so an immediate stop has a frame to encode.
-        const firstFrame = await captureRecordingFrame(tab, () =>
-          ServerBrowserPage.captureViewport(tab.cdp, {
-            format: "jpeg",
-            quality: RECORDING_SCREENCAST.quality,
-          }),
+        const firstFrame = await wait(
+          captureRecordingFrame(tab, () =>
+            ServerBrowserPage.captureViewport(tab.cdp, {
+              format: "jpeg",
+              quality: RECORDING_SCREENCAST.quality,
+            }),
+          ),
         );
         if (firstFrame) {
-          await encoder.evaluate(
-            ([data, width]) =>
-              (globalThis as unknown as EncoderWindow).__t3Recorder.frame(data, width),
-            firstFrame,
+          await wait(
+            encoder.evaluate(
+              ([data, width]) =>
+                (globalThis as unknown as EncoderWindow).__t3Recorder.frame(data, width),
+              firstFrame,
+            ),
           );
         }
-        const opened = await tab.page.context().newCDPSession(tab.page);
-        session = opened;
+        session = tab.page.context().newCDPSession(tab.page);
+        const opened = await wait(session);
         const framesInFlight = new Set<Promise<void>>();
         // Chrome withholds frames while acks are outstanding, so ack on arrival and let a
         // slow encoder skip to the newest frame instead of throttling the capture.
@@ -2608,7 +2634,8 @@ const make = Effect.gen(function* () {
           );
           framesInFlight.add(delivered);
         });
-        await opened.send("Page.startScreencast", RECORDING_SCREENCAST);
+        await wait(opened.send("Page.startScreencast", RECORDING_SCREENCAST));
+        if (signal?.aborted || performance.now() >= deadlineMs) throw expired;
         if (tab.closing) throw new Error("The tab closed while the recording started.");
         if (encoderCrashed) throw recorderCrashed("while the recording started");
         recording = {
@@ -2620,11 +2647,23 @@ const make = Effect.gen(function* () {
           crashed: false,
         };
         tab.recording = recording;
+        // Failure can still win between publishing the recording and delivering the reply.
+        signal?.addEventListener(
+          "abort",
+          () => {
+            if (recording && tab.recording === recording) void retireRecording(tab, recording);
+          },
+          { once: true },
+        );
         return recording;
       } catch (cause) {
-        await encoder.close().catch(constVoid);
-        await session?.detach().catch(constVoid);
+        // A page or session can finish opening after cancellation. Never hold the capture lock for cleanup.
+        void encoderPage.then((page) => page.close()).catch(constVoid);
+        void session?.then((opened) => opened.detach()).catch(constVoid);
         throw encoderCrashed ? recorderCrashed("while the recording started") : cause;
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
       }
     }).finally(() => {
       if (tab.recordingStart === started) tab.recordingStart = null;
@@ -2939,10 +2978,8 @@ const make = Effect.gen(function* () {
     }
   };
 
-  const runOperation = async (
-    request: PreviewAutomationRequest,
-    deadlineMs: number,
-  ): Promise<unknown> => {
+  type BrowserRequest = PreviewAutomationRequest & { readonly recordingSignal?: AbortSignal };
+  const runOperation = async (request: BrowserRequest, deadlineMs: number): Promise<unknown> => {
     const input = request.input;
     switch (request.operation) {
       case "status": {
@@ -3211,7 +3248,7 @@ const make = Effect.gen(function* () {
 
   const executeTabOperation = async (
     tab: ServerTab,
-    request: PreviewAutomationRequest,
+    request: BrowserRequest,
     deadlineMs: number,
   ) => {
     // One deadline for the whole action. Time spent queued behind other work, or waiting for a page
@@ -3376,13 +3413,13 @@ const make = Effect.gen(function* () {
         );
       }
       case "recordingStart": {
-        const recording = await startRecording(tab);
+        const recording = await startRecording(tab, deadlineMs, request.recordingSignal);
         return { tabId: tab.tabId, recording: true, startedAt: recording.startedAt };
       }
     }
   };
 
-  const handleRequest = (connectionId: string, request: PreviewAutomationRequest) =>
+  const handleRequest = (connectionId: string, request: BrowserRequest) =>
     Effect.tryPromise({
       try: () =>
         runOperation(request, performance.now() + request.timeoutMs).finally(() =>
@@ -4248,10 +4285,12 @@ const make = Effect.gen(function* () {
               hostConnectionId = event.connectionId;
               return Effect.sync(reportLiveTabs);
             }
-            return handleRequest(event.connectionId, event.request).pipe(
-              Effect.forkScoped,
-              Effect.asVoid,
-            );
+            return handleRequest(
+              event.connectionId,
+              event.recordingSignal
+                ? { ...event.request, recordingSignal: event.recordingSignal }
+                : event.request,
+            ).pipe(Effect.forkScoped, Effect.asVoid);
           }),
         ),
       ),

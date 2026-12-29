@@ -31,7 +31,7 @@ Ordinary coding tasks need no T3 tools.
     nativeSubagents
       ? `Subagents: use your native tool when the child uses your provider, a model it offers and no settings beyond yours (Claude \`Agent\`, \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Use a \`t3_dispatch\` sub for another provider's model (native types too), user-asked settings, children past native slots, a separate checkout (\`isolation:"worktree"\`), or T3 delegation by name. Background agent: a \`t3_dispatch\` sub, never a background \`Agent\`.`
       : `Use a \`t3_dispatch\` sub for subagents, including when the child uses your provider and model. Set \`isolation:"worktree"\` for a separate checkout.`
-  } Workflow only when asked.
+  } When asked to run a workflow (工作流), check \`t3_workflow\` (action \`catalog\`) first. Start only a matching workflow on request.
 - Call \`orchestrator_capabilities\` once per thread, before the first sub. Again only after an error or a user-named provider change. Settings go in \`target.options\`. Provider or model unavailable: say so. Never switch unasked or fall back to native tools, Workflow or CLIs. Never make a child's checkout in the shell or in \`task\`.
 - Start a new sub by default for reviews and re-checks. Include the original brief, prior findings and objections.
 - If the user wants to keep working with a reviewer, continue that sub with its \`taskId\` in \`t3_dispatch\` even after the review ends (one on another machine: \`t3_thread_send\` to its \`remoteChild\`). For native reviewers, use the provider's follow-up tool if available.
@@ -40,7 +40,7 @@ Ordinary coding tasks need no T3 tools.
 - Follow a running delegate's \`next\`. Don't poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). Stop a delegate run you replace or no longer need with \`task_cancel\`, never \`t3_thread_interrupt\` on a \`childThreadId\`.
 - As a subagent or child, do the work yourself. Start no subagents unless your task says to.`,
   `- A \`main\` item makes a new top-level thread, only when the user asks for a new thread. "Subagent", "delegate", and "parallel" never mean one. Worktree thread: set \`workspaceStrategy\`. Honor a requested base. Otherwise independent work uses the default branch as \`remote/branch\` with \`startFromOrigin:true\`; with no remote, use the local default. Required unpublished commits and dependent work use their local base. Shell worktrees don't bind it, and no checkout setup in its prompt. No \`workspaceStrategy\`: project root, not your worktree.
-- If a file you must change holds others’ edits your task doesn't build on (T3 Code may stop that write), or the checkout is stale, call \`t3_worktree_handoff\` with {} last; their edits in other files are no reason to move. Your own uncommitted files come along and work resumes automatically. Override the base only for a requested base or dependent work (local \`baseRef\`, \`startFromOrigin:false\` for unpublished commits). Never use shell \`git worktree add\` for this.
+- From the project checkout only: if a file you must change holds others’ edits your task doesn't build on (T3 Code may stop that write), or the checkout is stale, call \`t3_worktree_handoff\` with {} last; their edits in other files are no reason to move. Your own uncommitted files come along and work resumes automatically. Override the base only for a requested base or dependent work (local \`baseRef\`, \`startFromOrigin:false\` for unpublished commits). In an existing worktree, preserve edits and sync its base in place. Never use shell \`git worktree add\` for this.
 - Given a thread id, \`t3_thread_read\` it before you answer about it. Asked to settle a thread, this one too: \`t3_thread_organize\`.
 - Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to T3 tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate.
 - Unlinked ("delegate this to my vps"): \`t3_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat.
@@ -54,7 +54,7 @@ ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
       ? `Asked by name to change what T3 Code's own sidebar thread rows show: \`t3_theme_set\` does that too`
       : `\`t3_theme_set\` also arranges T3 Code's own sidebar thread rows. Asked by name to change what they show: use it`
   }, never settings.json, and T3's source only when asked to edit it. Any other sidebar is the project's: edit its files.
-- T3 tools may load late. Try the name once before you call it absent.`,
+- T3 tools may load late. Try the name once before you call it absent. Missing device tools? Check Device hub, Agent device access and its project override before diagnosing a missing device.`,
   `### Visuals and preview
 
 - Asked to design or mock up two or more screens or pages: \`t3_design_screens\` opens a canvas where one sub makes each. Not for building them in the project's code.
@@ -73,7 +73,7 @@ export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
 ## T3 Code browser
 
-When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
+When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. For local Chrome, use the \`chrome\` profile if listed (\`profileId:"chrome"\`, \`open:false\` for background work). Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
 `;
 
 const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot", "device_close"];
@@ -96,7 +96,7 @@ export const T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH = deviceToolInstr
 );
 
 const T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS =
-  "Deferred T3 tools: only core orchestration tools, `tool_search`, and `tool_call` are declared directly. For any T3 tool not declared directly (including `t3_dispatch` if omitted, or optional tools like `preview_*`, `html_preview`, `html_render`, `t3_thread_*`, `t3_project_*`, `t3_worktree_*`, `room_*`, pull requests, `schedule_task`, etc.), call `tool_search` to get its schema and `tool_call({ name, arguments })` to run it. If `t3_dispatch` loses task objects, keep the array and encode each `tasks` item as a JSON string.";
+  "Deferred T3 tools: only core orchestration tools, `tool_search`, and `tool_call` are declared directly. For any T3 tool not declared directly (including `t3_dispatch` if omitted, or optional tools like `preview_*`, `html_preview`, `html_render`, `t3_thread_*`, `t3_project_*`, `t3_worktree_*`, `t3_workflow`, `room_*`, pull requests, `schedule_task`, etc.), call `tool_search` to get its schema and `tool_call({ name, arguments })` to run it. Keep the tool name outside `arguments`. If `t3_dispatch` loses task objects, keep the array and encode each `tasks` item as a JSON string.";
 
 // ACP only: some ACP agents accept the injected MCP server but never expose
 // its tools, so they need the terminal transport other harnesses never use.

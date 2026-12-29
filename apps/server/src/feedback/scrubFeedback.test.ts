@@ -22,6 +22,12 @@ describe("scrubFeedback", () => {
       "clone [redacted] mail [redacted]",
     ],
     [
+      "credential headers inside errors and incomplete JSON",
+      'Error: Cookie: sid=secret; lang=en\n{"Authorization":"Bearer secret\nfailed\\r\\nX-Bkapi-Authorization: secret',
+      [],
+      'Error: [redacted]\n{"[redacted]\nfailed\\r\\n[redacted]',
+    ],
+    [
       "key prefixes and JWTs",
       "sk-ant-api03-abcdefghijkl ghp_abcdefghijklmnop eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2ln",
       [],

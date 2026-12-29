@@ -616,6 +616,7 @@ export const ReadPullRequestResult = Schema.Struct({
   title: Schema.String,
   state: PullRequestState,
   isDraft: Schema.Boolean,
+  hostGuidance: Schema.optional(Schema.String),
   visibility: Schema.optional(PullRequestVisibility).annotate({
     description: "Only on a host with private PRs.",
   }),
@@ -841,7 +842,7 @@ const CreatePullRequestTool = Tool.make("pull_request_create", {
 
 const UpdatePullRequestTool = Tool.make("pull_request_update", {
   description:
-    "Edit a PR's title, body, labels, or reviewers, close or reopen it, or set ready (false: back to draft).",
+    "Edit a PR's title, body, labels, or reviewers, close or reopen it, or set ready (false: back to draft). Unavailable on TGit.",
   parameters: Schema.Struct({
     ...ThreadPullRequestInput.fields,
     title: Schema.optional(TrimmedNonEmptyString),
@@ -975,7 +976,8 @@ export const RerunChecksResult = Schema.Struct({
 export type RerunChecksResult = typeof RerunChecksResult.Type;
 
 const CheckLogsTool = Tool.make("ci_logs", {
-  description: "Read the tail of a PR's failing check logs, or one named check's.",
+  description:
+    "Read the tail of a PR's failing check logs, or one named check's. On TGit use the project's shared ci.log if available.",
   parameters: Schema.Struct({
     ...ThreadPullRequestInput.fields,
     check: Schema.optional(TrimmedNonEmptyString),
@@ -997,7 +999,8 @@ const CheckLogsTool = Tool.make("ci_logs", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
 
 const RerunChecksTool = Tool.make("ci_rerun", {
-  description: "Re-run a PR's failing checks, or one named check.",
+  description:
+    "Re-run a PR's failing checks, or one named check. On TGit use shared ci.rebuild_preview to verify the commit and pipeline before an authorized ci.rebuild.",
   parameters: Schema.Struct({
     ...ThreadPullRequestInput.fields,
     check: Schema.optional(TrimmedNonEmptyString),

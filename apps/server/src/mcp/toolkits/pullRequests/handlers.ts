@@ -966,6 +966,12 @@ const make = Effect.gen(function* () {
       behindBy: detail.behindBy ?? null,
       autoMergeEnabled: detail.autoMergeEnabled ?? null,
       checks: checksSummary(detail.checks),
+      ...(detail.provider === "tgit"
+        ? {
+            hostGuidance:
+              "TGit supports MR reads and same-repository creation. No pull_request_update, ci_logs or ci_rerun. For Orange CI, look up shared ci.log and ci.rebuild_preview if available. Verify the commit and pipeline before an authorized ci.rebuild.",
+          }
+        : {}),
       unresolvedThreads: activity.reviewThreads.filter((thread) => !thread.isResolved).length,
       ...(activity.reviewThreadsTruncated === true ? { unresolvedThreadsTruncated: true } : {}),
       ...(wants("body") ? { body: detail.body } : {}),

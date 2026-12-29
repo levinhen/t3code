@@ -60,13 +60,16 @@ export interface PreviewAutomationConnectOptions {
   readonly preferred?: boolean;
 }
 
+// The server browser shares the broker process. Cancellation stays off the wire.
+type HostEvent = PreviewAutomationStreamEvent & { readonly recordingSignal?: AbortSignal };
+
 export class PreviewAutomationBroker extends Context.Service<
   PreviewAutomationBroker,
   {
     readonly connect: (
       host: PreviewAutomationHost,
       options?: PreviewAutomationConnectOptions,
-    ) => Effect.Effect<Stream.Stream<PreviewAutomationStreamEvent>>;
+    ) => Effect.Effect<Stream.Stream<HostEvent>>;
     readonly focusHost: (host: PreviewAutomationHostFocus) => Effect.Effect<void>;
     readonly respond: (
       response: PreviewAutomationResponse,
@@ -86,7 +89,7 @@ interface ClientConnection {
   readonly preferred: boolean;
   readonly liveTabs: NonNullable<PreviewAutomationHostFocus["liveTabs"]>;
   readonly focusOrder: number;
-  readonly queue: Queue.Queue<PreviewAutomationStreamEvent, Cause.Done>;
+  readonly queue: Queue.Queue<HostEvent, Cause.Done>;
 }
 
 interface PendingRequest {
@@ -431,7 +434,7 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
     options: PreviewAutomationConnectOptions | undefined,
   ) {
     const clientId = host.clientId;
-    const queue = yield* Queue.unbounded<PreviewAutomationStreamEvent, Cause.Done>();
+    const queue = yield* Queue.unbounded<HostEvent, Cause.Done>();
     const connectionId = yield* random.uuidV4();
     yield* Queue.offer(queue, { type: "connected", connectionId });
     const connection: ClientConnection = {
@@ -597,11 +600,15 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
       // After a hot swap, an agent's in-memory tab assignment is gone; reclaim its surviving live
       // tab by session id (or unique thread tab on hosts that omit agentSessionId).
       let claimedTabId: PreviewTabId | undefined;
-      if (isHotSwapped && !hadAssignedTab && input.tabId === undefined && input.operation !== "open") {
+      if (
+        isHotSwapped &&
+        !hadAssignedTab &&
+        input.tabId === undefined &&
+        input.operation !== "open"
+      ) {
         const ownedLiveTabs = connection.liveTabs.filter(
           (tab) =>
-            tab.threadId === input.scope.thread.threadId &&
-            tab.agentSessionId === assignmentKey,
+            tab.threadId === input.scope.thread.threadId && tab.agentSessionId === assignmentKey,
         );
         if (ownedLiveTabs.length === 1) {
           claimedTabId = ownedLiveTabs[0]?.tabId;
@@ -687,6 +694,12 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
       pending.delete(requestId);
       return { ...next, pending };
     });
+    const recordingStart =
+      input.operation === "recordingStart" &&
+      connection.clientId === SERVER_BROWSER_AUTOMATION_CLIENT_ID
+        ? // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- A successful recording must outlive the request scope.
+          new AbortController()
+        : undefined;
     const awaitResponse = Effect.fn("PreviewAutomationBroker.awaitResponse")(function* () {
       const offered = yield* SynchronizedRef.modifyEffect(state, (current) => {
         // Serialize generation checks and offers with queue closure; routes can outlive eviction.
@@ -698,6 +711,7 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
         }
         return Queue.offer(connection.queue, {
           type: "request",
+          ...(recordingStart ? { recordingSignal: recordingStart.signal } : {}),
           connectionId: connection.connectionId,
           request: {
             requestId,
@@ -761,6 +775,7 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
         return { ...current, assignments };
       });
     const result = yield* awaitResponse().pipe(
+      Effect.onError(() => Effect.sync(() => recordingStart?.abort())),
       Effect.ensuring(removePending),
       Effect.catchTags({
         PreviewAutomationTabNotFoundError: (error) => {

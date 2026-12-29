@@ -107,6 +107,8 @@ import {
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { HomeWidgetToolkit } from "../../apps/server/src/mcp/toolkits/homeWidgets/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
+import { WorkflowToolkit } from "../../apps/server/src/mcp/toolkits/workflow/tools.ts";
+import { SharedLocalToolkit } from "../../apps/server/src/mcp/toolkits/sharedLocal/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import {
   CLAUDE_PROVIDER,
@@ -414,6 +416,7 @@ export const McpToolUseCase = Schema.Struct({
     harness: Schema.optional(Schema.Literals(["claude", "codex"])),
     /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
     forge: Schema.optional(Schema.Boolean),
+    projectTools: Schema.optional(Schema.Literals(["workflows", "shared"])),
     /** The thread is a room member: T3 lists room tools, and a delivery starts the turn. */
     room: Schema.optional(RoomCaseSetup),
     /** The thread is in a task group: T3 grants and names this folder, which the group shares. */
@@ -592,6 +595,8 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   FeedbackToolkit,
   PreviewControlsToolkit,
   WorktreeToolkit,
+  WorkflowToolkit,
+  SharedLocalToolkit,
   PullRequestsToolkit,
   PreviewToolkit,
   IssuesToolkit,
@@ -659,6 +664,8 @@ const defaultAgentFeedback = Contracts.DEFAULT_SERVER_SETTINGS.agentFeedback.mod
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
+const workflowTools = enabledWhen(McpInvocationContext.hiddenFromThreadsWithoutWorkflows);
+const sharedTools = enabledWhen(McpInvocationContext.hiddenUnlessSharedLocalProject);
 const hiddenWithoutDeviceAccess = enabledWhen(McpInvocationContext.hiddenWithoutDeviceAccess);
 // No thread lists these: t3_dispatch replaced them for agents.
 const replacedByDispatch = new Set([...REPLACED_BY_DISPATCH].map((name) => `${T3_PREFIX}${name}`));
@@ -686,6 +693,7 @@ const visibleT3Tools = (options: {
   readonly subagent?: boolean;
   readonly forge?: boolean;
   readonly room?: boolean;
+  readonly projectTools?: McpToolUseCase["setup"]["projectTools"];
   readonly agentFeedback?: Contracts.AgentFeedbackMode;
   readonly arm?: Arm;
 }) =>
@@ -693,6 +701,8 @@ const visibleT3Tools = (options: {
     (tool) =>
       !replacedByDispatch.has(tool.name) &&
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
+      (options.projectTools === "workflows" || !workflowTools.has(tool.name)) &&
+      (options.projectTools === "shared" || !sharedTools.has(tool.name)) &&
       (options.room === true || !hiddenUnlessRoomMember.has(tool.name)) &&
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
         !hiddenWhileFeedbackOff.has(tool.name)) &&
@@ -847,6 +857,7 @@ export const buildBase = (
     readonly subagent?: boolean;
     readonly forge?: boolean;
     readonly room?: boolean;
+    readonly projectTools?: McpToolUseCase["setup"]["projectTools"];
     /** A native subagent starts from its task: T3 appends nothing to its system prompt. */
     readonly nativeSubagent?: boolean;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
@@ -960,6 +971,7 @@ const buildCodexBase = (
     readonly subagent?: boolean;
     readonly forge?: boolean;
     readonly room?: boolean;
+    readonly projectTools?: McpToolUseCase["setup"]["projectTools"];
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
     readonly deviceAccess?: boolean;
     /** false: the thread has no agent browser access, so T3's text leaves the browser out. */
@@ -3859,6 +3871,7 @@ const main = Effect.gen(function* () {
     forge: boolean,
     agentFeedback: Contracts.AgentFeedbackMode = defaultAgentFeedback,
     room = false,
+    projectTools?: McpToolUseCase["setup"]["projectTools"],
     sharedFolder?: string,
     claudeMemoryIndex?: string,
   ): Effect.Effect<Base, Schema.SchemaError> =>
@@ -3872,6 +3885,7 @@ const main = Effect.gen(function* () {
               subagent: role === "delegated-child",
               forge,
               room,
+              projectTools,
               deviceAccess,
               browserAccess,
               agentFeedback,
@@ -3890,6 +3904,7 @@ const main = Effect.gen(function* () {
               nativeSubagent: role === "native-subagent",
               forge,
               room,
+              projectTools,
               deviceAccess,
               browserAccess,
               agentFeedback,
@@ -3905,17 +3920,25 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? defaultAgentFeedback}:${setup.room !== undefined}:${setup.claudeMemoryIndex ?? ""}:${setup.sharedFolder ?? ""}`;
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? defaultAgentFeedback}:${setup.room !== undefined}:${setup.projectTools ?? ""}:${setup.claudeMemoryIndex ?? ""}:${setup.sharedFolder ?? ""}`;
   const base = yield* buildFor("top", true, true, true);
   const bases = new Map<string, Base>([
-    [`top:true:true:true:${defaultAgentFeedback}:false::`, base],
+    [`top:true:true:true:${defaultAgentFeedback}:false:::`, base],
   ]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role, device, browser, forge, feedback, room, memoryIndex, ...folder] = key.split(
-      ":",
-    ) as [McpToolUseCase["setup"]["role"], string, string, string, string, string, string];
+    const [role, device, browser, forge, feedback, room, projectTools, memoryIndex, ...folder] =
+      key.split(":") as [
+        McpToolUseCase["setup"]["role"],
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
     const sharedFolder = folder.join(":") || undefined;
     bases.set(
       key,
@@ -3926,6 +3949,7 @@ const main = Effect.gen(function* () {
         forge === "true",
         feedback as Contracts.AgentFeedbackMode,
         room === "true",
+        projectTools === "shared" || projectTools === "workflows" ? projectTools : undefined,
         sharedFolder,
         memoryIndex || undefined,
       ),

@@ -557,10 +557,16 @@ it.effect.each(["root", "nested", "worktree"] as const)(
       const statusCwd = location === "nested" ? path.join(cwd, "nested") : cwd;
       yield* fs.makeDirectory(statusCwd, { recursive: true });
 
+      const refs = yield* driver.listRefs({ cwd: statusCwd, refKind: "local", limit: 1 });
+      assert.isTrue(refs.isRepo);
+      if (location !== "worktree") assert.isTrue(refs.refs[0]?.current);
       for (let poll = 0; poll < 3; poll++) {
         const result = yield* driver.statusDetailsLocal(statusCwd).pipe(Effect.result);
         assert.isTrue(Result.isFailure(result));
-        if (Result.isFailure(result)) assert.include(result.failure.detail, "index is locked");
+        if (Result.isFailure(result)) {
+          assert.include(result.failure.detail, "index is locked");
+          assert.include(result.failure.detail, lockPath);
+        }
       }
       assert.isFalse(yield* fs.exists(runsPath));
       assert.isTrue(yield* fs.exists(lockPath));

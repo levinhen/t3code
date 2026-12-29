@@ -974,6 +974,48 @@ it.effect("saves a large recording as a binary download and removes its staged f
   ).pipe(Effect.provide(layer)),
 );
 
+it.effect("discards a timed-out recording start even if the first frame arrives late", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { broker, tabId } = yield* ready;
+      const encoder = makeEncoderPage();
+      encoderPageOverride = encoder as unknown as Page;
+      const captured = Promise.withResolvers<void>();
+      const frame = Promise.withResolvers<string>();
+      using _capture = vi.spyOn(ServerBrowserPage, "captureViewport").mockImplementationOnce(() => {
+        captured.resolve();
+        return frame.promise;
+      });
+      const status = broker.invoke<PreviewAutomationStatus>({
+        scope,
+        tabId,
+        operation: "status",
+        input: {},
+      });
+      const start = yield* broker
+        .invoke<void>({ scope, tabId, operation: "recordingStart", input: {} })
+        .pipe(Effect.flip, Effect.forkScoped);
+      yield* Effect.promise(() => captured.promise);
+      expect((yield* status).recordingState).toBe("starting");
+      yield* TestClock.adjust("20 seconds");
+      expect((yield* Fiber.join(start))._tag).toBe("PreviewAutomationTimeoutError");
+      expect(encoder.close).toHaveBeenCalledOnce();
+      frame.resolve("late");
+      const stopped = yield* broker
+        .invoke<void>({ scope, tabId, operation: "recordingStop", input: {} })
+        .pipe(Effect.flip);
+      expect(stopped).toMatchObject({
+        cause: { _tag: "PreviewAutomationRecordingNotActiveError" },
+      });
+      expect((yield* status).recordingState).toBe("stopped");
+      encoderPageOverride = undefined;
+      yield* broker.invoke({ scope, tabId, operation: "recordingStart", input: {} });
+      expect((yield* status).recordingState).toBe("recording");
+      yield* broker.invoke({ scope, tabId, operation: "recordingStop", input: {} });
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.effect("saves the last page state when stopping a recording", () =>
   Effect.scoped(
     Effect.gen(function* () {

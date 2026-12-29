@@ -497,7 +497,10 @@ describe("t3_worktree_handoff", () => {
   );
 
   it.effect("keeps a requested unpublished base local", () => {
-    const harness = makeHarness({ projectNewWorktreesStartFromOrigin: true });
+    const harness = makeHarness({
+      projectNewWorktreesStartFromOrigin: true,
+      git: { localStatus: () => Effect.die("The original index is locked") },
+    });
     return Effect.gen(function* () {
       const result = yield* runHandoff(harness, { baseRef: "unpublished", startFromOrigin: false });
       expect(result.baseRef).toBe("unpublished");

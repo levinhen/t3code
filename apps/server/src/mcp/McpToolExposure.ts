@@ -96,6 +96,7 @@ export const make = (
   return McpToolExposure.of({
     search: Effect.fn("McpToolExposure.search")(function* (providerSessionId, query, options) {
       const terms = query
+        .replaceAll("工作流", " t3_workflow ")
         .toLowerCase()
         .split(/[^a-z0-9_]+/u)
         .filter(Boolean);

@@ -81,7 +81,7 @@ it("drops traces before reports, and the newest reports before older ones", () =
   expect(analysisPrompt(whole.lines.slice(0, 1), false)).toContain("this agent feedback report");
 });
 
-it("groups failures by tool, provider and scrubbed first line, counting each thread once", () => {
+it("groups failures by tool and scrubbed first line across providers, counting each thread once", () => {
   const failure = {
     toolName: "t3-code.t3_shared_query",
     provider: "agy",
@@ -109,12 +109,24 @@ it("groups failures by tool, provider and scrubbed first line, counting each thr
     { ...failure, output: "Missing 4cb05cfd-1ed7-4d98-a6b3-342cc10b2534" },
     { ...failure, output: "Missing aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" },
     { ...failure, output: "Can't find 'private value' in thread:source" },
+    {
+      ...failure,
+      output: JSON.stringify({
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ code: "locked", message: "Index locked at /home/user/private" }),
+          },
+        ],
+      }),
+    },
   ]);
   const rows = summary.split("\n").filter((line) => line.startsWith("["));
-  expect(rows[0]).toBe('[3,2,"t3_shared_query","agy","Unknown argument … at #"]');
+  expect(rows[0]).toBe('[4,2,"t3_shared_query","agy (3), codex (1)","Unknown argument … at #"]');
   expect(rows).toContain('[2,1,"t3_shared_query","codex","Timeout after #s"]');
   expect(rows).toContain('[1,1,"t3_shared_query","claude","Error: denied for [redacted]"]');
   expect(rows).toContain('[2,1,"t3_shared_query","agy","Missing [redacted]"]');
+  expect(rows).toContain('[1,1,"t3_shared_query","agy","locked: Index locked at [redacted]"]');
   expect(rows).toHaveLength(7);
   expect(summary).not.toContain("private");
   expect(summary).not.toContain("thread:");
@@ -239,6 +251,23 @@ it.effect("hands new reports to one analysis thread per interval, and nothing el
         call("other", "mcpXXt3-codeXXt3_dispatch", since),
         { ...call("broken", "t3-code.t3_dispatch", since), payload_json: "{" },
         { ...call("ok", "t3-code.t3_dispatch", since), status: "completed" },
+        ...[
+          { exitCode: 0, output: "success" },
+          { exitCode: "missing", output: "unrelated" },
+          "partial response with exitCode",
+          { exitCode: 1, output: "Usage: private" },
+          JSON.stringify({ exitCode: 2, output: "unknown argument private" }),
+          { structuredContent: { exitCode: 124, output: "private" } },
+          {
+            content: [
+              { type: "text", text: JSON.stringify({ exitCode: 1, output: "no results" }) },
+            ],
+          },
+        ].map((output, i) => ({
+          ...call(`host-${i}`, "", since),
+          status: "completed",
+          payload_json: JSON.stringify({ toolName: "t3-code.t3_shared_query", output }),
+        })),
         { ...call("shell", "t3-code.t3_dispatch", since), type: "command_execution" },
       ])}`;
       // Failures alone never start an analysis.
@@ -261,6 +290,10 @@ it.effect("hands new reports to one analysis thread per interval, and nothing el
       expect(first?.initialMessage?.text).toContain(
         '[2,1,"t3_dispatch","work-codex","Invalid parameters"]',
       );
+      expect(first?.initialMessage?.text).toContain("2 failed T3 tool calls");
+      expect(first?.initialMessage?.text).toContain("4 nonzero shared tool exits");
+      expect(first?.initialMessage?.text).toContain("timeout");
+      expect(first?.initialMessage?.text).not.toContain("private");
       expect(first?.initialMessage?.text).not.toContain("too_early");
       expect(first?.initialMessage?.text).not.toContain("mcpXX");
       expect(yield* analyzedBy).toEqual({ r1: "thread:analysis:1", r2: "thread:analysis:1" });

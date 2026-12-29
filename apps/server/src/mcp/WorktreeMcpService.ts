@@ -234,10 +234,13 @@ const make = Effect.gen(function* () {
       Effect.mapError((error) => failure("invalid_request", error.detail)),
     );
     const projectIsRepository = taskPlan === null || taskPlan.projectIsRepository;
-    const localStatus = yield* gitWorkflow
-      .localStatus({ cwd: projectCwd })
-      .pipe(asOperationFailed("Unable to read git status"));
-    if (projectIsRepository && !localStatus.isRepo) {
+    // listRefs puts HEAD first and does not touch the original checkout's index.
+    const refs = projectIsRepository
+      ? yield* gitWorkflow
+          .listRefs({ cwd: projectCwd, refKind: "local", limit: 1 })
+          .pipe(asOperationFailed("Unable to read repository refs"))
+      : null;
+    if (refs && !refs.isRepo) {
       return yield* failure(
         "invalid_request",
         `Project workspace '${projectCwd}' is not a git repository.`,
@@ -294,11 +297,17 @@ const make = Effect.gen(function* () {
           })
         : null;
     const carriesEdits = edits !== null && edits.files.length > 0;
+    // Releasing carried files writes the source index, so keep its lock check on this path.
+    const currentBranch = carriesEdits
+      ? (yield* gitWorkflow
+          .localStatus({ cwd: projectCwd })
+          .pipe(asOperationFailed("Unable to move edits"))).refName
+      : refs?.refs.find((ref) => ref.current)?.name;
     // They apply to the commit they were made on, which origin may not have.
     const startFromOrigin =
       !carriesEdits && (input.startFromOrigin ?? settings.newWorktreesStartFromOrigin);
     const remote =
-      input.baseRef === undefined && projectIsRepository && localStatus.hasPrimaryRemote
+      input.baseRef === undefined && refs?.hasPrimaryRemote
         ? yield* defaultRemoteBase(projectCwd).pipe(
             asOperationFailed("Unable to read the default branch"),
           )
@@ -309,10 +318,10 @@ const make = Effect.gen(function* () {
     // A folder containing repositories starts each one from its own default branch.
     let baseRef =
       input.baseRef ??
-      (carriesEdits ? (localStatus.refName ?? "HEAD") : undefined) ??
+      (carriesEdits ? (currentBranch ?? "HEAD") : undefined) ??
       (startFromOrigin ? remote?.branchName : undefined) ??
       localDefault ??
-      localStatus.refName ??
+      currentBranch ??
       "HEAD";
 
     let worktreeBaseRef = carriesEdits ? edits.commit : baseRef;

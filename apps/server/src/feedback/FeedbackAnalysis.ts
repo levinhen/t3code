@@ -165,14 +165,35 @@ export const checkFeedbackAnalysis = Effect.fn("FeedbackAnalysis.check")(functio
   if (first === undefined) return;
   const since = last?.startedAt ?? first.createdAt;
   const failures = yield* sql<ToolFailure>`
+    WITH calls AS (
+      SELECT thread_id, status, json_extract(payload_json, '$.toolName') AS toolName,
+        CASE WHEN status = 'failed' THEN json_extract(payload_json, '$.output')
+          ELSE COALESCE(json_extract(payload_json, '$.output.structuredContent'),
+            json_extract(payload_json, '$.output.content[0].text'),
+            json_extract(payload_json, '$.output.content'),
+            json_extract(payload_json, '$.output')) END AS result,
+        CASE WHEN status = 'completed' THEN
+          json_extract(payload_json, '$.input.arguments.argv') END AS argv
+      FROM orchestration_v2_projection_turn_items
+      WHERE type = 'dynamic_tool' AND updated_at >= ${since}
+        AND (status = 'failed' OR (status = 'completed'
+          AND instr(payload_json, 't3_shared_') AND instr(payload_json, 'exitCode')))
+        AND json_valid(payload_json)
+    )
     SELECT i.thread_id AS "threadId", COALESCE(t.provider_instance_id, 'unknown') AS provider,
-      json_extract(i.payload_json, '$.toolName') AS "toolName",
-      CAST(json_extract(i.payload_json, '$.output') AS TEXT) AS output
-    FROM orchestration_v2_projection_turn_items i
-    LEFT JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
-    WHERE i.type = 'dynamic_tool' AND i.status = 'failed' AND i.updated_at >= ${since}
-      AND json_valid(i.payload_json)
-      AND ("toolName" GLOB 'mcp__t3-code__*' OR "toolName" GLOB 't3-code.*')`;
+      i.toolName AS "toolName",
+      CASE WHEN i.status = 'failed' THEN CAST(result AS TEXT)
+        ELSE substr(CAST(json_extract(result, '$.output') AS TEXT), 1, 1024) END AS output,
+      CASE WHEN i.status = 'completed' THEN json_extract(result, '$.exitCode') END AS "exitCode",
+      (instr(argv, '"--help"') OR instr(argv, '"-h"')) AS help
+    FROM calls i LEFT JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
+    WHERE (i.toolName GLOB 'mcp__t3-code__*' OR i.toolName GLOB 't3-code.*')
+      AND (i.status = 'failed' OR (
+        i.toolName IN ('t3-code.t3_shared_query', 't3-code.t3_shared_action',
+                        'mcp__t3-code__t3_shared_query', 'mcp__t3-code__t3_shared_action')
+        AND CASE WHEN json_valid(result) THEN json_type(result, '$.exitCode') = 'integer'
+          AND json_extract(result, '$.exitCode') <> 0 END
+      ))`;
   const lastReport = rest.at(-1) ?? first;
   // Named by the batch, so a launch retried after a crash replays instead of starting another.
   const key = `${first.id}:${lastReport.id}`;

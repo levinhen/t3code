@@ -1528,7 +1528,21 @@ export const evaluate = async (
       : classic;
   });
   void evaluation.catch(constVoid);
-  const result = await Promise.race([evaluation, expired]).finally(() => clearTimeout(timer));
+  const result = await Promise.race([evaluation, expired])
+    .catch((cause: unknown) => {
+      if (
+        cause instanceof Error &&
+        /Inspected target navigated|Execution context was destroyed/iu.test(cause.message)
+      ) {
+        throw new ServerBrowserOperationError({
+          tag: "PreviewAutomationExecutionError",
+          message:
+            "The page changed during evaluation. Earlier actions may have run. Take a fresh snapshot before retrying.",
+        });
+      }
+      throw cause;
+    })
+    .finally(() => clearTimeout(timer));
   if (result.exceptionDetails) {
     const { exception, text } = result.exceptionDetails;
     // A thrown string, boolean or null has a value but no description.

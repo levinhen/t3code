@@ -82,6 +82,8 @@ export const PreviewAutomationLoadError = Schema.Struct({
 });
 export type PreviewAutomationLoadError = typeof PreviewAutomationLoadError.Type;
 
+const RecordingState = Schema.Literals(["starting", "recording", "stopped"]);
+
 export const PreviewAutomationStatus = Schema.Struct({
   available: Schema.Boolean,
   visible: Schema.Boolean.annotate({ description: VISIBLE_DESCRIPTION }),
@@ -93,6 +95,7 @@ export const PreviewAutomationStatus = Schema.Struct({
   url: Schema.NullOr(Schema.String),
   title: Schema.NullOr(Schema.String),
   loading: Schema.Boolean,
+  recordingState: Schema.optional(RecordingState),
   loadError: Schema.optional(PreviewAutomationLoadError),
   control: Schema.optional(
     Schema.Struct({
@@ -135,6 +138,7 @@ export const PreviewAutomationStatus = Schema.Struct({
         url: Schema.NullOr(Schema.String),
         openerTabId: Schema.optional(PreviewTabId),
         owner: Schema.optional(PreviewAutomationTabOwner),
+        recordingState: Schema.optional(RecordingState),
         ownedByCaller: Schema.optional(Schema.Boolean),
         visible: Schema.optional(Schema.Boolean.annotate({ description: VISIBLE_DESCRIPTION })),
         profileId: Schema.optional(BrowserProfileId),

@@ -1879,6 +1879,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         tool("create_threads", "Creates threads."),
         tool("preview_open", "Opens a browser preview."),
         tool("schedule_task", "Schedules a task."),
+        tool("t3_workflow", "Project workflows."),
         tool("search_secrets", "Finds a saved secret."),
         oversizedTool,
         smallBudgetTool,
@@ -1930,6 +1931,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
               create_threads: reads,
               preview_open: reads,
               schedule_task: reads,
+              t3_workflow: reads,
               search_secrets: reads,
               oversized_budget_tool: reads,
               small_budget_tool: reads,
@@ -2052,6 +2054,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "search_secrets",
         "small_budget_tool",
         "t3_dispatch",
+        "t3_workflow",
       ]);
       // No thread lists a tool t3_dispatch replaced, and search skips it, yet a session that
       // listed it before still runs it.
@@ -2110,6 +2113,10 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           },
         ],
       });
+
+      expect(
+        (yield* proxying.call("tool_search", { query: "有哪些工作流" })).result?.structuredContent,
+      ).toMatchObject({ tools: [{ name: "t3_workflow" }] });
 
       // An oversized schema falls back to name + description so the whole response stays <= 8 KB, while small matches keep schemas.
       const budgetSearch = yield* proxying.call("tool_search", { query: "budget" });
@@ -2209,6 +2216,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "search_secrets",
         "small_budget_tool",
         "t3_dispatch",
+        "t3_workflow",
       ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

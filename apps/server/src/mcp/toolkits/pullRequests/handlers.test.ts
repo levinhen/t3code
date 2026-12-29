@@ -419,16 +419,16 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
 
     it.effect("accepts and canonicalizes legacy GitLab merge request URLs without /-/", () =>
       Effect.gen(function* () {
-        const canonical = "https://git.woa.com/org/team/repo/-/merge_requests/42";
+        const canonical = "https://gitlab.example.test/org/team/repo/-/merge_requests/42";
         for (const supplied of [
-          "https://git.woa.com/org/team/repo/merge_requests/42",
-          "https://git.woa.com/Org/Team/Repo/merge_requests/42/diffs",
+          "https://gitlab.example.test/org/team/repo/merge_requests/42",
+          "https://gitlab.example.test/Org/Team/Repo/merge_requests/42/diffs",
           canonical,
         ]) {
           const harness = yield* makeHarness();
           const result = yield* harness.call("link_pull_request", { url: supplied });
           expect(result).toEqual({
-            host: "git.woa.com",
+            host: "gitlab.example.test",
             repository: "org/team/repo",
             number: 42,
             url: canonical,
@@ -437,7 +437,7 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
           expect(yield* Ref.get(harness.commands)).toMatchObject([
             {
               type: "thread.pull-request.link",
-              host: "git.woa.com",
+              host: "gitlab.example.test",
               repository: "org/team/repo",
               number: 42,
               url: canonical,
@@ -448,19 +448,19 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
         const dedupHarness = yield* makeHarness();
         const batch = yield* dedupHarness.call("link_pull_requests", {
           urls: [
-            "https://git.woa.com/org/team/repo/merge_requests/42/diffs",
-            "https://git.woa.com/org/team/repo/-/merge_requests/42",
+            "https://gitlab.example.test/org/team/repo/merge_requests/42/diffs",
+            "https://gitlab.example.test/org/team/repo/-/merge_requests/42",
           ],
         });
         expect(batch).toEqual({
-          linked: [{ host: "git.woa.com", repository: "org/team/repo", numbers: [42] }],
+          linked: [{ host: "gitlab.example.test", repository: "org/team/repo", numbers: [42] }],
           alreadyLinked: [],
           linkedCount: 1,
         });
         expect(yield* Ref.get(dedupHarness.commands)).toMatchObject([
           {
             type: "thread.pull-request.link",
-            host: "git.woa.com",
+            host: "gitlab.example.test",
             repository: "org/team/repo",
             number: 42,
             url: canonical,
@@ -471,17 +471,17 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
           thread: makeThread([
             {
               ...makeLink(42),
-              host: "git.woa.com",
+              host: "gitlab.example.test",
               repository: "org/team/repo",
               url: canonical,
             },
           ]),
         });
         const existing = yield* existingHarness.call("link_pull_request", {
-          url: "https://git.woa.com/org/team/repo/merge_requests/42",
+          url: "https://gitlab.example.test/org/team/repo/merge_requests/42",
         });
         expect(existing).toEqual({
-          host: "git.woa.com",
+          host: "gitlab.example.test",
           repository: "org/team/repo",
           number: 42,
           url: canonical,
@@ -1036,6 +1036,7 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
           },
           unresolvedThreads: 1,
         });
+        expect(compact.hostGuidance).toBeUndefined();
         expect(compact.body).toBeUndefined();
         expect(compact.checkRuns).toBeUndefined();
         expect(compact.conversation).toBeUndefined();
@@ -1079,6 +1080,37 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
         });
         expect(match.artifacts?.items).toEqual([{ ...reports[0], body }]);
         expect(pages).toEqual([1, 2, 1, 2]);
+      }),
+    );
+
+    it.effect("identifies the supported Orange CI path on a TGit merge request", () =>
+      Effect.gen(function* () {
+        const provider = SourceControlProviderKind.make("tgit");
+        const harness = yield* makeHarness({
+          project: makeProject({
+            canonicalKey: "git.woa.com/acme/app",
+            locator: {
+              source: "git-remote",
+              remoteName: "origin",
+              remoteUrl: "git@git.woa.com:acme/app.git",
+            },
+            provider,
+            displayName: "acme/app",
+          }),
+          pullRequests: {
+            detail: () => Effect.succeed({ ...detail, provider }),
+            activity: () => Effect.succeed(activity),
+          },
+        });
+        const result = yield* harness.call("pull_request_read", {
+          number: 42,
+          include: ["checks"],
+        });
+        expect(result.url).toBe("https://git.woa.com/acme/app/merge_requests/42");
+        expect(result.hostGuidance).toContain("ci.log");
+        expect(result.hostGuidance).toContain("ci.rebuild_preview");
+        expect(result.checkRuns).toEqual(detail.checks);
+        expect(yield* Ref.get(harness.commands)).toEqual([]);
       }),
     );
 

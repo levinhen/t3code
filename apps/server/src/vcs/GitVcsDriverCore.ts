@@ -5030,26 +5030,31 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       index ?? (indexResult?.exitCode === 0 ? indexResult.stdout.replace(/\n$/, "") : undefined);
     if (indexPath) {
       const lockPath = `${path.resolve(cwd, indexPath)}.lock`;
-      const lockError = new GitCommandError({
-        operation: "GitVcsDriver.statusDetails.indexPath",
-        command: "git",
-        cwd,
-        detail: "Git index is locked. Status will resume when the index lock is removed.",
-      });
+      const context = { operation: "GitVcsDriver.statusDetails.indexPath", command: "git", cwd };
       // Status can succeed while locked, repeatedly running LFS clean filters without caching.
-      if (
-        yield* fileSystem.exists(lockPath).pipe(
-          Effect.mapError(
-            (cause) =>
-              new GitCommandError({
-                ...lockError,
-                detail: "Failed to check the Git index lock.",
-                cause,
-              }),
-          ),
-        )
-      ) {
-        return yield* lockError;
+      const locked = yield* fileSystem.exists(lockPath).pipe(
+        Effect.mapError(
+          (cause) =>
+            new GitCommandError({
+              ...context,
+              detail: "Failed to check the Git index lock.",
+              cause,
+            }),
+        ),
+      );
+      if (locked) {
+        const modified = yield* fileSystem.stat(lockPath).pipe(
+          Effect.map((info) => info.mtime),
+          Effect.orElseSucceed(() => Option.none<Date>()),
+        );
+        const now = yield* Clock.currentTimeMillis;
+        const age = Option.isSome(modified)
+          ? ` (last modified ${Math.max(0, Math.floor((now - modified.value.getTime()) / 1000))}s ago)`
+          : "";
+        return yield* new GitCommandError({
+          ...context,
+          detail: `Git index is locked at ${lockPath}${age}. Wait for Git to finish. If the lock persists, check which process holds it before recovering the checkout.`,
+        });
       }
     }
     // Recheck the executable on each eligible read. Before Git 2.37, "true" can run as a
