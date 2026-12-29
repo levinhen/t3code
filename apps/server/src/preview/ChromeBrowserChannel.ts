@@ -30,6 +30,7 @@ import * as NodeCrypto from "node:crypto";
 
 import { authenticateMediaRequest, failEnvironmentInternal } from "../auth/http.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
+import * as RestartLog from "../observability/RestartLog.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { TaskGroupStore } from "../orchestration-v2/TaskGroupStore.ts";
 import * as PreviewManager from "./Manager.ts";
@@ -116,7 +117,8 @@ const make = Effect.gen(function* () {
   const canceledTabs = new Set<string>();
   const lastUsed = new Map<string, number>();
   // Threads whose turn ended while they held agent tabs, and when those tabs close.
-  const closeAt = new Map<string, number>();
+  type PendingClose = { readonly at: number; readonly tabIds: ReadonlySet<string> };
+  const closeAt = new Map<string, PendingClose>();
   const handingOff = new Map<string, Deferred.Deferred<boolean>>();
   const inbound = new Map<string, Queue.Queue<string>>();
   const opening = new Map<string, Deferred.Deferred<boolean>>();
@@ -178,14 +180,43 @@ const make = Effect.gen(function* () {
 
   const closeAgentTabs = Effect.fn("ChromeBrowserChannel.closeAgentTabs")(function* (
     threadId: string,
+    pending: PendingClose,
   ) {
+    // A held turn can be back in the projection before the activity subscription catches up.
+    // A failed read leaves the batch pending for the next sweep.
+    const id = ThreadId.make(threadId);
     const tabs = yield* agentTabs(threadId);
-    yield* Effect.forEach(
-      tabs,
-      (snapshot) =>
-        manager.close({ threadId: ThreadId.make(snapshot.threadId), tabId: snapshot.tabId }),
-      { discard: true },
-    ).pipe(Effect.ignore);
+    const shell = yield* projections.getThreadShell(id);
+    if (closeAt.get(threadId) !== pending) return;
+    if (shell?.activeRunId != null) {
+      for (const tabId of pending.tabIds)
+        yield* RestartLog.record({
+          event: "preview",
+          threadId,
+          tabId,
+          runId: shell.activeRunId,
+          outcome: "kept",
+          reason: "active-run",
+        });
+    } else {
+      for (const tab of tabs) {
+        if (closeAt.get(threadId) !== pending) return;
+        if (!pending.tabIds.has(tab.tabId) || canceledTabs.has(keyOf(tab))) continue;
+        yield* manager.close({ threadId: id, tabId: tab.tabId }).pipe(
+          Effect.andThen(
+            RestartLog.record({
+              event: "preview",
+              threadId,
+              tabId: tab.tabId,
+              outcome: "closed",
+              reason: "turn-ended",
+            }),
+          ),
+          Effect.ignore,
+        );
+      }
+    }
+    if (closeAt.get(threadId) === pending) closeAt.delete(threadId);
   });
 
   const windowFor = (threadId: string) =>
@@ -439,9 +470,9 @@ const make = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     const idle = [...attachedTabs].filter((id) => (lastUsed.get(id) ?? 0) < now - IDLE_RELEASE_MS);
     yield* Effect.forEach(idle, release, { discard: true });
-    const due = [...closeAt].filter(([, at]) => at <= now);
-    for (const [threadId] of due) closeAt.delete(threadId);
-    yield* Effect.forEach(due, ([threadId]) => closeAgentTabs(threadId), { discard: true });
+    for (const [threadId, pending] of closeAt) {
+      if (pending.at <= now) yield* closeAgentTabs(threadId, pending).pipe(Effect.ignore);
+    }
   }).pipe(Effect.repeat(Schedule.spaced(SWEEP_INTERVAL)), Effect.forkScoped);
 
   return ChromeBrowserChannel.of({
@@ -462,8 +493,12 @@ const make = Effect.gen(function* () {
       }
       const ids = [...attachedTabs].filter((id) => keyFrom(id).threadId === threadId);
       yield* Effect.forEach(ids, release, { discard: true });
-      if ((yield* agentTabs(threadId)).length === 0) return;
-      closeAt.set(threadId, (yield* Clock.currentTimeMillis) + CLOSE_AFTER_TURN_MS);
+      const tabs = yield* agentTabs(threadId);
+      if (!tabs.length) return;
+      closeAt.set(threadId, {
+        at: (yield* Clock.currentTimeMillis) + CLOSE_AFTER_TURN_MS,
+        tabIds: new Set(tabs.map((tab) => tab.tabId)),
+      });
     }),
     keep: Effect.fn("ChromeBrowserChannel.keep")(function* (key) {
       const id = keyOf(key);

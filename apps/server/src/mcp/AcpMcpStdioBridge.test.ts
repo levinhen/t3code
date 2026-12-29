@@ -756,6 +756,21 @@ describe("AcpMcpStdioBridge", () => {
 
         expect(ambiguousAttempts).toBe(1);
         expect(ambiguousError.message).toContain("HTTP 503");
+        expect(ambiguousError.message).not.toContain("not dispatched");
+
+        let exhaustedAttempts = 0;
+        const exhausted = yield* mcpToolSession({
+          endpoint: "http://127.0.0.1:1/mcp",
+          authorization: "Bearer bridge-test",
+          clientName: "t3-code-acp-cli",
+          preDispatchRetryMaxWaitMs: 0,
+          fetchImplementation: async () => {
+            exhaustedAttempts++;
+            return Response.json({ status: "starting" }, { status: 503 });
+          },
+        }).pipe(Effect.scoped, Effect.flip);
+        expect(exhaustedAttempts).toBe(1);
+        expect(exhausted.message).toContain("not dispatched");
       }),
   );
 

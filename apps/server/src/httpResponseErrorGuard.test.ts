@@ -253,42 +253,44 @@ describe("rejectRequestsUntilServing", () => {
     expect(handled).toEqual(["/ready"]);
   });
 
-  it.effect("delivers the first MCP POST during startup to the serving handler once", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const arrived = Promise.withResolvers<void>();
-        const raw = NodeHttp.createServer();
-        raw.once("request", () => arrived.resolve());
-        const server = yield* NodeHttpServer.make(
-          () =>
-            HttpResponseErrorGuard.rejectRequestsUntilServing(
-              HttpResponseErrorGuard.keepIdleConnections(guardHttpResponseWriteErrors(raw)),
-            ),
-          { host: "127.0.0.1", port: 0 },
-        );
-        const port = (server.address as { readonly port: number }).port;
-        const body = '{"jsonrpc":"2.0","id":2,"method":"tools/call"}';
-        const response = yield* HttpClient.post(`http://127.0.0.1:${port}/mcp`, {
-          headers: { authorization: "Bearer held-agent" },
-          body: HttpBody.text(body, "application/json"),
-        }).pipe(Effect.provide(FetchHttpClient.layer), Effect.forkChild);
-        yield* Effect.promise(() => arrived.promise);
-        const served: string[] = [];
-        yield* server.serve(
-          Effect.gen(function* () {
-            const request = yield* HttpServerRequest.HttpServerRequest;
-            served.push(yield* request.text.pipe(Effect.orDie));
-            return HttpServerResponse.text(
-              request.headers.authorization === "Bearer held-agent" ? "ok" : "missing",
-            );
-          }),
-        );
-        const result = yield* Fiber.join(response);
-        expect(result.status).toBe(200);
-        expect(yield* result.text).toBe("ok");
-        expect(served).toEqual([body]);
-      }),
-    ),
+  it.effect.each(["/mcp", "/mcp/up/example?test=1"])(
+    "delivers the first %s POST during startup to the serving handler once",
+    (path) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const arrived = Promise.withResolvers<void>();
+          const raw = NodeHttp.createServer();
+          raw.once("request", () => arrived.resolve());
+          const server = yield* NodeHttpServer.make(
+            () =>
+              HttpResponseErrorGuard.rejectRequestsUntilServing(
+                HttpResponseErrorGuard.keepIdleConnections(guardHttpResponseWriteErrors(raw)),
+              ),
+            { host: "127.0.0.1", port: 0 },
+          );
+          const port = (server.address as { readonly port: number }).port;
+          const body = '{"jsonrpc":"2.0","id":2,"method":"tools/call"}';
+          const response = yield* HttpClient.post(`http://127.0.0.1:${port}${path}`, {
+            headers: { authorization: "Bearer held-agent" },
+            body: HttpBody.text(body, "application/json"),
+          }).pipe(Effect.provide(FetchHttpClient.layer), Effect.forkChild);
+          yield* Effect.promise(() => arrived.promise);
+          const served: string[] = [];
+          yield* server.serve(
+            Effect.gen(function* () {
+              const request = yield* HttpServerRequest.HttpServerRequest;
+              served.push(yield* request.text.pipe(Effect.orDie));
+              return HttpServerResponse.text(
+                request.headers.authorization === "Bearer held-agent" ? "ok" : "missing",
+              );
+            }),
+          );
+          const result = yield* Fiber.join(response);
+          expect(result.status).toBe(200);
+          expect(yield* result.text).toBe("ok");
+          expect(served).toEqual([body]);
+        }),
+      ),
   );
 
   it("rejects early HTTP and upgrades, then hands each off to its serving handler", async () => {

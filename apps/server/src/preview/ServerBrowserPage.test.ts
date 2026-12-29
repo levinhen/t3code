@@ -185,6 +185,52 @@ describe("server browser element refs", () => {
     ]);
   });
 
+  it("keeps a scrolled-to control ahead of a long offscreen tree and masks hidden values", async () => {
+    await page.setContent(`<button>First</button>
+      ${"<p>Earlier content and more earlier content</p>".repeat(700)}
+      <input type="password" aria-label="Code" value="synthetic-pass">
+      <button onclick="this.textContent='Done'">Save synthetic-pass</button>`);
+    await page.locator("button").last().scrollIntoViewIfNeeded();
+    const tree = String((await takeSnapshot()).accessibilityTree);
+    expect(tree).not.toContain("synthetic-pass");
+    expect(tree.slice(0, 1000)).toContain("Save ");
+    expect(tree).toMatch(/button "First".*\[offscreen\]/u);
+    expect(tree.length).toBeLessThanOrEqual(20_000);
+    const target = tree.split("\n").find((line) => line.includes("Save "));
+    await ServerBrowserPage.click(page, { locator: locators(target)[0]!, timeoutMs: 1_000 });
+    expect(await page.locator("button").last().textContent()).toBe("Done");
+  });
+
+  it("bounds an oversized control name without losing its ref or the next control", async () => {
+    using snapshot = vi
+      .spyOn(page, "ariaSnapshot")
+      .mockResolvedValue(
+        `- button "${"x".repeat(21_000)}" [ref=e1] [box=0,0,40,20]\n- button "Save [ref=e999999]" [ref=e2] [box=40,0,40,20]`,
+      );
+    const tree = String((await takeSnapshot()).accessibilityTree);
+    expect(snapshot).toHaveBeenCalledOnce();
+    expect(tree).toContain('button "Save [ref=e999999]"');
+    expect(tree.match(/\[ref=t3-[^\]]+\]/gu)).toHaveLength(2);
+    expect(tree).not.toMatch(/\[ref=t3-.*-e999999\]/u);
+    expect(tree.length).toBeLessThanOrEqual(20_000);
+  });
+
+  it("waits for a paint before retrying a changing page and reports the failing stage", async () => {
+    await page.setContent("<button>Save</button>");
+    using tree = vi
+      .spyOn(page, "ariaSnapshot")
+      .mockRejectedValue(new Error("Execution context was destroyed"));
+    using send = vi.spyOn(cdp, "send");
+    await expect(takeSnapshot()).rejects.toThrow(/accessibility tree/iu);
+    expect(tree).toHaveBeenCalledTimes(2);
+    expect(
+      send.mock.calls.some(
+        ([name, params]) =>
+          name === "Runtime.evaluate" && JSON.stringify(params).includes("requestAnimationFrame"),
+      ),
+    ).toBe(true);
+  });
+
   it("returns from a click once it opens a dialog", async () => {
     await page.setContent(
       `<button onclick="document.body.dataset.answer = String(confirm('sure?'))">Confirm</button>`,

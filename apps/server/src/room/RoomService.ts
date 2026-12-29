@@ -90,6 +90,7 @@ export interface MemberPostResult {
 }
 
 export interface MemberReadResult {
+  readonly scope: ConversationScope;
   readonly roomTitle: string;
   readonly you: string;
   readonly members: ReadonlyArray<string>;
@@ -146,9 +147,9 @@ export class RoomService extends Context.Service<
      * Like `isMember`, read from the thread as it is now: a join or leave whose signal has not run
      * yet already counts. Every MCP request asks, so it never reads a thread shell.
      */
-    readonly checkMember?: (threadId: ThreadId) => Effect.Effect<boolean>;
+    readonly checkMember?: (threadId: ThreadId) => Effect.Effect<boolean, RoomError>;
     /** Whether the thread has a parent or task to talk to in its family room, as it is now. */
-    readonly checkFamilyMember?: (threadId: ThreadId) => Effect.Effect<boolean>;
+    readonly checkFamilyMember?: (threadId: ThreadId) => Effect.Effect<boolean, RoomError>;
     /** Whether the thread's history, or that of a thread it was forked from, has room messages. */
     readonly hasRoomHistory: (threadId: ThreadId) => Effect.Effect<boolean>;
     /** For the delivery worker: wait until something may be deliverable. */
@@ -388,7 +389,7 @@ const make = Effect.gen(function* () {
   });
 
   /** Brings one thread's membership in line with its group and state. */
-  const reconcileThread = Effect.fn("RoomService.reconcileThread")(
+  const reconcileMembership = Effect.fn("RoomService.reconcileMembership")(
     function* (threadId: ThreadId) {
       const thread = yield* threads.getThread(threadId);
       const current = yield* store.memberOf(threadId);
@@ -414,6 +415,10 @@ const make = Effect.gen(function* () {
         }
       }
     },
+    Effect.mapError(unavailable(NOT_A_MEMBER)),
+  );
+  const reconcileThread = Effect.fn("RoomService.reconcileThread")(
+    reconcileMembership,
     Effect.catchCause((cause) => Effect.logWarning("room.reconcile-thread.failed", { cause })),
   );
 
@@ -675,8 +680,15 @@ const make = Effect.gen(function* () {
       scope === "family"
         ? null
         : yield* store.memberOf(threadId).pipe(Effect.mapError(unavailable(NOT_A_MEMBER)));
-    if (member === null && scope !== "family") {
-      yield* reconcileThread(threadId);
+    if (
+      scope !== "family" &&
+      (member === null ||
+        member.roomId !==
+          eligibleRoomOf(
+            yield* threads.getThread(threadId).pipe(Effect.mapError(unavailable(NOT_A_MEMBER))),
+          ))
+    ) {
+      yield* reconcileMembership(threadId);
       member = yield* store.memberOf(threadId).pipe(Effect.mapError(unavailable(NOT_A_MEMBER)));
     }
     if (member === null && scope !== "room")
@@ -694,10 +706,10 @@ const make = Effect.gen(function* () {
       if (roomId === null) return false;
       if ((yield* store.memberOf(threadId))?.roomId === roomId) return true;
       if ((yield* store.getState(roomId))?.status !== "open") return false;
-      yield* reconcileThread(threadId);
+      yield* reconcileMembership(threadId);
       return (yield* store.memberOf(threadId))?.roomId === roomId;
     },
-    Effect.orElseSucceed(() => false),
+    Effect.mapError(unavailable(NOT_A_MEMBER)),
   );
 
   const checkFamilyMember = Effect.fn("RoomService.checkFamilyMember", { attributes: routineSpan })(
@@ -722,7 +734,7 @@ const make = Effect.gen(function* () {
       }
       return true;
     },
-    Effect.orElseSucceed(() => false),
+    Effect.mapError(unavailable(NOT_A_MEMBER)),
   );
 
   /** Whether a wake can join the member's running turn: this room's, for this generation, steerable. */
@@ -822,6 +834,7 @@ const make = Effect.gen(function* () {
     const roomId = member.roomId;
     const group = yield* threads.getGroup(roomId).pipe(Effect.orElseSucceed(() => null));
     const roomTitle = group?.title ?? "Room";
+    const scope: ConversationScope = familyRootId(roomId) === null ? "room" : "family";
     const you = `@${member.handle}`;
     const roster = yield* store.listMembers(roomId).pipe(Effect.mapError(unavailable(roomId)));
     const shellOf = (threadId: ThreadId) =>
@@ -862,7 +875,7 @@ const make = Effect.gen(function* () {
           problem: `#${input.seq} is not a message you can read in this room.`,
         });
       }
-      return { roomTitle, you, members, notice, messages: [message], earlierSeq: null };
+      return { scope, roomTitle, you, members, notice, messages: [message], earlierSeq: null };
     }
     const limit = Math.min(input.limit ?? 20, ROOM_PAGE_MESSAGES);
     const terms = input.query?.split(/\s+/u).filter((term) => term.length > 0) ?? [];
@@ -877,7 +890,7 @@ const make = Effect.gen(function* () {
         })
         .pipe(Effect.mapError(unavailable(roomId)));
       const earlierSeq = hits.length === limit ? (hits[0]?.seq ?? null) : null;
-      return { roomTitle, you, members, notice, messages: hits.toReversed(), earlierSeq };
+      return { scope, roomTitle, you, members, notice, messages: hits.toReversed(), earlierSeq };
     }
     const page = yield* store
       .listMessages({
@@ -892,7 +905,7 @@ const make = Effect.gen(function* () {
       oldest !== undefined && visible.length === page.length && oldest - 1 > member.joinedSeq
         ? oldest
         : null;
-    return { roomTitle, you, members, notice, messages: visible.toReversed(), earlierSeq };
+    return { scope, roomTitle, you, members, notice, messages: visible.toReversed(), earlierSeq };
   });
 
   const control = Effect.fn("RoomService.control")(function* (input: RoomControlInput) {

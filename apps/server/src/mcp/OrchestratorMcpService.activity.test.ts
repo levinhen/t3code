@@ -621,7 +621,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
             makeRun({
               id: RunId.make(`run-mcp-compact-${index + 1}`),
               ordinal: index + 1,
-              status: "completed",
+              status: index < 2 ? "rolled_back" : "completed",
             }),
           ),
           makeRun({ id: activeRunId, ordinal: 6, status: "running" }),
@@ -761,6 +761,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         const firstHint = JSON.stringify(firstEnvelope);
         expect(firstHint).toContain("maxCharsPerItem");
         expect(firstHint).toContain("textOffset");
+        expect(first.note).toContain("rolled_back runs 1–2");
 
         expect(first.recentRuns.map((run) => run.ordinal)).toEqual([6]);
         expect("executedModel" in first.recentRuns[0]!).toBe(false);
@@ -780,6 +781,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           beforePosition: 1,
         });
         expect(paged.recentRuns).toEqual([]);
+        expect(paged.note ?? "").not.toContain("rolled_back");
 
         const explicit = yield* service.readThread(makeScope(), {
           threadId: parentThreadId,
@@ -921,7 +923,13 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
     Effect.gen(function* () {
       const shell = makeShell({ threadId: parentThreadId, title: "Parent" });
       const projection = makeProjection(shell, {
-        runs: [makeRun({ id: activeRunId, ordinal: 1, status: "running" })],
+        runs: [
+          ...[1, 2, 4].map((ordinal) => ({
+            ...makeRun({ id: RunId.make(`rolled-${ordinal}`), ordinal, status: "rolled_back" }),
+            completedAt: now,
+          })),
+          makeRun({ id: activeRunId, ordinal: 5, status: "running" }),
+        ],
       });
       const row = (position: number, item: OrchestrationV2TurnItem) => ({
         position,
@@ -1011,6 +1019,8 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         const handoff = result.handoff ?? "";
         // The first request, the newest exchanges and the latest tool result make the cut; the
         // middle is listed by item ID for a follow-up read.
+        expect(result.recentRuns.map((run) => run.ordinal)).toEqual([5]);
+        expect(handoff).toContain(`rolled_back runs 1–2 at ${DateTime.formatIso(now)}, 4 at `);
         expect(handoff).toContain("ask 0 ");
         expect(handoff).toContain("answer 158 ");
         expect(handoff).toContain("Command: pnpm test");

@@ -24,7 +24,7 @@ const toFailure = (error: RoomError) =>
           : "orchestration_error",
     message:
       error.reason === "not-member"
-        ? "This thread is not a member of an open room, so it has no room to post to."
+        ? "This thread is not a member of the requested conversation. Only open task group rooms support notices. Check scope with room_read."
         : error.message,
   });
 
@@ -93,6 +93,8 @@ const handlers = {
       const maxChars = input.seq === undefined ? PAGE_LINE_MAX_CHARS : ROOM_MESSAGE_MAX_CHARS;
       return {
         room: read.roomTitle,
+        scope: read.scope,
+        canSetNotice: read.scope === "room",
         you: read.you,
         members: read.members,
         notice: { text: read.notice.text, revision: read.notice.revision },

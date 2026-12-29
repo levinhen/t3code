@@ -60,7 +60,8 @@ export const mcpDrainingResponse = (): HttpServerResponse.HttpServerResponse =>
   HttpServerResponse.jsonUnsafe(
     {
       status: "draining",
-      message: "T3 Code is restarting for an update. Retry shortly.",
+      message:
+        "T3 Code is restarting for an update. This request was not dispatched. Retry once after reconnecting.",
     },
     {
       status: 503,

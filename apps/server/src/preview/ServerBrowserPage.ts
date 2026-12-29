@@ -21,6 +21,7 @@ import {
   type PreviewAutomationUploadInput,
   type PreviewAutomationWaitForInput,
 } from "@t3tools/contracts";
+import { graphemePrefix } from "@t3tools/shared/graphemes";
 import { constVoid } from "effect/Function";
 import * as Schema from "effect/Schema";
 import type { CDPSession, ConsoleMessage, Frame, Locator, Page } from "playwright-core";
@@ -255,10 +256,10 @@ const CATCH_UP_LIMIT_MS = 2_000;
 // Include password and CSS-masked text in open shadow roots, normalized like accessible text.
 const DOTTED_SCRIPT = rawAsset("preview/maskedText.raw.js");
 
-const pageChanged = () =>
+const pageChanged = (stage: SnapshotStage = "frames") =>
   new ServerBrowserOperationError({
     tag: "PreviewAutomationExecutionError",
-    message: "The page changed while capturing its snapshot. Take another snapshot.",
+    message: `The page changed while capturing its snapshot (${stage}). Take another snapshot.`,
   });
 
 type SnapshotStage = typeof PreviewAutomationSnapshotStage.Type;
@@ -442,7 +443,7 @@ const dottedPattern = (values: ReadonlyArray<string>) => {
 
 // Playwright single-quotes keys containing ': ' and leaves /.../ names unquoted. Recognize only its attributes so name text cannot spoof them.
 const TREE_LINE =
-  /^(\s*- '?[^\s"':]+)( "(?:[^"\\]|\\.)*"| \/(?:.*?\/)?)?((?: \[(?:active|checked(?:=mixed)?|disabled|expanded|level=\d+|pressed(?:=mixed)?|selected|ref=(?:f\d+)?e\d+|cursor=pointer|box=-?\d+,-?\d+,\d+,\d+)\])*'?)(:.*)?$/;
+  /^(\s*- '?[^\s"':]+)( "(?:[^"\\]|\\.)*"| \/(?:.*?\/)?)?((?: \[(?:active|checked(?:=mixed)?|disabled|expanded|level=\d+|pressed(?:=mixed)?|selected|aria-hidden|invalid(?:=grammar|=spelling)?|ref=(?:f\d+)?e\d+|cursor=pointer|box=-?\d+,-?\d+,\d+,\d+)\])*'?)(:.*)?$/;
 
 /** Preserve roles and attributes so refs work; unquoted /.../ names can make matches cross boundaries. */
 const maskTree = (tree: string, dotted: RegExp) =>
@@ -459,6 +460,89 @@ const maskTree = (tree: string, dotted: RegExp) =>
       );
     })
     .join("\n");
+
+const CONTROL =
+  /- '?(?:button|link|textbox|searchbox|combobox|checkbox|radio|switch|spinbutton|slider|tab|menuitem(?:checkbox|radio)?|option|treeitem)$/u;
+const BOX = /\[box=(-?\d+),(-?\d+),(\d+),(\d+)\]/u;
+
+// MCP may shorten the tree again to fit its byte budget. Keep the visible controls first
+// in a long tree, and register only the refs that survive the browser's own cut.
+const viewportTree = (
+  tree: string,
+  viewport: { readonly width: number; readonly height: number },
+  state: ReturnType<typeof refsFor>,
+) => {
+  type Row = { readonly text: string; readonly ref?: string };
+  const controls: Row[] = [];
+  const rest: Row[] = [];
+  let controlSize = 0;
+  let restSize = 0;
+  for (const line of tree.split("\n")) {
+    const node = TREE_LINE.exec(line);
+    const attrs = node?.[3] ?? "";
+    const box = BOX.exec(attrs);
+    let offscreen = false;
+    if (box) {
+      const x = Number(box[1]);
+      const y = Number(box[2]);
+      const w = Number(box[3]);
+      const h = Number(box[4]);
+      offscreen =
+        w === 0 ||
+        h === 0 ||
+        x >= viewport.width ||
+        y >= viewport.height ||
+        x + w <= 0 ||
+        y + h <= 0;
+    }
+    const ref = /\[ref=((?:f\d+)?e\d+)\]/u.exec(attrs)?.[1];
+    const role = node?.[1] ?? "";
+    const priority =
+      tree.length > 2_000 &&
+      box &&
+      !offscreen &&
+      ref &&
+      !attrs.includes("[disabled]") &&
+      !attrs.includes("[aria-hidden]") &&
+      (CONTROL.test(role) || attrs.includes("[cursor=pointer]"));
+    if (!priority && restSize >= MAX_VISIBLE_TEXT_LENGTH) continue;
+    let text = line;
+    if (ref) {
+      const name = node?.[2] ?? "";
+      const label =
+        priority && name.length > 512 ? `${graphemePrefix(name, 510)}…${name.at(-1)}` : name;
+      const attributes = attrs.replace(`[ref=${ref}]`, `[ref=t3-${state.generation}-${ref}]`);
+      const suffix = node?.[4] ?? "";
+      const value = priority && suffix.length > 512 ? `${graphemePrefix(suffix, 511)}…` : suffix;
+      text = role + label + attributes + value;
+    }
+    if (priority) {
+      text = text.trimStart();
+      controls.push({ text, ref });
+      controlSize += text.length + 1;
+      if (controlSize >= MAX_VISIBLE_TEXT_LENGTH) break;
+    } else {
+      if (offscreen) text += " [offscreen]";
+      rest.push({ text, ...(ref ? { ref } : {}) });
+      restSize += text.length + 1;
+    }
+  }
+  const rows: Row[] = controls.length
+    ? [{ text: "In-viewport controls" }, ...controls, { text: "Other content" }, ...rest]
+    : rest;
+  const result: string[] = [];
+  let remaining = MAX_VISIBLE_TEXT_LENGTH;
+  for (const { text, ref } of rows) {
+    if (text.length > remaining) {
+      if (remaining > 0) result.push(ref ? "…" : `${graphemePrefix(text, remaining - 1)}…`);
+      break;
+    }
+    if (ref) state.refs.set(`t3-${state.generation}-${ref}`, ref);
+    result.push(text);
+    remaining -= text.length + 1;
+  }
+  return result.join("\n");
+};
 
 /** Chromium sizes the capture, so the reported size is read from the PNG header. */
 const pngSize = (base64: string) => {
@@ -715,12 +799,13 @@ type SnapshotInput = {
 const renderingOf = async (input: SnapshotInput) => {
   if (input.renderScale !== "display") {
     const viewport = input.page.viewportSize() ?? { width: 1280, height: 800 };
-    return { renderScale: input.renderScale, viewport };
+    return { renderScale: input.renderScale, viewport, cssViewport: viewport };
   }
   // The display ratio a desktop page reports includes its page zoom, and its sizes are CSS pixels.
   const page = await readPageMetrics(input.cdp);
   return {
     renderScale: page.ratio / page.zoom,
+    cssViewport: page,
     viewport: {
       width: Math.round(page.width * page.zoom),
       height: Math.round(page.height * page.zoom),
@@ -743,6 +828,13 @@ const capture = async (
       return result;
     } catch (cause) {
       if (isTimeout(cause)) stages.timedOut.add(stage);
+      if (
+        cause instanceof Error &&
+        /Execution context was destroyed|Inspected target navigated|Frame was detached/iu.test(
+          cause.message,
+        )
+      )
+        throw pageChanged(stage);
       throw cause;
     } finally {
       const count = (running.get(stage) ?? 1) - 1;
@@ -750,7 +842,7 @@ const capture = async (
       else running.set(stage, count);
     }
   };
-  const { renderScale, viewport } = await track("metrics", () => renderingOf(input));
+  const { renderScale, viewport, cssViewport } = await track("metrics", () => renderingOf(input));
   // A late metrics reply must not begin a capture after viewers have resumed.
   if (Date.now() >= deadline) throw snapshotTimedOut();
   const scale = Math.min(1, MAX_SCREENSHOT_WIDTH / (viewport.width * renderScale));
@@ -817,13 +909,11 @@ const capture = async (
   // Redacted before the cut, so a payload crossing it can't leave its start showing, and before
   // masking, which could hide the `data:` scheme behind a password value's dots.
   const redacted = withoutTreeDataPayloads(tree);
-  const accessibilityTree = (dotted ? maskTree(redacted, dotted) : redacted)
-    .slice(0, MAX_VISIBLE_TEXT_LENGTH)
-    .replace(/\[ref=((?:f\d+)?e\d+)\]/g, (_match, nativeRef: string) => {
-      const ref = `t3-${generation}-${nativeRef}`;
-      state.refs.set(ref, nativeRef);
-      return `[ref=${ref}]`;
-    });
+  const accessibilityTree = viewportTree(
+    dotted ? maskTree(redacted, dotted) : redacted,
+    cssViewport,
+    state,
+  );
   return {
     ...page,
     url: withoutDataPayload(page.url),
@@ -854,13 +944,15 @@ const runSnapshot = async (input: SnapshotInput, metadataOnly: boolean) => {
   const turn = (snapshotTurns.get(input.page) ?? 0) + 1;
   snapshotTurns.set(input.page, turn);
   // Retry only before the deadline and the next snapshot, whose refs a later retry would revoke.
-  const captured = capture(input, deadline, stages, metadataOnly).catch((cause: unknown) =>
-    Date.now() < deadline &&
-    snapshotTurns.get(input.page) === turn &&
-    !(cause instanceof Error && cause.message === VALUE_TOO_LONG)
-      ? capture(input, deadline, stages, metadataOnly)
-      : Promise.reject(cause),
-  );
+  const canRetry = () => Date.now() < deadline && snapshotTurns.get(input.page) === turn;
+  const captured = capture(input, deadline, stages, metadataOnly).catch(async (cause: unknown) => {
+    if (!canRetry() || (cause instanceof Error && cause.message === VALUE_TOO_LONG)) throw cause;
+    if (isServerBrowserOperationError(cause) && cause.tag === "PreviewAutomationExecutionError") {
+      await answered(settle(input.cdp), Math.min(300, deadline - Date.now()));
+      if (!canRetry()) throw cause;
+    }
+    return capture(input, deadline, stages, metadataOnly);
+  });
   try {
     return await Promise.race([captured, expired]);
   } catch (cause) {

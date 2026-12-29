@@ -199,6 +199,8 @@ export const roomResult = (
             .slice(0, limit);
     return {
       room: room.title,
+      scope: "room",
+      canSetNotice: true,
       you: `@${room.you}`,
       members: room.members.map((member) => rosterLine(rosterEntry(member))),
       notice: noticeOf(room),

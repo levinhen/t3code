@@ -29,6 +29,7 @@ import {
   OrchestratorMcpFailure,
   PreviewAutomationError,
   ProviderInteractionMode,
+  type RoomError,
   type RunId,
   RuntimeMode,
   OrchestrationV2LinkedSender,
@@ -345,6 +346,31 @@ const withLinkLabel = (
 const FORGE_LOOKUP_WAIT = Duration.seconds(1);
 const FORGE_LOOKUP_WAIT_NANOS = Duration.toNanosUnsafe(FORGE_LOOKUP_WAIT);
 
+const missingRoomMembership = (body: unknown, room: boolean | null, family: boolean | null) => {
+  if (!Predicate.isReadonlyObject(body)) return false;
+  const incompleteList = room === null || (!room && family === null);
+  if (body.method === "tools/list") return incompleteList;
+  if (body.method !== "tools/call" || !Predicate.isReadonlyObject(body.params)) return false;
+  const { name, arguments: args } = body.params;
+  const proxy = name === "tool_call" && Predicate.isReadonlyObject(args);
+  const target = proxy ? args.name : name;
+  const input = proxy ? args.arguments : args;
+  if (target === "room_set_notice") return room === null;
+  if (target === "room_read" || target === "room_post") {
+    const scope = Predicate.isReadonlyObject(input) ? input.scope : undefined;
+    if (scope === "family") return family === null;
+    if (scope === "room") return room === null;
+    return incompleteList;
+  }
+  return (
+    incompleteList &&
+    target === "tool_search" &&
+    Predicate.isReadonlyObject(args) &&
+    typeof args.query === "string" &&
+    /room|notice|公告板/iu.test(args.query)
+  );
+};
+
 const makeMcpAuthMiddleware = Effect.gen(function* () {
   const registry = yield* McpSessionRegistry.McpSessionRegistry;
   const clients = yield* Effect.serviceOption(McpClientAuthenticator);
@@ -573,17 +599,32 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       limited.thread === undefined || !workflows
         ? undefined
         : yield* Cache.get(workflowScopeOfThread, limited.thread.threadId);
+    // A failed lookup must not teach the client that its tools disappeared. Retry reads only.
+    const membership = (check: Effect.Effect<boolean, RoomError>) =>
+      check.pipe(
+        Effect.retry({ times: 1 }),
+        Effect.orElseSucceed(() => null),
+      );
     const room =
       limited.thread !== undefined &&
       Option.isSome(rooms) &&
       (rooms.value.checkMember !== undefined
-        ? yield* rooms.value.checkMember(limited.thread.threadId)
+        ? yield* membership(rooms.value.checkMember(limited.thread.threadId))
         : rooms.value.isMember(limited.thread.threadId));
     const familyChat =
       limited.thread !== undefined &&
       Option.isSome(rooms) &&
       rooms.value.checkFamilyMember !== undefined &&
-      (yield* rooms.value.checkFamilyMember(limited.thread.threadId));
+      (yield* membership(rooms.value.checkFamilyMember(limited.thread.threadId)));
+    if ((room === null || familyChat === null) && request.method === "POST") {
+      const body = yield* Effect.orElseSucceed(request.json, () => undefined);
+      if (missingRoomMembership(body, room, familyChat)) {
+        return HttpServerResponse.jsonUnsafe(
+          { error: "Room membership temporarily unavailable. Retry the request." },
+          { status: 503, headers: { "retry-after": "1" } },
+        );
+      }
+    }
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
@@ -693,6 +734,13 @@ const halveToFloor = (chars: number) =>
     ? Math.max(SNAPSHOT_TEXT_FLOOR_CHARS, Math.floor(chars / 2))
     : Math.floor(chars / 2);
 
+// Cutting through an element can leave a plausible but invalid locator.
+const cutTree = (tree: string, max: number) => {
+  if (tree.length <= max) return tree;
+  const end = tree.lastIndexOf("\n", max);
+  return end >= 0 ? `${tree.slice(0, end)}…` : cutText(tree, max).replace(/\[ref=[^\]]*$/u, "…");
+};
+
 const boundSnapshotMetadata = (metadata: SnapshotMetadata) => {
   const omitted: Array<string> = [];
   const { accessibilityTree, ...withoutTree } = metadata;
@@ -741,7 +789,7 @@ const boundSnapshotMetadata = (metadata: SnapshotMetadata) => {
   let ariaTreeChars = Math.min(ariaTree?.length ?? 0, 20_000);
   const value = () => ({
     ...bounded,
-    ...(ariaTree === undefined ? {} : { accessibilityTree: cutText(ariaTree, ariaTreeChars) }),
+    ...(ariaTree === undefined ? {} : { accessibilityTree: cutTree(ariaTree, ariaTreeChars) }),
     visibleText: cutText(metadata.visibleText, visibleTextChars),
     ...lists,
   });
@@ -1778,7 +1826,7 @@ const layerBacklogToolkit = toolkitRegistration(BacklogToolkit, BacklogHandlers.
 const layerDesignToolkit = servedToolkitRegistration(DesignToolkit, DesignHandlers.layer);
 
 /** Room tools, and a fresh tool list for clients whenever a room's membership changes. */
-const layerRoomToolkit = Layer.merge(
+export const layerRoomToolkit = Layer.merge(
   toolkitRegistration(RoomToolkit, RoomHandlers.layer),
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -2127,6 +2175,14 @@ const layerDeferredListing = McpServer.visibility(
       const mode = parseMcpToolExposureMode(headers[MCP_TOOL_EXPOSURE_HEADER]);
       if (mode === undefined || providerSessionId === undefined) {
         return target !== McpToolExposure.TOOL_SEARCH && target !== McpToolExposure.TOOL_CALL;
+      }
+      // The old process held the deferred tool cache. Re-list the continued member's room
+      // tools on reconnect, still subject to each tool's live membership check.
+      const caller = Option.getOrUndefined(scope);
+      if (mode === "deferred" && caller?.hotSwapped === true && target in RoomToolkit.tools) {
+        return target === "room_set_notice"
+          ? caller.room === true
+          : caller.room === true || caller.familyChat === true;
       }
       return exposure.isListed(providerSessionId, target, mode);
     });
