@@ -5,6 +5,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { interruptSteerTarget } from "@t3tools/client-runtime/state/thread-workflows";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { formatMessageTimestamp } from "@t3tools/shared/messageTimestamp";
 import { commandNotificationLabel } from "@t3tools/shared/toolActivity";
@@ -50,6 +51,8 @@ import {
   type ChatAttachment,
   type EnvironmentId,
   isThreadMoveMessage,
+  AuthOrchestrationOperateScope,
+  isPendingUserSteer,
   MessageId,
   type OrchestrationV2ProjectedTurnItem,
   type ReviewCommentContextRecord,
@@ -82,8 +85,12 @@ import type { DraftAttachment } from "../../state/composerAttachments.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { useScheduledTaskTitle } from "../../state/server.ts";
-import { environmentThreadDetails, environmentThreadShells } from "../../state/threads.ts";
+import { useEnvironmentScope, useScheduledTaskTitle } from "../../state/server.ts";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+} from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
@@ -880,6 +887,9 @@ const UserMessage = memo(function UserMessage(props: {
             modelSwitch={modelSwitch}
           />
         ) : null}
+        {isPendingUserSteer(message.projectedItem?.item) ? (
+          <InterruptSteerButton threadRef={threadRef} messageId={message.id} />
+        ) : null}
         <View layout={USER_META_LAYOUT}>
           <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
             {formatMessageTime(message.createdAt)}
@@ -890,6 +900,41 @@ const UserMessage = memo(function UserMessage(props: {
     </View>
   );
 });
+
+function InterruptSteerButton(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly messageId: MessageId;
+}) {
+  const m = useMessages();
+  const [busy, setBusy] = useState(false);
+  const { environmentId } = props.threadRef;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const projection = useAtomValue(
+    environmentThreadDetails.quietThreadAtom(props.threadRef),
+  )?.projection;
+  const input = interruptSteerTarget(projection, props.messageId);
+  if (!canOperate || !input) return null;
+  const send = async () => {
+    if (busy) return;
+    setBusy(true);
+    const result = await runAtomCommand(appAtomRegistry, threadEnvironment.interruptSteer, {
+      environmentId,
+      input,
+    });
+    setBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      alert(
+        mNow(msg("Could not interrupt and send")),
+        errorDisplayMessage(squashAtomCommandFailure(result), mNow) ?? mNow(msg("Try again.")),
+      );
+    }
+  };
+  return (
+    <View>
+      <Button compact label={m(msg("Interrupt and send"))} onPress={send} disabled={busy} />
+    </View>
+  );
+}
 
 const noStreamingText = Atom.make<string | null>(null);
 

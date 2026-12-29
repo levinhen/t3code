@@ -741,6 +741,8 @@ export interface ProviderAdapterSteerInput {
 }
 
 export interface ProviderAdapterInterruptInput {
+  /** Keep these steers pending if the interrupt drops them before the agent reads them. */
+  readonly requeueSteerIds?: ReadonlyArray<MessageId>;
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly providerTurnId: ProviderTurnId;
   readonly requestRuntimeRestart?: boolean;

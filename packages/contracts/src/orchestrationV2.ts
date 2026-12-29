@@ -2437,6 +2437,8 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
     Schema.Struct({
       ...base,
       type: Schema.Literal("run_interrupt_request"),
+      /** Only those still unread when the provider stops start follow-up turns. */
+      requeueSteerIds: Schema.optionalKey(Schema.Array(MessageId)),
       message: Schema.String,
       /** Set when the provider did not confirm the stop in time; clients then offer Force stop. */
       unresponsiveAt: Schema.optionalKey(timestamp),
@@ -2558,6 +2560,17 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
 
 export const OrchestrationV2TurnItem = turnItemSchema(Schema.DateTimeUtc);
 export type OrchestrationV2TurnItem = typeof OrchestrationV2TurnItem.Type;
+
+export function isPendingUserSteer(item: OrchestrationV2TurnItem | null | undefined) {
+  return (
+    item?.type === "user_message" &&
+    item.status === "pending" &&
+    (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer") &&
+    item.createdBy === "user" &&
+    (item.creationSource === "web" || item.creationSource === "mobile") &&
+    item.scheduledTaskId === undefined
+  );
+}
 
 const isUnknownTurnItem = hasUnknownUnionTag(OrchestrationV2TurnItem.members, "type");
 
@@ -4159,6 +4172,13 @@ export const OrchestrationV2Command = Schema.Union([
     runId: RunId,
     reason: Schema.optional(Schema.String),
     holdQueue: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("steer.interrupt"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    messageId: MessageId,
   }),
   Schema.Struct({
     type: Schema.Literal("queued-message.promote-to-steer"),

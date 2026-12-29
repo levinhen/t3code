@@ -31,6 +31,75 @@ describe("Spec: Steering & Completion Races", () => {
     providers: { codex: { driver: "codex", reportsSteerAcceptance: true } },
   });
 
+  it.effect("interrupts once and sends unread user steers before the queue in order", () =>
+    receipts(
+      Story.runningTurn(caller, "slow tool"),
+      Story.when(Thread.queue(caller, "later")),
+      Story.when(Thread.steer(caller, "one")),
+      Story.call(Provider.steerTurn, { text: "one" }),
+      Story.succeed(Provider.steerTurn),
+      Story.when(Thread.queue(caller, "two")),
+      Story.when(Thread.promoteQueued(caller, 1)),
+      Story.call(Provider.steerTurn, { text: "two" }),
+      Story.succeed(Provider.steerTurn),
+      Story.when(Thread.interruptSteer(caller), Thread.interruptSteer(caller)),
+      Story.turnInterrupts(caller),
+      Story.turnStarts(caller, "one"),
+      Story.emit(Provider.turnCompleted(caller)),
+      Story.turnStarts(caller, "two"),
+      Story.emit(Provider.turnCompleted(caller)),
+      Story.turnStarts(caller, "later"),
+      Story.emit(Provider.turnCompleted(caller)),
+      Story.projection(caller, (p) => {
+        assert.lengthOf(
+          p.messages.filter((m) => m.role === "user"),
+          4,
+        );
+        assert.isFalse(
+          p.turnItems.some(
+            (item) =>
+              item.type === "system_notice" && item.title === "Steer delivery not confirmed",
+          ),
+        );
+      }),
+    ),
+  );
+
+  it.effect("interrupts and sends even if a steer is still in flight and never returns", () =>
+    receipts(
+      Story.runningTurn(caller, "slow tool"),
+      Story.when(Thread.steer(caller, "redirect")),
+      Story.call(Provider.steerTurn, { text: "redirect" }),
+      Story.when(Thread.interruptSteer(caller)),
+      Story.turnInterrupts(caller),
+      Story.turnStarts(caller, "redirect"),
+      Story.emit(Provider.turnCompleted(caller)),
+      Story.runs(caller, ["interrupted", "completed"]),
+    ),
+  );
+
+  it.effect(
+    "a read receipt before the click prevents interruption, one during Stop prevents resend",
+    () =>
+      receipts(
+        Story.runningTurn(caller, "slow tool"),
+        Story.when(Thread.steer(caller, "already read")),
+        Story.call(Provider.steerTurn, { text: "already read" }),
+        Story.succeed(Provider.steerTurn),
+        Story.emit(Provider.steerUpdated(caller, { status: "completed" })),
+        Story.when(Thread.interruptSteer(caller)),
+        Story.when(Thread.steer(caller, "just read")),
+        Story.call(Provider.steerTurn, { text: "just read" }),
+        Story.succeed(Provider.steerTurn),
+        Story.when(Thread.interruptSteer(caller)),
+        Story.call(Provider.interruptTurn, { threadId: caller }),
+        Story.emit(Provider.steerUpdated(caller, { status: "completed" })),
+        Story.succeed(Provider.interruptTurn),
+        Story.emit(Provider.turnInterrupted(caller)),
+        Story.runs(caller, ["interrupted"]),
+      ),
+  );
+
   it.effect("[#59277] steers launch completions while other system notices stay queued", () =>
     receipts(
       Story.runningTurn(caller, "coordinate"),

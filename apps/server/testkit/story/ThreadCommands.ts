@@ -259,6 +259,26 @@ export const Thread = {
     }),
   }),
 
+  interruptSteer: (threadId: ThreadId): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: "steer.interrupt",
+    threadId,
+    build: Effect.fn("Story.Thread.interruptSteer")(function* (ctx, tid) {
+      const projection = yield* projectionOf(ctx.orchestrator, tid);
+      const item = yield* orFail(
+        projection.turnItems.findLast((entry) => entry.type === "user_message"),
+        "No user message",
+      );
+      return {
+        type: "steer.interrupt" as const,
+        commandId: ctx.nextCommandId("interrupt-steer"),
+        threadId: tid,
+        runId: yield* orFail(item.runId ?? undefined, "No run"),
+        messageId: item.messageId,
+      };
+    }),
+  }),
+
   stop: (threadId: ThreadId): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "thread.stop",

@@ -6256,6 +6256,7 @@ interface ActiveClaudeTurnContext {
   nativeWakeStarted: boolean;
   gatedFramesBeforeEcho: number;
   readonly heldRootFrames: Array<SDKMessage>;
+  requeueSteerIds?: ReadonlyArray<MessageId>;
   // Steers Claude has not started or echoed yet, by prompt uuid. Claude holds
   // a steer behind a running foreground tool call without saying so, and Stop
   // drops it unread.
@@ -11717,7 +11718,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           // A live Claude still runs a steer queued at a completed result, and Stop drops them unread
           // with a notice below. A steer whose process exited stays pending: nothing can read it now,
           // so the orchestrator sends it as the next turn.
-          const droppedSteers = [...input.context.pendingSteers];
+          const droppedSteers = [...input.context.pendingSteers].filter(
+            ([, steer]) =>
+              input.status !== "interrupted" ||
+              !input.context.requeueSteerIds?.includes(steer.messageId),
+          );
           input.context.pendingSteers.clear();
           const currentQuery = yield* Ref.get(queryContext);
           for (const [, { messageId, liveQuery }] of droppedSteers) {
@@ -17279,6 +17284,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 detail: `Claude provider turn ${turnInput.providerTurnId} is not the active turn.`,
               });
             }
+            if (turnInput.requeueSteerIds) currentTurn.requeueSteerIds = turnInput.requeueSteerIds;
             yield* Ref.update(interruptedTurns, (current) => {
               const next = new Set(current);
               next.add(turnInput.providerTurnId);
@@ -17493,8 +17499,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 Effect.tap(() => Effect.sync(commitOffer)),
               ),
             ).pipe(
-              Effect.onError(() =>
-                currentTurn.pendingSteers.delete(steerUuid)
+              Effect.onError((cause) =>
+                !Cause.hasInterruptsOnly(cause) && currentTurn.pendingSteers.delete(steerUuid)
                   ? // A steer Claude did not take was not read; a person's steer shows the failure.
                     emitSteerStatus(
                       currentTurn,

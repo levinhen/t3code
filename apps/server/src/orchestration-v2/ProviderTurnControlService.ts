@@ -46,6 +46,7 @@ const isProviderTurnControlError = Schema.is(ProviderTurnControlError);
 
 export interface ProviderTurnControlServiceV2Shape {
   readonly interrupt: (input: {
+    readonly requeueSteerIds?: ReadonlyArray<MessageId>;
     readonly subagent?: {
       readonly id: NodeId;
       readonly nativeTaskId: string;
@@ -312,6 +313,7 @@ export const layer: Layer.Layer<
               providerThread: loaded.providerThread,
               providerTurnId: loaded.providerTurn.id,
               requestRuntimeRestart: true,
+              ...(input.requeueSteerIds && { requeueSteerIds: input.requeueSteerIds }),
             })
             .pipe(
               Effect.catchTags({

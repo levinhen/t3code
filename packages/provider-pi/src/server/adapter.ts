@@ -363,6 +363,7 @@ interface ActivePiTurn {
   rejectedPromptFailure: ReturnType<typeof makeProviderFailure> | null;
   /** Steers Pi queued in send order; it reads them at a step boundary, after running tools return. */
   readonly unreadSteers: Array<MessageId>;
+  requeueSteerIds?: ReadonlyArray<MessageId>;
   stopTreeRefs?: PiTurnTreeRefs | null;
   /** The provider/model Pi reported on its latest assistant message. */
   reportedModel?: string;
@@ -2294,6 +2295,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         yield* cancelPendingPrompts(completedAt);
         // Stop or process exit drops Pi's queue, so an unread steer was lost; otherwise Pi read it before settling.
         for (const messageId of turn.unreadSteers.splice(0)) {
+          if (interrupted && turn.requeueSteerIds?.includes(messageId)) continue;
           yield* emitSteerStatus(
             turn,
             messageId,
@@ -4587,6 +4589,8 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               return yield* protocolError(`Pi turn ${interruptInput.providerTurnId} is not active`);
             }
             turn.interrupted = true;
+            if (interruptInput.requeueSteerIds)
+              turn.requeueSteerIds = interruptInput.requeueSteerIds;
             if (
               interruptInput.requestRuntimeRestart === true ||
               turn.settleWhenIdle ||

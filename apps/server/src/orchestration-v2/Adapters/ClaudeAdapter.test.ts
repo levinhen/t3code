@@ -4180,6 +4180,11 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       title: "warns that a steer Claude never read before Stop was not delivered",
     },
     {
+      readBy: "none",
+      interruptAndSend: true,
+      title: "leaves the unread steer pending without a resend warning on Interrupt and send",
+    },
+    {
       // A person's answer to a retained question is sent by the server on their behalf.
       readBy: "none",
       creationSource: "server",
@@ -4206,6 +4211,8 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
   ] as const)("$title", ({ readBy, ...row }) =>
     Effect.gen(function* () {
       const requeued = "requeuedIfUnread" in row;
+      const interruptAndSend = "interruptAndSend" in row;
+      const steerMessageId = MessageId.make("message-steer-pelican");
       const toolUseId = "toolu-unread-steer-bash";
       const moves: Array<string> = [];
       const h = yield* makeClaudeHarness({
@@ -4235,6 +4242,7 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
         ),
       );
       yield* h.steerTurn(turn, "Codeword: PELICAN. Remember it, I will ask for it later.", {
+        messageId: steerMessageId,
         ...("creationSource" in row ? { creationSource: row.creationSource } : {}),
         ...("scheduledTaskId" in row ? { scheduledTaskId: row.scheduledTaskId } : {}),
         ...(requeued ? { requeuedIfUnread: true, creationSource: "server" as const } : {}),
@@ -4279,6 +4287,7 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       yield* h.runtime.interruptTurn({
         providerThread: h.providerThread,
         providerTurnId: h.lastProviderTurn().id,
+        ...(interruptAndSend ? { requeueSteerIds: [steerMessageId] } : {}),
       });
       assert.equal((yield* h.awaitTerminal(1)).status, "interrupted");
 
@@ -4296,8 +4305,10 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       const undelivered = notices.find((m) =>
         /not (have )?(been )?delivered|never (reached|delivered)/i.test(m ?? ""),
       );
-      if (readBy !== "none" || requeued) {
+      if (readBy !== "none" || requeued || interruptAndSend) {
         assert.isUndefined(undelivered);
+        if (interruptAndSend)
+          assert.equal(h.harness.eventsOf("steer.updated").at(-1)?.status, "pending");
         // The orchestrator requeues the unread notice from this receipt.
         if (requeued) assert.equal(h.harness.eventsOf("steer.updated").at(-1)?.status, "cancelled");
         return;

@@ -1608,6 +1608,37 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("cancelling a blocked steer request leaves the message unread", () =>
+    Effect.gen(function* () {
+      const sent = yield* Deferred.make<void>();
+      const stop = yield* Deferred.make<void>();
+      const { harness, thread } = yield* openCodexHarness({
+        scenario: "cancel-blocked-steer",
+        client: {
+          onTurnStart: ({ threadId, turnId, controller }) =>
+            Deferred.await(stop).pipe(
+              Effect.andThen(controller.completeTurn({ threadId, turnId, status: "interrupted" })),
+            ),
+          onRequest: (method, _params, _ctrl, fallback) =>
+            method === "turn/steer"
+              ? Deferred.succeed(sent, undefined).pipe(Effect.andThen(Effect.never))
+              : fallback(),
+        },
+      });
+      const turn = yield* thread.startTurn("Work.");
+      yield* turn.awaitStarted();
+      const sending = yield* turn.steer("Change course.").pipe(Effect.forkScoped);
+      yield* Deferred.await(sent);
+      yield* Fiber.interrupt(sending);
+      yield* Deferred.succeed(stop, undefined);
+      yield* turn.awaitTerminal();
+      assert.deepEqual(
+        harness.eventsOf("steer.updated").map((event) => event.status),
+        ["pending"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("stops a partial proposed plan when its turn is interrupted", () =>
     Effect.gen(function* () {
       const { harness, thread } = yield* openCodexHarness({

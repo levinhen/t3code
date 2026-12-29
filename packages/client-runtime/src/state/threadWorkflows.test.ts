@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { RunId, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import { MessageId, RunId, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 
 import {
   canForkProjectedAssistantItem,
   deriveThreadQueueWorkflowState,
+  interruptSteerTarget,
   resolveLatestMergeBackRun,
   queuedRunMoves,
   threadCanSteer,
@@ -34,6 +35,46 @@ const capabilities = (input?: {
   }) as never;
 
 describe("thread workflows", () => {
+  it("offers interrupt and send only on the last unread user steer of a running turn", () => {
+    const first = MessageId.make("first");
+    const last = MessageId.make("last");
+    const steer = {
+      type: "user_message",
+      status: "pending",
+      inputIntent: "steer",
+      runId: "active",
+      nodeId: "root",
+      createdBy: "user",
+      creationSource: "mobile",
+    };
+    const projection = {
+      thread: { id: "thread", activeProviderThreadId: "provider-thread" },
+      runs: [{ id: "active", status: "running", activeAttemptId: "attempt", rootNodeId: "root" }],
+      providerTurns: [{ runAttemptId: "attempt", status: "running" }],
+      providerThreads: [{ id: "provider-thread", providerSessionId: "session" }],
+      providerSessions: [
+        { id: "session", capabilities: capabilities({ interrupt: true, queued: true }) },
+      ],
+      turnItems: [
+        { ...steer, messageId: first },
+        { ...steer, messageId: last, inputIntent: "promoted_queued_to_steer" },
+        { ...steer, messageId: "read", status: "completed" },
+        { ...steer, messageId: "scheduled", scheduledTaskId: "task" },
+        { ...steer, messageId: "old", runId: "older" },
+      ],
+    } as unknown as OrchestrationV2ThreadProjection;
+    expect(interruptSteerTarget(projection, first)).toBeNull();
+    expect(interruptSteerTarget(projection, last)).toEqual({
+      threadId: "thread",
+      runId: "active",
+      messageId: last,
+    });
+    expect(interruptSteerTarget({ ...projection, providerTurns: [] }, last)).toBeNull();
+    expect(
+      interruptSteerTarget({ ...projection, turnItems: projection.turnItems.slice(0, 1) }, last),
+    ).toBeNull();
+  });
+
   it.each([
     ["queue only", { queued: true }, false, false, false],
     ["session still attaching", undefined, false, false, true],

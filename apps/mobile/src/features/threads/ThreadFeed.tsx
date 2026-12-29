@@ -107,6 +107,7 @@ import {
   type EnvironmentId,
   isThreadMoveMessage,
   MessageId,
+  isPendingUserSteer,
   type OrchestrationV2ProjectedTurnItem,
   type RunId,
   type ScheduledTaskId,
@@ -261,6 +262,7 @@ import {
   mediaVideoThumbnailKey,
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
+import { InterruptSteerButton } from "./InterruptSteerButton";
 import { CopyTextButton } from "./CopyTextButton";
 import { MessageTranslation, TurnTranslateButton, TurnTranslationBlock } from "./TurnTranslation";
 import { Menu } from "../../components/ui/Menu";
@@ -3194,6 +3196,9 @@ function renderFeedEntry(
             </View>
           ) : null}
           {modelSwitchNote}
+          {props.detailRef && isPendingUserSteer(message.projectedItem?.item) ? (
+            <InterruptSteerButton threadRef={props.detailRef} messageId={message.id} />
+          ) : null}
           {bubbleBodyVisible ? (
             <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
               {foldRowId !== null && senderRef ? (

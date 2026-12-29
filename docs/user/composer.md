@@ -42,6 +42,8 @@ Choose your default follow-up behavior in **Settings → Chat → Follow-up beha
 - **Queue**: Holds the message on the server for the next turn.
 - **Steer**: Injects the message into the running turn (when supported by the agent).
 
+If a long tool call keeps your steer waiting to be read, choose **Interrupt and send** below the latest unread steer. T3 stops the current turn and sends any still-unread steers in order, ahead of queued messages. The option appears when the provider reports unread steers and supports interruption.
+
 Shortcuts while a turn is running:
 
 - **Opposite action**: `Cmd+Enter` (macOS) or `Ctrl+Enter` (Windows/Linux) uses the non-default action. If your send shortcut already requires `Cmd/Ctrl+Enter`, add `Shift`. On mobile, long-press the send button or use `Cmd/Ctrl+Return` on a hardware keyboard.

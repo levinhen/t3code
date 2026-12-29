@@ -38,6 +38,7 @@ import {
   isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
+  isPendingUserSteer,
   MessageId,
   type NodeId,
   type ModelSelection,
@@ -520,6 +521,7 @@ export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
 
 type RunInterruptCommand = Extract<OrchestrationV2Command, { readonly type: "run.interrupt" }> & {
   readonly allowAlreadySettled?: true;
+  readonly interruptSteerId?: MessageId;
 };
 type DispatchCommand =
   | Exclude<OrchestrationV2ServerCommand, { readonly type: "run.interrupt" }>
@@ -864,6 +866,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "subagent.stop":
     case "run.interrupt":
     case "run.output.submit":
+    case "steer.interrupt":
     case "queued-message.promote-to-steer":
     case "queued-run.start":
     case "queue.resume":
@@ -4303,6 +4306,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     });
   });
 
+  const steerInterrupt = Effect.fn("Orchestrator.steerInterrupt")(function* (
+    threadId: ThreadId,
+    runId: RunId,
+  ) {
+    const item = yield* projectionStore.getTurnItem({
+      threadId,
+      itemId: idAllocator.derive.runSignalTurnItem({ runId, signal: "interrupt-request" }),
+    });
+    return item?.type === "run_interrupt_request" && item.status !== "cancelled" ? item : null;
+  });
+
   const requeueUnreadSteers = Effect.fn("Orchestrator.requeueUnreadSteers")(function* (
     threadId: ThreadId,
     runIds?: ReadonlyArray<RunId>,
@@ -4366,11 +4380,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         continue;
       }
       const firstSteer = firstSteers.get(message.id);
-      // Stop drops user steers. An unread launch result joins the held queue instead.
-      if (
-        item.type === "user_message" &&
-        (yield* projectionStore.hasRunInterruptRequest(threadId, run.id))
-      ) {
+      // A receipt can arrive during the interrupt. Only the steers still pending here need a turn.
+      const stop = item.type === "user_message" ? yield* steerInterrupt(threadId, run.id) : null;
+      const sendFirst = stop?.requeueSteerIds?.includes(message.id) === true;
+      if (stop !== null && !sendFirst) {
         const now = yield* DateTime.now;
         yield* writeSystemEvents([
           {
@@ -4428,7 +4441,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ),
         ),
       );
-      placed.push({ item, run, message, steer, afterRunOrdinal });
+      placed.push({ item, run, message, steer, afterRunOrdinal: sendFirst ? 0 : afterRunOrdinal });
     }
     // Each requeue starts the queue once it commits, so earlier places go first.
     placed.sort(
@@ -8729,10 +8742,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const launchNotice = isLaunchCompletion(command);
     let stoppedFollowUp = false;
+    let resendInterruptedSteer = false;
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
-      stoppedFollowUp =
-        source !== undefined && (yield* stopReachedRun(command, command.threadId, source.id));
+      const stop =
+        source &&
+        (yield* steerInterrupt(command.threadId, source.id).pipe(mapDispatchError(command)));
+      resendInterruptedSteer =
+        source !== undefined &&
+        !isActiveRun(source) &&
+        stop?.requeueSteerIds?.includes(command.messageId) === true;
+      stoppedFollowUp = stop != null && !resendInterruptedSteer;
       if (
         source === undefined ||
         command.dispatchMode.type !== "queue_after_active" ||
@@ -9859,6 +9879,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         steerFollowUpSource?.status === "cancelled" ||
         (heldRunsToRelease.length === 0 &&
           queueIsHeld &&
+          !resendInterruptedSteer &&
           !skipsInheritedHold &&
           queuedRunStop?.skipsHeldQueue !== true)
           ? { queueHeld: true }
@@ -16588,6 +16609,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
 
     const emitEvent = emit(events, command);
+    let requeueSteerIds: MessageId[] | undefined;
+    if (command.interruptSteerId !== undefined) {
+      const pending = yield* loadProjectionForCommand(command, ["turnItems"], {
+        turnItemRunId: run.id,
+        turnItemTypes: ["user_message"],
+        turnItemStatuses: ["pending"],
+      });
+      requeueSteerIds = pending.turnItems.flatMap((item) =>
+        item.type === "user_message" && isPendingUserSteer(item) && item.nodeId === run.rootNodeId
+          ? [item.messageId]
+          : [],
+      );
+      if (
+        run.status !== "running" ||
+        providerTurn?.status !== "running" ||
+        providerTurn.runAttemptId !== run.activeAttemptId ||
+        !requeueSteerIds.includes(command.interruptSteerId) ||
+        (yield* stopReachedRun(command, command.threadId, run.id))
+      ) {
+        return;
+      }
+    }
     const interruptRequestItem: OrchestrationV2TurnItem = {
       id: idAllocator.derive.runSignalTurnItem({
         runId: run.id,
@@ -16607,6 +16650,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       completedAt: now,
       updatedAt: now,
       type: "run_interrupt_request",
+      ...(requeueSteerIds && { requeueSteerIds }),
       message: command.reason ?? RUN_STOPPED_BY_USER_REASON,
     };
 
@@ -16946,10 +16990,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           providerSessionId,
           providerThreadId: providerThread.id,
           providerTurnId: providerTurn.id,
+          ...(requeueSteerIds && { requeueSteerIds }),
         },
       } satisfies PendingOrchestrationEffectV2,
       ...otherProviderInterrupts,
     ]);
+    // A suspended steer would block the replacement turn in the outbox even after Stop.
+    if (requeueSteerIds) {
+      return {
+        effectTypes: ["provider-turn.steer"],
+        reason: `Interrupting run ${run.id} to send its unread steers.`,
+      } as const;
+    }
     return undefined;
   });
 
@@ -19402,6 +19454,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.stop":
         cancelUnsettledEffects = yield* dispatchThreadStop(command, events, effects);
         break;
+      case "steer.interrupt": {
+        const thread = yield* refuseNativeSubagentMessage(command);
+        yield* refuseMovedThread(command, thread.handoff);
+        if (thread.archivedAt !== null || thread.deletedAt !== null) break;
+        cancelUnsettledEffects = yield* dispatchRunInterrupt(
+          {
+            type: "run.interrupt",
+            commandId: command.commandId,
+            threadId: command.threadId,
+            runId: command.runId,
+            interruptSteerId: command.messageId,
+          },
+          events,
+          effects,
+        );
+        break;
+      }
       case "queued-message.promote-to-steer":
         cancelUnsettledEffects = yield* dispatchQueuedMessagePromoteToSteer(
           command,
@@ -19825,6 +19894,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           // Stopping an unlinked or already-stopped watch, or repeating an active watch, changes nothing.
           command.type === "thread.pull-request.watch" ||
           command.type === "thread.interrupt.unresponsive" ||
+          command.type === "steer.interrupt" ||
           command.type === "thread.stop" ||
           (command.type === "run.interrupt" && command.allowAlreadySettled === true) ||
           command.type === "subagent.stop" ||
@@ -20052,6 +20122,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ((command.type === "message.dispatch" ||
         command.type === "queued-run.cancel" ||
         command.type === "run.interrupt" ||
+        command.type === "steer.interrupt" ||
         command.type === "queued-message.promote-to-steer") &&
         committed.storedEvents.some(
           ({ event }) =>

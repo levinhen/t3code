@@ -3762,6 +3762,7 @@ describe("PiAdapter", () => {
     [
       { outcome: "Pi reads it", status: "completed" },
       { outcome: "Stop clears it unread", status: "cancelled" },
+      { outcome: "Interrupt and send leaves it pending for the next turn", status: "pending" },
     ] as const,
     "reports a queued steer unread until $outcome",
     ({ status }) =>
@@ -3774,7 +3775,7 @@ describe("PiAdapter", () => {
         });
         const turn = yield* thread.startTurn("Hello pi");
         yield* fake.takeRequest("prompt");
-        yield* turn.awaitStarted();
+        const started = yield* turn.awaitStarted();
         fake.setStreaming(true);
         yield* fake.emit(pi.agentStart);
 
@@ -3790,10 +3791,18 @@ describe("PiAdapter", () => {
         if (status === "completed")
           yield* fake.emit({ type: "message_start", message: { role: "user" } });
         else {
-          yield* turn.interrupt();
+          if (status === "pending") {
+            yield* harness.session.interruptTurn({
+              providerThread: thread.currentProviderThread(),
+              providerTurnId: started.id,
+              requeueSteerIds: [messageId],
+            });
+          } else yield* turn.interrupt();
           yield* fake.takeRequest("abort");
           fake.setStreaming(false);
           yield* fake.emit(pi.settled(true));
+          yield* turn.awaitTerminal();
+          assert.equal(harness.eventsOf("steer.updated").at(-1)?.status, status);
         }
         assert.deepInclude(
           yield* harness.awaitEventOf("steer.updated", (e) => e.status === status),

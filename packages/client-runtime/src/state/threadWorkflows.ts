@@ -1,5 +1,7 @@
 import {
   type ChatAttachment,
+  isPendingUserSteer,
+  type MessageId,
   type OrchestrationV2ProviderCapabilities,
   parseCompactCommand,
 } from "@t3tools/contracts";
@@ -135,6 +137,36 @@ export function runStopRequested(
     (item) =>
       item.runId === runId && item.type === "run_interrupt_request" && item.status !== "cancelled",
   );
+}
+
+/** One button below the last unread steer covers the whole batch. */
+export function interruptSteerTarget(
+  projection: Projection | null | undefined,
+  messageId: MessageId,
+) {
+  if (!projection) return null;
+  const run = resolveActiveThreadRun(projection);
+  if (
+    run?.status !== "running" ||
+    run.activeAttemptId === null ||
+    !projection.providerTurns.some(
+      (turn) => turn.runAttemptId === run.activeAttemptId && turn.status === "running",
+    ) ||
+    runStopRequested(projection, run.id)
+  )
+    return null;
+  const turns = resolveThreadProviderSession(projection, run)?.capabilities.turns;
+  if (!turns?.supportsInterrupt || !turns.supportsQueuedMessages) return null;
+  const last = projection.turnItems.findLast(
+    (item) =>
+      item.type === "user_message" &&
+      item.runId === run.id &&
+      item.nodeId === run.rootNodeId &&
+      isPendingUserSteer(item),
+  );
+  return last?.type === "user_message" && last.messageId === messageId
+    ? { threadId: projection.thread.id, runId: run.id, messageId }
+    : null;
 }
 
 export function threadCanSteer(

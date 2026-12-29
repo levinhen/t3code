@@ -52,6 +52,7 @@ import { isAtomCommandOutcomeUnknown } from "../state/runtime.ts";
 import {
   confirmSideChatTurn,
   forkSideChat,
+  interruptSteer,
   interruptThreadTurn,
   promoteQueuedRun,
   revertThreadCheckpoint,
@@ -744,6 +745,17 @@ describe("V2 environment commands", () => {
           commandId,
           sourceThreadId: v2ThreadId,
           targetThreadId: ThreadId.make("side-chat"),
+        }),
+    },
+    {
+      name: "interrupt and send an unread steer",
+      method: ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+      send: (commandId: CommandId) =>
+        interruptSteer({
+          commandId,
+          threadId: v2ThreadId,
+          runId: RunId.make("running"),
+          messageId: MessageId.make("unread"),
         }),
     },
     {

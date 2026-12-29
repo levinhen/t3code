@@ -10,6 +10,7 @@ import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   isThreadMoveMessage,
+  isPendingUserSteer,
   type MessageId,
   type ScheduledTaskId,
   ThreadId,
@@ -114,6 +115,7 @@ import {
   userMessageFileLabel,
 } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { InterruptSteerButton } from "./InterruptSteerButton";
 
 // Drawn inside the media so dark screenshots keep an edge on the dark background.
 const MEDIA_EDGE_CLASS_NAME =
@@ -1406,6 +1408,9 @@ function UserTimelineRow({
         ) : null}
       </div>
       <UserMessageProjectedStatus row={row} />
+      {ctx.canOperateThread && ctx.threadRef && isPendingUserSteer(row.projectedItem?.item) ? (
+        <InterruptSteerButton threadRef={ctx.threadRef} messageId={row.message.id} />
+      ) : null}
       {note ? (
         <div className="flex w-full max-w-[80%] min-w-0 flex-wrap-reverse items-center justify-end gap-x-2 pe-1">
           {footerActions}

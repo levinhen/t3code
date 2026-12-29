@@ -1379,6 +1379,20 @@ export const resumeThreadQueue = Effect.fn("EnvironmentCommands.resumeThreadQueu
   );
 });
 
+export const interruptSteer = Effect.fn("EnvironmentCommands.interruptSteer")(function* (
+  input: ThreadCommandInput & { readonly runId: RunId; readonly messageId: MessageId },
+) {
+  return yield* resendAfterSocketLoss(
+    dispatch({
+      type: "steer.interrupt",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      runId: input.runId,
+      messageId: input.messageId,
+    }),
+  );
+});
+
 export const promoteQueuedRun = Effect.fn("EnvironmentCommands.promoteQueuedRun")(function* (
   input: PromoteQueuedRunInput,
 ) {
