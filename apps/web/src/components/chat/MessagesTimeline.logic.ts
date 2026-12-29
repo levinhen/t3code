@@ -29,6 +29,10 @@ import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { liveCommandText } from "@t3tools/client-runtime/work-log/live-command-text";
 import {
+  browserCompletionTitle,
+  separatesComputerUse,
+} from "@t3tools/client-runtime/work-log/tool-presentation";
+import {
   commandlessCommandLabel,
   workEntryCommandDescription,
   genericCommandStatusLabel,
@@ -2269,6 +2273,7 @@ export function deriveMessagesTimelineRows(
       if (
         entry.kind !== "work" ||
         isHiddenDeferredTurnAnchor(entry.entry) ||
+        browserCompletionTitle(entry.entry) !== undefined ||
         entry.entry.tone === "error" ||
         entry.entry.sourceActivityKind === "runtime.error" ||
         entry.entry.itemType === "system_notice" ||
@@ -2655,6 +2660,7 @@ export function deriveMessagesTimelineRows(
           if (
             !nextEntry ||
             nextEntry.kind !== "work" ||
+            separatesComputerUse(groupedEntries.at(-1)!, nextEntry.entry) ||
             standaloneTrailingWorkEntryIds.has(nextEntry.id) ||
             isHiddenDeferredTurnAnchor(nextEntry.entry) ||
             nextEntry.entry.sourceActivityKind === "context-compaction" ||
@@ -2692,6 +2698,9 @@ export function deriveMessagesTimelineRows(
         ),
       );
       if (visibleGroupedEntries.length > 0) {
+        const lastEntry = visibleGroupedEntries.at(-1)!;
+        const completionTitle = browserCompletionTitle(lastEntry);
+        if (completionTitle && visibleGroupedEntries.length > 1) visibleGroupedEntries.pop();
         const activeInProgressToolEntries = visibleGroupedEntries.filter(workEntryIsInActiveRun);
         if (activeInProgressToolEntries.length > 0) {
           const groupId = workGroupId(timelineEntry.id);
@@ -2720,9 +2729,10 @@ export function deriveMessagesTimelineRows(
         ) {
           const singleEntry = visibleGroupedEntries[0]!;
           const displayLabel =
-            toolGroupAction(singleEntry) === "edit" && !workEntryFileAction(singleEntry)
+            completionTitle ??
+            (toolGroupAction(singleEntry) === "edit" && !workEntryFileAction(singleEntry)
               ? summarizeToolGroup(visibleGroupedEntries, resolve, input.locale).summary
-              : singleToolCallLabel(singleEntry, resolve);
+              : singleToolCallLabel(singleEntry, resolve));
           nextRows.push({
             kind: "work",
             id: timelineEntry.id,
@@ -2757,16 +2767,17 @@ export function deriveMessagesTimelineRows(
           nextRows.push({
             kind: "work-toggle",
             id: `work-toggle:${timelineEntry.id}`,
-            historyEndOrdinal: visibleGroupedEntries.at(-1)?.projectedItem?.item.ordinal,
+            historyEndOrdinal: lastEntry.projectedItem?.item.ordinal,
             createdAt: timelineEntry.createdAt,
             runId: timelineEntry.entry.runId ?? null,
             groupId,
             hiddenCount: visibleGroupedEntries.length,
             expanded,
             summary:
-              singleEntry !== null && !workLogEntryIsToolLike(singleEntry)
+              completionTitle ??
+              (singleEntry !== null && !workLogEntryIsToolLike(singleEntry)
                 ? singleEntry.label
-                : summarizeToolGroup(visibleGroupedEntries, resolve, input.locale).summary,
+                : summarizeToolGroup(visibleGroupedEntries, resolve, input.locale).summary),
             summaryKind,
             ...(groupToolSurface ? { toolSurface: groupToolSurface } : {}),
             ...(groupToolIcon ? { toolIcon: groupToolIcon } : {}),

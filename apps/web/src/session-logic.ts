@@ -601,6 +601,9 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     const row = presentTimelineRow(rawRow, input.resolve ?? mSource);
     if (row === null) continue;
     const { item } = row;
+    if (rawRow.item.type === "assistant_message" && item.type === "dynamic_tool") {
+      committedMessageIds.add(rawRow.item.messageId);
+    }
     if (turnItemIsWorkspacePreparation(item) && !item.deferredWork) continue;
     if (item.type === "checkpoint") continue;
     if (turnItemIsWithdrawnReply(item)) continue;

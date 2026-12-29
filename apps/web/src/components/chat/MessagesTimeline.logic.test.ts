@@ -39,6 +39,63 @@ import {
 } from "./MessagesTimeline.logic";
 
 describe("deriveMessagesTimelineRows", () => {
+  it("uses the browser completion as the summary of just the preceding Computer Use calls", () => {
+    const { base, runId, threadId, time } = makeStreamingTimelineFixture();
+    const title = "已核对阿里云实例和远程连接入口";
+    const items: OrchestrationV2TurnItem[] = [
+      { ...base("before", runId, 1), type: "command_execution", input: "pwd" },
+      ...[2, 3].map((ordinal) => ({
+        ...base(`call-${ordinal}`, runId, ordinal),
+        type: "dynamic_tool" as const,
+        toolName: "cua_repl.js",
+        input: { title: `Checking tab ${ordinal}` },
+      })),
+      {
+        ...base("completion", runId, 4),
+        type: "assistant_message",
+        messageId: MessageId.make("browser-completion"),
+        text: `::browser-complete{title="${title}"}`,
+        streaming: false,
+      },
+      { ...base("after", runId, 5), type: "command_execution", input: "ls" },
+    ];
+    const timelineEntries = deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems: items.map((item, position) => ({
+        item,
+        position,
+        sourceThreadId: threadId,
+        sourceItemId: item.id,
+        visibility: "local",
+      })),
+      optimisticMessages: [],
+    });
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries,
+      isWorking: true,
+      runningRunId: runId,
+      activeTurnStartedAt: time(0),
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      expandedWorkGroupIds: new Set(["work-group:call-2"]),
+    });
+    expect(
+      rows.filter(
+        (row) => row.kind === "work" || row.kind === "work-toggle" || row.kind === "work-live",
+      ),
+    ).toMatchObject([
+      { kind: "work", id: "before" },
+      {
+        kind: "work-toggle",
+        summary: title,
+        toolSurface: "computer",
+        hiddenCount: 2,
+        expanded: true,
+      },
+      { kind: "work", groupedEntries: [{ id: "call-2" }, { id: "call-3" }] },
+      { kind: "work-live", entry: { id: "after" } },
+    ]);
+  });
+
   it("labels a shared-tool call with its operation instead of the stored tool title", () => {
     const fixture = makeStreamingTimelineFixture();
     const source = fixture.visibleTurnItems.find((row) => row.item.type === "dynamic_tool")!;

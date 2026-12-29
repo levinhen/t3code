@@ -8,6 +8,7 @@ import { isT3McpTool } from "@t3tools/shared/t3McpToolPresentation";
 import { msg, type M } from "gt-i18n";
 
 import { isWorktreeContinuation } from "../userMessage.ts";
+import { browserCompletionTool } from "../work-log/toolPresentation.ts";
 import { worktreeHandoffNeedsAttention } from "../t3ToolSummary.ts";
 import type { ThreadHistoryRow } from "./threadHistoryMerge.ts";
 import type { ThreadStructureTurnItem } from "./models.ts";
@@ -38,6 +39,10 @@ export function turnItemIsWithdrawnReply(item: OrchestrationV2TurnItem): boolean
 /** Next steps have a card, and a worktree switch has one system notification. */
 export function presentTimelineRow(row: ThreadHistoryRow, resolve: M): ThreadHistoryRow | null {
   const { item } = row;
+  if (item.type === "assistant_message") {
+    const completion = browserCompletionTool(item);
+    return completion ? { ...row, item: completion } : row;
+  }
   if (item.type === "dynamic_tool") {
     if (isT3McpTool(item.toolName, "suggest_next_steps")) return null;
     // A successful switch can interrupt the call when it detaches the old session.

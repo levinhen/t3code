@@ -804,6 +804,72 @@ function assistantMessage(updatedAt = "2026-06-20T00:00:03.000Z") {
 }
 
 describe("buildThreadFeed", () => {
+  it("keeps a completed browser session's original tool details and failure state", () => {
+    const feed = buildThreadFeed([
+      projected(
+        {
+          ...base("call", "2026-06-20T00:00:02.000Z", 1),
+          type: "dynamic_tool",
+          toolName: "cua_repl.js",
+          status: "failed",
+          input: { title: "Connecting" },
+          output: "Timeout",
+        },
+        0,
+      ),
+      projected(
+        { ...assistantMessage(), text: '::browser-complete{title="Could not connect"}' },
+        1,
+      ),
+    ]);
+    const rows = deriveThreadFeedPresentation(feed, null, new Set([runId]));
+    expect(rows.filter((row) => row.type === "activity-group")).toMatchObject([
+      {
+        activities: [
+          {
+            groupStandIn: { label: "Could not connect" },
+            projectedItem: { item: { id: "call", status: "failed", output: "Timeout" } },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("shows a standalone browser completion as Computer Use even without the earlier calls", () => {
+    const text = '::browser-complete{title="Checked \\"Cloud\\""}';
+    const feed = buildThreadFeed([projected({ ...assistantMessage(), text }, 0)]);
+    expect(feed).toMatchObject([
+      {
+        type: "activity-group",
+        activities: [
+          {
+            toolLike: true,
+            workEntry: {
+              label: 'Checked "Cloud"',
+              toolSurface: "computer",
+              toolSource: { key: "computer-use" },
+            },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps browser completion examples, incomplete replies and user messages literal", () => {
+    const text = '::browser-complete{title="Checked"}';
+    for (const item of [
+      { ...userMessage(), text },
+      { ...assistantMessage(), text, streaming: true },
+      { ...assistantMessage(), text: "Example\n" + text },
+      { ...assistantMessage(), text: "```\n" + text + "\n```" },
+      { ...assistantMessage(), text: '::browser-complete{title=" "}' },
+    ]) {
+      expect(buildThreadFeed([projected(item, 0)])).toMatchObject([
+        { type: "message", message: { text: item.text } },
+      ]);
+    }
+  });
+
   it("hides a withdrawn reply after its replacement completes", () => {
     const reply = assistantMessage();
     const withdrawn: OrchestrationV2TurnItem = {

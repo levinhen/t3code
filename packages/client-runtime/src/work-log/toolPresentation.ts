@@ -1,11 +1,56 @@
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import { COMPUTER_USE_TOOL_SOURCE, dynamicToolSurface } from "@t3tools/shared/toolActivity";
 import type {
+  OrchestrationV2TurnItem,
   ToolActivityIcon,
   ToolActivityNativeAppReference,
   ToolActivitySource,
   ToolActivitySurface,
 } from "@t3tools/contracts";
+import type { WorkLogPresentationEntry } from "./presentation.ts";
+
+const BROWSER_COMPLETE = "browser-complete";
+
+// Codex closes a Computer Use session with a standalone assistant message.
+export function browserCompletionTool(
+  item: Extract<OrchestrationV2TurnItem, { type: "assistant_message" }>,
+) {
+  if (item.streaming || item.status !== "completed" || item.attachments?.length) return;
+  const title =
+    /^ {0,3}::browser-complete\{[ \t]*title[ \t]*=[ \t]*"((?:[^"\\\r\n]|\\.)+)"[ \t]*\}[ \t]*(?:\r?\n)?$/u
+      .exec(item.text)?.[1]
+      ?.replace(/\\(["\\])/gu, "$1")
+      .trim();
+  if (!title) return;
+  return {
+    ...item,
+    type: "dynamic_tool",
+    toolName: BROWSER_COMPLETE,
+    title,
+    toolSurface: "computer",
+    toolSource: COMPUTER_USE_TOOL_SOURCE,
+    input: null,
+  } satisfies OrchestrationV2TurnItem;
+}
+
+export function browserCompletionTitle(entry: WorkLogPresentationEntry) {
+  const item = entry.structuredPayload;
+  return entry.toolSurface === "computer" &&
+    item?.type === "dynamic_tool" &&
+    item.toolName === BROWSER_COMPLETE
+    ? (item.title ?? undefined)
+    : undefined;
+}
+
+export function separatesComputerUse(
+  previous: WorkLogPresentationEntry,
+  next: WorkLogPresentationEntry,
+) {
+  return (
+    (previous.toolSurface === "computer") !== (next.toolSurface === "computer") ||
+    browserCompletionTitle(previous) !== undefined
+  );
+}
 
 export interface ExtractedToolActivityPresentation {
   readonly viewedImagePath?: string;

@@ -20,7 +20,11 @@ import {
   createSubagentWakeMatcher,
   waitingOnSubagentsLabel,
 } from "../state/subagentRuntime.ts";
-import { extractToolActivityPresentation } from "./toolPresentation.ts";
+import {
+  browserCompletionTitle,
+  extractToolActivityPresentation,
+  separatesComputerUse,
+} from "./toolPresentation.ts";
 import { getQuestionAnswerHistory, getQuestionTextPreview } from "./userInput.ts";
 import {
   turnItemDetailRevision,
@@ -1336,6 +1340,8 @@ function groupAdjacentActivities(
     if (
       isStandaloneActivity ||
       entry.activity.prominent ||
+      (openGroupActivities.length > 0 &&
+        separatesComputerUse(openGroupActivities.at(-1)!.workEntry, entry.activity.workEntry)) ||
       (entry.activity.projectedItem.item.type === "subagent") !==
         (firstActivityEntry?.activity.projectedItem.item.type === "subagent") ||
       firstActivityEntry?.runId !== entry.runId ||
@@ -3186,17 +3192,20 @@ function appendToolGroupRows(
   locale: string | undefined,
 ): void {
   const expanded = expandedWorkGroupIds.has(groupId);
+  const lastActivity = activities.at(-1)!;
+  const completionTitle = browserCompletionTitle(lastActivity.workEntry);
+  if (completionTitle && activities.length > 1) activities = activities.slice(0, -1);
   const latestActiveActivity = activities.findLast(
     (activity) =>
       isWorking && activity.lifecycleStatus === "inProgress" && activity.runId === activeRunId,
   );
   const active = latestActiveActivity !== undefined;
-  const live = activeTail || active;
+  const live = !completionTitle && (activeTail || active);
   const latestActivity =
     latestActiveActivity ??
     activities.findLast((activity) => activity.projectedItem.item.type !== "notification") ??
     activities.at(-1)!;
-  const shimmer = activeTail && (active || latestActivity.status === "success");
+  const shimmer = live && activeTail && (active || latestActivity.status === "success");
   const singleActivity = activities.length === 1 ? latestActivity : null;
   const groupSummary = summarizeToolGroup(
     activities.map((activity) => activity.workEntry),
@@ -3224,21 +3233,23 @@ function appendToolGroupRows(
       break;
     }
   }
-  const summary = live
-    ? (expanded || thought || streamingThoughtItemId !== undefined) &&
-      latestActivity.workEntry.itemType === "reasoning"
-      ? latestActivity.lifecycleStatus === "inProgress"
-        ? resolve(msg("Thinking"))
-        : resolve(msg("Thought"))
-      : liveToolActivitySummary(latestActivity, live, windowsHost, resolve)
-    : singleActivity !== null &&
-        singleActivity.toolLike &&
-        (toolGroupAction(singleActivity.workEntry) !== "edit" ||
-          workEntryFileAction(singleActivity.workEntry))
-      ? singleToolCallLabel(singleActivity, expanded, resolve)
-      : singleActivity !== null && !singleActivity.toolLike
-        ? singleActivity.workEntry.label
-        : groupSummary.summary;
+  const summary =
+    completionTitle ??
+    (live
+      ? (expanded || thought || streamingThoughtItemId !== undefined) &&
+        latestActivity.workEntry.itemType === "reasoning"
+        ? latestActivity.lifecycleStatus === "inProgress"
+          ? resolve(msg("Thinking"))
+          : resolve(msg("Thought"))
+        : liveToolActivitySummary(latestActivity, live, windowsHost, resolve)
+      : singleActivity !== null &&
+          singleActivity.toolLike &&
+          (toolGroupAction(singleActivity.workEntry) !== "edit" ||
+            workEntryFileAction(singleActivity.workEntry))
+        ? singleToolCallLabel(singleActivity, expanded, resolve)
+        : singleActivity !== null && !singleActivity.toolLike
+          ? singleActivity.workEntry.label
+          : groupSummary.summary);
   const id = shimmer ? LIVE_ACTIVITY_ROW_ID : `${live ? "work-live" : "work-toggle"}:${groupId}`;
   // Lone calls replace the header and disclose directly; lone thoughts retain the header to show text on expansion.
   if (singleActivity !== null && singleActivity.workEntry.itemType !== "reasoning") {
@@ -3280,7 +3291,7 @@ function appendToolGroupRows(
   result.push({
     type: "work-toggle",
     id,
-    historyEndOrdinal: activities.at(-1)?.projectedItem.item.ordinal,
+    historyEndOrdinal: lastActivity.projectedItem.item.ordinal,
     createdAt: sourceGroup.createdAt,
     runId: sourceGroup.runId,
     groupId,
