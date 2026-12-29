@@ -41,6 +41,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { SourceControlRateLimitPausedError } from "../../packages/source-control-core/src/server/SourceControlRateLimit.ts";
 import { remoteQuestionNotice } from "../../apps/server/src/peer/remoteQuestion.ts";
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
+import { DESIGN_REVIEW_QUESTION, designRequest } from "@t3tools/shared/designStudio";
 import { suggestSecretTags } from "../../apps/server/src/secrets/SecretVault.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
@@ -417,6 +418,8 @@ export const McpToolUseCase = Schema.Struct({
     room: Schema.optional(RoomCaseSetup),
     /** The thread is in a task group: T3 grants and names this folder, which the group shares. */
     sharedFolder: Schema.optional(Schema.String),
+    /** A selected canvas page. Send the real edit instructions around the user's words. */
+    designFolder: Schema.optional(Schema.String),
     /** T3 points the thread at this Claude Code memory index. Codex only: Claude Code loads its own. */
     claudeMemoryIndex: Schema.optional(Schema.String),
     /** The sub's `role` for a delegated child. T3 builds the child's first message from it. */
@@ -1365,7 +1368,12 @@ const loadTools = (tools: Array<ApiTool>, id: string, found: ReadonlyArray<ApiTo
 /** What starts the turn: a room delivery T3 builds from the case's room, or the user's prompt. */
 const caseTurnPrompt = (testCase: McpToolUseCase) =>
   (testCase.setup.room === undefined ? undefined : roomDeliveryPrompt(testCase.setup.room)) ??
-  testCase.prompt;
+  (testCase.setup.designFolder === undefined
+    ? testCase.prompt
+    : designRequest(
+        { folder: testCase.setup.designFolder, steps: [] },
+        { type: "edit", change: "words", words: testCase.prompt },
+      ).message);
 
 export const buildMessages = (sample: Sample) => {
   const { testCase, base, tools } = sample;
@@ -2076,6 +2084,8 @@ export const t3Default = (
       if (question !== undefined) sample.answered.add(question.requestId);
       return { sequence: 1 };
     }
+    case "t3_design_review":
+      return { criticisms: [], saved: Boolean(input.criticism), next: DESIGN_REVIEW_QUESTION };
     case "html_preview":
       return { width: 728, contentHeight: 560, capturedHeight: 560, consoleMessages: [] };
     case "html_render":

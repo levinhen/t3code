@@ -1,5 +1,6 @@
 import { type DesignBoard, type DesignScreen, OrchestratorMcpFailure } from "@t3tools/contracts";
 import { isListedThreadLineage } from "@t3tools/contracts";
+import { DESIGN_REVIEW_QUESTION } from "@t3tools/shared/designStudio";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -7,6 +8,8 @@ import * as Designs from "../../../design/Designs.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { loadCaller } from "../../threadAccess.ts";
+import { assertNotLinked } from "../../linkOrigin.ts";
 import { DesignToolkit } from "./tools.ts";
 
 const failure = (code: "invalid_request" | "orchestration_error", message: string) =>
@@ -27,7 +30,36 @@ function nextFor(board: DesignBoard, awaiting: DesignScreen | null): string {
     : `Start one sub for each of ${listed(waiting)}, all in one \`t3_dispatch\` call with \`screen\`.${board.lead === null ? " Describe the same look in every `task`, down to colors, type and components, so the screens match." : ""} When all have finished, compare their navigation, shared copy and components, and send the fix to the sub of a screen that differs.`;
 }
 
+// Optional so toolkit tests need no designs; the server always has them.
+const designService = Effect.serviceOption(Designs.Designs).pipe(
+  Effect.flatMap(
+    Option.match({
+      onNone: () => Effect.fail(failure("orchestration_error", "Design pages are unavailable.")),
+      onSome: Effect.succeed,
+    }),
+  ),
+);
+
 export const layer = McpToolAccess.toLayer(DesignToolkit, {
+  t3_design_review: McpToolAccess.actsAsCaller((input, runId) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const { thread } = yield* McpInvocationContext.requireThreadScope(scope, "t3_design_review");
+      if (input.criticism) yield* assertNotLinked(yield* loadCaller(), "save design feedback");
+      const designs = yield* designService;
+      const feedback = yield* designs
+        .review({ threadId: thread.threadId, runId, ...input })
+        .pipe(
+          Effect.mapError((error) =>
+            failure(
+              error.reason === "missing" ? "invalid_request" : "orchestration_error",
+              error.message,
+            ),
+          ),
+        );
+      return { ...feedback, next: DESIGN_REVIEW_QUESTION };
+    }),
+  ),
   t3_design_screens: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -46,11 +78,8 @@ export const layer = McpToolAccess.toLayer(DesignToolkit, {
           "Only a thread the user talks to has a canvas. Report the screens to the agent that started you.",
         );
       }
-      // Optional so toolkit tests need no designs; the server always has them.
-      const designs = yield* Effect.serviceOption(Designs.Designs);
-      if (Option.isNone(designs))
-        return yield* failure("orchestration_error", "Design pages are unavailable.");
-      const { board, awaiting } = yield* designs.value
+      const designs = yield* designService;
+      const { board, awaiting } = yield* designs
         .setScreens({
           threadId: thread.threadId,
           title: input.title,

@@ -29,6 +29,10 @@ With Claude, a page appears on the canvas while it is being written, and a chang
 
 Buttons that ask for new pages or changes run an agent turn. Going on with a page, moving sliders, and going back to an earlier version do not.
 
+After saving a round or editing a page, the agent decides whether seeing the result would help. It can check a desktop or phone preview and fix problems in the same turn. Ask for a specific width or say to skip the check.
+
+When you explain what looks wrong, the agent can save a short, exact excerpt of your criticism for future designs on the same server. The file is created with the first example. After drafting, the agent sees up to 24 recent examples. Choosing a page or moving one to old drafts teaches it no style. To remove an example, delete its line in `design/DESIGN.md` under the server's data directory (normally `~/.t3/userdata`). Delete the file to start over.
+
 The thread list hides when you first open a canvas. If you open it again, T3 Code remembers that choice for canvases in this thread on this device. Leaving the canvas restores the usual sidebar. The arrows next to the title open the full conversation, and **Design page** brings you back. In a narrow window, use the button at the top right to switch between the canvas and the conversation.
 
 Send `/design` again to start another design in the same thread. Use the menu next to the canvas title to return to an earlier design. Each design has its own folder under `design/` in the thread's workspace.

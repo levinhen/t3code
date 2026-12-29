@@ -1711,7 +1711,7 @@ export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, 
   );
 
 /** Tools with no work-log timeline row intentionally omit `T3_MCP_TOOLS` copy. */
-type HiddenPresentationToolId = "suggest_next_steps";
+type HiddenPresentationToolId = "suggest_next_steps" | "t3_design_review";
 
 /** A served tool without work-log copy in `T3_MCP_TOOLS` fails to compile here. */
 type RequirePresentation<Tools> = [

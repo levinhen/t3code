@@ -2187,7 +2187,7 @@ describe("buildThreadFeed", () => {
       ),
     ).toEqual(["message", "run-fold", "message"]);
   });
-  it("keeps a reply written before suggest_next_steps beside the closing line", () => {
+  it("keeps a reply before a hidden design check or next steps beside the closing line", () => {
     const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
     const say = (name: string, second: number): OrchestrationV2TurnItem => ({
       ...base(name, at(second), second),
@@ -2235,7 +2235,12 @@ describe("buildThreadFeed", () => {
       ).flatMap((row) => (row.type === "message" ? [row.message.id] : []));
 
     for (const visibility of ["showAll", "hideSuccessful", "hideAll", "zen"] as const) {
-      for (const toolName of ["mcp__t3-code__suggest_next_steps", "t3-code.suggest_next_steps"]) {
+      for (const toolName of [
+        "mcp__t3-code__suggest_next_steps",
+        "t3-code.suggest_next_steps",
+        "t3_design_review",
+        "mcp__t3_code__t3_design_review",
+      ]) {
         expect(messageIds(toolName, visibility)).toEqual(["message-user", "reply", "closing"]);
       }
     }

@@ -45,6 +45,7 @@ export function presentTimelineRow(row: ThreadHistoryRow, resolve: M): ThreadHis
   }
   if (item.type === "dynamic_tool") {
     if (isT3McpTool(item.toolName, "suggest_next_steps")) return null;
+    if (isT3McpTool(item.toolName, "t3_design_review") && item.status !== "failed") return null;
     // A successful switch can interrupt the call when it detaches the old session.
     if (
       isT3McpTool(item.toolName, "t3_worktree_handoff") &&

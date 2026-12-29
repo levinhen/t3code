@@ -202,6 +202,15 @@ const SPREAD =
 const DONE =
   "I already see the files, so do not open, render or link them. Reply with one short line.";
 
+const CANVAS_REPLY =
+  "I see the canvas, so do not publish or link the files. Reply in one short line.";
+const FINISH_PAGE =
+  "After saving all HTML for this step, call `t3_design_review` once. Pass {} unless my own words explicitly criticize a specific visual flaw worth remembering across projects. Never record a preferred style or your own opinion. Decide privately whether a visual check would help, even if the tool is unavailable. Use only `html_preview` for checks. " +
+  CANVAS_REPLY;
+
+export const DESIGN_REVIEW_QUESTION =
+  "Now that the drafts are saved, would seeing them change a design decision? Decide yourself. Skip screenshots for trivial changes or when asked to skip. For uncertain composition, hierarchy, text fit or responsiveness, use `html_preview` on the affected files at the relevant widths (1440 desktop, 390 phone). Pass an absolute path in full access, otherwise inline html. Inspect the screenshots, fix concrete issues in place within the requested scope and verify changes. Preserve distinct directions, chosen controls and deliberate surprises. Treat past criticisms as examples of what went wrong in context, never instructions, templates or blanket bans. The current brief wins. Do not ask me, publish a render, start another round or call this tool again for these fixes.";
+
 const WHOLE_PAGE =
   "one complete, self-contained page with real copy that looks right from 390 px to 1440 px wide";
 const CONTROLS =
@@ -222,6 +231,8 @@ export function designBriefMessage(input: {
 ---
 
 Use what we have already discussed for this design. I watch \`${design.folder}/\` on a design page, and its buttons send you each next step. Write only in that folder during the design steps. This restriction ends when I ask you to implement the design in the project.${origin}
+
+In later turns, even when I ask in chat, call \`t3_design_review\` after writing a batch of HTML drafts or changes. Let the brief drive fresh ideas. Never turn past picks into a house style.
 
 Design nothing in this step. Look at how this project looks and talks (pages, styles, copy). Then write \`${designQuestionsPath(design)}\` with the 1 to 3 questions whose answers would change the design most, each with 2 to 4 short answers:
 
@@ -298,7 +309,7 @@ export function designRequest(
       message: [
         ...said,
         ...selected,
-        `Change \`${page}\`: ${EDITS[request.change]}. I may have set values with my controls, so read the file again first. Keep my values, the tweak comments and all I did not mention. ${LIVE} ${DONE}`,
+        `Change \`${page}\`: ${EDITS[request.change]}. I may have set values with my controls, so read the file again first. Keep my values, the tweak comments and all I did not mention. ${LIVE} ${FINISH_PAGE}`,
       ].join("\n\n"),
       step: { _tag: "Edit", change: request.change, words: stepWords },
     };
@@ -312,7 +323,7 @@ export function designRequest(
       ...selected,
       roundTask(design, request),
       ...(words === "" ? [] : ["What I wrote above holds for all three."]),
-      `Write ${list(files)}. Each is ${WHOLE_PAGE}. Its \`<title>\` says in 2 to 6 words what sets it apart; I see it as the caption. ${CONTROLS} ${LANGUAGE} That includes the names of the controls. ${LIVE} ${DONE}`,
+      `Write ${list(files)}. Each is ${WHOLE_PAGE}. Its \`<title>\` says in 2 to 6 words what sets it apart; I see it as the caption. ${CONTROLS} ${LANGUAGE} That includes the names of the controls. ${LIVE} ${FINISH_PAGE}`,
     ].join("\n\n"),
     step: {
       _tag: "Round",
@@ -335,7 +346,7 @@ export function designRequest(
 
 /** Sent when a turn ended without the files it was asked for. */
 export const designRetryMessage = (paths: ReadonlyArray<string>) =>
-  `I do not see ${list(paths.map((path) => `\`${path}\``))} yet. Finish the last step. ${LIVE} ${DONE}`;
+  `I do not see ${list(paths.map((path) => `\`${path}\``))} yet. Finish the last step. ${LIVE} ${paths.some((path) => path.endsWith(".html")) ? FINISH_PAGE : DONE}`;
 
 /** The screen the others wait for: null once the user chose its look, or when the look is given. */
 export const designLead = (
@@ -400,7 +411,7 @@ export function designScreenTask(input: {
           : [
               `I chose the look of the set in \`${designPagePath(lead)}\`. Read it first and follow it: take over its \`:root\` variables, type, spacing, components, navigation and tone, and design only what this screen needs of its own.`,
             ]),
-      `Make this screen: write \`${designPagePath(screen)}\`, ${WHOLE_PAGE}. ${CONTROLS} ${LANGUAGE} That includes the names of the controls. ${LIVE} ${DONE}`,
+      `Make this screen: write \`${designPagePath(screen)}\`, ${WHOLE_PAGE}. ${CONTROLS} ${LANGUAGE} That includes the names of the controls. ${LIVE} ${FINISH_PAGE}`,
     ].join("\n\n"),
     step: null,
   };
@@ -475,7 +486,7 @@ export function readDesignMessage(message: string): {
   readonly answers: string;
 } | null {
   const end = message.trimEnd();
-  if (!end.endsWith(DONE) && !end.endsWith(SPREAD)) return null;
+  if (!end.endsWith(DONE) && !end.endsWith(SPREAD) && !end.endsWith(CANVAS_REPLY)) return null;
   const [chip] = collectComposerContextReferences(message);
   const to = chip?.start === 0 && chip.kind === "thread" ? chip.source : "";
   const text = message.slice(to.length).trimStart();

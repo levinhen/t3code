@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { type DesignStep, ThreadId } from "@t3tools/contracts";
+import { type DesignStep, RunId, ThreadId } from "@t3tools/contracts";
 import { designRequest } from "@t3tools/shared/designStudio";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Designs from "./Designs.ts";
 
@@ -30,6 +31,7 @@ const runsTable = Effect.gen(function* () {
 });
 
 const layer = Designs.layer.pipe(
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-designs-" })),
   Layer.provideMerge(SqlitePersistence.layerMemory),
   Layer.provideMerge(NodeServices.layer),
 );
@@ -125,6 +127,62 @@ it.effect("keeps steps in order and refuses one for a thread without a design", 
       .addStep({ threadId: ThreadId.make("other"), step: { _tag: "HandOff" } })
       .pipe(Effect.flip);
     expect(error.reason).toBe("missing");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("shares only quoted user criticism across designs and respects manual removal", () =>
+  Effect.gen(function* () {
+    const designs = yield* Designs.Designs;
+    const sql = yield* SqlClient.SqlClient;
+    const fs = yield* FileSystem.FileSystem;
+    const { stateDir } = yield* ServerConfig.ServerConfig;
+    const file = `${stateDir}/design/DESIGN.md`;
+    const threadId = ThreadId.make("one");
+    const runId = RunId.make("run");
+    const criticism = "同一行放五个亮色标签，抢了标题的注意力";
+    const review = (quote: string) => designs.review({ threadId, runId, criticism: quote });
+    expect((yield* review(criticism).pipe(Effect.flip)).reason).toBe("missing");
+    const design = yield* designs.create(input("one"));
+    const { message } = designRequest(design, {
+      type: "edit",
+      change: "words",
+      words: `喜欢这个字体，但${criticism}。`,
+      parts: [{ selector: "h1", tag: "<h1>", text: "Page content" }],
+    });
+    yield* sql`INSERT INTO orchestration_v2_projection_runs ${sql.insert({
+      run_id: runId,
+      thread_id: threadId,
+      ordinal: 1,
+      status: "running",
+      provider: "codex",
+      requested_at: AT,
+      payload_json: JSON.stringify({ userMessageId: "message" }),
+    })}`;
+    yield* sql`INSERT INTO orchestration_v2_projection_messages ${sql.insert({
+      message_id: "message",
+      thread_id: threadId,
+      role: "user",
+      streaming: 0,
+      created_at: AT,
+      updated_at: AT,
+      payload_json: JSON.stringify({ text: message, createdBy: "user" }),
+    })}`;
+    expect((yield* review("Page content")).saved).toBe(false);
+    expect((yield* review("never use labels")).saved).toBe(false);
+    expect((yield* review("Keep my values")).saved).toBe(false);
+    expect(yield* fs.exists(file)).toBe(false);
+    const results = yield* Effect.all([review(criticism), review(criticism)], { concurrency: 2 });
+    expect(results.filter((result) => result.saved)).toHaveLength(1);
+    const contents = yield* fs.readFileString(file);
+    expect(contents).toContain(`## Do's and Don'ts\n\n- ${criticism}\n`);
+    expect(contents).not.toContain("喜欢这个字体");
+    const other = yield* designs.create(input("two"));
+    const read = designs.review({ threadId: other.threadId, runId: null });
+    expect((yield* read).criticisms).toEqual([criticism]);
+    yield* fs.remove(file);
+    expect((yield* read).criticisms).toEqual([]);
+    yield* sql`UPDATE orchestration_v2_projection_messages SET payload_json = ${JSON.stringify({ text: message, createdBy: "agent" })}`;
+    expect((yield* review(criticism)).saved).toBe(false);
   }).pipe(Effect.provide(layer)),
 );
 

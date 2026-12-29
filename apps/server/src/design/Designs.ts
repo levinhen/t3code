@@ -8,6 +8,7 @@ import {
   DesignScreen,
   DesignStep,
   type DesignVariantRef,
+  type RunId,
   ThreadId,
   type DesignAddStepInput,
   type DesignCreateInput,
@@ -24,6 +25,7 @@ import {
   designVariantFile,
   designVariantName,
   designVariantsInUse,
+  readDesignMessage,
   readDesignVariantFile,
 } from "@t3tools/shared/designStudio";
 import * as Context from "effect/Context";
@@ -35,8 +37,21 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+
+import * as ServerConfig from "../config.ts";
+
+// Google DESIGN.md permits a single section. No palette, type or layout to imitate.
+const REVIEW_HEADER = `---
+version: alpha
+name: Design feedback
+---
+
+## Do's and Don'ts
+
+`;
 
 /** Every client gets the whole list, so it ends somewhere; an older design keeps its thread. */
 const MAX_LISTED = 200;
@@ -136,6 +151,14 @@ export class Designs extends Context.Service<
      * set aside that an agent wrote again is back on the canvas for the same reasons.
      */
     readonly recordUnaskedRounds: (threadId: ThreadId) => Effect.Effect<void, DesignError>;
+    readonly review: (input: {
+      readonly threadId: ThreadId;
+      readonly runId: RunId | null;
+      readonly criticism?: string;
+    }) => Effect.Effect<
+      { readonly criticisms: ReadonlyArray<string>; readonly saved: boolean },
+      DesignError
+    >;
     /** Opens the board of the thread that organizes it, or replaces its list of screens. */
     readonly setScreens: (input: {
       readonly threadId: ThreadId;
@@ -173,6 +196,10 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const { stateDir } = yield* ServerConfig.ServerConfig;
+  const reviewFolder = path.join(stateDir, "design");
+  const reviewFile = path.join(reviewFolder, "DESIGN.md");
+  const reviewLock = yield* Semaphore.make(1);
   const changes = yield* PubSub.sliding<void>(1);
 
   const list = Effect.fn("Designs.list")(function* () {
@@ -366,8 +393,11 @@ const make = Effect.gen(function* () {
     return { rounds: [...found].toSorted((a, b) => a - b), again };
   });
 
-  /** What the user wrote to start the thread's latest run; null when an agent started it. */
-  const latestWords = Effect.fn("Designs.latestWords")(function* (threadId: ThreadId) {
+  /** The requested run, or the latest one. An agent's task is never the user's own words. */
+  const latestWords = Effect.fn("Designs.latestWords")(function* (
+    threadId: ThreadId,
+    runId?: RunId,
+  ) {
     const [message] = yield* sql<{ readonly text: string | null; readonly author: string | null }>`
       SELECT
         json_extract(message.payload_json, '$.text') AS text,
@@ -375,11 +405,49 @@ const make = Effect.gen(function* () {
       FROM orchestration_v2_projection_runs run
       JOIN orchestration_v2_projection_messages message
         ON message.message_id = json_extract(run.payload_json, '$.userMessageId')
-      WHERE run.thread_id = ${threadId} AND run.status <> 'queued'
+      WHERE run.thread_id = ${threadId} AND run.status <> 'queued' AND message.role = 'user'
+        ${runId === undefined ? sql`` : sql`AND run.run_id = ${runId}`}
       ORDER BY run.ordinal DESC LIMIT 1
     `;
     return message?.author === "user" ? message.text : null;
   });
+
+  const review: Designs["Service"]["review"] = Effect.fn("Designs.review")(
+    function* ({ threadId, runId, criticism }) {
+      const [canvas] = yield* sql`SELECT 1 FROM fork_designs WHERE thread_id = ${threadId} LIMIT 1`;
+      if (canvas === undefined) return yield* new DesignError({ reason: "missing" });
+
+      // Only a literal excerpt of this user's words may cross into another design. The
+      // prepared prompt, selected page text and a parent agent's task are not feedback.
+      const source = criticism && runId ? yield* latestWords(threadId, runId) : null;
+      const words = source === null ? "" : (readDesignMessage(source)?.words ?? source);
+      const text = yield* fileSystem.readFileString(reviewFile).pipe(
+        Effect.catchIf(
+          (error) => error.reason._tag === "NotFound",
+          () => Effect.succeed(""),
+        ),
+      );
+      const entries = new Set(
+        text
+          .split(/\r?\n/u)
+          .filter((line) => line.startsWith("- "))
+          .map((line) => line.slice(2).trim()),
+      );
+      const saved = criticism !== undefined && words.includes(criticism) && !entries.has(criticism);
+      if (saved) {
+        if (!text) yield* fileSystem.makeDirectory(reviewFolder, { recursive: true });
+        const prefix = !text ? REVIEW_HEADER : text.endsWith("\n") ? "" : "\n";
+        yield* fileSystem.writeFileString(reviewFile, `${prefix}- ${criticism}\n`, {
+          flag: "a",
+          mode: 0o600,
+        });
+        entries.add(criticism);
+      }
+      return { criticisms: [...entries].slice(-24), saved };
+    },
+    reviewLock.withPermits(1),
+    Effect.mapError((error) => (error._tag === "DesignError" ? error : unavailable(error))),
+  );
 
   const recordPages = Effect.fn("Designs.recordPages")(function* (design: Design) {
     const { threadId } = design;
@@ -545,6 +613,7 @@ const make = Effect.gen(function* () {
     addStep,
     setAside,
     recordUnaskedRounds,
+    review,
     setScreens,
     prepareScreen,
     startScreen,

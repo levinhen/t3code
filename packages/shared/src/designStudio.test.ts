@@ -100,6 +100,7 @@ describe("designRequest", () => {
       "`design/pricing/round-1.b.html` and `design/pricing/round-2.c.html`",
     );
     expect(message).toContain("`design/pricing/round-3.a.html`");
+    expect(message).toContain("t3_design_review");
     expect(step).toEqual({
       _tag: "Round",
       round: 3,
@@ -118,6 +119,7 @@ describe("designRequest", () => {
     const { message, step } = designRequest(design, { type: "edit", change: "words", words });
     expect(message.startsWith(words.trim())).toBe(true);
     expect(message).toContain("`design/pricing/design.html`");
+    expect(message).toContain("t3_design_review");
     expect(step._tag === "Edit" && step.words.length).toBe(200);
   });
 
@@ -255,6 +257,8 @@ describe("readDesignMessage", () => {
       words: "",
       ask: null,
     });
+    expect(designRetryMessage(["a.html"])).toContain("t3_design_review");
+    expect(designRetryMessage(["questions.json"])).not.toContain("t3_design_review");
     expect(readDesignMessage("Make three new directions, please\n\n---\n\nthanks")).toBeNull();
   });
 });
@@ -294,12 +298,14 @@ describe("a set of screens", () => {
       task: "Saved articles.",
     });
     expect(lead.step).toMatchObject({ _tag: "Round", round: 1, from: "brief" });
+    expect(lead.task).toContain("t3_design_review");
     expect(readDesignMessage(lead.task)).toMatchObject({
       words: "Saved articles.",
       ask: { _tag: "Round", from: "brief" },
     });
     const page = designScreenTask({ board, screen: signIn, steps: [], led: true, task: "Email." });
     expect(page.step).toBeNull();
+    expect(page.task).toContain("t3_design_review");
     expect(page.task).toContain("the look of the set in `design/app/list/design.html`");
     expect(readDesignMessage(page.task)).toMatchObject({
       words: "Email.",

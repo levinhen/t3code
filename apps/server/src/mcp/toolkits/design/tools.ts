@@ -55,4 +55,29 @@ const DesignScreensTool = Tool.make("t3_design_screens", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
-export const DesignToolkit = Toolkit.make(DesignScreensTool);
+const DesignReviewTool = Tool.make("t3_design_review", {
+  description:
+    "After saving a canvas round call once with {}. Only pass criticism to remember an explicit visual flaw across designs. Quote the user's current words exactly, one self-contained line up to 160 characters, no private or project details. Never infer from picks, praise, edits or discarded drafts.",
+  parameters: Schema.Struct({
+    criticism: Schema.optionalKey(
+      TrimmedNonEmptyString.check(Schema.isMaxLength(160), Schema.isPattern(/^[^\r\n]+$/u)),
+    ),
+  }),
+  success: Schema.Struct({
+    criticisms: Schema.Array(Schema.String),
+    saved: Schema.Boolean,
+    next: Schema.String,
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+  ],
+})
+  .annotate(Tool.Title, "Check design feedback")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+export const DesignToolkit = Toolkit.make(DesignScreensTool, DesignReviewTool);
