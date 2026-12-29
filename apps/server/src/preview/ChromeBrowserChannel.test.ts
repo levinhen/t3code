@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import { TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { RunId, TaskGroupId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { BrowserProfileId } from "@t3tools/contracts/browserProfile";
 import type { ChromeHostCommand } from "@t3tools/contracts/chromeHost";
 import type { OrchestrationTaskGroupShell } from "@t3tools/contracts/orchestrationTaskGroup";
@@ -40,9 +40,14 @@ const group: OrchestrationTaskGroupShell = {
 let nextThreadId = 0;
 const freshThreadId = () => ThreadId.make(`thread-chrome-${++nextThreadId}`);
 
+const active = new Set<ThreadId>();
 const testServices = Layer.mergeAll(
   Layer.mock(ProjectionStore.ProjectionStoreV2)({
-    getThreadShell: () => Effect.succeed({ taskGroupId: groupId } as OrchestrationV2ThreadShell),
+    getThreadShell: (id) =>
+      Effect.succeed({
+        taskGroupId: groupId,
+        activeRunId: active.has(id) ? RunId.make("after-swap") : null,
+      } as OrchestrationV2ThreadShell),
   }),
   Layer.mock(TaskGroupStore.TaskGroupStore)({
     getShell: () => Effect.succeed(Option.some(group)),
@@ -189,6 +194,31 @@ it.layer(layer)("ChromeBrowserChannel", (it) => {
       yield* channel.turn(key.threadId, false);
       expect(yield* next).toEqual({ type: "release", ...key });
       expect(channel.isAttached(key)).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a late turn end cannot close a continued run or a newly opened tab", () =>
+    Effect.gen(function* () {
+      const { channel } = yield* connectExtension;
+      const manager = yield* PreviewManager.PreviewManager;
+      const key = yield* openAgentTab;
+      const threadId = ThreadId.make(key.threadId);
+      yield* channel.turn(threadId, false);
+      active.add(threadId);
+      yield* TestClock.adjust("20 seconds");
+      expect((yield* manager.list({ threadId })).sessions).toHaveLength(1);
+      active.delete(threadId);
+      yield* channel.turn(threadId, false);
+      const next = yield* manager.open({
+        threadId,
+        runtime: "server",
+        profileId: "chrome",
+        automationOwner: "new-owner",
+      });
+      yield* TestClock.adjust("20 seconds");
+      expect((yield* manager.list({ threadId })).sessions.map((tab) => tab.tabId)).toEqual([
+        next.tabId,
+      ]);
     }).pipe(Effect.scoped),
   );
 

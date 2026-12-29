@@ -718,6 +718,8 @@ export interface ProjectionRecordFilter {
   readonly includeLatestRun?: true;
   /** The thread's N highest-ordinal runs, plus any run `runStatuses` matches. Ignores `includeLatestRun`. */
   readonly latestRunLimit?: number;
+  /** With latestRunLimit, include a bounded sample of older rollback markers. */
+  readonly latestRollbackLimit?: number;
   /** Keeps the run `latestExecutedRun` picks even when `runStatuses` excludes it. Ignores `includeLatestRun`. */
   readonly includeLatestExecutedRun?: true;
   /** Only the highest-ordinal run that started. */
@@ -6422,6 +6424,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                         ORDER BY ordinal DESC
                         LIMIT ${filter.latestRunLimit}
                       )
+                      ${
+                        filter.latestRollbackLimit === undefined
+                          ? sql``
+                          : sql`
+                      UNION SELECT run_id FROM (
+                        SELECT run_id FROM orchestration_v2_projection_runs
+                        WHERE thread_id = ${threadId} AND status = 'rolled_back'
+                        ORDER BY ordinal DESC LIMIT ${filter.latestRollbackLimit}
+                      )`
+                      }
                       ${
                         filter.runStatuses === undefined
                           ? sql``

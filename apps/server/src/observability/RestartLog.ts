@@ -54,6 +54,14 @@ export type RestartLogEntry =
       /** Set when the agent process was lost while this server kept running. */
       readonly cause?: string;
     }
+  | {
+      readonly event: "preview";
+      readonly threadId: string;
+      readonly tabId: string;
+      readonly runId?: RunId | undefined;
+      readonly outcome: "restored" | "reattached" | "unavailable" | "closed" | "detached" | "kept";
+      readonly reason: string;
+    }
   | { readonly event: "stop" };
 
 /** The few events that explain what a restart did to a thread, kept for weeks in a local file. */

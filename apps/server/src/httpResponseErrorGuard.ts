@@ -134,9 +134,10 @@ export function rejectRequestsUntilServing<T extends NodeHttp.Server>(
   // original stream unread and let the normal route authenticate it once credentials return.
   const pending = new Set<(serve: NodeHttp.RequestListener) => void>();
   const onRequest: NodeHttp.RequestListener = (request, response) => {
+    const path = request.url?.split("?", 1)[0];
     if (
       request.method !== "POST" ||
-      request.url?.split("?", 1)[0] !== MCP_HTTP_PATH ||
+      (path !== MCP_HTTP_PATH && !path?.startsWith(`${MCP_HTTP_PATH}/up/`)) ||
       !request.headers.authorization ||
       request.headers.origin !== undefined ||
       pending.size >= MAX_PENDING_MCP_REQUESTS

@@ -620,7 +620,10 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
         );
         if (ownedLiveTabs.length === 1) {
           claimedTabId = ownedLiveTabs[0]?.tabId;
-        } else if (ownedLiveTabs.length === 0) {
+        } else if (
+          ownedLiveTabs.length === 0 &&
+          connection.clientId !== SERVER_BROWSER_AUTOMATION_CLIENT_ID
+        ) {
           const threadLiveTabs = connection.liveTabs.filter(
             (tab) => tab.threadId === input.scope.thread.threadId,
           );

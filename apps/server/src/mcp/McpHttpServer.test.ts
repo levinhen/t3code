@@ -2,12 +2,19 @@ import { expect, it } from "@effect/vitest";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EnvironmentId, EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  EnvironmentId,
+  EventId,
+  ProjectId,
+  TaskGroupId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import { DeviceId } from "@t3tools/contracts/device";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { PreviewTabId } from "@t3tools/contracts/preview";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { RoomError } from "@t3tools/contracts/room";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as NetService from "@t3tools/shared/Net";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -61,6 +68,9 @@ import * as PullRequestProviderRegistry from "../pullRequest/PullRequestProvider
 import * as PullRequestReadCache from "../pullRequest/PullRequestReadCache.ts";
 import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import * as RoomService from "../room/RoomService.ts";
+import * as RoomStore from "../room/RoomStore.ts";
+import { makeFakeRoomThreads } from "../room/RoomThreads.testkit.ts";
 import * as SecretVault from "../secrets/SecretVault.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
@@ -699,6 +709,7 @@ it.effect("bounds large ARIA trees without dropping every server locator", () =>
       };
       expect(metadata.visibleText.slice(0, 1_000)).toBe(visibleText.slice(0, 1_000));
       expect(metadata.accessibilityTree).toContain("[ref=t3-snapshot-e0]");
+      expect(metadata.accessibilityTree).not.toMatch(/\[ref=[^\]]*$/u);
       expect(metadata.accessibilityTree.length).toBeLessThan(accessibilityTree.length);
       const body = result.content[1];
       expect(Buffer.byteLength(body?.type === "text" ? body.text : "", "utf8")).toBeLessThanOrEqual(
@@ -1892,6 +1903,39 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
             capabilities: new Set(device ? ["orchestration", "device"] : ["orchestration"]),
           })
           .pipe(Effect.map((issued) => issued.config.authorizationHeader.slice("Bearer ".length)));
+      const continuedToken = yield* issueFor("continued");
+      const handoff = yield* registry.exportForHandoff;
+      yield* registry.revokeAll;
+      yield* registry.importFromHandoff(handoff);
+      const fake = makeFakeRoomThreads();
+      const group = TaskGroupId.make("after-restart");
+      fake.addGroup(group, "Shared tasks");
+      const member = fake.addThread("thread-continued", { taskGroupId: group });
+      const rooms = Context.get(
+        yield* Layer.build(
+          RoomService.layer.pipe(
+            Layer.provide(RoomStore.layer),
+            Layer.provide(fake.layer),
+            Layer.provide(ServerSettings.layerTest({ roomsEnabled: true })),
+            Layer.provide(Sqlite.layerMemory),
+          ),
+        ),
+        RoomService.RoomService,
+      );
+      yield* rooms.open({ roomId: group });
+      let unavailable = false;
+      let familyUnavailable = false;
+      const layerRooms = Layer.succeed(RoomService.RoomService, {
+        ...rooms,
+        checkMember: (id) =>
+          unavailable
+            ? Effect.fail(new RoomError({ roomId: group, reason: "unavailable" }))
+            : rooms.checkMember!(id),
+        checkFamilyMember: (id) =>
+          familyUnavailable
+            ? Effect.fail(new RoomError({ roomId: group, reason: "unavailable" }))
+            : rooms.checkFamilyMember!(id),
+      });
       const deferringToken = yield* issueFor("deferringToken");
       const proxyToken = yield* issueFor("proxyToken");
       const otherToken = yield* issueFor("otherToken");
@@ -2000,8 +2044,10 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           ),
           McpHttpServer.layerDeviceToolkit,
           McpHttpServer.layerToolSearch,
+          McpHttpServer.layerRoomToolkit,
         ),
       ).pipe(
+        Layer.provide(layerRooms),
         Layer.provide(layerDevice),
         Layer.provide(layerLiveThreadShell),
         Layer.provide(makeLayerMcpSupport("t3-mcp-proxy-test-")),
@@ -2081,6 +2127,23 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           };
         });
 
+      const continued = yield* session(continuedToken, "deferred");
+      expect(yield* continued.listed).toContain("room_set_notice");
+      unavailable = true;
+      expect(yield* continued.callRaw("room_read", {})).toContain("temporarily unavailable");
+      expect(yield* continued.callRaw("echo", { name: "ok" })).toContain("ok");
+      unavailable = false;
+      familyUnavailable = true;
+      expect(yield* continued.listed).toContain("room_set_notice");
+      expect(
+        (yield* continued.call("room_read", { scope: "room" })).result?.structuredContent,
+      ).toMatchObject({ scope: "room", canSetNotice: true });
+      expect(yield* continued.callRaw("room_read", { scope: "family" })).toContain(
+        "temporarily unavailable",
+      );
+      familyUnavailable = false;
+      fake.setShell(member, { taskGroupId: null });
+      expect(yield* continued.listed).not.toContain("room_set_notice");
       const deferring = yield* session(deferringToken, "deferred");
       const proxying = yield* session(proxyToken, "deferred-proxy");
       const other = yield* session(otherToken);

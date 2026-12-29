@@ -225,6 +225,27 @@ const MAX_LISTED_TASKS = 10;
 const DEFAULT_THREAD_LIST_LIMIT = 10;
 const DEFAULT_THREAD_READ_LIMIT = 10;
 const DEFAULT_THREAD_RUN_LIMIT = 1;
+const ROLLBACK_LIMIT = 50;
+
+function rollbackNote(runs: ReadonlyArray<OrchestrationV2Run>) {
+  const rolled = runs
+    .filter((run) => run.status === "rolled_back")
+    .sort((a, b) => b.ordinal - a.ordinal);
+  if (rolled.length === 0) return "";
+  const ranges: Array<{ first: number; last: number; at: string }> = [];
+  for (const run of rolled.slice(0, ROLLBACK_LIMIT)) {
+    const at = run.completedAt === null ? "" : ` at ${DateTime.formatIso(run.completedAt)}`;
+    const prev = ranges.at(-1);
+    if (prev && prev.first === run.ordinal + 1 && prev.at === at) prev.first = run.ordinal;
+    else ranges.push({ first: run.ordinal, last: run.ordinal, at });
+  }
+  const parts = ranges
+    .slice(0, 6)
+    .reverse()
+    .map(({ first, last, at }) => `${first}${last === first ? "" : `–${last}`}${at}`);
+  const earlier = ranges.length > parts.length || rolled.length > ROLLBACK_LIMIT;
+  return `History excludes rolled_back runs ${earlier ? "…, " : ""}${parts.join(", ")}. External actions may still stand. Use runLimit:50 to inspect recent runs.`;
+}
 const DEFAULT_THREAD_ITEM_MAX_CHARS = 500;
 const THREAD_READ_TRUNCATED_NOTE =
   "Some items are cut off (`textTruncated`). For the rest, raise `maxCharsPerItem`, or read again with that `itemId` and `textOffset=nextTextOffset`.";
@@ -2152,6 +2173,7 @@ const make = Effect.gen(function* () {
     scope: McpInvocationScope,
     threadId: ThreadId,
     runLimit: number,
+    includeRollbacks: boolean,
   ) {
     const { parent } = yield* loadCaller(scope, []);
     const exactShell = yield* threadManagement
@@ -2195,17 +2217,20 @@ const make = Effect.gen(function* () {
     const [records, runCount] = yield* Effect.all([
       threadManagement.getProjectThreadRecords(input, ["runs", "runtimeRequests"], {
         latestRunLimit: runLimit,
+        ...(includeRollbacks ? { latestRollbackLimit: ROLLBACK_LIMIT + 1 } : {}),
         runStatuses: ThreadManagementService.ACTIVE_RUN_STATUSES,
         runtimeRequestStatuses: ["pending"],
       }),
       threadManagement.getRunCount(shell.id),
     ]).pipe(Effect.mapError(threadManagementFailure));
     const { providerTurns } =
-      records.runs.length === 0
+      records.runs.length === 0 || runLimit === 0
         ? { providerTurns: [] }
         : yield* threadManagement
             .getProjectThreadRecords(input, ["providerTurns"], {
-              providerTurnAttemptIds: records.runs.flatMap((run) => run.activeAttemptId ?? []),
+              providerTurnAttemptIds: records.runs
+                .slice(-runLimit)
+                .flatMap((run) => run.activeAttemptId ?? []),
             })
             .pipe(Effect.mapError(threadManagementFailure));
     const target = { ...records, providerTurns, contextTransfers: [] };
@@ -4725,15 +4750,22 @@ const make = Effect.gen(function* () {
         (input.itemId !== undefined || input.afterPosition !== undefined
           ? 0
           : DEFAULT_THREAD_RUN_LIMIT);
+      const includeRollbacks =
+        input.itemId === undefined &&
+        (input.view === "handoff" ||
+          (input.afterPosition === undefined && input.beforePosition === undefined));
       const { parent, target, shell, runCount } = yield* loadReadableThread(
         scope,
         input.threadId,
         requestedRunLimit,
+        includeRollbacks,
       );
+      const rollback = includeRollbacks ? rollbackNote(target.runs) : "";
       if (input.view === "handoff" && input.itemId === undefined) {
         const nowMs = yield* Clock.currentTimeMillis;
         return yield* readThreadHandoff({
           threadManagement,
+          rollback,
           threadId: shell.id,
           maxBytes: THREAD_RESULT_MAX_BYTES,
           envelope: (totalItems) => ({
@@ -4853,7 +4885,7 @@ const make = Effect.gen(function* () {
           nextPosition: null,
           hasMore: timeline.hasMore,
           ...(timeline.hasEarlier ? { earlierPosition: 0 } : {}),
-          note: THREAD_READ_TRUNCATED_NOTE,
+          note: [rollback, THREAD_READ_TRUNCATED_NOTE].filter(Boolean).join(" "),
         },
         timeline.items.map((row) => ({
           row,
@@ -4932,7 +4964,11 @@ const make = Effect.gen(function* () {
         nextPosition: visible.items.length > 0 ? (items.at(-1)?.position ?? null) : null,
         hasMore: timeline.hasMore || (!newestFirst && items.length < timeline.items.length),
         ...(earlierPosition === null ? {} : { earlierPosition }),
-        ...(items.some((item) => item.textTruncated) ? { note: THREAD_READ_TRUNCATED_NOTE } : {}),
+        ...(items.some((item) => item.textTruncated)
+          ? { note: [rollback, THREAD_READ_TRUNCATED_NOTE].filter(Boolean).join(" ") }
+          : rollback
+            ? { note: rollback }
+            : {}),
       });
     }),
     sendToThread: Effect.fn("OrchestratorMcpService.sendToThread")(function* (scope, input) {

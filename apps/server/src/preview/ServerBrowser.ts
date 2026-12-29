@@ -2,7 +2,7 @@
 // Screencasts ignore emulated device scale; real 2x keeps captures sharp.
 // --disable-gpu uses cheaper software compositing while preserving SwiftShader WebGL.
 import { graphemePrefix } from "@t3tools/shared/graphemes";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
 import {
   BrowserProfile,
   BrowserProfileId,
@@ -13,6 +13,7 @@ import {
   isBuiltInBrowserProfileId,
   resolveBrowserProfiles,
 } from "@t3tools/contracts/browserProfile";
+import { isChromeBrowserProfileId } from "@t3tools/contracts/chromeHost";
 import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import {
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
@@ -88,6 +89,7 @@ import * as ServerConfig from "../config.ts";
 import { resolveRootCliCommand } from "../cli/invocation.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
+import * as RestartLog from "../observability/RestartLog.ts";
 import * as ChromeBrowserChannel from "./ChromeBrowserChannel.ts";
 import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
@@ -439,6 +441,7 @@ interface PendingDialog {
 }
 
 interface ServerTab {
+  readonly openedByRun: RunId | undefined;
   readonly threadId: ThreadId;
   readonly tabId: string;
   readonly page: Page;
@@ -639,7 +642,9 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const desktopChannel = yield* DesktopBrowserChannel.DesktopBrowserChannel;
-  const agentTurns = yield* (yield* PreviewAgentActivity.PreviewAgentActivity).changes;
+  const activity = yield* PreviewAgentActivity.PreviewAgentActivity;
+  const agentTurns = yield* activity.changes;
+  const restartLog = yield* RestartLog.RestartLog;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
   const runSyncExit = Effect.runSyncExitWith(yield* Effect.context<never>());
@@ -708,14 +713,14 @@ const make = Effect.gen(function* () {
       ),
     onContextClose: (context) => {
       for (const tab of tabs.values()) {
-        if (tab.page.context() === context) dropTab(tab, true);
+        if (tab.page.context() === context) dropTab(tab, true, "context-closed");
       }
     },
   });
 
   // Playwright cannot reload a crashed page, so a fresh page takes over its tab.
   const reopenCrashedTab = async (tab: ServerTab) => {
-    if (tab.desktop) return dropTab(tab, true);
+    if (tab.desktop) return dropTab(tab, true, "desktop-crash");
     const key = tabKey(tab.threadId, tab.tabId);
     if (tabs.get(key) !== tab) return;
     const crash = {
@@ -738,7 +743,7 @@ const make = Effect.gen(function* () {
           })
           .pipe(Effect.ignore),
       );
-      dropTab(tab, false, true);
+      dropTab(tab, false, "crash-reload");
       // A context that is still closing would take the new page down with it.
       if (tab.isolatedContext) await tab.page.context().close().catch(Function.constVoid);
       const { sessions } = await runPromise(manager.list({ threadId: tab.threadId }));
@@ -1201,7 +1206,7 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  const dropTab = (tab: ServerTab, closeSession: boolean, reopening = false) => {
+  const dropTab = (tab: ServerTab, closeSession: boolean, reason: string) => {
     const key = tabKey(tab.threadId, tab.tabId);
     if (tabs.get(key) !== tab) return;
     tabs.delete(key);
@@ -1210,7 +1215,21 @@ const make = Effect.gen(function* () {
     clearAbortedNavigation(tab);
     // A desktop page outlives the connection unless its session closed with it.
     const end =
-      (tab.desktop || reopening) && !closeSession && sessionOpen(tab) ? "reconnect" : "gone";
+      (tab.desktop || reason === "crash-reload") && !closeSession && sessionOpen(tab)
+        ? "reconnect"
+        : "gone";
+    if (tab.control.agentId !== null) {
+      runFork(
+        restartLog.record({
+          event: "preview",
+          threadId: tab.threadId,
+          tabId: tab.tabId,
+          runId: tab.openedByRun,
+          outcome: end === "reconnect" ? "detached" : "closed",
+          reason,
+        }),
+      );
+    }
     for (const viewer of tab.viewers) viewer.push({ _tag: end });
     void tab.control.close().catch(Function.constVoid);
     if (tab.desktop) void tab.desktop.close().catch(Function.constVoid);
@@ -1359,6 +1378,7 @@ const make = Effect.gen(function* () {
     );
     let pendingFileChooserOffer = Promise.resolve();
     const tab: ServerTab = {
+      openedByRun: activity.currentRun(ThreadId.make(snapshot.threadId)),
       threadId: ThreadId.make(snapshot.threadId),
       tabId: snapshot.tabId,
       page,
@@ -1650,7 +1670,9 @@ const make = Effect.gen(function* () {
       await control.close().catch(Function.constVoid);
       throw new ServerBrowserTabNotFoundError({ threadId: tab.threadId, tabId: tab.tabId });
     }
-    page.on("close", () => dropTab(tab, true));
+    // Losing Chrome's debugging session also emits Playwright close. The extension reports
+    // actual tab closures separately, so a disconnect must leave the session reconnectable.
+    page.on("close", () => dropTab(tab, !isChromeBrowserProfileId(tab.profileId), "page-closed"));
     page.on("crash", () => reopenCrashedTab(tab));
     tabs.set(key, tab);
     reportLiveTabs();
@@ -2130,7 +2152,11 @@ const make = Effect.gen(function* () {
         // A paused viewer still holds the tab open.
         tab.viewers.size === 0 &&
         !isVisible(tab) &&
-        tab.usedAt < cutoff,
+        tab.usedAt < cutoff &&
+        tab.working === 0 &&
+        !tab.recording &&
+        tab.pendingRecordingStarts === 0 &&
+        activity.currentRun(tab.threadId) === undefined,
     );
   };
 
@@ -2146,7 +2172,7 @@ const make = Effect.gen(function* () {
         await runPromise(
           manager.close({ threadId: longestIdle.threadId, tabId: longestIdle.tabId }),
         );
-        dropTab(longestIdle, false);
+        dropTab(longestIdle, false, "capacity");
       } finally {
         reclaimingTabs.delete(longestIdle);
       }
@@ -2213,7 +2239,7 @@ const make = Effect.gen(function* () {
   // Desktop browsing bypasses streamed viewers and server input tracking,
   // so these idle signals only apply to headless tabs.
   const closeIdleAgentTabs = () => {
-    for (const tab of idleAgentTabs()) if (tab.desktop === null) dropTab(tab, true);
+    for (const tab of idleAgentTabs()) if (tab.desktop === null) dropTab(tab, true, "idle");
   };
 
   const needsPainting = (tab: ServerTab) =>
@@ -3081,6 +3107,32 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const reconnectTab = async (snapshot: PreviewSessionSnapshot) => {
+    const entry = {
+      event: "preview" as const,
+      threadId: snapshot.threadId,
+      tabId: snapshot.tabId,
+      runId: activity.currentRun(ThreadId.make(snapshot.threadId)),
+      reason: "session-lookup",
+    };
+    try {
+      const tab = await ensureTab(snapshot);
+      runFork(restartLog.record({ ...entry, outcome: "reattached" }));
+      return tab;
+    } catch (cause) {
+      runFork(restartLog.record({ ...entry, outcome: "unavailable" }));
+      throw cause;
+    }
+  };
+
+  const lookupAgentTab = (threadId: string, tabId: string) =>
+    runPromise(
+      findTab(threadId, tabId).pipe(
+        Effect.catchTags({ ServerBrowserTabNotFoundError: () => Effect.undefined }),
+        Effect.mapError((error) => ServerBrowserPage.toOperationError(error.cause)),
+      ),
+    );
+
   const requireTab = async (request: PreviewAutomationRequest) => {
     if (!request.agentSessionId)
       throw new BrowserControlInterrupted({
@@ -3097,10 +3149,8 @@ const make = Effect.gen(function* () {
       });
     let tab =
       request.tabId === undefined
-        ? latestThreadTab(request.threadId, request.agentSessionId)
-        : await runPromise(
-            findTab(request.threadId, request.tabId).pipe(Effect.orElseSucceed(Function.constVoid)),
-          );
+        ? owned[0]
+        : await lookupAgentTab(request.threadId, request.tabId);
     if (!tab && request.tabId === undefined) {
       const restored = await runPromise(
         findRestoredOwnedTabs(request.threadId, request.agentSessionId).pipe(
@@ -3114,9 +3164,10 @@ const make = Effect.gen(function* () {
           reason: "tabRequired",
         });
       }
-      if (restored[0] !== undefined) {
-        tab = await ensureTab(restored[0]).catch(() => undefined);
-      }
+      tab =
+        restored[0] === undefined
+          ? latestThreadTab(request.threadId, request.agentSessionId)
+          : await reconnectTab(restored[0]);
     }
     if (!tab) {
       throw new ServerBrowserPage.ServerBrowserOperationError({
@@ -3153,17 +3204,16 @@ const make = Effect.gen(function* () {
     switch (request.operation) {
       case "status": {
         const urlOnly = (input as { urlOnly?: boolean } | undefined)?.urlOnly === true;
+        const requestedKey =
+          request.tabId === undefined ? undefined : tabKey(request.threadId, request.tabId);
         const requested =
-          request.tabId === undefined
+          requestedKey === undefined
             ? undefined
-            : (tabs.get(tabKey(request.threadId, request.tabId)) ??
-              (urlOnly
+            : (tabs.get(requestedKey) ??
+              (urlOnly || pendingTabs.has(requestedKey)
                 ? undefined
-                : await runPromise(
-                    findTab(request.threadId, request.tabId).pipe(
-                      Effect.orElseSucceed(() => undefined),
-                    ),
-                  )));
+                : await lookupAgentTab(request.threadId, request.tabId!)));
+        let unavailable: ServerBrowserPage.ServerBrowserOperationError | undefined;
         if (requested === undefined && !request.tabIdExplicit && !urlOnly) {
           const restored = await runPromise(
             findRestoredOwnedTabs(request.threadId, request.agentSessionId).pipe(
@@ -3171,7 +3221,12 @@ const make = Effect.gen(function* () {
             ),
           );
           for (const snapshot of restored) {
-            await ensureTab(snapshot).catch(Function.constVoid);
+            if (pendingTabs.has(tabKey(snapshot.threadId, snapshot.tabId))) continue;
+            try {
+              await reconnectTab(snapshot);
+            } catch (cause) {
+              unavailable = ServerBrowserPage.toOperationError(cause);
+            }
           }
         }
         // An implicit tabId is the broker's remembered pick, which the user may have closed since.
@@ -3180,6 +3235,7 @@ const make = Effect.gen(function* () {
           (request.tabIdExplicit
             ? undefined
             : latestThreadTab(request.threadId, request.agentSessionId));
+        if (unavailable && tab?.control.agentId !== request.agentSessionId) throw unavailable;
         // The tool icon only needs the URL. A busy renderer can hold up title and viewport reads.
         if (urlOnly) {
           tab?.control.assertOpen();
@@ -3304,7 +3360,7 @@ const make = Effect.gen(function* () {
                     throw cause;
                   }
                   await runPromise(manager.close({ threadId: tab.threadId, tabId: tab.tabId }));
-                  dropTab(tab, false);
+                  dropTab(tab, false, "navigation-failed");
                   throw cause;
                 });
             }
@@ -3410,7 +3466,7 @@ const make = Effect.gen(function* () {
           reason: "humanControl",
         });
       await runPromise(manager.close({ threadId: tab.threadId, tabId: tab.tabId }));
-      dropTab(tab, false);
+      dropTab(tab, false, "agent-close");
       return {};
     }
     // Resolve dialogs outside the queue, with ownership checked, to unblock waiting clicks.
@@ -3731,7 +3787,7 @@ const make = Effect.gen(function* () {
       if (!tab) return;
       if (event.type === "closed") {
         closedSessions.add(key);
-        dropTab(tab, false);
+        dropTab(tab, false, "session-closed");
         closedSessions.delete(key);
         return;
       }
@@ -4570,7 +4626,7 @@ const make = Effect.gen(function* () {
     Stream.runForEach((key) =>
       Effect.sync(() => {
         const tab = tabs.get(tabKey(key.threadId, key.tabId));
-        if (tab?.desktop) dropTab(tab, false);
+        if (tab?.desktop) dropTab(tab, false, "channel-detached");
       }),
     ),
     Effect.forkScoped,

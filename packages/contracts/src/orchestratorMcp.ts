@@ -694,7 +694,7 @@ export const OrchestratorMcpThreadReadResult = Schema.Struct({
   hasMore: Schema.Boolean,
   /** null when nothing is older than the page. Missing from peers that only read forward. */
   earlierPosition: Schema.optional(Schema.NullOr(NonNegativeInt)),
-  /** How to read the rest of cut-off items; present only when an item has `textTruncated`. */
+  /** Rollback ranges on the first page and how to read the rest of cut-off items. */
   note: Schema.optional(Schema.String),
   /** `view:"handoff"`: the whole thread as one budgeted text; `items` is then empty. */
   handoff: Schema.optional(Schema.String),

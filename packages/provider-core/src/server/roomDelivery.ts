@@ -19,7 +19,7 @@ export const ROOM_POST_TOOL_DESCRIPTION =
   "The user reads your final message, so don't post answers, progress or summaries for the user here.";
 
 export const ROOM_READ_TOOL_DESCRIPTION =
-  'Read your T3 Code room or private thread family\'s members, notice and messages. Use scope:"family" for main/subthreads. Newest first; older: beforeSeq. Find earlier messages by words: query. Full text of one message: seq.';
+  'Read your T3 Code room or private thread family\'s members, notice and messages. Check scope and canSetNotice before editing. Only an open task group room supports notices. Use scope:"family" for main/subthreads. Newest first; older: beforeSeq. Find earlier messages by words: query. Full text of one message: seq.';
 
 export const ROOM_SET_NOTICE_TOOL_DESCRIPTION =
   "Replace your T3 Code room's notice: the compact shared index every thread in the task group gets automatically: " +
@@ -45,7 +45,7 @@ export const ROOM_RULES = [
     "Distill a raw opening prompt and rewrite stale lines instead of extending them, keeping what still holds; IDs, times, procedures and history go in the notes, not the notice. " +
     "Skip status updates, thanks and trivial fixes.",
   "- You are woken by the user's messages to you, by members' requests and notifies that start with your @handle, and by replies to your requests. Read anything marked \"not shown\" with room_read.",
-  "- If a room tool is not loaded yet, load it with your tool search first.",
+  "- If a room tool is missing, search again. Check scope and canSetNotice with room_read. Family conversations have no shared notice.",
 ].join("\n");
 
 /** The room notice at the top of a delivery. */

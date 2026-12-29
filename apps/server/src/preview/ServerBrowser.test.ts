@@ -7,7 +7,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BrowserProfileId } from "@t3tools/contracts/browserProfile";
 import { PreviewTabId } from "@t3tools/contracts/preview";
 import type {
   PreviewAutomationResizeResult,
@@ -36,6 +37,7 @@ import { beforeEach, expect, vi } from "vite-plus/test";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as Broker from "../mcp/PreviewAutomationBroker.ts";
+import { makeRestartLogRecorder } from "../observability/RestartLog.testkit.ts";
 import * as DesktopChannel from "./DesktopBrowserChannel.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
@@ -1303,6 +1305,85 @@ it.effect.each([
         expect(Exit.isSuccess(yield* Fiber.join(yield* send("recordingStop")))).toBe(recording);
       }),
     ).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "distinguishes an offline Chrome tab from a lost one and reconnects the same owner",
+  () => {
+    const log = makeRestartLogRecorder();
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const manager = yield* Manager.PreviewManager;
+        const broker = yield* Broker.PreviewAutomationBroker;
+        yield* ServerBrowser.ServerBrowser;
+        yield* Effect.yieldNow;
+        const { threadId, providerSessionId } = scope.thread;
+        const continued = { ...scope, hotSwapped: true as const };
+        const tabId = PreviewTabId.make("tab-restored");
+        yield* manager.restore({
+          threadId,
+          tabId,
+          runtime: "server",
+          profileId: BrowserProfileId.make("chrome"),
+          automationOwner: [scope.environmentId, providerSessionId, threadId].join("\u0000"),
+          navStatus: { _tag: "Success", title: "Restored", url: "https://example.org/private" },
+          canGoBack: false,
+          canGoForward: false,
+          updatedAt: "2026-12-21T00:00:00.000Z",
+        });
+        const status = broker.invoke<PreviewAutomationStatus>({
+          scope: continued,
+          operation: "status",
+          input: {},
+        });
+        const offline = yield* status.pipe(Effect.flip);
+        expect(offline._tag).toBe("PreviewAutomationExecutionError");
+        expect(offline.message).toContain("Chrome");
+        desktopRendersNext = true;
+        expect(yield* status).toMatchObject({ tabId, control: { ownedByCaller: true } });
+        expect(log.entries).toContainEqual(
+          expect.objectContaining({ tabId, outcome: "unavailable" }),
+        );
+        expect(log.entries).toContainEqual(
+          expect.objectContaining({ tabId, outcome: "reattached" }),
+        );
+        expect(JSON.stringify(log.entries)).not.toContain("private");
+      }),
+    ).pipe(Effect.provide(layer), log.provide);
+  },
+);
+
+it.effect("keeps a continued agent's new background tab while its turn is active", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const broker = yield* Broker.PreviewAutomationBroker;
+      const activity = yield* PreviewAgentActivity.PreviewAgentActivity;
+      yield* ServerBrowser.ServerBrowser;
+      yield* Effect.yieldNow;
+      using now = vi.spyOn(Date, "now").mockReturnValue(0);
+      const continued = { ...scope, hotSwapped: true as const };
+      const end = yield* activity.begin(scope.thread.threadId, RunId.make("continued"));
+      const opened = yield* broker.invoke<PreviewAutomationStatus>({
+        scope: continued,
+        operation: "open",
+        input: { open: false, reuseExistingTab: false },
+      });
+      now.mockReturnValue(31 * 60 * 1_000);
+      yield* broker.invoke({
+        scope: asSession("another"),
+        operation: "open",
+        input: { open: false },
+      });
+      const status = yield* broker.invoke<PreviewAutomationStatus>({
+        scope: continued,
+        operation: "status",
+        input: {},
+      });
+      expect(status.tabId).toBe(opened.tabId);
+      expect(status.control?.ownedByCaller).toBe(true);
+      yield* end;
+    }),
+  ).pipe(Effect.provide(layer)),
 );
 
 it.effect("enforces provider ownership and explicit targets when a session has multiple tabs", () =>

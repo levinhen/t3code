@@ -130,9 +130,16 @@ export const restoreHandedOffCredentials = Effect.gen(function* () {
   const previewManager = yield* Effect.serviceOption(PreviewManager.PreviewManager);
   const previewTabs = handoff.value.previewTabs ?? [];
   if (Option.isSome(previewManager) && previewTabs.length > 0) {
-    yield* Effect.forEach(previewTabs, (snapshot) => previewManager.value.restore(snapshot), {
-      discard: true,
-    });
+    for (const snapshot of previewTabs) {
+      yield* previewManager.value.restore(snapshot);
+      yield* RestartLog.record({
+        event: "preview",
+        threadId: snapshot.threadId,
+        tabId: snapshot.tabId,
+        outcome: "restored",
+        reason: "chrome-handoff",
+      });
+    }
   }
   yield* Effect.logInfo("Restored T3 MCP credentials of held agents", {
     count: handoff.value.credentials.length,

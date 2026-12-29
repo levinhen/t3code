@@ -86,6 +86,8 @@ const RoomReadTool = Tool.make(ROOM_READ_TOOL_NAME, {
   }),
   success: Schema.Struct({
     room: Schema.String,
+    scope: Schema.Literals(["room", "family"]),
+    canSetNotice: Schema.Boolean,
     you: Schema.String,
     members: Schema.Array(Schema.String),
     notice: Schema.Struct({ text: Schema.String, revision: Schema.Number }),

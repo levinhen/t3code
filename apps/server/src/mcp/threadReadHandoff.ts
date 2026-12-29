@@ -31,6 +31,7 @@ export const readThreadHandoff = Effect.fn("OrchestratorMcpService.readThreadHan
     readonly threadManagement: Pick<ThreadManagementServiceShape, "getTimelinePage">;
     readonly threadId: ThreadId;
     readonly maxBytes: number;
+    readonly rollback: string;
     readonly envelope: (totalItems: number) => Envelope;
   }) {
     const observe = yield* HistoryReads.HistoryReads;
@@ -49,6 +50,7 @@ export const readThreadHandoff = Effect.fn("OrchestratorMcpService.readThreadHan
     const earliest = messages.hasEarlier ? messages.items[0]?.position : undefined;
     const coverage = [
       `Handoff of thread ${input.threadId}: its messages and latest activity, oldest first.`,
+      ...(input.rollback ? [input.rollback] : []),
       ...(earliest === undefined
         ? []
         : [

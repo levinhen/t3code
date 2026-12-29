@@ -94,12 +94,32 @@ it.effect("posts as the calling member and reads what it may see", () => {
 
     const read = yield* call(reviewer, "room_read", {});
     expect(read).toMatchObject({
+      scope: "room",
+      canSetNotice: true,
       you: "@claude",
       // It joined after @codex, so it reads from its own arrival on.
       messages: [
         expect.stringContaining("@codex [request → @claude]: @claude Please review"),
         "#2 system: @claude joined the room.",
       ],
+    });
+
+    const child = fake.addThread("thread-sub");
+    fake.setShell(child, {
+      lineage: { rootThreadId: dev, parentThreadId: dev, relationshipToParent: "subagent" },
+    });
+    expect(yield* call(dev, "room_read", { scope: "family" })).toMatchObject({
+      scope: "family",
+      canSetNotice: false,
+    });
+    expect(yield* call(child, "room_read", {})).toMatchObject({
+      scope: "family",
+      canSetNotice: false,
+    });
+    expect(
+      yield* call(child, "room_set_notice", { text: "denied", expectedRevision: 0 }),
+    ).toMatchObject({
+      code: "capability_denied",
     });
 
     // Only the handles the text starts with wake anyone.

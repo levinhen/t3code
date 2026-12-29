@@ -112,8 +112,13 @@ const fetchWithPreDispatchRetry = Effect.fn("AcpMcpStdioBridge.fetchWithPreDispa
         if (!hasErrnoCode(outcome.failure.cause, "ECONNREFUSED") || elapsed >= maxWaitMs) {
           return yield* outcome.failure;
         }
-      } else if (!(yield* isPreDispatchRestartResponse(outcome.success)) || elapsed >= maxWaitMs) {
+      } else if (!(yield* isPreDispatchRestartResponse(outcome.success))) {
         return outcome.success;
+      } else if (elapsed >= maxWaitMs) {
+        return yield* new AcpMcpBridgeError({
+          message:
+            "T3 Code MCP is restarting (HTTP 503). This request was not dispatched. Retry once after reconnecting.",
+        });
       }
       attempt += 1;
       yield* Effect.sleep(Duration.millis(Math.min(delayMs, Math.max(1, maxWaitMs - elapsed))));
