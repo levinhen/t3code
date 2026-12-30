@@ -1,3 +1,5 @@
+@reference "./index.css";
+
 /* A sidebar row's buttons stack over the right end of its line, so showing them moves nothing.
    The label under them and the covered tail of [data-row-lead] fade out before they fade in.
    Unlayered, so it beats the utilities that swap the label and the buttons in the flow. */
@@ -45,6 +47,7 @@
 
 [data-thread-item]:has([data-row-lead] [data-sidebar-tree-toggle]) {
   container: tree-row / inline-size;
+  @apply container-unskipped;
 }
 
 /* At the sidebar minimum a full model stack and three actions would leave no title. */

@@ -300,6 +300,9 @@ describe("sidebar quick delete", () => {
     );
     const row = screen.getByTestId("sidebar-row-folder").filter({ hasText: "quick question" });
     const toggle = row.getByTestId("sidebar-subagent-tree-toggle");
+    // Electron 44 crashes when an offscreen tree row skips its container style update.
+    const item = toggle.element().closest("[data-thread-item]")!;
+    expect(getComputedStyle(item).getPropertyValue("scroll-marker-group")).toContain("after");
     const toggleRight = () => toggle.element().getBoundingClientRect().right;
     const before = toggleRight();
     await userEvent.hover(toggle);
