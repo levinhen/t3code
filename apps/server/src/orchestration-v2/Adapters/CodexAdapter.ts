@@ -246,6 +246,7 @@ import {
   type CodexAppServerClientOpenInput,
   enabledSkillNames,
 } from "./CodexAdapterSupport.ts";
+import { makeCodexPrediction } from "./CodexPrediction.ts";
 
 const CODEX_PROVIDER = CODEX_DRIVER_KIND;
 
@@ -3422,16 +3423,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           );
 
         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
-        // Best effort: older Codex lacks thread/sample, and a sample fails once the user sends again.
-        // Delegated threads share this session but have no one typing, so they never sample. A
-        // compaction turn keeps the suggestion of the turn before it.
+        const prediction = yield* makeCodexPrediction(client);
         const samplePromptSuggestion = Effect.fn("CodexAdapter.samplePromptSuggestion")(
           function* (
             context: ActiveCodexTurnContext,
             nativeThreadId: string,
             nativeTurnId: string,
           ) {
-            const source = promptSuggestionSource(input, context.input, context.lastRecordedSteer);
+            const source = promptSuggestionSource(context.input, context.lastRecordedSteer);
             if (
               source === null ||
               parseCompactCommand(source.message) !== null ||
@@ -3440,36 +3439,39 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             ) {
               return;
             }
-            const response = yield* client.raw.request("thread/sample", {
-              threadId: nativeThreadId,
-              expectedTurnId: nativeTurnId,
-              turnTrigger: "automation",
-              prompt: PROMPT_SUGGESTION_INSTRUCTION,
-              effort: "low",
-            });
-            yield* adapterOptions.sampleUsage
-              .record({
-                instanceId: adapterOptions.instanceId,
-                nativeThreadId,
-                nativeTurnId,
-                model: context.input.modelSelection.model,
-                serviceTier:
-                  context.appliedServiceTier ??
-                  getCodexServiceTierOptionValue(context.input.modelSelection),
-                response,
-              })
-              .pipe(
-                Effect.catchTags({
-                  CodexSampleUsageWriteError: (error) =>
-                    Effect.logWarning("orchestration-v2.codex-sample-usage-write-failed", {
-                      error,
-                    }),
-                }),
-              );
-            const suggestion = offerablePromptSuggestion(
-              source,
-              (yield* decodeCodexThreadSampleResponse(response)).text ?? "",
-            );
+            let text = yield* prediction.request(nativeThreadId, nativeTurnId);
+            if (text === undefined) {
+              if (input.hasSuggestedNextSteps?.(context.input)) return;
+              const response = yield* client.raw.request("thread/sample", {
+                threadId: nativeThreadId,
+                expectedTurnId: nativeTurnId,
+                turnTrigger: "automation",
+                prompt: PROMPT_SUGGESTION_INSTRUCTION,
+                effort: "low",
+              });
+              yield* adapterOptions.sampleUsage
+                .record({
+                  instanceId: adapterOptions.instanceId,
+                  nativeThreadId,
+                  nativeTurnId,
+                  model: context.input.modelSelection.model,
+                  serviceTier:
+                    context.appliedServiceTier ??
+                    getCodexServiceTierOptionValue(context.input.modelSelection),
+                  response,
+                })
+                .pipe(
+                  Effect.catchTags({
+                    CodexSampleUsageWriteError: (error) =>
+                      Effect.logWarning("orchestration-v2.codex-sample-usage-write-failed", {
+                        error,
+                      }),
+                  }),
+                );
+              text = (yield* decodeCodexThreadSampleResponse(response)).text ?? null;
+            }
+            if (text === null || !(yield* promptSuggestionsEnabled)) return;
+            const suggestion = offerablePromptSuggestion(source, text);
             if (suggestion === null) return;
             yield* emitProviderEvent({
               type: "prompt_suggestion.updated",
@@ -6734,6 +6736,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
 
         yield* client.handleServerNotification("turn/started", (payload) =>
           Effect.gen(function* () {
+            yield* prediction.cancel(payload.threadId);
             const context = (yield* Ref.get(activeTurns)).get(payload.turn.id);
             if (context !== undefined) {
               if (context.nativeStartReady !== undefined) {
@@ -7018,6 +7021,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         // their command items, while the shared provider session stays alive.
         yield* client.handleServerNotification("thread/closed", (payload) =>
           Effect.gen(function* () {
+            yield* prediction.cancel(payload.threadId);
             const closing = threadClosings.get(payload.threadId);
             threadClosings.delete(payload.threadId);
             loadedConfig.delete(payload.threadId);

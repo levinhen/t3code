@@ -3432,6 +3432,7 @@ export function makeClaudeQueryOptions(input: {
             ? ""
             : t3CodeOrchestrationInstructions({
                 widgetRouting: input.homeWidgetsAvailable === true,
+                providerSuggestions: true,
               }) +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
               CLAUDE_SEND_TO_USER_INSTRUCTIONS +
@@ -3554,7 +3555,6 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__html_preview",
   "mcp__t3-code__html_render",
   "mcp__t3-code__send_to_user",
-  "mcp__t3-code__suggest_next_steps",
   "mcp__t3-code__t3_submit_output",
 ];
 

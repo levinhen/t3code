@@ -2124,7 +2124,7 @@ function PromptSuggestionsRow() {
       serverScoped
       {...setting("prompt-suggestions")}
       settingKeys={["promptSuggestionsEnabled"]}
-      description={gt`If the agent offers no next steps, show the provider’s predicted message on the same card. Predictions may use an extra request. Open threads may need a restart after you change this setting.`}
+      description={gt`Show the provider’s predicted reply first. This controls suggestions from Claude and Codex. Predictions may use an extra request. You may need to restart open threads.`}
       resetAction={
         mixed ||
         settings.promptSuggestionsEnabled !== DEFAULT_UNIFIED_SETTINGS.promptSuggestionsEnabled ? (
@@ -2285,7 +2285,7 @@ function NextStepSuggestionsRow() {
       serverScoped
       {...searchableSetting("next-step-suggestions")}
       settingKeys={["nextStepSuggestionsEnabled"]}
-      description={gt`Show the agent’s next steps on a card after its reply. Click a step to send it or press Tab to fill in the first one. These steps take priority over predicted messages.`}
+      description={gt`Show steps offered by the agent when there’s no provider prediction. Click a step to send it or press Tab to fill in the first one.`}
       control={
         <ScopedSwitch
           settingKeys={["nextStepSuggestionsEnabled"]}

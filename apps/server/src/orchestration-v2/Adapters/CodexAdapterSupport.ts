@@ -76,6 +76,7 @@ export const CodexProviderCapabilities = {
     emitsMessageCompleted: true,
   },
   tools: {
+    providesPromptSuggestions: true,
     exposesToolItemIds: true,
     emitsToolStarted: true,
     emitsToolCompleted: true,

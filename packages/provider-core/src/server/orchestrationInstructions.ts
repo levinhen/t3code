@@ -14,7 +14,11 @@ const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means
 const WIDGET_ROUTING = `- A widget for the user's own phone Home Screen: \`t3_widget_set\`, never widget code. Code only for a widget their project's app ships.
 `;
 
+const SUGGEST_NEXT_STEPS = `- Ending a turn where the user would most likely just say go ahead (your proposal, a deploy, a review): call \`suggest_next_steps\` with that step, in the user's language, just before your final message. Not for optional extras, or when the user must check, decide or answer first.
+`;
+
 export interface T3CodeOrchestrationOptions {
+  readonly providerSuggestions?: boolean;
   readonly themeRouting?: boolean;
   readonly widgetRouting?: boolean;
 }
@@ -22,7 +26,11 @@ export interface T3CodeOrchestrationOptions {
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const t3CodeOrchestrationSections = (
   nativeSubagents = true,
-  { themeRouting = false, widgetRouting = false }: T3CodeOrchestrationOptions = {},
+  {
+    themeRouting = false,
+    widgetRouting = false,
+    providerSuggestions = false,
+  }: T3CodeOrchestrationOptions = {},
 ): ReadonlyArray<string> => [
   `## T3 Code orchestration
 
@@ -47,8 +55,7 @@ Ordinary coding tasks need no T3 tools.
 - Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to T3 tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate.
 - Unlinked ("delegate this to my vps"): \`t3_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat.
 - In replies, mention a thread by its \`link\`, verbatim, never a title or bare id.
-- Ending a turn where the user would most likely just say go ahead (your proposal, a deploy, a review): call \`suggest_next_steps\` with that step, in the user's language, just before your final message. Not for optional extras, or when the user must check, decide or answer first.
-- A login, token, key, PIN, pairing code or sudo password only the user can give: call \`search_secrets\` with what it is for, not a chat ask or a handoff. Not for access you have. If \`sudo -n\` needs a password, reuse this thread's valid sudo file (<24h, same user@host), else search for one. \`sudo -S -p '' <cmd> < "$file"\` (other input: file arg). Asked only to schedule: \`schedule_task\` without running its prompt.
+${providerSuggestions ? "" : SUGGEST_NEXT_STEPS}- A login, token, key, PIN, pairing code or sudo password only the user can give: call \`search_secrets\` with what it is for, not a chat ask or a handoff. Not for access you have. If \`sudo -n\` needs a password, reuse this thread's valid sudo file (<24h, same user@host), else search for one. \`sudo -S -p '' <cmd> < "$file"\` (other input: file arg). Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
 ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
     // Leading with the tool makes a harness that reads its description peek at T3's theme before a project edit.

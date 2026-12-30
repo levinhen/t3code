@@ -90,6 +90,7 @@ export const ClaudeProviderCapabilities = {
     emitsMessageCompleted: true,
   },
   tools: {
+    providesPromptSuggestions: true,
     exposesToolItemIds: true,
     emitsToolStarted: true,
     emitsToolCompleted: true,

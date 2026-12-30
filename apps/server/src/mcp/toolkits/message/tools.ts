@@ -79,7 +79,6 @@ const SuggestNextStepsTool = Tool.make("suggest_next_steps", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
-  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithProviderSuggestions);
 
 export const MessageToolkit = Toolkit.make(SendToUserTool, SuggestNextStepsTool);

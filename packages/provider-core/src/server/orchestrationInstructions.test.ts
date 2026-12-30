@@ -11,6 +11,10 @@ import {
 } from "./orchestrationInstructions.ts";
 import { buildRuntimeInstructions } from "./runtimeInstructions.ts";
 
+it("retains the next step tool instruction for providers without predictions", () => {
+  assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "suggest_next_steps");
+});
+
 describe("T3 device instructions", () => {
   it.each([
     ["device", "## T3 Code devices"],

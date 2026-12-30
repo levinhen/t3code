@@ -698,6 +698,10 @@ export const savesPastedSecrets = t3Tools.some(
 /** A request_secret call that hands T3 a pasted secret, on a ref that takes one. */
 const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
   savesPastedSecrets && name === "request_secret" && typeof input.value === "string";
+// Both harnesses evaluated here provide their own follow-up suggestions.
+const hiddenWithProviderSuggestions = enabledWhen(
+  McpInvocationContext.hiddenWithProviderSuggestions,
+);
 // T3 does not offer these to a delegated child, so its harness never lists them.
 const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
 const defaultAgentFeedback = DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
@@ -740,6 +744,7 @@ const visibleT3Tools = (options: {
   t3Tools.filter(
     (tool) =>
       !replacedByDispatch.has(tool.name) &&
+      !hiddenWithProviderSuggestions.has(tool.name) &&
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       (options.projectTools === "workflows" || !workflowTools.has(tool.name)) &&
       (options.projectTools === "shared" || !sharedTools.has(tool.name)) &&

@@ -82,6 +82,7 @@ import {
   makeFakeCodexClient,
   type FakeCodexClientOptions,
 } from "./CodexFakeClient.ts";
+import { makeCodexPrediction } from "./CodexPrediction.ts";
 
 const layerAdapterTest = Layer.merge(AdapterHarness.testLayer(), ServerSettings.layerTest());
 const isProviderAdapterEventStreamError = Schema.is(
@@ -1587,7 +1588,14 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
               Effect.andThen(controller.completeTurn({ threadId, turnId, status: scenario.end })),
             ),
           onRequest: (method, params, ctrl, fallback) => {
-            if (method === "thread/sample") return Effect.succeed({ text: "Run tests" });
+            if (method === "thread/prediction/request") {
+              return ctrl
+                .emitNotification("thread/prediction/updated", {
+                  ...(params as { threadId: string; sourceTurnId: string }),
+                  result: { type: "completed", text: "Run tests" },
+                })
+                .pipe(Effect.as({}));
+            }
             if (method !== "turn/steer") return fallback();
             const { threadId, expectedTurnId } = params as {
               readonly threadId: string;
@@ -2374,6 +2382,71 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       const terminal = yield* harness.awaitEventOf("turn.terminal");
       assert.equal(terminal.status, "interrupted");
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("matches native Codex predictions to the thread and turn without sampling", () =>
+    Effect.gen(function* () {
+      const { harness, thread, controller, nativeThreadId } = yield* openCodexHarness({
+        scenario: "native-prediction",
+        hasSuggestedNextSteps: () => true,
+        promptSuggestions: Effect.succeed(true),
+        client: {
+          onRequest: (method, params, ctrl, fallback) => {
+            if (method !== "thread/prediction/request") return fallback();
+            const { threadId, sourceTurnId } = params as { threadId: string; sourceTurnId: string };
+            const update = (thread: string, turn: string, text: string) =>
+              ctrl.emitNotification("thread/prediction/updated", {
+                threadId: thread,
+                sourceTurnId: turn,
+                result: { type: "completed", text },
+              });
+            return Effect.gen(function* () {
+              yield* update("other-thread", sourceTurnId, "Another user");
+              yield* update(threadId, "previous-turn", "Old prompt");
+              yield* update(threadId, sourceTurnId, "  Run the checks  ");
+              return {};
+            });
+          },
+        },
+      });
+      const { turn } = yield* thread.turn("Review this change.");
+      const suggestion = yield* harness.awaitEventOf("prompt_suggestion.updated");
+      assert.equal(suggestion.runId, turn.runId);
+      assert.equal(suggestion.text, "Run the checks");
+      assert.deepInclude(
+        controller.requests().find((r) => r.method === "thread/prediction/request")?.params,
+        {
+          threadId: nativeThreadId(),
+        },
+      );
+      assert.isFalse(controller.requests().some((r) => r.method === "thread/sample"));
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("distinguishes a declined prediction from an unsupported Codex method", () =>
+    Effect.gen(function* () {
+      const { client, controller } = yield* makeFakeCodexClient({
+        onRequest: (method, params, ctrl, fallback) => {
+          const ids = params as { threadId: string; sourceTurnId: string };
+          if (ids.sourceTurnId === "unsupported") return fallback();
+          return ctrl
+            .emitNotification("thread/prediction/updated", {
+              ...ids,
+              result:
+                ids.sourceTurnId === "failed"
+                  ? { type: "failed" }
+                  : { type: "completed", text: null },
+            })
+            .pipe(Effect.as({}));
+        },
+      });
+      const predictions = yield* makeCodexPrediction(client);
+      assert.isNull(yield* predictions.request("thread", "empty"));
+      assert.isNull(yield* predictions.request("thread", "failed"));
+      assert.isUndefined(yield* predictions.request("thread", "unsupported"));
+      assert.isUndefined(yield* predictions.request("thread", "later"));
+      assert.lengthOf(controller.requests(), 3);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("samples a next-prompt suggestion only when enabled for the turn", () =>

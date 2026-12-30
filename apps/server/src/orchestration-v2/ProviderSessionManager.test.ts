@@ -2628,7 +2628,14 @@ it.effect(
         assert.equal(resolved?.thread.threadId, threadId);
         assert.deepEqual(
           resolved?.capabilities,
-          new Set(["preview", "orchestration", "worktree", "pull-requests", "issues"]),
+          new Set([
+            "preview",
+            "orchestration",
+            "worktree",
+            "pull-requests",
+            "issues",
+            "provider-suggestions",
+          ]),
         );
 
         assert.isFalse(yield* captured!.hasPendingWake!);
@@ -2782,7 +2789,7 @@ it.effect(
         const resolved = yield* registry.resolve(token!);
         assert.deepEqual(
           resolved?.capabilities,
-          new Set(["orchestration", "worktree", "pull-requests", "issues"]),
+          new Set(["orchestration", "worktree", "pull-requests", "issues", "provider-suggestions"]),
         );
 
         yield* manager.close(providerSessionId);
@@ -2855,12 +2862,9 @@ it.effect("ProviderSessionManagerV2 terminal detach revokes the thread's MCP cre
   }),
 );
 
-it.effect.each([
-  { enabled: true, served: [undefined, "next run"] },
-  { enabled: false, served: ["add tests", "next run"] },
-])(
-  "ProviderSessionManagerV2 drops the provider's predictions for a run whose agent offers next steps: $enabled",
-  ({ enabled, served }) =>
+it.effect.each([true, false])(
+  "ProviderSessionManagerV2 keeps provider predictions even when the agent offers next steps: %s",
+  (enabled) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const opened = yield* Deferred.make<ProviderAdapter.ProviderAdapterOpenSessionInput>();
@@ -2904,11 +2908,13 @@ it.effect.each([
         yield* manager.offerNextSteps({ threadId, runId });
         assert.equal(hasSuggestedNextSteps?.({ threadId, runId }), enabled);
         assert.isFalse(hasSuggestedNextSteps?.({ threadId, runId: nextRunId }));
+        if (enabled) assert.isNull(yield* Queue.take(received));
         yield* predict("add tests", runId);
-        yield* predict("next run", nextRunId);
+        assert.equal((yield* Queue.take(received))?.text, "add tests");
 
-        const texts = [(yield* Queue.take(received))?.text, (yield* Queue.take(received))?.text];
-        assert.deepEqual(texts, served);
+        yield* manager.offerNextSteps({ threadId, runId });
+        yield* predict("next run", nextRunId);
+        assert.equal((yield* Queue.take(received))?.text, "next run");
       });
 
       yield* effect.pipe(

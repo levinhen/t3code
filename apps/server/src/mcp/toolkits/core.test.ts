@@ -448,6 +448,37 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
   ),
 );
 
+it.effect("hides suggest_next_steps from providers that predict the next prompt", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const error = yield* server
+      .callTool({ name: "suggest_next_steps", arguments: { steps: [{ prompt: "Run checks" }] } })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, {
+          ...scope,
+          capabilities: new Set<McpInvocationContext.McpCapability>([
+            "orchestration",
+            "provider-suggestions",
+          ]),
+        }),
+        Effect.provideService(McpSchema.McpServerClient, client),
+        Effect.flip,
+      );
+    expect(error).toMatchObject({ _tag: "InvalidParams" });
+    expect(error.message).toContain("not found");
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerMessageToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provideMerge(McpProviderSessions.layer),
+        Layer.provide(
+          layerCoreSupport({ seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)] }),
+        ),
+      ),
+    ),
+  ),
+);
+
 it.effect.each([
   { turn: "running", activeRunId: RunId.make("run:mcp-test"), offered: true },
   { turn: "finished", activeRunId: null, offered: false },

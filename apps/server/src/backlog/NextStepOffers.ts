@@ -72,7 +72,7 @@ export class NextStepOffers extends Context.Service<
     readonly carryOver: (
       continuation: Pick<OrchestrationV2Run, "id" | "threadId" | "restartContinuationOfRunId">,
     ) => Effect.Effect<void>;
-    /** The thread's open offer, or the provider's prediction for any other run. */
+    /** The provider's prediction, falling back to the thread's open offer. */
     readonly suggestions: (
       threadId: ThreadId,
       predictions: Stream.Stream<OrchestrationV2PromptSuggestion>,
@@ -226,8 +226,10 @@ const make = Effect.gen(function* () {
           Stream.changesWith((a, b) => a?.run_id === b?.run_id && a?.steps === b?.steps),
           Stream.map(suggestionOf),
         );
-        return Stream.zipLatestWith(predictions, offers, (prediction, offer) =>
-          prediction === null || prediction.runId === offer?.runId ? offer : prediction,
+        return Stream.zipLatestWith(
+          predictions,
+          offers,
+          (prediction, offer) => prediction ?? offer,
         ).pipe(Stream.changes);
       }),
     );

@@ -421,7 +421,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       label={gt`Suggested next steps`}
                       subtitle={managedSubtitle(
                         "nextStepSuggestionsEnabled",
-                        gt`Show the agent’s next steps on a card after its reply. Tap a step to send it or press Space in the empty composer to fill in the first one.`,
+                        gt`Show steps offered by the agent when there’s no provider prediction. Tap a step to send it or press Space in the empty composer to fill in the first one.`,
                       )}
                       value={uniform("nextStepSuggestionsEnabled")}
                       disabled={disabledFor("nextStepSuggestionsEnabled")}
@@ -432,7 +432,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       label={gt`Suggest next prompt`}
                       subtitle={managedSubtitle(
                         "promptSuggestionsEnabled",
-                        gt`If the agent offers no next steps, show the provider’s predicted message on the same card. Predictions may use an extra request. Open threads may need a restart after you change this setting.`,
+                        gt`Show the provider’s predicted reply first. This controls suggestions from Claude and Codex. Predictions may use an extra request. You may need to restart open threads.`,
                       )}
                       value={uniform("promptSuggestionsEnabled")}
                       disabled={disabledFor("promptSuggestionsEnabled")}

@@ -163,7 +163,7 @@ it.layer(layer)("NextStepOffers", (it) => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("serves the provider's prediction only for a run the agent offered nothing for", () =>
+  it.effect("serves provider predictions even when the same run has an agent offer", () =>
     Effect.gen(function* () {
       const offers = yield* NextStepOffers.NextStepOffers;
       yield* insertThread("predicted");
@@ -178,7 +178,7 @@ it.layer(layer)("NextStepOffers", (it) => {
           Effect.flatMap(Queue.take),
           Effect.map((suggestion) => suggestion?.text),
         );
-      assert.equal(yield* servedOver("predicted-run-1"), "Offered");
+      assert.equal(yield* servedOver("predicted-run-1"), "Predicted");
       assert.equal(yield* servedOver("predicted-run-2"), "Predicted");
     }).pipe(Effect.scoped),
   );

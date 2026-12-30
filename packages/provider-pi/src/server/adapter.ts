@@ -2412,9 +2412,12 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           });
           const sessionFile = state.providerThread.nativeThreadRef?.nativeId;
           if (!interrupted && sessionFile != null) {
-            const source = promptSuggestionSource(input, turn.turnInput, turn.lastAcceptedSteer);
+            const source = promptSuggestionSource(turn.turnInput, turn.lastAcceptedSteer);
             const predict =
-              turn.hasModelPrompt && source !== null && !source.message.text.trim().startsWith("/");
+              turn.hasModelPrompt &&
+              source !== null &&
+              !source.message.text.trim().startsWith("/") &&
+              !input.hasSuggestedNextSteps?.(turn.turnInput);
             yield* runPromptSampler(
               turn.turnInput.threadId,
               predict ? samplePromptSuggestion(sessionFile, source) : null,

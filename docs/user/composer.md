@@ -88,7 +88,7 @@ On web and desktop, press `ArrowUp` in an empty composer to recall earlier promp
 
 ## Suggested next steps
 
-After a reply, the agent can offer up to three next steps on a card. If the agent offers none and your provider predicts a follow-up, the card shows that message instead. You only see one card. Start typing your own message to hide it or dismiss it with the close button.
+After a reply, a card can show your provider’s prediction of what you’ll type next. Claude and Codex use this option exclusively. With other providers, the agent can offer up to three steps when there’s no prediction. Start typing your own message to hide the card or dismiss it with the close button.
 
 Click or tap a step to send it. **New thread** opens a separate draft with the step filled in. To edit a suggestion first, press `Tab` or `Right Arrow` in the empty composer, or type a space on mobile. This fills the first step for the current thread.
 
@@ -96,8 +96,8 @@ On web and desktop, press `Tab` again to cycle through steps until you edit the 
 
 Each environment has two independent settings, both on by default.
 
-- **Settings → Chat → Suggested next steps** controls steps offered by the agent. T3 Code saves these offers and your interactions with them on the machine running the server.
-- **Settings → Threads → Suggest next prompt** controls predictions. A prediction can use an extra request against your plan. Codex and Pi skip that request when the agent has already offered steps. Other providers may still predict in the background. Open threads may need a restart to pick up a change. Codex requires CLI version 0.165 or later.
+- **Settings → Threads → Suggest next prompt** controls predictions, including all suggestions from Claude and Codex. A prediction can use an extra request against your plan. When the Codex CLI lacks built-in predictions, T3 Code asks Codex to predict your reply in a separate request. Open threads may need a restart to pick up a change.
+- **Settings → Chat → Suggested next steps** controls steps offered by other agents. T3 Code saves these offers and your interactions with them on the machine running the server.
 
 On mobile, both switches are together in the server’s thread settings.
 

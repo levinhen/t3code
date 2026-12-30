@@ -394,8 +394,8 @@ export interface ProviderSessionManagerV2Shape {
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
   /**
-   * Makes way for the next steps an agent offers for its run (kept by NextStepOffers): drops the
-   * thread's predicted prompt and ignores later ones for that run. False when the setting is off.
+   * Clears predictions from earlier runs for an agent offer. A provider prediction for this
+   * run still takes priority. False when the setting is off.
    */
   readonly offerNextSteps: (input: {
     readonly threadId: ThreadId;
@@ -977,13 +977,15 @@ export const layerWithOptions = (
             ]);
             if (browserToolsAvailable) capabilities.add("preview");
             if (deviceToolsAvailable) capabilities.add("device");
-            const backgroundWait = yield* registry.get(providerInstanceId).pipe(
+            const providerTools = yield* registry.get(providerInstanceId).pipe(
               Effect.flatMap((adapter) => adapter.getCapabilities()),
-              Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
+              Effect.map((adapter) => adapter.tools),
               Effect.option,
             );
-            if (Option.getOrElse(backgroundWait, () => false)) {
-              capabilities.add("background-wait");
+            if (Option.isSome(providerTools)) {
+              if (providerTools.value.supportsBackgroundWait) capabilities.add("background-wait");
+              if (providerTools.value.providesPromptSuggestions)
+                capabilities.add("provider-suggestions");
             }
             const subagent = yield* projectionStore.getThread(threadId).pipe(
               Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
@@ -1011,8 +1013,11 @@ export const layerWithOptions = (
                 resolved.capabilities.has("preview") === browserToolsAvailable &&
                 resolved.capabilities.has("device") === deviceToolsAvailable &&
                 // A failed capability read cannot tell that the live credential is wrong.
-                (Option.isNone(backgroundWait) ||
-                  resolved.capabilities.has("background-wait") === backgroundWait.value) &&
+                (Option.isNone(providerTools) ||
+                  (resolved.capabilities.has("background-wait") ===
+                    capabilities.has("background-wait") &&
+                    resolved.capabilities.has("provider-suggestions") ===
+                      capabilities.has("provider-suggestions"))) &&
                 // A credential issued while the lineage read failed is replaced once it works.
                 (resolved.thread.subagent === true) === subagent
               ) {
@@ -3878,9 +3883,6 @@ export const layerWithOptions = (
             }
             if (nativeEvent.type === "prompt_suggestion.updated") {
               return SubscriptionRef.update(promptSuggestionStore, (current) => {
-                if (hasSuggestedNextSteps(nativeEvent)) {
-                  return current;
-                }
                 const next = new Map(current);
                 next.delete(nativeEvent.threadId);
                 if (nativeEvent.text === "") return next;
@@ -4849,7 +4851,8 @@ export const layerWithOptions = (
             agentSuggestedRunByThread.delete(threadId);
           }
           yield* SubscriptionRef.update(promptSuggestionStore, (current) => {
-            if (!current.has(input.threadId)) return current;
+            const prediction = current.get(input.threadId);
+            if (prediction === undefined || prediction.runId === input.runId) return current;
             const next = new Map(current);
             next.delete(input.threadId);
             return next;

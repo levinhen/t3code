@@ -573,6 +573,8 @@ export const makeFakeCodexClient = Effect.fn("CodexFakeClient.make")(function* (
         return Effect.succeed({ data: [], nextCursor: null });
       case "thread/backgroundTerminals/terminate":
         return Effect.succeed({ terminated: true });
+      case "thread/prediction/request":
+        return Effect.fail(CodexError.CodexAppServerRequestError.methodNotFound(method));
       case "thread/goal/get":
         return Effect.succeed({ goal: null });
       case "thread/goal/set":
