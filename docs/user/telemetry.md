@@ -75,10 +75,10 @@ Requests already in progress can finish. Off does not:
 
 ## Environment variables and managed policies
 
-These take precedence over the saved setting and lock it. In the desktop app and in a browser opened from that server, Settings then shows the locked level, cannot change it, and names what locks it. That device also sends nothing above the locked level to other computers it connects to. The lock stays on that computer: it is not saved as your choice and does not change other computers.
+When a policy or environment variable locks the level, Settings shows the locked level and names what locks it. That device also sends nothing above the locked level to other computers it connects to. The lock applies only to that computer and does not change your saved choice.
 
-- **Server / CLI:** off by default in this build; set `T3CODE_TELEMETRY_ENABLED=true` before starting to opt in. You can also set `T3CODE_TELEMETRY_TIER=off|minimal|full`, `T3CODE_TELEMETRY_ENABLED=false`, or `DO_NOT_TRACK=1` before starting. Precedence: managed policy, then `DO_NOT_TRACK`, then `T3CODE_TELEMETRY_ENABLED=false`, then `T3CODE_TELEMETRY_TIER`, then `T3CODE_TELEMETRY_ENABLED=true`, then CI detection, then the saved setting. An unknown `T3CODE_TELEMETRY_TIER` value means Off. `T3CODE_TELEMETRY_ENABLED=true` turns a saved Off into Minimal. CI environments (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `JENKINS_URL`, and others) default to Off unless one of the two T3 Code variables is set.
-- **Desktop app:** set the variables in your login shell profile (macOS and Linux) or PowerShell profile (Windows), then restart the app. The app sends no telemetry until it reads them from your own login shell: `SHELL`, or your account's login shell when `SHELL` is not set. Another shell can supply `PATH`, but it does not end the wait. If your shell fails or never answers, telemetry stays paused. Check that Settings shows the level as locked. With the WSL backend on Windows, the app passes the variables to WSL once, when it starts the backend, and does not wait for your PowerShell profile. Set them as Windows user environment variables instead.
+- **Server / CLI.** Usage events and relay traces stay off unless you set `T3CODE_TELEMETRY_ENABLED=true` before starting. With that opt-in, both follow your saved level, including **Off**. To lock the level, also set `T3CODE_TELEMETRY_TIER=off|minimal|full`. An unknown tier means Off. In CI, telemetry stays off unless you opt in and set an explicit tier. A managed policy that disables telemetry, `DO_NOT_TRACK=1`, or `T3CODE_TELEMETRY_ENABLED=false` always takes precedence.
+- **Desktop app:** set the variables in your login shell profile (macOS and Linux) or PowerShell profile (Windows), then restart the app. The app sends no telemetry until it reads them from your own login shell: `SHELL`, or your account's login shell when `SHELL` is not set. Another shell can supply `PATH`, but it does not end the wait. If your shell fails or never answers, telemetry stays paused. If you set an explicit tier, check that Settings shows it as locked. With the WSL backend on Windows, the app passes the variables to WSL once, when it starts the backend, and does not wait for your PowerShell profile. Set them as Windows user environment variables instead.
 - **Managed policy:** administrators can set `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities) for servers and desktop apps.
 
 Builds from before the three levels ignore the saved setting. Use `T3CODE_TELEMETRY_ENABLED=false` for those.
@@ -108,7 +108,7 @@ Email [privacy@t3.tools](mailto:privacy@t3.tools) to ask for a copy of your data
 
 We use these IDs to find your usage events. Mobile crash reports, connection traces and agent feedback reports do not carry these IDs, so we may not be able to find those reports.
 
-Product events and relay tracing from the server stay off unless `T3CODE_TELEMETRY_ENABLED=true` is set, and relay tracing also stays off when `T3CODE_OTEL_SDK_DISABLED` or `OTEL_SDK_DISABLED` disables OpenTelemetry export. The web app in a browser, including one the `t3` CLI opens, sends no relay traces.
+The web app sends relay traces only when both your browser's telemetry level and the server allow them.
 
 ## Agent feedback
 

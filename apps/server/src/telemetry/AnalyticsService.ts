@@ -207,11 +207,6 @@ function serverOsFromNodePlatform(platform: string): ClientOs {
   }
 }
 
-// The fork sends no usage data unless T3CODE_TELEMETRY_ENABLED=true opts in.
-const FORK_TELEMETRY_OPT_IN_VALUES = new Set(["true", "yes", "on", "1", "y"]);
-const isForkTelemetryOptedIn = (env: Readonly<Record<string, string | undefined>>): boolean =>
-  FORK_TELEMETRY_OPT_IN_VALUES.has(env.T3CODE_TELEMETRY_ENABLED?.trim().toLowerCase() ?? "");
-
 /** @public */
 export const make = Effect.gen(function* () {
   const telemetryConfig = yield* TelemetryEnvConfig;
@@ -230,19 +225,7 @@ export const make = Effect.gen(function* () {
       ),
   });
   const resolveStatus = (configuredTier: TelemetryTier | undefined): ServerTelemetryStatus => {
-    const optedIn = isForkTelemetryOptedIn(hostEnvironment);
-    const status = resolveTelemetryStatus({
-      env: optedIn ? { ...hostEnvironment, T3CODE_TELEMETRY_ENABLED: undefined } : hostEnvironment,
-      configuredTier: optedIn ? configuredTier : "off",
-      deniedByPolicy,
-    });
-    if (!optedIn) {
-      return {
-        ...status,
-        effectiveTier: "off",
-        configuredTier: configuredTier ?? status.configuredTier,
-      };
-    }
+    const status = resolveTelemetryStatus({ env: hostEnvironment, configuredTier, deniedByPolicy });
     // A cached PATH does not establish consent from the current login shell.
     return hostEnvironment.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING === "1" &&
       status.effectiveTier !== "off"
