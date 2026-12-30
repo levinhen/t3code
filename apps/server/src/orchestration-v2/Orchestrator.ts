@@ -10679,6 +10679,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         command.steerFollowUpOfRunId === undefined
           ? undefined
           : projection.runs.findLast((candidate) => candidate.userMessageId === command.messageId);
+      const steerPosition = resendInterruptedSteer
+        ? steerQueuePosition(0, existingItem?.ordinal ?? 0)
+        : promotedRun?.queuePosition;
       const run: OrchestrationV2Run = {
         id: runId,
         threadId: command.threadId,
@@ -10704,7 +10707,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? { queueHeld: true }
           : {}),
         queuePosition:
-          promotedRun?.queuePosition ??
+          steerPosition ??
           (command.steerFollowUpAfterRunOrdinal === undefined
             ? lastQueuePosition(ordinal)
             : steerQueuePosition(command.steerFollowUpAfterRunOrdinal, existingItem?.ordinal ?? 0)),

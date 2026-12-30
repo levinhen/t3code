@@ -40,10 +40,10 @@ describe("Spec: Steering & Completion Races", () => {
     receipts(
       Story.runningTurn(caller, "slow tool"),
       Story.when(Thread.queue(caller, "later")),
+      Story.when(Thread.queue(caller, "two")),
       Story.when(Thread.steer(caller, "one")),
       Story.call(Provider.steerTurn, { text: "one" }),
       Story.succeed(Provider.steerTurn),
-      Story.when(Thread.queue(caller, "two")),
       Story.when(Thread.promoteQueued(caller, 1)),
       Story.call(Provider.steerTurn, { text: "two" }),
       Story.succeed(Provider.steerTurn),
