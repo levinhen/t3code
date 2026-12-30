@@ -43,6 +43,53 @@
   }
 }
 
+[data-thread-item]:has([data-row-lead] [data-sidebar-tree-toggle]) {
+  container: tree-row / inline-size;
+}
+
+/* At the sidebar minimum a full model stack and three actions would leave no title. */
+@container tree-row (width < 14rem) {
+  [data-row-lead] {
+    column-gap: 0.25rem;
+  }
+
+  [data-row-end] > span > button {
+    padding-inline: 0.25rem;
+  }
+}
+
+[data-row-lead]:has([data-sidebar-tree-toggle]) {
+  > [data-sidebar-title] {
+    min-width: 0;
+  }
+
+  > [data-sidebar-tree-toggle] {
+    margin-inline-end: 0;
+  }
+
+  /* The wider of the label and actions reserves its space before hover, so neither can
+     cover the toggle. */
+  & + [data-row-end]:not(.hidden) {
+    display: grid;
+    grid-template-columns: auto max-content;
+    justify-items: end;
+
+    > * {
+      position: static;
+      grid-area: 1 / 1 / 2 / -1;
+    }
+
+    /* Settled and snoozed rows have two separate buttons instead of one action bar. */
+    > button:has(+ button) {
+      grid-column: 1;
+    }
+
+    > button + button {
+      grid-column: 2;
+    }
+  }
+}
+
 [data-row-count] {
   opacity: calc(1 - var(--row-covered, 0));
   transition: opacity var(--row-covered-timing, 120ms ease-out 60ms);

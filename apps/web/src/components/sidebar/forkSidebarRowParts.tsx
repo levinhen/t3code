@@ -190,6 +190,7 @@ export function ForkSidebarSubtreeToggle(props: {
   const { fold } = props;
   if (fold === undefined || fold.foldableCount <= 0) return null;
   const { summary, isExpanded } = fold;
+  const hasHiddenFailures = !isExpanded && summary.failedCount > 0;
   const totalLabel = gt`${plural(
     { count: summary.totalCount },
     {
@@ -230,16 +231,27 @@ export function ForkSidebarSubtreeToggle(props: {
         />
       }
     >
-      {!isExpanded && summary.failedCount > 0 ? (
-        <span className="me-1 inline-flex items-center gap-0.5 text-error-foreground">
+      {hasHiddenFailures ? (
+        <span className="me-1 inline-flex items-center gap-0.5 text-error-foreground @max-[18rem]/tree-row:hidden">
           <CircleAlertIcon aria-hidden className="size-3 shrink-0" />
           {summary.failedCount}
         </span>
       ) : null}
-      {isExpanded ? null : gt`${{ count: fold.foldableCount }} more`}
+      {isExpanded ? null : (
+        <span
+          data-count={fold.foldableCount}
+          className="@max-[14rem]/tree-row:hidden @max-[18rem]/tree-row:before:content-[attr(data-count)]"
+        >
+          <span className="@max-[18rem]/tree-row:hidden">{gt`${{ count: fold.foldableCount }} more`}</span>
+        </span>
+      )}
       <ChevronRightIcon
         aria-hidden
-        className={cn("size-3 shrink-0 transition-transform", isExpanded && "rotate-90")}
+        className={cn(
+          "size-3 shrink-0 transition-transform",
+          hasHiddenFailures && "@max-[18rem]/tree-row:text-error-foreground",
+          isExpanded && "rotate-90",
+        )}
       />
     </SharedTooltipTrigger>
   );

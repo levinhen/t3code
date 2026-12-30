@@ -2544,7 +2544,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         }
                       >
                         <CheckIcon className="size-3.5" />
-                        <T>Settle</T>
+                        <span className="@max-[18rem]/tree-row:hidden">
+                          <T>Settle</T>
+                        </span>
                       </SharedTooltipTrigger>
                     ) : null}
                   </span>

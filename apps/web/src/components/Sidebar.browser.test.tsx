@@ -248,10 +248,10 @@ describe("sidebar quick delete", () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it("keeps Delete and Settle clickable side by side on a hovered folder row", async () => {
+  it("keeps the tree toggle, Delete and Settle separately clickable on a hovered folder row", async () => {
     using stack = new DisposableStack();
     const style = document.createElement("style");
-    style.textContent = appCss;
+    style.textContent = appCss + rowHoverCss;
     document.head.append(style);
     stack.defer(() => style.remove());
     const previousSettings = getClientSettings();
@@ -271,6 +271,17 @@ describe("sidebar quick delete", () => {
         title: "quick question",
         runCount: 1,
       }),
+      makeThreadFixture({
+        environmentId: web.environmentId,
+        projectId: web.id,
+        id: ThreadId.make("helper"),
+        title: "Helper",
+        lineage: {
+          parentThreadId: ThreadId.make("quick"),
+          rootThreadId: ThreadId.make("quick"),
+          relationshipToParent: "subagent",
+        },
+      }),
     ]);
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
@@ -288,9 +299,11 @@ describe("sidebar quick delete", () => {
       </SidebarProvider>,
     );
     const row = screen.getByTestId("sidebar-row-folder").filter({ hasText: "quick question" });
-    await userEvent.hover(row);
-    // The hover swaps the time label out of flow; an invisible label over a button eats its clicks.
-    // Mid fade a button paints above the label anyway, so hit-test once it is fully shown.
+    const toggle = row.getByTestId("sidebar-subagent-tree-toggle");
+    const toggleRight = () => toggle.element().getBoundingClientRect().right;
+    const before = toggleRight();
+    await userEvent.hover(toggle);
+    // Hit-test after the fade, when the actions can intercept presses on the arrow.
     for (const name of ["Delete thread", "Settle thread"]) {
       const button = row.getByRole("button", { name }).element();
       await vi.waitFor(() => expect(getComputedStyle(button).opacity).toBe("1"));
@@ -298,6 +311,12 @@ describe("sidebar quick delete", () => {
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       expect(button.contains(hit), name).toBe(true);
     }
+    expect(toggleRight()).toBe(before);
+    await userEvent.click(toggle);
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggleRight()).toBe(before);
+    await userEvent.click(toggle);
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
   });
 });
 
