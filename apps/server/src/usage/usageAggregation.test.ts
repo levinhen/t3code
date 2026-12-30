@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "@effect/vitest";
 
 import {
+  aggregateTurnUsage,
   makeUsageDayFormatter,
   preAggregateFileRecords,
   resolveModelAliases,
@@ -212,6 +213,35 @@ describe("UsageAggregator", () => {
     expect(result.buckets[0]?.records).toBe(2);
     expect(result.buckets[0]?.costUsd).toBeCloseTo(0.00925, 9);
     expect(result.buckets[0]?.unpricedRecords).toBe(0);
+  });
+
+  it("matches Antigravity turns across thinking levels to the Gemini transcript model", () => {
+    const base = record({ provider: "antigravity", model: "gemini-4-neon" });
+    const high = { ...base, model: "gemini-4-neon-high" };
+    const other = { ...high, provider: "opencode" as const };
+    const { buckets } = aggregate([base, high, other]);
+    const turns = aggregateTurnUsage(
+      [
+        { ...high, durationMs: 2_000 },
+        { ...base, model: "gemini-4-neon-low", durationMs: 3_000 },
+        { ...other, durationMs: 1_000 },
+      ],
+      {},
+    );
+
+    expect(buckets).toMatchObject([
+      { provider: base.provider, model: base.model, records: 2, sessions: 1 },
+      { provider: other.provider, model: other.model, records: 1 },
+    ]);
+    expect(turns).toMatchObject([
+      {
+        provider: base.provider,
+        model: base.model,
+        turns: 2,
+        timing: { outputTokens: 100, durationMs: 5_000 },
+      },
+      { provider: other.provider, model: other.model, turns: 1 },
+    ]);
   });
 
   it("keeps sessions when a file switches model and then returns", () => {

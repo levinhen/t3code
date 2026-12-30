@@ -191,6 +191,18 @@ function keepsUsageRecord(
   return (filter.include?.some(matches) ?? true) && !(filter.exclude?.some(matches) ?? false);
 }
 
+// Antigravity can append the thinking level to a turn's model but omit it in the
+// conversation database. Group both spellings after filtering, without changing the priced record.
+function usageModelGroup(
+  provider: string,
+  model: string,
+  aliases: AggregateOptions["modelAliases"],
+): string {
+  if (provider !== "antigravity" || !model.startsWith("gemini-")) return model;
+  const base = model.replace(/-(?:extra-low|low|medium|high|xhigh)$/, "");
+  return aliases?.get(base) ?? base;
+}
+
 /** Sums turns per model under the filter and aliases transcript usage gets, so both name models alike. */
 export function aggregateTurnUsage(
   turns: Iterable<{
@@ -204,7 +216,11 @@ export function aggregateTurnUsage(
   const byModel = new Map<string, UsageTurnTotals>();
   for (const turn of turns) {
     if (!keepsUsageRecord(options.modelFilter, turn)) continue;
-    const model = options.modelAliases?.get(turn.model) ?? turn.model;
+    const model = usageModelGroup(
+      turn.provider,
+      options.modelAliases?.get(turn.model) ?? turn.model,
+      options.modelAliases,
+    );
     const key = `${turn.provider}\u0000${model}`;
     const held = byModel.get(key);
     const timing =
@@ -734,7 +750,8 @@ export class UsageAggregator {
     const window = this.#hourlyWindow;
     const hourStart =
       window === null ? "" : new Date(window.sinceTimeMs + hourIndex * HOUR_MS).toISOString();
-    const key = `${day}\u0000${hourStart}\u0000${provider}\u0000${model}\u0000${source}`;
+    const group = usageModelGroup(provider, model, this.#options.modelAliases);
+    const key = `${day}\u0000${hourStart}\u0000${provider}\u0000${group}\u0000${source}`;
     let bucket = this.#buckets.get(key);
     if (bucket === undefined) {
       bucket = {
