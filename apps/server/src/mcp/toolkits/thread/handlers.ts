@@ -223,13 +223,13 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       };
     }),
   ),
-  t3_thread_search: McpToolAccess.readsHistory((input) =>
+  t3_thread_search: McpToolAccess.readsHistory(({ allProjects, ...input }) =>
     Effect.gen(function* () {
-      const { caller } = yield* readCaller();
-      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const { caller, scope } = yield* readCaller();
       const threadSearch = yield* ThreadSearch.ThreadSearch;
+      const projectId = allProjects ? undefined : (input.projectId ?? caller?.projectId);
       const { matches } = yield* threadSearch
-        .searchThreads({ ...input, projectId: input.projectId ?? caller?.projectId })
+        .searchThreads({ ...input, projectId })
         .pipe(Effect.mapError(unavailable));
       return {
         currentThreadId: scope.thread?.threadId ?? null,

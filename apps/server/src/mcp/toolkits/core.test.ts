@@ -37,8 +37,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import {
+  makeMessage,
   makeRun,
   makeTurnItem,
+  messageUpdatedEvent,
   runEvent,
   threadCreatedEvent,
 } from "../../../testkit/PersistenceFixtures.ts";
@@ -214,7 +216,7 @@ const layerCoreSupport = (options: CoreSupportOptions = {}) => {
 const layerThreadServer = (options: CoreSupportOptions = {}) =>
   McpHttpServer.layerThreadToolkit.pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-    Layer.provide(layerCoreSupport(options)),
+    Layer.provideMerge(layerCoreSupport(options)),
   );
 
 const layerOrchestratorServer = (options: CoreSupportOptions = {}) =>
@@ -245,6 +247,56 @@ it.effect("checks capability through the production registration", () =>
     ),
   ),
 );
+
+it.effect("t3_thread_search scopes title and message hits to the requested projects", () => {
+  const local = { ...McpToolAccessTestkit.liveThreadShell(threadId), title: "Kestrel rollout" };
+  const other = {
+    ...McpToolAccessTestkit.liveThreadShell(ThreadId.make("release"), { activeRunId: null }),
+    projectId: ProjectId.make("other-project"),
+    title: "Release checklist",
+  };
+  return Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const at = "2026-01-01T00:00:00.000Z";
+    yield* sql`
+      INSERT INTO projection_projects (
+        project_id, title, workspace_root, scripts_json, created_at, updated_at
+      ) VALUES
+        (${local.projectId}, 'App', '/work/app', '[]', ${at}, ${at}),
+        (${other.projectId}, 'Release', '/work/release', '[]', ${at}, ${at})
+    `;
+    const sink = yield* EventSink.EventSinkV2;
+    yield* sink.write({
+      events: [
+        messageUpdatedEvent(
+          "release-note",
+          makeMessage(other.id, MessageId.make("note"), other.createdAt, {
+            text: "Kestrel ships on Friday.",
+          }),
+        ),
+      ],
+    });
+    const server = yield* McpServer.McpServer;
+    const search = (args: Record<string, unknown>, caller = scope) =>
+      server.callTool({ name: "t3_thread_search", arguments: { query: "Kestrel", ...args } }).pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, caller),
+        Effect.provideService(McpSchema.McpServerClient, client),
+        Effect.map((reply) => reply.structuredContent),
+      );
+    const title = { threadId: local.id, source: "title" };
+    const message = {
+      threadId: other.id,
+      source: "assistant",
+      snippet: "Kestrel ships on Friday.",
+    };
+    expect(yield* search({})).toMatchObject({ matches: [title] });
+    expect(yield* search({ projectId: other.projectId })).toMatchObject({ matches: [message] });
+    expect(yield* search({ allProjects: true })).toMatchObject({ matches: [title, message] });
+    expect(yield* search({}, clientScope("read-only"))).toMatchObject({
+      matches: [title, message],
+    });
+  }).pipe(Effect.provide(layerThreadServer({ seedThreads: [local, other] })));
+});
 
 it("bounds public command rejections and redacts internal dispatch causes", () => {
   const command = { commandId: CommandId.make("mcp-core-command"), commandType: "thread.settle" };
