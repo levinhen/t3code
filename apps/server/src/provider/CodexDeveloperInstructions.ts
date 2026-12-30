@@ -58,6 +58,11 @@ export function buildCodexAdditionalContext(
         { kind: "application" as const, value: section },
       ]),
     ),
+    t3_code_questions: {
+      kind: "application",
+      value:
+        "When asked to act, check permitted alternatives (e.g. UI control if a CLI falls short) before offering any manual step, even as a question option. Ask the user to choose an outcome or accept a risk. Perform and verify authorized steps yourself. Get consent before a destructive fallback. If blocked, explain why, ask only for what the user alone can do, then resume.",
+    },
     t3_code_runtime: {
       kind: "application",
       value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
