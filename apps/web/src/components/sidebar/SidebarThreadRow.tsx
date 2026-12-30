@@ -1980,10 +1980,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // One group, so the badges wrap together and sit right-aligned on the line they land on.
   const joinedBadges = badgesJoinTitle ? (
     <span
+      data-row-badges=""
       className={cn(
         "ml-auto flex shrink-0 items-center",
         inFolderVariant
-          ? "grow justify-end gap-2.5 [&>[data-sidebar-tree-toggle]]:me-auto"
+          ? "max-w-full grow flex-wrap justify-end gap-x-2.5 gap-y-0.5 [&>[data-sidebar-tree-toggle]]:me-auto"
           : "gap-1.5",
       )}
     >

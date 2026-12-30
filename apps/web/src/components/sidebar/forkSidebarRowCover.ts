@@ -67,13 +67,3 @@ export const sidebarRowEnd = {
     );
   },
 };
-
-/** Marks a task group header's buttons, which show while any of the group is hovered. */
-export const sidebarTaskGroupActions = {
-  "data-row-actions": "",
-  ref: (actions: HTMLElement | null) => {
-    const group = actions?.closest<HTMLElement>("[data-task-group]");
-    if (!actions || !group) return;
-    return trackRowCover(group, () => [actions]);
-  },
-};

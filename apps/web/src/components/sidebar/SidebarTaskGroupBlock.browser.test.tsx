@@ -142,6 +142,7 @@ describe("a task group header under the pointer", () => {
   it("fades its buttons in over the count without moving the title, the pin, or the dot", async () => {
     const long = group("cloud agent model refusals and their retries", {
       pinnedAt: "2026-01-01T00:00:00.000Z",
+      room: { status: "open", unread: true },
     });
     await using screen = await render(<Groups specs={[{ group: long, open: ["a"] }]} />);
     const block = screen.container.querySelector<HTMLElement>("[data-task-group]")!;
@@ -170,14 +171,25 @@ describe("a task group header under the pointer", () => {
     await vi.waitFor(() => expect(opacity(actions)).toBe(1));
     expect(opacity(count)).toBe(0);
 
-    // The title's covered tail and the pin are masked away up to the first button.
-    const lead = button.querySelector<HTMLElement>("[data-row-lead]")!;
-    const cover = Number.parseFloat(lead.style.getPropertyValue("--row-cover"));
-    const coveredFrom = lead.getBoundingClientRect().right - cover;
-    expect(coveredFrom).toBeLessThanOrEqual(actions.getBoundingClientRect().left + 0.5);
-    expect(getComputedStyle(lead).maskImage).toMatch(
-      /^linear-gradient\(to left, rgba\(0, 0, 0, 0\)/,
-    );
+    const dot = screen.getByText(/new on the notice board/).element().parentElement!;
+    const pin = button.querySelector(".lucide-pin")!;
+    for (const part of [pin, dot]) {
+      const rect = part.getBoundingClientRect();
+      expect(rect.right).toBeLessThanOrEqual(actions.getBoundingClientRect().left);
+      expect(
+        button.contains(
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+        ),
+      ).toBe(true);
+    }
+    for (const control of actions.querySelectorAll("button")) {
+      const rect = control.getBoundingClientRect();
+      expect(
+        control.contains(
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+        ),
+      ).toBe(true);
+    }
     expect(fixed.map(box)).toEqual(rest);
   });
 });

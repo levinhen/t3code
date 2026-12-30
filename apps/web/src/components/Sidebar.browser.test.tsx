@@ -376,6 +376,27 @@ describe("sidebar row under the pointer", () => {
   };
   const opacity = (element: Element) => Number(getComputedStyle(element).opacity);
 
+  it("keeps the terminal shortcut clear of quick delete and the other actions", async () => {
+    using stack = new DisposableStack();
+    const terminals = ["term-1"];
+    vi.mocked(useThreadRunningTerminalIds).mockReturnValue(terminals);
+    stack.defer(() => vi.mocked(useThreadRunningTerminalIds).mockRestore());
+    await using screen = await setup(stack, true);
+    const row = screen.getByTestId("sidebar-row-folder").filter({ hasText: "open question" });
+    const terminal = row.getByRole("button", { name: /Open terminal/ }).element();
+    const before = terminal.getBoundingClientRect();
+    await userEvent.hover(row);
+    const actions = row.getByRole("button", { name: "Delete thread" }).element().parentElement!;
+    await vi.waitFor(() => expect(opacity(actions)).toBe(1));
+    const hit = document.elementFromPoint(
+      before.x + before.width / 2,
+      before.y + before.height / 2,
+    );
+    expect(terminal.contains(hit)).toBe(true);
+    expect(terminal.getBoundingClientRect().right).toBe(before.right);
+    expect(before.right).toBeLessThanOrEqual(actions.getBoundingClientRect().left);
+  });
+
   it.each([
     { testId: "sidebar-row-folder", title: "open question", boring: true, buttons: 3 },
     { testId: "sidebar-row-slim", title: "settled question", boring: true, buttons: 2 },

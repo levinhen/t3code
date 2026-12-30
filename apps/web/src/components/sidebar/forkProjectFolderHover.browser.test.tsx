@@ -34,10 +34,12 @@ describe("a project folder header under the pointer", () => {
   it.each([
     { name: "a long name", pinned: false, count: 0 },
     { name: "a pin", pinned: true, count: 0 },
-    { name: "a pin and a count", pinned: true, count: 1 },
-  ])("fades its button in over $name without moving the line", async (scenario) => {
+    { name: "a pin, a status dot and a count", pinned: true, count: 1 },
+  ])("keeps $name clear of New thread without moving the line", async (scenario) => {
     const noop = () => {};
-    const hiddenThreads = Array.from({ length: scenario.count }, () => makeThreadFixture({}));
+    const hiddenThreads = Array.from({ length: scenario.count }, () =>
+      makeThreadFixture({ hasPendingUserInput: true }),
+    );
     await using screen = await render(
       <ul className="w-52">
         <SidebarProjectFolderHeader
@@ -78,18 +80,25 @@ describe("a project folder header under the pointer", () => {
     for (const animation of item.getAnimations({ subtree: true })) animation.finish();
     await vi.waitFor(() => expect(opacity(shell)).toBe(1));
 
-    // Whatever the button's icon lies over is gone, and what it clears stays.
-    const icon = action.querySelector("svg")!.getBoundingClientRect();
-    const [title, pin] = [header.children[1]!, header.querySelector('[role="img"]')];
+    const button = action.getBoundingClientRect();
     const count = header.querySelector(".tabular-nums");
     if (count) expect(opacity(count)).toBe(0);
-    if (pin) {
-      const covered = pin.getBoundingClientRect().right > icon.left;
-      expect(opacity(pin)).toBe(covered ? 0 : 1);
+    for (const part of [...header.children].slice(1, -2)) {
+      const rect = part.getBoundingClientRect();
+      expect(rect.right).toBeLessThanOrEqual(button.left);
+      expect(opacity(part)).toBe(1);
+      expect(
+        header.contains(
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+        ),
+      ).toBe(true);
     }
-    if (title.getBoundingClientRect().right > icon.left) {
-      expect(getComputedStyle(title).maskImage).toContain("rgba(0, 0, 0, 0)");
-    }
+    expect(button.right).toBeLessThanOrEqual(header.lastElementChild!.getBoundingClientRect().left);
+    expect(
+      action.contains(
+        document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2),
+      ),
+    ).toBe(true);
     expect(line.map(box)).toEqual(rest);
   });
 });

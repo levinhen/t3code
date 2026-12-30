@@ -45,14 +45,15 @@
   }
 }
 
-[data-thread-item]:has([data-row-lead] [data-sidebar-tree-toggle]) {
+[data-thread-item]:has([data-row-lead] :is(button, a, [role="img"])) {
   container: tree-row / inline-size;
   @apply container-unskipped;
 }
 
 /* At the sidebar minimum a full model stack and three actions would leave no title. */
 @container tree-row (width < 14rem) {
-  [data-row-lead] {
+  [data-row-lead],
+  [data-row-lead] > [data-row-badges] {
     column-gap: 0.25rem;
   }
 
@@ -61,8 +62,12 @@
   }
 }
 
-[data-row-lead]:has([data-sidebar-tree-toggle]) {
-  > [data-sidebar-title] {
+[data-row-lead]:has(button, a, [role="img"]) {
+  &:not(.flex-wrap) > [data-sidebar-title] {
+    min-width: min(3rem, 40%);
+  }
+
+  &:has(> [data-sidebar-tree-toggle]) > [data-sidebar-title] {
     min-width: 0;
   }
 
@@ -70,8 +75,15 @@
     margin-inline-end: 0;
   }
 
-  /* The wider of the label and actions reserves its space before hover, so neither can
-     cover the toggle. */
+  /* On a wrapped line, shorten linked item numbers before wrapping the icons again. */
+  > [data-row-badges] > :is(button, a):not([data-sidebar-tree-toggle]) {
+    flex: 1 1 0.875rem;
+    min-width: 0.875rem;
+    max-width: max-content;
+  }
+
+  /* Only plain text can safely fade under the actions. With controls or status icons
+     on the line, reserve the wider of the resting label and the actions. */
   & + [data-row-end]:not(.hidden) {
     display: grid;
     grid-template-columns: auto max-content;
@@ -105,7 +117,8 @@
 
 @media (any-hover: hover) {
   [data-thread-item] [data-sidebar-row]:hover,
-  [data-task-group]:hover > [data-task-group-header] {
+  [data-task-group]:hover > [data-task-group-header],
+  [data-project-folder-header]:hover {
     --row-covered: 1;
     --row-covered-timing: 80ms ease-out;
     --row-controls-timing: 120ms ease-out 60ms;
@@ -115,7 +128,7 @@
 /* A button with keyboard focus, an open snooze menu, or a group name being regenerated. */
 [data-thread-item]
   [data-sidebar-row]:has([data-row-end] :is(:focus-visible, [aria-expanded="true"])),
-[data-task-group-header]:has(
+:is([data-task-group-header], [data-project-folder-header]):has(
   [data-row-actions] :is(:focus-visible, [aria-expanded="true"], [aria-busy="true"])
 ) {
   --row-covered: 1;
@@ -133,62 +146,10 @@
   }
 }
 
-/* Touch has no hover: the buttons always show, and the header pads its line clear of them. */
 @media (pointer: coarse) {
-  [data-task-group-header] {
+  [data-task-group-header],
+  [data-project-folder-header] {
     --row-covered: 1;
-  }
-}
-
-/* A project folder's header: its button covers whatever its line ends with, left of the chevron,
-   where upstream widens the empty slot under the button. Touch keeps upstream's fixed slot. */
-@media not (pointer: coarse) {
-  li:has(> [data-project-folder]) {
-    &:hover,
-    &:has([data-sidebar-action-for]:focus-visible) {
-      --row-covered: 1;
-      --row-covered-timing: 80ms ease-out;
-      --row-controls-timing: 120ms ease-out 60ms;
-    }
-
-    > [data-project-folder] ~ * {
-      opacity: var(--row-covered, 0);
-      transition: opacity var(--row-controls-timing, 80ms ease-out);
-    }
-  }
-
-  [data-project-folder] {
-    > :nth-last-child(2) {
-      min-width: 0;
-
-      &:empty {
-        margin-left: -0.625rem;
-      }
-
-      > * {
-        visibility: visible;
-        opacity: calc(1 - var(--row-covered, 0));
-        transition: opacity var(--row-covered-timing, 120ms ease-out 60ms);
-      }
-    }
-
-    /* With no count, that is the pin or the dot, else the tail of a long name. */
-    > :nth-last-child(3):has(+ :empty) {
-      &:not(:nth-child(2)) {
-        opacity: calc(1 - var(--row-covered, 0));
-        transition: opacity var(--row-covered-timing, 120ms ease-out 60ms);
-      }
-
-      &:nth-child(2) {
-        --row-lead-fade: var(--row-covered, 0);
-        transition: --row-lead-fade var(--row-covered-timing, 120ms ease-out 60ms);
-        mask-image: linear-gradient(
-          to left,
-          rgb(0 0 0 / calc(1 - var(--row-lead-fade))) 1.125rem,
-          #000 2.375rem
-        );
-      }
-    }
   }
 }
 
@@ -198,10 +159,5 @@
   [data-row-actions],
   [data-row-end] > * {
     transition: none;
-  }
-
-  [data-project-folder] ~ *,
-  [data-project-folder] :not(svg:last-child) {
-    transition: none !important;
   }
 }

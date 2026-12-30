@@ -31,7 +31,6 @@ import { Button } from "../ui/button";
 import { RefreshIcon } from "../ui/refresh-icon";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { sidebarTaskGroupActions } from "./forkSidebarRowCover";
 import { useTaskGroupToggleMotion } from "./forkTaskGroupToggleMotion";
 import { SortableSidebarMarker } from "./SidebarListMarkers";
 import { SnoozeWakeLabel } from "./SidebarThreadRow";
@@ -175,9 +174,9 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               "outline-1 -outline-offset-1 outline-dashed outline-sidebar-foreground/25",
       )}
     >
-      <div data-task-group-header="" className="relative">
+      <div data-task-group-header="" className="relative grid grid-cols-[auto_minmax(0,1fr)_auto]">
         {props.isRenaming ? (
-          <div className="flex h-8 items-center gap-1.5 px-1.5">
+          <div className="col-span-full flex h-8 items-center gap-1.5 px-1.5">
             <LayersIcon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
             <TaskGroupRenameInput
               title={group.title}
@@ -198,8 +197,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
               props.onStartRename(groupKey);
             }}
             onContextMenu={openContextMenu}
-            // On touch the action buttons always show, so the title keeps clear of them.
-            className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md ps-1 pe-2 text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:pe-21"
+            className="col-span-full row-start-1 grid h-8 w-full cursor-pointer grid-cols-subgrid items-center gap-1.5 rounded-md ps-1 pe-2 text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <ChevronDownIcon
               aria-hidden
@@ -208,7 +206,7 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
                 collapsed && "-rotate-90",
               )}
             />
-            <span data-row-lead="" className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="flex min-w-0 items-center gap-1.5">
               <span
                 className={cn(
                   "inline-flex h-5.5 min-w-0 items-center rounded-md px-2 text-xs font-semibold",
@@ -249,8 +247,8 @@ export const SidebarTaskGroupBlock = memo(function SidebarTaskGroupBlock(props: 
         )}
         {props.isRenaming ? null : (
           <span
-            {...sidebarTaskGroupActions}
-            className="absolute inset-y-0 right-1 flex items-center gap-0.5"
+            data-row-actions=""
+            className="col-start-3 row-start-1 me-1 flex items-center justify-self-end gap-0.5"
           >
             {props.canOperate ? (
               <Tooltip>
@@ -372,30 +370,31 @@ export function SidebarTaskGroupFolderHeader(props: {
   return (
     <li
       data-task-group-piece={`folder:${props.label}`}
-      className="group/task-folder relative list-none"
+      data-project-folder-header={props.onNewThread ? "" : undefined}
+      className="flex h-7 list-none items-center gap-1.5 ps-2 pe-1 text-xs text-sidebar-muted-foreground"
     >
-      <div className="flex h-7 items-center gap-1.5 px-2 text-xs text-sidebar-muted-foreground">
-        <FolderIcon aria-hidden className="size-3.5 shrink-0" />
-        <span dir="auto" className="min-w-0 flex-1 truncate font-medium">
-          {props.label}
-        </span>
-        <span className="shrink-0 tabular-nums group-hover/task-folder:invisible">
+      <FolderIcon aria-hidden className="size-3.5 shrink-0" />
+      <span dir="auto" className="min-w-0 flex-1 truncate font-medium">
+        {props.label}
+      </span>
+      <span className="grid shrink-0 place-items-center [&>*]:col-start-1 [&>*]:row-start-1">
+        <span data-row-count="" className="px-1 tabular-nums">
           {props.count}
         </span>
-      </div>
-      {props.onNewThread ? (
-        <span className="absolute inset-y-0 right-1 flex items-center opacity-0 focus-within:opacity-100 group-hover/task-folder:opacity-100 pointer-coarse:opacity-100">
-          <Button
-            size="icon-xs"
-            variant="ghost-muted"
-            data-sidebar-parent={props.navigationParent}
-            aria-label={gt`New thread in ${{ project: props.label }}`}
-            onClick={props.onNewThread}
-          >
-            <SquarePenIcon aria-hidden />
-          </Button>
-        </span>
-      ) : null}
+        {props.onNewThread ? (
+          <span data-row-actions="" className="flex">
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              data-sidebar-parent={props.navigationParent}
+              aria-label={gt`New thread in ${{ project: props.label }}`}
+              onClick={props.onNewThread}
+            >
+              <SquarePenIcon aria-hidden />
+            </Button>
+          </span>
+        ) : null}
+      </span>
     </li>
   );
 }
